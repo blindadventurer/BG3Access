@@ -7771,6 +7771,20 @@ local function readerTick()
         if #own == 1 then
             local deeper = A.collectText(focused, 400, 12, true)
             if #deeper == 2 then own = deeper end
+
+        -- The other way a row misses: it answered with everything instead of nothing. A
+        -- carousel keeps its unshown options in the tree, so the appearance page hands back
+        -- "Körperbau | 1 | 2 | 3 | 4" and "Stimme | Stimme 1 | … | Stimme 8" - a caption and a
+        -- menu. Neither is two, so both fell past this branch and past the walk below, and the
+        -- row announced itself as its caption alone with the value it was showing never said.
+        --
+        -- Asked again with `onlyChosen`, which descends into the item the list has marked and
+        -- leaves the others: a caption and the option in force, which is the shape this branch
+        -- wants. Still required to come back with exactly two, so a list that marks nothing -
+        -- or marks several - is left to the walk below rather than guessed at.
+        elseif #own > 2 then
+            local chosen = A.collectText(focused, 400, 12, true)
+            if #chosen == 2 then own = chosen end
         end
 
         if #own == 2 then
