@@ -419,9 +419,21 @@ if (Test-Path $installedDir) {
 # --- 6. a way into the game that does not go through the launcher -----------------------------
 #
 # Larian's launcher is a CEF window with no accessibility tree at all - it is the first barrier
-# of the evening and it is not one this mod can do anything about from the inside. The game
-# executable takes no launcher with it, so a shortcut straight to it removes the barrier
-# entirely. Steam still has to be running; it is the store's DRM that wants that, not the game.
+# of the evening and it is not one this mod can do anything about from the inside.
+#
+# CORRECTED 2026-08-09: what stood here was "the game executable takes no launcher with it, so a
+# shortcut straight to it removes the barrier entirely". It does not. Started bare, bg3_dx11.exe
+# raises the launcher itself, and the launcher then starts the game a second time with arguments
+# of its own. Measured by reading the command line of the running process - a relative path out
+# of the Launcher folder, "--skip-launcher -externalcrashhandler -stats 1 -modded 0" - against
+# %LOCALAPPDATA%\Larian Studios\Launcher\Logs\runlog.txt, which records a launcher session one
+# second before every game process, including the ones started straight from the executable.
+# Passing --skip-launcher ourselves does not help: it arrives at the game twice and the launcher
+# runs anyway.
+#
+# So the shortcut is worth having for what it does do - it starts the speech companion first, and
+# it needs no store client menu - and this file no longer promises it skips anything. Steam still
+# has to be running; it is the store's DRM that wants that, not the game.
 
 if (-not $NoShortcut) {
     Step "Desktop shortcut"
@@ -445,10 +457,10 @@ if (-not $NoShortcut) {
                 # somebody who cannot see it is a game that simply never starts.
                 $s.Arguments = "//B ""$play"""
                 $s.IconLocation = "$exe,0"
-                $s.Description = "Starts BG3 directly with speech running, skipping the launcher (Steam must be running)"
+                $s.Description = "Starts BG3 with speech running (Steam must be running)"
             } else {
                 $s.TargetPath = $exe
-                $s.Description = "Starts BG3 directly, skipping the launcher (Steam must be running)"
+                $s.Description = "Starts BG3 without going through a store client (Steam must be running)"
             }
             $s.WorkingDirectory = Split-Path $exe
             $s.Save()
@@ -478,8 +490,9 @@ if ($problems.Count -eq 0) {
         Write-Host "     interface, and without a pad there is nothing for it to read."
         $n++
     }
-    Write-Host "  $n. Start the game however you like. The Desktop shortcut skips Larian's"
-    Write-Host "     launcher, which cannot be read at all, so it is the easiest way in."
+    Write-Host "  $n. Start the game however you like. The Desktop shortcut starts speech"
+    Write-Host "     first, so it is the easiest way in. Larian's launcher still comes up:"
+    Write-Host "     the game raises it itself, and nothing here can stop that."
     $n++
     Write-Host "  $n. The layer says one short line out loud when it comes up."
     $n++

@@ -82,8 +82,15 @@ is asked.
 The installer finds the game by itself, offers to fetch the Script Extender if it is not
 already there, installs the layer as a mod and switches it on, sets up the piece that turns the
 game's speech into your screen reader's speech, and puts a shortcut on your Desktop that starts
-the game **without the launcher** — Larian's launcher window has no accessibility information in it at all, and this
-is the simplest way past it. Steam still has to be running for that shortcut to work.
+speech and then the game in one keypress, without going through a store client. Steam still has
+to be running for that shortcut to work.
+
+Larian's launcher window still comes up, and that is worth saying plainly because this guide used
+to promise otherwise. The game raises the launcher itself when it starts, and the launcher then
+starts the game — measured on a Patch 8 install by reading the launcher's own log against the
+command line of the running game. Nothing this mod can do from the outside prevents it. The
+launcher has no accessibility information in it at all; it passes on its own after a moment, and
+the layer speaks once the game itself is up.
 
 **Start the game however you like — Steam, the shortcut, anything.** The half of the mod that
 lives outside the game (it turns what the game writes into what your screen reader says) is
