@@ -1437,6 +1437,28 @@ function M.selectionProse(marks)
     return table.concat(parts, " ")
 end
 
+--- One sentence, not eight.
+---
+--- Larian's inline markup does not flatten: `<LSTag Tooltip="CampSupplies">припасов</LSTag>`
+--- becomes an element of its own between the plain runs, so a walk collects the sentence in
+--- pieces -
+---
+---     "У вас достаточно" · "припасов" · ", чтобы восстановить все" · "ОЗ" · "и" · …
+---
+--- and every piece said as its own line is a sentence read like a shopping list. Depth-first
+--- order is already the reading order, so they only have to be glued: a space between two
+--- words, nothing before a comma. That is the whole rule, and it puts the sentence back the
+--- way it was written.
+local function glue(parts)
+    local text = nil
+    for _, s in ipairs(parts) do
+        if text == nil then text = s
+        elseif s:find("^[,%.%!%?%;%:%)]") then text = text .. s
+        else text = text .. " " .. s end
+    end
+    return text
+end
+
 --- The game's own tooltip, when the player has asked for one.
 ---
 --- On the pad that is the Back button - `UIPinTooltip` in the binding table, next to
@@ -1457,6 +1479,54 @@ local function tooltipNode(ws)
 end
 M.tooltipNode = tooltipNode
 
+--- What a pinned tooltip actually says, section by section.
+---
+--- Anchored on the `tooltipContent` presenters and never on the widget root, because the root
+--- cannot be walked down to them: `TTFrame` wraps the body in an `ls.LSNineSliceImage`, and
+--- that class is in `A.NO_TEXT` - a nine-slice is a thirty-Image decorative frame everywhere
+--- else in the game, and skipping it is what stopped every spinner reading as its caption
+--- alone. Here Larian hangs the content *inside* the frame, so the walk returns at the frame
+--- and the whole tooltip goes with it. Read from the root, a full spell tooltip gave up four
+--- strings: "AdornerDecorator", a class name that leaked through as text, and the three button
+--- hints along the bottom. None of the spell.
+---
+--- The nesting is already done by the game. A tooltip that opens another does not replace it
+--- and does not stack a second window: `ChildTooltips` fills with one `Container` per child,
+--- each carrying a `tooltipContent` of its own, all inside the same widget. So there is
+--- nothing to follow and no way back to keep - the children are siblings in tree order, and
+--- reading them in that order is reading the tooltip. Acid Splash comes out as the spell, then
+--- its range, then its saving throw, then what it costs.
+---
+--- One line per section, glued within it. The sections are separate facts and belong under the
+--- review cursor separately; the pieces inside one are a split sentence and belong together.
+local function tooltipLines(node)
+    local out, n, seen = {}, 0, {}
+    local function rec(o, depth)
+        if o == nil or n >= 1500 or depth > 40 then return end
+        -- The visual and logical trees overlap, so one presenter is reached down a dozen
+        -- paths. Without this the walk found the same tooltip 134 times and said it 134
+        -- times; with it, four sections. Every other walk in this file keeps the same set.
+        local id = tostring(o)
+        if seen[id] then return end
+        seen[id] = true
+        n = n + 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        -- The body, and nothing below it: visibleScan takes it from here, and inside the
+        -- presenter the nine-slice is a frame again and skipping it is right.
+        if str(p.Name) == "tooltipContent" then
+            local s = glue(visibleScan(o, 600, 40).texts)
+            if s ~= nil and s ~= "" then out[#out + 1] = s end
+            return
+        end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], depth + 1) end
+    end
+    rec(node, 0)
+    return out
+end
+M.tooltipLines = tooltipLines
+
 --- Everything the game has to say about the choice under the cursor, on demand.
 ---
 --- The settings column whole, and not just the description in it. That is a deliberate
@@ -1470,7 +1540,7 @@ function M.detailsLines()
     local ws = findWidgets()
     local tip = tooltipNode(ws)
     if tip ~= nil then
-        local t = visibleScan(tip, 600, 40).texts
+        local t = tooltipLines(tip)
         if #t > 0 then return t end
     end
 
@@ -2045,24 +2115,9 @@ function M.messageBox(ws)
         end
     end
 
-    -- One sentence, not eight.
-    --
-    -- Larian's inline markup does not flatten: `<LSTag Tooltip="CampSupplies">припасов</LSTag>`
-    -- becomes an element of its own between the plain runs, so the walk above collects the
-    -- question in pieces -
-    --
-    --     "У вас достаточно" · "припасов" · ", чтобы восстановить все" · "ОЗ" · "и" · …
-    --
-    -- and every piece said as its own line is a sentence read like a shopping list. Depth-first
-    -- order is already the reading order, so they only have to be glued: a space between two
-    -- words, nothing before a comma. That is the whole rule, and it puts the sentence back the
-    -- way it was written.
-    local text = nil
-    for _, s in ipairs(body) do
-        if text == nil then text = s
-        elseif s:find("^[,%.%!%?%;%:%)]") then text = text .. s
-        else text = text .. " " .. s end
-    end
+    -- One sentence, not eight: the walk above collects a prompt in pieces wherever Larian's
+    -- inline markup interrupts it, and `glue` puts it back.
+    local text = glue(body)
 
     local lines = {}
     if title ~= nil then lines[#lines + 1] = title end
@@ -6935,7 +6990,7 @@ local function readerTick()
     if tip == nil then
         M.lastTip = nil
     else
-        local joined = table.concat(visibleScan(tip, 600, 40).texts, ". ")
+        local joined = table.concat(tooltipLines(tip), ". ")
         if joined ~= "" and joined ~= M.lastTip then
             M.lastTip = joined
             _P("[pad] tooltip: " .. joined)
