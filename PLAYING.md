@@ -99,7 +99,8 @@ a scheduled task keeps the speech companion alive whatever you launch from.
 
 Larian's launcher window appears either way. This guide used to promise the shortcut avoided it,
 and that was never true — the game raises the launcher itself, and nothing this mod can do from
-outside prevents it.
+outside prevents it. There is no accessibility information in it at all; it passes on its own
+after a moment, and the layer speaks once the game itself is up.
 
 **Start the game however you like — Steam, the shortcut, anything.** The half of the mod that
 lives outside the game (it turns what the game writes into what your screen reader says) is
