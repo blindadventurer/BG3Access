@@ -141,6 +141,32 @@ end
 M.BUTTONS = {}                  -- deliberately empty; see above
 M.REVIEW_BUTTONS = {}
 
+-- What the pad takes, and only where the screen itself asked for it.
+--
+-- `RightStick` carries `UIShowInfo`, and the game wires that to
+-- `ToggleTooltipOnUIElementCommand` against the focused element - "show me the tooltip for
+-- the thing that is selected", which is the same question the details key answers. So on a
+-- screen that asks for it the layer answers instead, out loud.
+--
+-- The condition is `showInfoBound`, not "a screen is up": the same button is
+-- `ShowWorldTooltips` in the world, the highlight of everything interactable nearby, and
+-- §F13 records taking that away as a real loss. Where the screen does not declare
+-- `UIShowInfo`, the press is left alone and the game does whatever it does.
+--
+-- One button and not two, because a second press walks the answer instead of repeating it.
+-- The d-pad is deliberately not taken: on a screen it is the screen's own navigation, and in
+-- the world it is `PrevObject`/`NextObject` and the rest panel - which is the collision that
+-- reverted the first attempt at a pad review mode.
+--
+-- The name is `RightStick` and not `RightStickPress`: that is what this runtime reports, the
+-- same way Delete arrives as DEL (see M.KEYS). `padName` still tests for the long spelling
+-- and so has no word for this button - worth fixing, but not from here.
+M.SCREEN_BUTTONS = { RightStick = "detailsStep" }
+
+-- Whether the screen now up declares `UIShowInfo`. Worked out once per screen by the tick;
+-- never inside the input handler, where the reads it needs are degraded (§9 rule 2).
+M.showInfo = false
+
 M.review = false
 
 -- The left stick is the stop button.
@@ -227,6 +253,7 @@ local function onPad(eventName)
 
         local cmd = M.BUTTONS[name]
         if cmd == nil and M.review then cmd = M.REVIEW_BUTTONS[name] end
+        if cmd == nil and M.showInfo then cmd = M.SCREEN_BUTTONS[name] end
         if cmd ~= nil then
             -- Suppression is the one thing that cannot be deferred a frame.
             soft(function() e:PreventAction() end)
@@ -932,6 +959,22 @@ local function perform(cmd)
         if nav ~= nil then nav.step(1) else refreshLines() sayLine(1) end
     elseif cmd == "prev" then
         if nav ~= nil then nav.step(-1) else refreshLines() sayLine(-1) end
+    elseif cmd == "detailsStep" then
+        -- The details key, and then the way through them, on one button.
+        --
+        -- A pad has no PageDown, and a player holding one has no hand free for the keyboard.
+        -- So the second press means "and then?" rather than "say that again": the first reads
+        -- the details and puts them under the cursor, every press after that walks a line.
+        --
+        -- It wraps instead of stopping at the end. Stopping is silence, and silence on a pad
+        -- cannot be told apart from a button that never registered - the one failure mode this
+        -- layer has hit most often.
+        if M.linesFrom == "details" and #M.lines > 0 then
+            if M.cursor >= #M.lines then M.cursor = 0 end
+            sayLine(1)
+        else
+            perform("details")
+        end
     elseif cmd == "probe" then M.probeSelection("chord")
     end
 end
@@ -1444,6 +1487,28 @@ function M.selectionProse(marks)
     return table.concat(parts, " ")
 end
 
+--- One sentence, not eight.
+---
+--- Larian's inline markup does not flatten: `<LSTag Tooltip="CampSupplies">припасов</LSTag>`
+--- becomes an element of its own between the plain runs, so a walk collects the sentence in
+--- pieces -
+---
+---     "У вас достаточно" · "припасов" · ", чтобы восстановить все" · "ОЗ" · "и" · …
+---
+--- and every piece said as its own line is a sentence read like a shopping list. Depth-first
+--- order is already the reading order, so they only have to be glued: a space between two
+--- words, nothing before a comma. That is the whole rule, and it puts the sentence back the
+--- way it was written.
+local function glue(parts)
+    local text = nil
+    for _, s in ipairs(parts) do
+        if text == nil then text = s
+        elseif s:find("^[,%.%!%?%;%:%)]") then text = text .. s
+        else text = text .. " " .. s end
+    end
+    return text
+end
+
 --- The game's own tooltip, when the player has asked for one.
 ---
 --- On the pad that is the Back button - `UIPinTooltip` in the binding table, next to
@@ -1464,6 +1529,54 @@ local function tooltipNode(ws)
 end
 M.tooltipNode = tooltipNode
 
+--- What a pinned tooltip actually says, section by section.
+---
+--- Anchored on the `tooltipContent` presenters and never on the widget root, because the root
+--- cannot be walked down to them: `TTFrame` wraps the body in an `ls.LSNineSliceImage`, and
+--- that class is in `A.NO_TEXT` - a nine-slice is a thirty-Image decorative frame everywhere
+--- else in the game, and skipping it is what stopped every spinner reading as its caption
+--- alone. Here Larian hangs the content *inside* the frame, so the walk returns at the frame
+--- and the whole tooltip goes with it. Read from the root, a full spell tooltip gave up four
+--- strings: "AdornerDecorator", a class name that leaked through as text, and the three button
+--- hints along the bottom. None of the spell.
+---
+--- The nesting is already done by the game. A tooltip that opens another does not replace it
+--- and does not stack a second window: `ChildTooltips` fills with one `Container` per child,
+--- each carrying a `tooltipContent` of its own, all inside the same widget. So there is
+--- nothing to follow and no way back to keep - the children are siblings in tree order, and
+--- reading them in that order is reading the tooltip. Acid Splash comes out as the spell, then
+--- its range, then its saving throw, then what it costs.
+---
+--- One line per section, glued within it. The sections are separate facts and belong under the
+--- review cursor separately; the pieces inside one are a split sentence and belong together.
+local function tooltipLines(node)
+    local out, n, seen = {}, 0, {}
+    local function rec(o, depth)
+        if o == nil or n >= 1500 or depth > 40 then return end
+        -- The visual and logical trees overlap, so one presenter is reached down a dozen
+        -- paths. Without this the walk found the same tooltip 134 times and said it 134
+        -- times; with it, four sections. Every other walk in this file keeps the same set.
+        local id = tostring(o)
+        if seen[id] then return end
+        seen[id] = true
+        n = n + 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        -- The body, and nothing below it: visibleScan takes it from here, and inside the
+        -- presenter the nine-slice is a frame again and skipping it is right.
+        if str(p.Name) == "tooltipContent" then
+            local s = glue(visibleScan(o, 600, 40).texts)
+            if s ~= nil and s ~= "" then out[#out + 1] = s end
+            return
+        end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], depth + 1) end
+    end
+    rec(node, 0)
+    return out
+end
+M.tooltipLines = tooltipLines
+
 --- Everything the game has to say about the choice under the cursor, on demand.
 ---
 --- The settings column whole, and not just the description in it. That is a deliberate
@@ -1477,7 +1590,7 @@ function M.detailsLines()
     local ws = findWidgets()
     local tip = tooltipNode(ws)
     if tip ~= nil then
-        local t = visibleScan(tip, 600, 40).texts
+        local t = tooltipLines(tip)
         if #t > 0 then return t end
     end
 
@@ -2052,24 +2165,9 @@ function M.messageBox(ws)
         end
     end
 
-    -- One sentence, not eight.
-    --
-    -- Larian's inline markup does not flatten: `<LSTag Tooltip="CampSupplies">припасов</LSTag>`
-    -- becomes an element of its own between the plain runs, so the walk above collects the
-    -- question in pieces -
-    --
-    --     "У вас достаточно" · "припасов" · ", чтобы восстановить все" · "ОЗ" · "и" · …
-    --
-    -- and every piece said as its own line is a sentence read like a shopping list. Depth-first
-    -- order is already the reading order, so they only have to be glued: a space between two
-    -- words, nothing before a comma. That is the whole rule, and it puts the sentence back the
-    -- way it was written.
-    local text = nil
-    for _, s in ipairs(body) do
-        if text == nil then text = s
-        elseif s:find("^[,%.%!%?%;%:%)]") then text = text .. s
-        else text = text .. " " .. s end
-    end
+    -- One sentence, not eight: the walk above collects a prompt in pieces wherever Larian's
+    -- inline markup interrupts it, and `glue` puts it back.
+    local text = glue(body)
 
     local lines = {}
     if title ~= nil then lines[#lines + 1] = title end
@@ -4587,6 +4685,49 @@ local HINT_BUTTON = {
     UIAccept = "A", UICancel = "B", UICreate = "X", ContextMenu = "X", UIMessageBoxY = "Y",
 }
 
+--- Does this screen ask for `UIShowInfo` itself?
+---
+--- The game declares where the button belongs, so the layer follows the declaration instead
+--- of keeping a list of screens. A screen that wants it puts a button on the strip with
+--- `BoundEvent="UIShowInfo"` and `Command="ls:UIWidget.ToggleTooltipOnUIElementCommand"`,
+--- pointed at the focused element - character creation does it twice in `CCLib_c.xaml`, and
+--- twenty XAML files do it altogether. That is the game saying "here, this button means tell
+--- me about the selected thing", which is the same question the details key answers.
+---
+--- Where the screen does not ask for it, the button is left alone and does whatever the game
+--- does with it. Out in the world that is `ShowWorldTooltips`, the highlight of everything
+--- interactable nearby, and §F13 records taking that away as a real loss.
+---
+--- Names are not matched: the button is `ToggleTooltips` in character creation, `TooltipBtn`
+--- on one screen, `SplitScreenDetailsBtn` on another. Only the event is stable.
+---
+--- Run once per screen, not per press. Inside an input handler the property reads this needs
+--- are degraded and every node looks like it carries nothing (§9 rule 2), so the answer is
+--- worked out on the tick that notices the screen and remembered until the screen changes.
+--- Running out of budget answers "no", which leaves the button with the game - the safe way
+--- round for a guess.
+local function showInfoBound(node)
+    local found, budget, seen = false, 4000, {}
+    local function rec(o, d)
+        if o == nil or found or budget <= 0 or d > 14 then return end
+        -- The visual and logical trees overlap, so without this the same branch is walked
+        -- over and over and the budget is gone long before the button strip. Character
+        -- creation is 2147 nodes and hides `ToggleTooltips` at depth 9.
+        local id = tostring(o)
+        if seen[id] then return end
+        seen[id] = true
+        budget = budget - 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        if str(p.BoundEvent) == "UIShowInfo" then found = true return end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], d + 1) end
+    end
+    rec(node, 0)
+    return found
+end
+M.showInfoBound = showInfoBound
+
 --- The visible hints, as "button — what it does".
 ---
 --- Not on every pass: the bar is a few hundred nodes and the answer only changes when the
@@ -6993,7 +7134,7 @@ local function readerTick()
     if tip == nil then
         M.lastTip = nil
     else
-        local joined = table.concat(visibleScan(tip, 600, 40).texts, ". ")
+        local joined = table.concat(tooltipLines(tip), ". ")
         if joined ~= "" and joined ~= M.lastTip then
             M.lastTip = joined
             _P("[pad] tooltip: " .. joined)
@@ -7193,6 +7334,8 @@ local function readerTick()
             if M.blank == 5 and M.lastScreen ~= "<none>" then
                 M.lastScreen, M.lastFocus = "<none>", nil
                 M.lines, M.cursor, M.linesFrom = {}, 0, "screen"
+                -- Nothing to ask about, so the button goes back to the game.
+                M.showInfo = false
                 _P("[pad] no readable screen")
                 say(T"This screen cannot be read")
             end
@@ -7214,6 +7357,7 @@ local function readerTick()
         if a.name ~= M.lastScreen then
             M.lastScreen, M.lastFocus = a.name, nil
             M.lines, M.cursor, M.linesFrom = M.linesOf(a), 0, "screen"
+            M.showInfo = showInfoBound(a.node)
             M.chainMisses = M.chainMisses + 1
             _P("[pad] screen -> " .. tostring(a.name) .. " (" .. a.nodes .. " nodes, " ..
                #a.texts .. " strings, no focus, " .. math.floor(M.cost / 1000) .. " ms)")
@@ -7251,8 +7395,10 @@ local function readerTick()
         -- that happens to claim focus is a handful. Measured once per screen - it is the
         -- expensive scan above - and reused until the screen changes.
         M.screenBig = (#info.texts >= 8)
+        M.showInfo = showInfoBound(widget.node)
         _P("[pad] screen -> " .. tostring(widget.name) .. " (" .. info.nodes ..
-           " nodes, " .. #info.texts .. " strings)")
+           " nodes, " .. #info.texts .. " strings, showInfo=" ..
+           tostring(M.showInfo) .. ")")
         pend(screenTitle({ name = widget.name, node = widget.node, texts = info.texts }))
         dumpStructure(widget)
     end
