@@ -141,6 +141,32 @@ end
 M.BUTTONS = {}                  -- deliberately empty; see above
 M.REVIEW_BUTTONS = {}
 
+-- What the pad takes, and only where the screen itself asked for it.
+--
+-- `RightStick` carries `UIShowInfo`, and the game wires that to
+-- `ToggleTooltipOnUIElementCommand` against the focused element - "show me the tooltip for
+-- the thing that is selected", which is the same question the details key answers. So on a
+-- screen that asks for it the layer answers instead, out loud.
+--
+-- The condition is `showInfoBound`, not "a screen is up": the same button is
+-- `ShowWorldTooltips` in the world, the highlight of everything interactable nearby, and
+-- §F13 records taking that away as a real loss. Where the screen does not declare
+-- `UIShowInfo`, the press is left alone and the game does whatever it does.
+--
+-- One button and not two, because a second press walks the answer instead of repeating it.
+-- The d-pad is deliberately not taken: on a screen it is the screen's own navigation, and in
+-- the world it is `PrevObject`/`NextObject` and the rest panel - which is the collision that
+-- reverted the first attempt at a pad review mode.
+--
+-- The name is `RightStick` and not `RightStickPress`: that is what this runtime reports, the
+-- same way Delete arrives as DEL (see M.KEYS). `padName` still tests for the long spelling
+-- and so has no word for this button - worth fixing, but not from here.
+M.SCREEN_BUTTONS = { RightStick = "detailsStep" }
+
+-- Whether the screen now up declares `UIShowInfo`. Worked out once per screen by the tick;
+-- never inside the input handler, where the reads it needs are degraded (§9 rule 2).
+M.showInfo = false
+
 M.review = false
 
 -- The left stick is the stop button.
@@ -227,6 +253,7 @@ local function onPad(eventName)
 
         local cmd = M.BUTTONS[name]
         if cmd == nil and M.review then cmd = M.REVIEW_BUTTONS[name] end
+        if cmd == nil and M.showInfo then cmd = M.SCREEN_BUTTONS[name] end
         if cmd ~= nil then
             -- Suppression is the one thing that cannot be deferred a frame.
             soft(function() e:PreventAction() end)
@@ -925,6 +952,22 @@ local function perform(cmd)
         if nav ~= nil then nav.step(1) else refreshLines() sayLine(1) end
     elseif cmd == "prev" then
         if nav ~= nil then nav.step(-1) else refreshLines() sayLine(-1) end
+    elseif cmd == "detailsStep" then
+        -- The details key, and then the way through them, on one button.
+        --
+        -- A pad has no PageDown, and a player holding one has no hand free for the keyboard.
+        -- So the second press means "and then?" rather than "say that again": the first reads
+        -- the details and puts them under the cursor, every press after that walks a line.
+        --
+        -- It wraps instead of stopping at the end. Stopping is silence, and silence on a pad
+        -- cannot be told apart from a button that never registered - the one failure mode this
+        -- layer has hit most often.
+        if M.linesFrom == "details" and #M.lines > 0 then
+            if M.cursor >= #M.lines then M.cursor = 0 end
+            sayLine(1)
+        else
+            perform("details")
+        end
     elseif cmd == "probe" then M.probeSelection("chord")
     end
 end
@@ -4584,6 +4627,49 @@ local HINT_BUTTON = {
     UIAccept = "A", UICancel = "B", UICreate = "X", ContextMenu = "X", UIMessageBoxY = "Y",
 }
 
+--- Does this screen ask for `UIShowInfo` itself?
+---
+--- The game declares where the button belongs, so the layer follows the declaration instead
+--- of keeping a list of screens. A screen that wants it puts a button on the strip with
+--- `BoundEvent="UIShowInfo"` and `Command="ls:UIWidget.ToggleTooltipOnUIElementCommand"`,
+--- pointed at the focused element - character creation does it twice in `CCLib_c.xaml`, and
+--- twenty XAML files do it altogether. That is the game saying "here, this button means tell
+--- me about the selected thing", which is the same question the details key answers.
+---
+--- Where the screen does not ask for it, the button is left alone and does whatever the game
+--- does with it. Out in the world that is `ShowWorldTooltips`, the highlight of everything
+--- interactable nearby, and §F13 records taking that away as a real loss.
+---
+--- Names are not matched: the button is `ToggleTooltips` in character creation, `TooltipBtn`
+--- on one screen, `SplitScreenDetailsBtn` on another. Only the event is stable.
+---
+--- Run once per screen, not per press. Inside an input handler the property reads this needs
+--- are degraded and every node looks like it carries nothing (§9 rule 2), so the answer is
+--- worked out on the tick that notices the screen and remembered until the screen changes.
+--- Running out of budget answers "no", which leaves the button with the game - the safe way
+--- round for a guess.
+local function showInfoBound(node)
+    local found, budget, seen = false, 4000, {}
+    local function rec(o, d)
+        if o == nil or found or budget <= 0 or d > 14 then return end
+        -- The visual and logical trees overlap, so without this the same branch is walked
+        -- over and over and the budget is gone long before the button strip. Character
+        -- creation is 2147 nodes and hides `ToggleTooltips` at depth 9.
+        local id = tostring(o)
+        if seen[id] then return end
+        seen[id] = true
+        budget = budget - 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        if str(p.BoundEvent) == "UIShowInfo" then found = true return end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], d + 1) end
+    end
+    rec(node, 0)
+    return found
+end
+M.showInfoBound = showInfoBound
+
 --- The visible hints, as "button — what it does".
 ---
 --- Not on every pass: the bar is a few hundred nodes and the answer only changes when the
@@ -7190,6 +7276,8 @@ local function readerTick()
             if M.blank == 5 and M.lastScreen ~= "<none>" then
                 M.lastScreen, M.lastFocus = "<none>", nil
                 M.lines, M.cursor, M.linesFrom = {}, 0, "screen"
+                -- Nothing to ask about, so the button goes back to the game.
+                M.showInfo = false
                 _P("[pad] no readable screen")
                 say(T"This screen cannot be read")
             end
@@ -7211,6 +7299,7 @@ local function readerTick()
         if a.name ~= M.lastScreen then
             M.lastScreen, M.lastFocus = a.name, nil
             M.lines, M.cursor, M.linesFrom = M.linesOf(a), 0, "screen"
+            M.showInfo = showInfoBound(a.node)
             M.chainMisses = M.chainMisses + 1
             _P("[pad] screen -> " .. tostring(a.name) .. " (" .. a.nodes .. " nodes, " ..
                #a.texts .. " strings, no focus, " .. math.floor(M.cost / 1000) .. " ms)")
@@ -7248,8 +7337,10 @@ local function readerTick()
         -- that happens to claim focus is a handful. Measured once per screen - it is the
         -- expensive scan above - and reused until the screen changes.
         M.screenBig = (#info.texts >= 8)
+        M.showInfo = showInfoBound(widget.node)
         _P("[pad] screen -> " .. tostring(widget.name) .. " (" .. info.nodes ..
-           " nodes, " .. #info.texts .. " strings)")
+           " nodes, " .. #info.texts .. " strings, showInfo=" ..
+           tostring(M.showInfo) .. ")")
         pend(screenTitle({ name = widget.name, node = widget.node, texts = info.texts }))
         dumpStructure(widget)
     end
