@@ -3862,6 +3862,47 @@ local function spellRefLine(rec, short)
 end
 M.spellRefLine = spellRefLine
 
+--- What a record says its thing is *for*, whichever of the two ways it says it.
+---
+--- The description arrives in two shapes and only one of them was being read. Most records
+--- keep a loca handle in a plain field, and `loca()` turns that into a sentence. A racial
+--- feature does not: measured on the elf tab of character creation, the row behind
+--- "Dunkelsicht" carries `Description` as an *object* with the sentence already translated on
+--- `.Text`, beside `NameCTS.Text` holding the name and `IsDescriptionMissing` saying whether
+--- there is one at all. Read as a handle it is userdata and comes back as nothing, which is
+--- why every racial trait announced itself as a bare name - "Dunkelsicht", "Feenblut",
+--- "Geübt mit Elfenwaffen" - with the sentence explaining it sitting one field away.
+---
+--- Both shapes here, so a caller asks once and does not care which kind of record it has.
+---
+--- The hole rule is `purpose`'s and is kept for `purpose`'s reason: `Description.Text` on
+--- Dunkelsicht is "Kann in der Dunkelheit bis zu [2] weit sehen", and `[2]` is filled in by
+--- the tooltip engine from parameters this layer cannot evaluate. "Kann in der Dunkelheit bis
+--- zu weit sehen" is worse than saying nothing, and the game's own tooltip - which does fill
+--- it in - is a press away.
+local function recordProse(rec, limit)
+    if type(rec) ~= "table" then return nil end
+    for _, field in ipairs({ "Description", "ExtraDescription", "Tooltip" }) do
+        local v = rec[field]
+        -- The object form first: its `.Text` is already in the player's language, so there is
+        -- no handle to look up and nothing to translate.
+        if type(v) == "userdata" then
+            v = soft(function() return v.Text end)
+        else
+            v = loca(str(v))
+        end
+        v = unmarkup(v)
+        if type(v) == "string" and v ~= "" and v ~= "nil"
+           and not v:find("^h%x") and not v:find("^ls::") and not v:find("^ResStr_")
+           and not v:find("%[%d+%]") then
+            local cap = limit or 220
+            return (#v > cap) and (v:sub(1, cap) .. "…") or v
+        end
+    end
+    return nil
+end
+M.recordProse = recordProse
+
 --- A row of this screen, whatever kind of row it is, from the fields the record carries.
 ---
 --- Deliberately dispatched on the fields present rather than on the view model's class. The
@@ -3938,15 +3979,7 @@ local function recordLine(rec, short)
     if ab ~= nil then parts[#parts + 1] = ab end
 
     if not short then
-        local why = nil
-        for _, field in ipairs({ "Description", "Tooltip", "ExtraDescription" }) do
-            local v = unmarkup(loca(str(rec[field])))
-            if type(v) == "string" and v ~= "" and v ~= "nil" and not v:find("^h%x")
-               and not v:find("^ls::") then
-                why = (#v > 220) and (v:sub(1, 220) .. "…") or v
-                break
-            end
-        end
+        local why = recordProse(rec)
         if why ~= nil then parts[#parts + 1] = why end
     end
     return table.concat(parts, ", ")
@@ -7957,6 +7990,17 @@ local function readerTick()
             -- caption would itself look like a change and every row would be said twice.
             dedup = tostring(caption) .. "|" .. value
             pendingCaption = caption
+            -- And what the thing under the cursor is for, where the row itself carries it.
+            -- The racial features are the case: a trait row reads as its bare name and the
+            -- sentence explaining it is on the record beside it, so "Feenblut" arrives
+            -- without the one fact a player needs to choose a race over another.
+            --
+            -- After the caption and only on a row that read as a name alone, because a row
+            -- that already said a caption and a value said what it had; and shorter than the
+            -- 220 the record reader allows, since this one lands on every step down the list
+            -- rather than on a key that asked for it.
+            local why = recordProse(dataBehind(focused), 160)
+            if why ~= nil and why ~= value then text = text .. ". " .. why end
         end
     end
     -- A row of a level-up screen or of the character panel carries no text at all - it is an
