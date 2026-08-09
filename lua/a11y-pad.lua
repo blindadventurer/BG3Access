@@ -3958,6 +3958,37 @@ local function rowFacts(rec, pool)
 end
 M.rowFacts = rowFacts
 
+--- Where a setting stands, when the setting is a bar rather than a list of words.
+---
+--- Ten of these sit on the appearance page - Reife, the two freckle counts, the vitiligo
+--- pigmentation, and every colour intensity - and they are the same control as the carousels
+--- around them with one difference that makes them unreadable: `AppearanceSliderCarousel`
+--- draws its value with a `Control` carrying `IsEnabled="False"` and `Focusable="False"`,
+--- from `SliderTemplate`. That is a picture of a bar. There is no text under it at all, so
+--- the walks that read every other row find the caption and stop, and the number the arrows
+--- are moving is never said. Measured: the row came out as "ListBox, Reife", which is a
+--- caption borrowed from the ListBoxItem above it and no value whatsoever.
+---
+--- The record says what the tree does not: `ListItemType` is `Slider`, with `Min`, `Max` and
+--- a live `Value` - live because the game hangs its own `AppearanceValueChanged` trigger off
+--- it. Captured across nine of them, all of them run 0..100 and the values seen were 0, 1,
+--- 40 and 100.
+---
+--- Said as a percentage of the control's own range rather than as the raw number. 0..100 is
+--- what this screen happens to use today; a range that is not that would make "40 of 100" a
+--- lie, and a share of the way along is true whatever the endpoints are.
+local function sliderPercent(rec)
+    if type(rec) ~= "table" or str(rec.ListItemType) ~= "Slider" then return nil end
+    local v = tonumber(str(rec.Value))
+    if v == nil then return nil end
+    local lo = tonumber(str(rec.Min)) or 0
+    local hi = tonumber(str(rec.Max)) or 100
+    if hi <= lo then return nil end
+    if v < lo then v = lo elseif v > hi then v = hi end
+    return math.floor((v - lo) / (hi - lo) * 100 + 0.5)
+end
+M.sliderPercent = sliderPercent
+
 --- What the focused row of a level-up screen is, name and place in its list.
 ---
 --- Returned as two values: the line to say, and a key that changes whenever the cursor moves.
@@ -7676,6 +7707,31 @@ local function readerTick()
     -- playthrough name, but not that it is a group, whether it is open, or which of them it
     -- is. Those come from the row it sits in, so the focused path is walked first.
     if text == nil and str(fp.Name) == "ExpanderButton" then focusChain(widget.node) end
+
+    -- A setting whose value is a picture of a bar. Ahead of both walks below, because neither
+    -- can win here: the first wants two strings out of the subtree and this row has one, and
+    -- the second then takes the row's own caption for a value and borrows "ListBox" from the
+    -- container above it for a caption. See `sliderPercent` for what the record carries.
+    --
+    -- The caption is said once, for the same reason the walk below says it once: holding the
+    -- arrow moves the value several times a second, and "Reife, 41 percent. Reife, 42
+    -- percent." buries the only part that changed. Moving to another setting brings it back.
+    if text == nil and str(fp.Name) == "base" then
+        local pct = sliderPercent(dataBehind(focused))
+        if pct ~= nil then
+            local caption = A.collectText(focused, 60, 8)[1]
+            local value = tostring(pct) .. T" percent"
+            if caption ~= nil and caption ~= M.saidCaption then
+                text = caption .. ", " .. value
+            else
+                text = value
+            end
+            -- What was read and not what was said, so that dropping the caption is not itself
+            -- a change - the same trap the walk below documents.
+            dedup = tostring(caption) .. "|" .. value
+            pendingCaption = caption
+        end
+    end
 
     -- Character creation is a column of spinners: a caption, then a control holding the
     -- current value between two arrows. The focused element is the spinner, so on its own
