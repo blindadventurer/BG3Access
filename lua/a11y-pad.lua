@@ -3862,6 +3862,134 @@ local function spellRefLine(rec, short)
 end
 M.spellRefLine = spellRefLine
 
+--- Every passive the game knows, by the name it shows the player.
+---
+--- The way back from a row to the rulebook. A feature row carries its name already translated
+--- and no identifier at all - `TypeId` is empty and `ShortName` is an unset handle - so the
+--- name is the only thing both halves have in common. Matched through `loca` on the stats
+--- side rather than against English text, so a German screen matches German names and the
+--- index is right in all fifteen languages.
+---
+--- Built once, on the first description that needs it, and kept. That is `spellByName`'s
+--- bargain and it is the same one: a walk of every entry is not something to do on a tick, and
+--- the answer never changes while the game runs.
+---
+--- First writer wins on a collision, which is a real if rare risk - two passives may show the
+--- same name - and the cost of getting it wrong is one sentence describing the wrong thing.
+--- Accepted because the alternative is no sentence at all, and because the name is the only
+--- key on offer.
+local function passiveByName()
+    if M.passiveIndex ~= nil then return M.passiveIndex end
+    local by = {}
+    local ids = soft(Ext.Stats.GetStats, "PassiveData")
+    local n = (ids ~= nil) and (tonumber(soft(function() return #ids end)) or 0) or 0
+    for i = 1, n do
+        local id = soft(function() return ids[i] end)
+        local e = (id ~= nil) and soft(Ext.Stats.Get, id) or nil
+        local h = (e ~= nil) and soft(function() return e.DisplayName end) or nil
+        if type(h) == "string" and h ~= "" then
+            local nm = loca(h:match("^([^;]+)") or h)
+            if type(nm) == "string" and nm ~= "" and not nm:find("^h%x") and by[nm] == nil then
+                by[nm] = id
+            end
+        end
+    end
+    M.passiveIndex = by
+    _P("[pad] passives indexed: " .. n)
+    return by
+end
+M.passivesByName = passiveByName
+
+--- What one entry of `DescriptionParams` comes to, in words.
+---
+--- These are the arguments the tooltip engine substitutes for `[1]`, `[2]` and so on, and the
+--- vocabulary is far smaller than it looks. Counted over the 423 passives in Shared: 87 carry
+--- parameters at all, and between them they use five function forms and a scattering of plain
+--- numbers and dice. So this is not an expression evaluator and does not pretend to be - it
+--- knows the forms the game actually writes and says so when it meets one it does not.
+---
+--- `nil` is the honest answer for the rest. `LevelMapValue(RageDamage)` is a table lookup
+--- against the character's level, which this layer has no way to perform, and a sentence with
+--- a guess in it is worse than one that was never said.
+local function paramWord(p)
+    if type(p) ~= "string" then return nil end
+    p = p:gsub("^%s+", ""):gsub("%s+$", "")
+    if p == "" then return nil end
+
+    local d = p:match("^Distance%(([%d%.]+)%)$")
+    if d ~= nil then return math.floor(tonumber(d) + 0.5) .. T" m" end
+
+    local hp = p:match("^RegainHitPoints%(([^%)]+)%)$")
+            or p:match("^GainTemporaryHitPoints%(([^%)]+)%)$")
+    if hp ~= nil then return (hp:gsub("%s+", "")) end
+
+    -- Through the reader the spell facts already use, so "1d6 Feuer" is worded the same
+    -- wherever it is met and the dice letter follows the language.
+    if p:find("^DealDamage%(") then return damageWords(p) end
+
+    -- A number or a roll, written through unchanged: that is what the tooltip engine does
+    -- with it too.
+    if p:match("^[%d%.]+$") or p:match("^%d*d%d+[%d%+%-d]*$") then return p end
+    return nil
+end
+M.paramWord = paramWord
+
+--- The rulebook's own description of a passive, with its holes filled in.
+---
+--- The row's description and the stats entry's are two different sentences - measured on
+--- Superior Darkvision, the row says "Kann in der Dunkelheit bis zu [2] weit sehen" and the
+--- entry says "Du kannst in der Dunkelheit bis zu [1] sehen" - so the row's text cannot be
+--- filled from the entry's parameters: the numbering does not line up and nothing says how it
+--- would. The entry is taken whole instead, text and parameters together, which is the one
+--- pairing that is certainly consistent.
+---
+--- All or nothing. A description with one hole left in it is the case the layer already
+--- refuses to say, and filling three of four holes does not make it sayable.
+local function filledDescription(id)
+    local e = soft(Ext.Stats.Get, id)
+    if e == nil then return nil end
+    local text = unmarkup(loca(str(soft(function() return e.Description end))))
+    if type(text) ~= "string" or text == "" or text:find("^h%x") then return nil end
+    if not text:find("%[%d+%]") then return text end
+
+    local params, raw = {}, str(soft(function() return e.DescriptionParams end))
+    if type(raw) == "string" and raw ~= "nil" then
+        for part in raw:gmatch("[^;]+") do params[#params + 1] = part end
+    end
+
+    local missing = false
+    local filled = text:gsub("%[(%d+)%]", function(n)
+        local w = paramWord(params[tonumber(n)])
+        if w == nil then missing = true return "" end
+        return w
+    end)
+    if missing then return nil end
+    return (filled:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+M.filledDescription = filledDescription
+
+--- The name a record shows the player, whichever way it keeps it.
+---
+--- Same split as the description below: some models keep a loca handle in a plain field and
+--- the feature rows keep an object with the translated name on `.Text`.
+local function recordName(rec)
+    if type(rec) ~= "table" then return nil end
+    for _, field in ipairs({ "NameCTS", "Name", "Title", "DisplayName", "Label" }) do
+        local v = rec[field]
+        if type(v) == "userdata" then
+            v = soft(function() return v.Text end)
+        else
+            v = loca(str(v))
+        end
+        if type(v) == "string" and v ~= "" and v ~= "nil" and not v:find("^h%x")
+           and not v:find("^ls::") and not v:find("^ResStr_") then
+            return v
+        end
+    end
+    return nil
+end
+M.recordName = recordName
+
 --- What a record says its thing is *for*, whichever of the two ways it says it.
 ---
 --- The description arrives in two shapes and only one of them was being read. Most records
@@ -3875,13 +4003,24 @@ M.spellRefLine = spellRefLine
 ---
 --- Both shapes here, so a caller asks once and does not care which kind of record it has.
 ---
---- The hole rule is `purpose`'s and is kept for `purpose`'s reason: `Description.Text` on
---- Dunkelsicht is "Kann in der Dunkelheit bis zu [2] weit sehen", and `[2]` is filled in by
---- the tooltip engine from parameters this layer cannot evaluate. "Kann in der Dunkelheit bis
---- zu weit sehen" is worse than saying nothing, and the game's own tooltip - which does fill
---- it in - is a press away.
+--- A sentence with a hole in it is still not said - but it is no longer the end of the road.
+--- `Description.Text` on Superior Darkvision is "Kann in der Dunkelheit bis zu [2] weit
+--- sehen", and `[2]` is a number the tooltip engine substitutes and the row does not carry.
+--- Saying it with the hole closed up - "bis zu weit sehen" - is worse than silence, and that
+--- was the whole of the answer until now: every passive that quotes a number said nothing,
+--- which is most of the ones worth hearing.
+---
+--- The number is not lost, it is one table away. `Ext.Stats` has the same passive with its own
+--- description and the parameters that fill it, so the row is matched back to the rulebook by
+--- name and the rulebook's sentence is said instead. Where that fails too, the silence stands.
 local function recordProse(rec, limit)
     if type(rec) ~= "table" then return nil end
+    local cap = limit or 220
+    local function fits(v)
+        return (#v > cap) and (v:sub(1, cap) .. "…") or v
+    end
+
+    local holed = false
     for _, field in ipairs({ "Description", "ExtraDescription", "Tooltip" }) do
         local v = rec[field]
         -- The object form first: its `.Text` is already in the player's language, so there is
@@ -3893,13 +4032,22 @@ local function recordProse(rec, limit)
         end
         v = unmarkup(v)
         if type(v) == "string" and v ~= "" and v ~= "nil"
-           and not v:find("^h%x") and not v:find("^ls::") and not v:find("^ResStr_")
-           and not v:find("%[%d+%]") then
-            local cap = limit or 220
-            return (#v > cap) and (v:sub(1, cap) .. "…") or v
+           and not v:find("^h%x") and not v:find("^ls::") and not v:find("^ResStr_") then
+            if not v:find("%[%d+%]") then return fits(v) end
+            -- Worth going to the rulebook for. A record with no description at all is not:
+            -- there is nothing to be missing.
+            holed = true
         end
     end
-    return nil
+    if not holed then return nil end
+
+    local name = recordName(rec)
+    if name == nil then return nil end
+    local id = passiveByName()[name]
+    if id == nil then return nil end
+    local filled = filledDescription(id)
+    if filled == nil then return nil end
+    return fits(filled)
 end
 M.recordProse = recordProse
 
@@ -3955,15 +4103,7 @@ local function recordLine(rec, short)
     -- Everything else that has a name: passives, feats, skills, classes, subclasses. The
     -- record's own name field is a handle, and which field it is depends on the model, so
     -- the first one that translates wins.
-    local name = nil
-    for _, field in ipairs({ "Name", "Title", "DisplayName", "Label" }) do
-        local v = loca(str(rec[field]))
-        if type(v) == "string" and v ~= "" and v ~= "nil" and not v:find("^h%x")
-           and not v:find("^ls::") and not v:find("^ResStr_") then
-            name = v
-            break
-        end
-    end
+    local name = recordName(rec)
     if name == nil then return nil end
     parts[#parts + 1] = name
 
