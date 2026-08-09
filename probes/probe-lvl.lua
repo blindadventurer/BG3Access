@@ -260,9 +260,11 @@ end
 --- all - the markup gives it an icon and a focus frame and nothing else. Its name is in the
 --- record it is bound to, so this reads the chain both ways: the text under the focused
 --- node, and the record beside it unfolded flat.
-function W.focus()
-    local node = screenNode()
-    if node == nil then P("no visible " .. SCREEN) return nil end
+--- Takes a screen name for the same reason `tree` and `records` do: character creation is
+--- built from the same view models as level-up, so every question asked here is asked of both.
+function W.focus(want)
+    local node = screenNode(want)
+    if node == nil then P("no visible " .. tostring(want or SCREEN)) return nil end
     -- focusChain hands back the focused node; the ancestry it walked through is left in
     -- Pad.focusPath, and that is the part worth reading here.
     local leaf = soft(Pad.focusChain, node)
@@ -296,12 +298,62 @@ function W.focus()
         end
         local t = soft(A.collectText, o, 40, 8)
         if type(t) == "table" and #t > 0 then step.under = table.concat(t, " | ") end
+        -- The same walk with the brakes off. What the reader says comes from `under`; the
+        -- difference between the two is the answer to "is this silent because the text is
+        -- absent or because the budget stops short of it", which is a different fix each way.
+        local deep = soft(A.collectText, o, 400, 14)
+        if type(deep) == "table" and #deep > (type(t) == "table" and #t or 0) then
+            step.deep = table.concat(deep, " | ")
+        end
         out[#out + 1] = step
         P(i .. ". " .. cls .. " " .. str(p.Name) .. (step.focused and " FOCUSED" or "") ..
           (step.under and ("  under=" .. step.under) or "") ..
+          (step.deep and ("  deep=" .. step.deep) or "") ..
           (step.record and "  +record" or ""))
     end
-    A.write("lvl_focus", out)
+    A.write((want and (str(want) .. "_focus")) or "lvl_focus", out)
+    return out
+end
+
+--- The screen's own view model, flat.
+---
+--- `levelUpTodo` reads the screen's record for `UnusedAbilityPoints`, the skill groups and
+--- `IsLevelUpComplete`, and `M.LEVELUP_SCREENS` decides which screens it runs on. Character
+--- creation is not on that list, and the markup says it is built from the same view model:
+--- `CharacterCreation_c.xaml` binds `UsedAbilityPoints`, `TotalAbilityPoints`,
+--- `RaceProgressionDetails.AbilityBonusSelection` and `DummyCharacter.Stats.Abilities`, and
+--- `CharacterRespec_c.xaml` - which *is* on the list - binds the same names.
+---
+--- So the question is whether the fields are really there under a different screen name, and
+--- that is one call rather than a guess. Two levels deep, because `AbilityBonusSelection` and
+--- `Stats.Abilities` are collections and their shape is the point.
+function W.vm(want)
+    local node = screenNode(want)
+    if node == nil then P("no visible " .. tostring(want or SCREEN)) return nil end
+
+    local rec = soft(Pad.dataOf, node)
+    if type(rec) ~= "table" then P("no record on " .. tostring(want or SCREEN)) return nil end
+
+    local out = {}
+    for k, v in pairs(rec) do
+        local val = value(v)
+        if val ~= nil then out[tostring(k)] = val
+        elseif type(v) == "userdata" then flat(v, tostring(k), out, 1)
+        else out[tostring(k)] = "<" .. type(v) .. ">" end
+    end
+
+    -- The names the reader would have to find, called out rather than left in an alphabetical
+    -- wall of two hundred keys.
+    for _, k in ipairs({ "UnusedAbilityPoints", "UsedAbilityPoints", "TotalAbilityPoints",
+                         "CanUseRecommendedAbilities", "CanResetAbilities",
+                         "IsLevelUpComplete", "LevelUpStep" }) do
+        P("  " .. k .. " = " .. str(out[k]))
+    end
+
+    local n = 0
+    for _ in pairs(out) do n = n + 1 end
+    P("record on " .. tostring(want or SCREEN) .. ": " .. n .. " keys")
+    A.write((want and (str(want) .. "_vm")) or "lvl_vm", out)
     return out
 end
 
