@@ -239,8 +239,15 @@ local function onPad(eventName)
         -- The bumpers are how tabs are switched, so a press means the list under the cursor
         -- is about to be a different one, its length has to be counted again, and the tab
         -- itself - the thing the press was for - has to be read and said.
+        --
+        -- And a tab the game settles by moving the cursor for you is still a tab the player
+        -- only asked the name of. `tabTurned` says the last thing they did was turn the page,
+        -- so the row the game parks them on is taken as read rather than read out; the next
+        -- press of their own clears it and the cursor speaks again.
         if name == "LeftShoulder" or name == "RightShoulder" then
-            M.listDirty, M.tabDirty = true, true
+            M.listDirty, M.tabDirty, M.tabTurned = true, true, true
+        else
+            M.tabTurned = nil
         end
 
         if M.unknown[name] == nil and eventName == "ControllerButtonInput" then
@@ -3453,6 +3460,33 @@ local ABILITY_RU = {
 M.LEVELUP_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
     CharacterRespec_c = true, CharacterFullRespec_c = true,
+    -- Character creation is the same machine wearing tabs. Thirteen of them are static and
+    -- read fine; the ones that do not are built at runtime, one per selector the character's
+    -- class and race grant, out of three strips - subTabsSpellsList, subTabsPassivesList and
+    -- subTabsEquipmentList. A Wizard raises two spell selectors, a Warlock a different set,
+    -- which is why the tabs between the class and the spellbook change with the character and
+    -- why a bumper pressed there landed on nothing at all.
+    --
+    -- They could not have been read as tabs. The whole of the tab item is
+    --
+    --     <DataTemplate x:Key="gameplayTabSpellSelectorTemplate" DataType="ls:VMSpellSelector">
+    --       <Image x:Name="dot" Style="{StaticResource tabDotStyle}">
+    --
+    -- one picture and not a word, so tabItems drops it; and selecting one sets
+    -- gameplayTabs.SelectedIndex to -1, so the strip reports nothing selected either. That is
+    -- the level-up sequence's behaviour exactly, and the answer is the same one: the trigger
+    -- that empties the strip also hands the selector to gameplaySubPanel as its DataContext,
+    -- so levelUpStep finds a VMSpellSelector where it always looks and names the step off its
+    -- own record.
+    --
+    -- Which is also why nothing here needs a fallback to gameplayPanel. On the static tabs the
+    -- sub-panel is genuinely empty and levelUpStep returns nil, quietly and correctly; it has
+    -- something to say on exactly the tabs that had nothing.
+    --
+    -- Read out of Public/Game/GUI/Library/CCLib_c.xaml in Game.pak, where the panels of this
+    -- screen actually live - CharacterCreation_c.xaml is the shell and names almost none of
+    -- them, which is why walking the live tree found lists the page file has never heard of.
+    CharacterCreation_c = true, CharacterCreation = true,
 }
 
 M.spellByName = nil     -- loca handle of a spell's name -> its stats id
@@ -3875,6 +3909,12 @@ function M.levelUpTick(widget)
     -- The step changed under the cursor, so whatever the cursor is on has to be said again
     -- even if it happens to read the same as the last step's first row.
     M.lastFocus = nil
+    -- And said at all. Turning a tab suppresses the row the game parks the cursor on, because
+    -- on a tab that names itself that row is one utterance too many. A step is the opposite
+    -- case: it names the panel and not what is under the cursor, so the row is the other half
+    -- of the answer and belongs in the same breath - "Hochelf-Zaubertrick, chosen 1 of 1" and
+    -- then the cantrip the cursor is actually on, rather than a name and silence.
+    M.tabTurned = nil
     return true
 end
 
@@ -3931,6 +3971,13 @@ end
 -- The lists a level-up panel is made of, and what to call each of them. The panel labels its
 -- own sections in text ("Выбрано", "Доступно"), but those are separate nodes several levels
 -- from the list they belong to, so a list read on its own would arrive unlabelled.
+--
+-- Taken from the markup rather than from what a session happened to show, because a list only
+-- appears when something grants it and a table built by walking into screens is a table of
+-- whatever was played. Every ItemsControl in `Mods/MainUI/GUI/Pages/CharacterLevelUp_c.xaml`
+-- is here now; the three `subclassProgression*` were the ones missing, and they belong to a
+-- subclass that grants on level - Circle of the Land, Battle Master - so the list nobody had
+-- seen was the one a second subclass feature draws itself from.
 local LEVELUP_LISTS = {
     chosenSpells = T"Chosen", availableSpells = T"Available",
     availableSpellsByLevel = T"Available", classPassiveActions = T"Actions",
@@ -3938,6 +3985,8 @@ local LEVELUP_LISTS = {
     classProgressionActions = T"Actions", classProgressionCantrips = T"Cantrips",
     classProgressionSpells = T"Spells", subclassPassiveActions = T"Actions",
     subclassPassiveCantrips = T"Cantrips", subclassPassiveSpells = T"Spells",
+    subclassProgressionActions = T"Actions", subclassProgressionCantrips = T"Cantrips",
+    subclassProgressionSpells = T"Spells",
     featureSpells = T"Features", subRaceFeatureSpells = T"Features",
 }
 
@@ -4231,6 +4280,15 @@ M.RECORD_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
     CharacterRespec_c = true, CharacterFullRespec_c = true,
     CharacterPanel_c = true, CharacterPanel = true,
+    -- Character creation picks the first spells a character will ever have, and it picked them
+    -- in silence. It builds that page out of the same controls a level-up does: the focus lands
+    -- on `spellButton` inside an `ItemsControl chosenSpells`, which is the ancestry `rowAt` was
+    -- written against, one screen earlier in the game than anybody thought to look.
+    --
+    -- The rest of the screen is untouched, and not by care taken here - every other tab focuses
+    -- a control named `base` that says its own value, so `text` is never nil on them and the
+    -- record reader is never reached. Only the spell grid ever asks.
+    CharacterCreation_c = true, CharacterCreation = true,
 }
 
 local RARITY_RU = {
@@ -7383,16 +7441,29 @@ local function readerTick()
     if text == nil and M.RECORD_SCREENS[str(widget.name)] then
         local line, key, section = M.levelUpFocus(widget.node, focused)
         if line ~= nil then
-            text = line
             -- Two empty slots read the same and are not the same slot, so the key carries
             -- the position where the wording does not.
             dedup = key
-            -- Crossing from a bag onto the body, or from one party member's bag to another,
-            -- is invisible in the rows: a breastplate reads the same in either place. Said
-            -- once on the crossing, ahead of the row it landed on.
-            if section ~= nil and section ~= M.lastSection then
-                M.lastSection = section
-                pend(section)
+            -- Turning a tab clears lastFocus, so that the new column names itself even when it
+            -- happens to read like the old one. On character creation that had a second effect
+            -- nobody wanted: several of its tabs carry the spells a choice already granted, the
+            -- game settles the cursor onto one of them a beat after the tab arrives, and a
+            -- bumper press came out as the tab and then a spell - two answers to a question
+            -- that was only "where am I now". The row is taken as read here and said the moment
+            -- the player moves onto it themselves.
+            if not M.tabTurned then
+                text = line
+                -- Crossing from a bag onto the body, or from one party member's bag to another,
+                -- is invisible in the rows: a breastplate reads the same in either place. Said
+                -- once on the crossing, ahead of the row it landed on.
+                if section ~= nil and section ~= M.lastSection then
+                    M.lastSection = section
+                    pend(section)
+                end
+            else
+                -- Silent, but not unnoticed: the section is where the cursor now is, and
+                -- letting it go stale would announce the crossing on the next move instead.
+                M.lastSection = section or M.lastSection
             end
         end
     end
