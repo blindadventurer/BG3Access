@@ -52,7 +52,10 @@ local LOG  = "A11y/focus_log.txt"
 -- wiped by a save load and took this module with it". Its name is the -Beat argument there.
 local BEAT = "A11y/focus_beat.txt"
 
-W.LINE_CAP = 4000       -- the log is rewritten whole; this is what keeps that write small
+-- The log is rewritten whole, so this is what keeps that write small - but 4000 was far too
+-- small: one pass over the ability tab filled it and pushed the walk in that got there off
+-- the front. A block is ~25 lines, so this holds roughly 800 of them, a whole session.
+W.LINE_CAP = 20000
 W.EVERY = 6             -- ticks between passes, i.e. ~5 Hz, the rate the reader polls at
 W.CHAIN_MAX = 12
 W.DEEP = { 400, 14 }    -- "everything there"
@@ -76,7 +79,17 @@ local function now()
 end
 
 local function save()
-    while #W.lines > W.LINE_CAP do table.remove(W.lines, 1) end
+    -- Trimming moves every line down, and `W.saidAt` is an index into this same table waiting
+    -- to be filled in on the next pass. Left uncorrected it would rewrite whatever line had
+    -- slid into that slot - a `rec.` line in the middle of an unrelated block.
+    local over = #W.lines - W.LINE_CAP
+    if over > 0 then
+        for _ = 1, over do table.remove(W.lines, 1) end
+        if W.saidAt ~= nil then
+            W.saidAt = W.saidAt - over
+            if W.saidAt < 1 then W.saidAt = nil end
+        end
+    end
     soft(Ext.IO.SaveFile, LOG, table.concat(W.lines, "\n"))
 end
 
@@ -145,8 +158,13 @@ local function block(a, focused)
 
     put("")
     put("=== " .. now() .. "s  " .. str(a.name) .. "  [" .. cls .. " " .. str(p.Name) .. "]")
-    -- First, because it is the thing being judged. Everything under it is the evidence.
-    put("said : " .. str(Pad.lastSaid))
+    -- A placeholder, filled in by the flush below once the layer has had a pass to speak.
+    -- Read at this instant it is the *previous* element's sentence: this probe notices the
+    -- focus change on the same tick the reader does, and there is no ordering between two
+    -- Tick subscribers. The first capture had every block reporting the line before it, which
+    -- is worse than useless when the whole point is to judge what was said about this row.
+    W.saidAt = #W.lines + 1
+    put("said : ...")
     put("near : " .. near)
     if deep ~= near then
         put("DEEP : " .. deep)
@@ -229,6 +247,14 @@ function W.tick()
     if W.ticks % 30 == 0 then soft(Ext.IO.SaveFile, BEAT, tostring(now())) end
     if W.ticks % W.EVERY ~= 0 then return end
 
+    -- One pass later, the reader has spoken about the block written last time. Fill its
+    -- placeholder in now, while the sentence still belongs to that element.
+    if W.saidAt ~= nil and W.lines[W.saidAt] == "said : ..." then
+        W.lines[W.saidAt] = "said : " .. str(Pad.lastSaid)
+        W.saidAt = nil
+        save()
+    end
+
     -- `Pad.active` is what the layer uses to decide which screen is in front of the player,
     -- and it is the wrong tool here: it scans up to 4000 nodes for the screen's text, and
     -- running that five times a second beside the layer's own pass would be felt in the game
@@ -270,7 +296,8 @@ end
 function W.start(base)
     W.stop()
     W.base = tonumber(base) or 0
-    W.t0, W.sig, W.screen = nil, nil, nil
+    -- saidAt indexes the previous run's line table and means nothing against the reloaded one.
+    W.t0, W.sig, W.screen, W.saidAt = nil, nil, nil, nil
     W.lines = loadLog()
     W.ticks, W.blocks = 0, 0
     put("")
