@@ -239,8 +239,15 @@ local function onPad(eventName)
         -- The bumpers are how tabs are switched, so a press means the list under the cursor
         -- is about to be a different one, its length has to be counted again, and the tab
         -- itself - the thing the press was for - has to be read and said.
+        --
+        -- And a tab the game settles by moving the cursor for you is still a tab the player
+        -- only asked the name of. `tabTurned` says the last thing they did was turn the page,
+        -- so the row the game parks them on is taken as read rather than read out; the next
+        -- press of their own clears it and the cursor speaks again.
         if name == "LeftShoulder" or name == "RightShoulder" then
-            M.listDirty, M.tabDirty = true, true
+            M.listDirty, M.tabDirty, M.tabTurned = true, true, true
+        else
+            M.tabTurned = nil
         end
 
         if M.unknown[name] == nil and eventName == "ControllerButtonInput" then
@@ -4231,6 +4238,15 @@ M.RECORD_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
     CharacterRespec_c = true, CharacterFullRespec_c = true,
     CharacterPanel_c = true, CharacterPanel = true,
+    -- Character creation picks the first spells a character will ever have, and it picked them
+    -- in silence. It builds that page out of the same controls a level-up does: the focus lands
+    -- on `spellButton` inside an `ItemsControl chosenSpells`, which is the ancestry `rowAt` was
+    -- written against, one screen earlier in the game than anybody thought to look.
+    --
+    -- The rest of the screen is untouched, and not by care taken here - every other tab focuses
+    -- a control named `base` that says its own value, so `text` is never nil on them and the
+    -- record reader is never reached. Only the spell grid ever asks.
+    CharacterCreation_c = true, CharacterCreation = true,
 }
 
 local RARITY_RU = {
@@ -7383,16 +7399,29 @@ local function readerTick()
     if text == nil and M.RECORD_SCREENS[str(widget.name)] then
         local line, key, section = M.levelUpFocus(widget.node, focused)
         if line ~= nil then
-            text = line
             -- Two empty slots read the same and are not the same slot, so the key carries
             -- the position where the wording does not.
             dedup = key
-            -- Crossing from a bag onto the body, or from one party member's bag to another,
-            -- is invisible in the rows: a breastplate reads the same in either place. Said
-            -- once on the crossing, ahead of the row it landed on.
-            if section ~= nil and section ~= M.lastSection then
-                M.lastSection = section
-                pend(section)
+            -- Turning a tab clears lastFocus, so that the new column names itself even when it
+            -- happens to read like the old one. On character creation that had a second effect
+            -- nobody wanted: several of its tabs carry the spells a choice already granted, the
+            -- game settles the cursor onto one of them a beat after the tab arrives, and a
+            -- bumper press came out as the tab and then a spell - two answers to a question
+            -- that was only "where am I now". The row is taken as read here and said the moment
+            -- the player moves onto it themselves.
+            if not M.tabTurned then
+                text = line
+                -- Crossing from a bag onto the body, or from one party member's bag to another,
+                -- is invisible in the rows: a breastplate reads the same in either place. Said
+                -- once on the crossing, ahead of the row it landed on.
+                if section ~= nil and section ~= M.lastSection then
+                    M.lastSection = section
+                    pend(section)
+                end
+            else
+                -- Silent, but not unnoticed: the section is where the cursor now is, and
+                -- letting it go stale would announce the crossing on the next move instead.
+                M.lastSection = section or M.lastSection
             end
         end
     end
