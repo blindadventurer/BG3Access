@@ -39,6 +39,30 @@ if ($GameDir) {
     Line "script extender" (Test-Path $se) $(if (Test-Path $se) {
         "bin\DWrite.dll, {0:yyyy-MM-dd}" -f (Get-Item $se).LastWriteTime
     } else { "missing - run install.bat, it offers to fetch it" })
+
+    # 0a. the one setting that makes every line below this page a lie.
+    #
+    # Measured 2026-08-09, Patch 8, extender v32: with "EnableLuaDebugger": true the game reads
+    # the paks and lists every module in AvailableMods - and puts none of them in the load
+    # order. modsettings.lsx keeps its entries, nothing is written to a log, and no mod code
+    # runs. A current third-party mod from Nexus, installed and enabled in the same launch,
+    # was dropped the same way, so this is not about this layer. Off, with nothing else
+    # changed: the layer is back in the load order and speaks. Bisected against the console -
+    # CreateConsole on with the debugger off loads fine, so it is the debugger and not the
+    # console, and tools\push-lua.ps1 keeps working.
+    #
+    # Reported either way rather than only when it is on: "the mod does not load" arrives here
+    # as a status page, and a page that goes quiet cannot be told from a page too old to know.
+    $seCfg = Join-Path $GameDir "bin\ScriptExtenderSettings.json"
+    $debugger = $false
+    if (Test-Path $seCfg) {
+        try { $debugger = (Get-Content $seCfg -Raw -Encoding UTF8 |
+                           ConvertFrom-Json).EnableLuaDebugger -eq $true } catch { }
+    }
+    Line "lua debugger" (-not $debugger) $(if ($debugger) {
+        "ON in bin\ScriptExtenderSettings.json - the game loads NO mods with it on. " +
+        "Set EnableLuaDebugger to false and restart the game."
+    } else { "off - mods load" })
 }
 
 # 0b. the pad. Not the layer's doing either, and the one prerequisite that fails while
