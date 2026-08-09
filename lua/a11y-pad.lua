@@ -3731,6 +3731,56 @@ local function recordLine(rec, short)
 end
 M.recordLine = recordLine
 
+--- What a character-creation row carries that its own text does not say.
+---
+--- Both point-spending tabs read as a name and a number - "Stärke, 17" on the abilities,
+--- "Athletisch, +5" among the skills - and both drop the one thing the player is there to
+--- decide. Two skills read "Akrobatik, +1" and "Athletisch, +5" and sound like the same kind
+--- of row; measured, one is `IsProficient` and the other is not `Enabled` at all, so pressing
+--- on it does nothing and nothing says why.
+---
+--- Only the facts, never the name. The caller has already taken the name and the value out of
+--- the widget tree, where the game has translated them; this record spells the same ability
+--- `Strength` and the same skill `Athletics` whatever the screen language is, so a name taken
+--- from here would speak English over a German screen.
+local function rowFacts(rec)
+    if type(rec) ~= "table" then return nil end
+    local out = {}
+
+    -- A skill row is checked first because it also carries an `Ability` - the one the skill
+    -- rolls against - and would otherwise be read as an ability score.
+    if rec.Skill ~= nil then
+        if rec.IsProficient == true then out[#out + 1] = T"trained"
+        elseif rec.IsProficient == false then out[#out + 1] = T"not trained" end
+        if rec.IsExpert == true then out[#out + 1] = T"expertise" end
+        -- Not "unavailable": the row is not broken, it is simply not this tab's to give. The
+        -- skills a class grants cannot be changed from the racial tab and the other way round.
+        if rec.Enabled == false then out[#out + 1] = T"cannot be chosen here" end
+
+    -- An ability row. `Value` is the total and `BaseValue` is what the points bought; the
+    -- difference is the bonus assigned by the pickers at the top of the same tab, and it is
+    -- the only thing that explains a 17 when the points themselves stop at 15. It arrives in
+    -- `Improvement` - `RaceBonus` is present too and is measured at 0 even when a bonus is
+    -- applied, so it is the wrong field to read.
+    elseif ABILITY_RU[str(rec.Ability)] ~= nil and rec.BaseValue ~= nil then
+        local mod = tonumber(str(rec.Modifier))
+        if mod ~= nil then
+            out[#out + 1] = T"modifier " .. (mod >= 0 and "+" or "") .. tostring(mod)
+        end
+        local imp = tonumber(str(rec.Improvement))
+        if imp ~= nil and imp > 0 then
+            out[#out + 1] = T"including a bonus of +" .. tostring(math.floor(imp + 0.5))
+        end
+        if rec.IsPrimary == true then out[#out + 1] = T"primary ability" end
+        if rec.CanIncrease == true then out[#out + 1] = T"can be raised" end
+        if rec.CanDecrease == true then out[#out + 1] = T"can be lowered" end
+    end
+
+    if #out == 0 then return nil end
+    return table.concat(out, ", ")
+end
+M.rowFacts = rowFacts
+
 --- What the focused row of a level-up screen is, name and place in its list.
 ---
 --- Returned as two values: the line to say, and a key that changes whenever the cursor moves.
@@ -3829,6 +3879,87 @@ end
 M.lvlStepKey = nil
 M.lvlStepWait = 0
 M.lvlDone = nil
+
+-- Every screen built on the character view model, all of which spend one budget or another.
+M.BUDGET_SCREENS = {
+    CharacterCreation_c = true, CharacterCreation = true,
+    CharacterLevelUp_c = true, CharacterLevelUp = true,
+    CharacterRespec_c = true, CharacterFullRespec_c = true,
+}
+
+--- The budgets a screen is spending, as they stand.
+---
+--- Built at call time and never cached: `T` resolves against the language in force, and a
+--- table of sentences built once at load speaks whatever language it was built in for the
+--- rest of the session - the mistake the level index already made.
+local function budgetLines(rec)
+    if type(rec) ~= "table" then return nil end
+    local out = {}
+
+    -- Used rather than unused, because unused alone answers the wrong question: "3 left" does
+    -- not say 3 out of what, and the size of the pot is the thing the screen never states.
+    local used  = tonumber(str(rec.UsedAbilityPoints))
+    local total = tonumber(str(rec.TotalAbilityPoints))
+    if used ~= nil and total ~= nil and total > 0 then
+        out[#out + 1] = { key = "ability",
+                          line = T"Ability points, " .. used .. T" of " .. total }
+    end
+
+    if type(rec.AllSkills) == "userdata" then
+        local all = soft(function() return rec.AllSkills:GetAllProperties() end)
+        if type(all) == "table" then
+            for _, g in ipairs({ { "ClassProficientSkills", T"Class skills" },
+                                 { "RaceProficientSkills",  T"Race skills" },
+                                 { "ExpertiseSkills",       T"Expertise" } }) do
+                local o = all[g[1]]
+                if type(o) == "userdata" then
+                    local p = soft(function() return o:GetAllProperties() end)
+                    if type(p) == "table" then
+                        local max = tonumber(str(p.MaxSelectedSkillCount)) or 0
+                        local sel = tonumber(str(p.SelectedSkillCount)) or 0
+                        if max > 0 then
+                            out[#out + 1] = { key = g[1],
+                                              line = g[2] .. ", " .. sel .. T" of " .. max }
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #out == 0 then return nil end
+    return out
+end
+
+--- Say a budget the moment it moves.
+---
+--- Neither point-spending tab announces one. The abilities carry "27/27" and the skills
+--- "2/2", both on a panel above the rows and neither focusable, so the cursor never visits
+--- them and the player spends a pot whose size was never stated. This is also the only way
+--- the rising price is audible: the points cost one each to 13 and two after it, so pressing
+--- right on a 13 moves the number by two, and hearing that is hearing the rule.
+---
+--- Change only. The first pass on a screen records where the numbers stand without speaking,
+--- because announcing every budget the moment a tab opens would talk over the tab's own name.
+function M.budgetTick(widget)
+    if widget == nil or not M.BUDGET_SCREENS[str(widget.name)] then
+        M.budgetSeen = nil
+        return false
+    end
+    local lines = budgetLines(dataOf(widget.node))
+    if lines == nil then M.budgetSeen = nil return false end
+
+    local was, said = M.budgetSeen, false
+    M.budgetSeen = {}
+    for _, b in ipairs(lines) do
+        M.budgetSeen[b.key] = b.line
+        if was ~= nil and was[b.key] ~= nil and was[b.key] ~= b.line then
+            pend(b.line)
+            said = true
+        end
+    end
+    return said
+end
 
 --- Watch the sequence move. Speaks the new step, behind whatever is being said.
 ---
@@ -7205,6 +7336,11 @@ local function readerTick()
     -- leads the row it moved the cursor onto.
     soft(function() return M.levelUpTick(widget) end)
 
+    -- The same reasoning for a budget: pressing an arrow moves a number on a panel the cursor
+    -- never visits, so it has to be noticed rather than focused. Before the focus is read, so
+    -- that "17 of 27" leads the row whose value produced it.
+    soft(function() return M.budgetTick(widget) end)
+
     -- The mod manager is read from its model for the same reason the save list is: the focus
     -- sits on a container, and the rows carry no text of their own worth hearing.
     if M.MOD_SCREENS[str(widget.name)] then
@@ -7317,12 +7453,31 @@ local function readerTick()
         -- Raising it to 200/10 - measured - turns "Идентифицирует себя как, Мужчина" into
         -- that plus Женщина and Иное, and "Голос" into all eight. Lowering the reach is what
         -- leaves the ability-bonus pickers on the Способности tab reading "Бонус +1" without
-        -- the ability they apply to: their name sits deeper than this. That one wants a
-        -- collector that skips unselected ListBoxItems, the way readRow already does, rather
-        -- than a bigger number - see the notes for the next session.
+        -- the ability they apply to: their name sits deeper than this.
         local own = A.collectText(focused, 60, 8)
+
+        -- One string is a row that gave up its caption and kept its value to itself, and the
+        -- ability-bonus pickers are the case: measured, the ability they apply to sits at 360
+        -- nodes, six times the budget. So they are retried - and only they, because a row that
+        -- already answered with two is a row this must not touch.
+        --
+        -- What makes the deeper walk safe is `onlyChosen`, not the number: at 400 nodes a
+        -- carousel would otherwise hand back every option it is holding. Still required to
+        -- come back with exactly two, so a retry that drags in something unexpected is
+        -- dropped rather than spoken.
+        if #own == 1 then
+            local deeper = A.collectText(focused, 400, 12, true)
+            if #deeper == 2 then own = deeper end
+        end
+
         if #own == 2 then
             text = table.concat(own, ", ")
+            -- The name and the value come from the tree because the game has already
+            -- translated them there; the record carries the same ability as `Strength` and
+            -- the same skill as `Athletics`, which would speak English on a German screen.
+            -- So the record is asked only for the facts that have no text of their own.
+            local facts = M.rowFacts(dataBehind(focused))
+            if facts ~= nil then text = text .. ", " .. facts end
             dedup = text
         end
     end
