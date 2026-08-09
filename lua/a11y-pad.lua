@@ -3645,6 +3645,39 @@ local ABILITY_RU = {
     Intelligence = T"Intelligence", Wisdom = T"Wisdom", Charisma = T"Charisma",
 }
 
+--- The six abilities as the game names them, rather than as this layer does.
+---
+--- `ABILITY_RU` is the layer's own word for each, translated by `a11y-lang`, and it is right
+--- for the two languages that are written and wrong for the other thirteen: a German game was
+--- being told "Dexterity, 0" where every other word on the screen was German. The game has the
+--- name already, keyed on the same enum, in `AbilityDisplayName` in DataTemplates.xaml - the
+--- same shape the skill descriptions come from - so it is read through `loca` and comes out
+--- German on a German game and Polish on a Polish one, with nothing to translate.
+---
+--- `ABILITY_RU` stays as the test for "is this record about an ability", which is what its
+--- callers actually use it for; only the spoken word changes.
+local ABILITY_NAME = {
+    Strength     = "hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f",
+    Dexterity    = "hc30ef867gedecg4c22ga387g648ea8224248",
+    Constitution = "hcd19f46ag85bcg41f2gb8fbg1dc69843d250",
+    Intelligence = "h33d41553g12cag401eg8c71g640d3d654054",
+    Wisdom       = "hfb735304g4b35g49e2gbabeg05b183cb6de1",
+    Charisma     = "habf9df38g5018g44c4gbb6fga77177a64218",
+}
+
+--- What to call the ability a record is about. The game's word, with the layer's as a fallback
+--- for a modded ability the table has never heard of.
+local function abilityName(a)
+    local key = str(a)
+    local h = ABILITY_NAME[key]
+    if h ~= nil then
+        local t = loca(h)
+        if type(t) == "string" and t ~= "" and t ~= h then return t end
+    end
+    return ABILITY_RU[key]
+end
+M.abilityName = abilityName
+
 M.LEVELUP_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
     CharacterRespec_c = true, CharacterFullRespec_c = true,
@@ -4083,10 +4116,31 @@ local function recordLine(rec, short)
 
     local parts = {}
 
+    -- A skill, before the ability branch below, and for the reason `rowFacts` gives at its own
+    -- first line: a skill row carries an `Ability` too - the one it rolls against - and a
+    -- `Value`, so without this it was read as an ability score and came out as "Dexterity, 0".
+    -- Two true numbers with the wrong labels on them: `Ability` is not what this row *is*, it
+    -- is what the roll uses, and `Value` is the bonus on that roll and not a score out of 20.
+    -- Nothing here was missing; it was mislabelled, which is worse, because it sounds like an
+    -- answer.
+    if rec.Skill ~= nil then
+        local rolls = abilityName(rec.Ability)
+        if rolls ~= nil then parts[#parts + 1] = T"rolls against " .. rolls end
+        local v = tonumber(str(rec.Value))
+        if v ~= nil then
+            v = math.floor(v + 0.5)
+            parts[#parts + 1] = T"bonus " .. ((v >= 0) and "+" or "") .. tostring(v)
+        end
+        if rec.IsProficient == true then parts[#parts + 1] = T"trained" end
+        if rec.IsExpert == true then parts[#parts + 1] = T"expertise" end
+        if #parts == 0 then return nil end
+        return table.concat(parts, ", ")
+    end
+
     -- An ability: the value, what it modifies, and whether the cursor can still change it.
     -- Measured shape - Ability, BaseValue, Value, Modifier, Improvement, CanIncrease,
     -- CanDecrease, IsPrimary, HasSavingThrowProficiency.
-    local ability = ABILITY_RU[str(rec.Ability)]
+    local ability = abilityName(rec.Ability)
     if ability ~= nil and (rec.Value ~= nil or rec.BaseValue ~= nil) then
         local v = tonumber(str(rec.Value)) or tonumber(str(rec.BaseValue))
         parts[#parts + 1] = ability
@@ -4115,7 +4169,7 @@ local function recordLine(rec, short)
     if rec.Enabled == false or rec.NotAvailable == true or rec.IsEnabled == false then
         parts[#parts + 1] = T"unavailable"
     end
-    local ab = ABILITY_RU[str(rec.Ability)]
+    local ab = abilityName(rec.Ability)
     if ab ~= nil then parts[#parts + 1] = ab end
 
     if not short then
