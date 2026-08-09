@@ -1679,41 +1679,65 @@ end
 --- between". A pinned tooltip, when there is one, is more specific still and wins outright.
 function M.detailsLines()
     local ws = findWidgets()
-    -- Both kinds, because this *is* the asking. The distinction the tick needs - news against
-    -- answer - does not exist here: the player pressed the key that means "tell me about this".
     local tip = M.accessibleTip(ws)
     if tip ~= nil and #tip > 0 then return tip end
 
     local a = M.active(10)
     if a == nil then return nil end
+
+    -- A skill row, where the answer is a sentence the screen does not contain. Without this
+    -- the key fell through to the settings column and said "Geschicklichkeit, 0" - the ability
+    -- the skill rolls against and the modifier, which is true and is not what "what is
+    -- Heimlichkeit" means. Ahead of the column rather than instead of it: the column is still
+    -- the answer to "what am I choosing between" and follows underneath.
+    -- Both through `M`: `dataBehind` and `skillProse` are declared further down the file, so
+    -- the local names do not exist yet where this function is compiled.
+    local focused = soft(function() return focusChain(a.node) end)
+    local skill = (focused ~= nil)
+              and soft(function() return M.skillProse(M.dataBehind(focused)) end) or nil
+
+    --- Whatever this screen answers with, led by the sentence if there is one.
+    ---
+    --- It has to wrap every return and not sit at the end, and that is a mistake worth writing
+    --- down rather than quietly fixing: character creation *is* a level-up screen as far as
+    --- `M.LEVELUP_SCREENS` is concerned - the same machine wearing tabs - so the branch below
+    --- returned first and the sentence prepared here was never reached. The key went on saying
+    --- "Dexterity, 0" while the description sat in a local variable two lines above it.
+    local function led(lines)
+        if skill == nil or lines == nil then return lines end
+        table.insert(lines, 1, skill)
+        return lines
+    end
+
     -- On a save screen "tell me more" is about the entry under the cursor: everything the
     -- game keeps about it, and what can be done with it.
     if M.saveScreens[str(a.name)] ~= false then
         local lines = soft(function() return M.saveDetails(a.node, nil, str(a.name)) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
     -- On a level-up the question is about the choice under the cursor and not about the panel
     -- around it: the panel says what kind of thing is being chosen, and the row says nothing
     -- at all without being asked. First, and on its own.
     if M.LEVELUP_SCREENS ~= nil and M.LEVELUP_SCREENS[str(a.name)] then
         local lines = soft(function() return M.levelUpDetails(a.node) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
     -- And on the mod manager, where the row is a record and the screen around it is a filter
     -- tree nobody asked to hear.
     if M.MOD_SCREENS ~= nil and M.MOD_SCREENS[str(a.name)] then
         local lines = soft(function() return M.modDetails(a.node) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
     -- The same on the character panel, where the thing under the cursor is an item and the
     -- panel around it is a paperdoll: the row is the answer, not the screen.
     if M.CHARACTER_PANELS ~= nil and M.CHARACTER_PANELS[str(a.name)] then
         local lines = soft(function() return M.recordDetails(a.node) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
 
     local marks = landmarks(a.node)
     local out = {}
+    if skill ~= nil then out[#out + 1] = skill end          -- led(), for the fall-through
     -- On the options screen this key is the one that answers "say that again, all of it".
     -- The paragraph is spoken with the row, and moving on cuts it off - which is the right
     -- default and no use at all to someone who wanted to hear the end of it. Taken with the
@@ -3639,6 +3663,55 @@ local LEVELUP_TABS = {
     expertise = T"Expertise", spellreplace = T"Spell replacement",
     feat = T"Feat", featdetails = T"Feat", spellprep = T"Spell preparation",
 }
+
+--- What each skill is actually for, as the game words it.
+---
+--- Every skill has a real description and none of it is anywhere the layer could reach. The
+--- row's record carries `Skill`, `Ability`, `ProficiencyType` and a number, and no prose at
+--- all; the prose lives in the game's tooltip template, keyed on the same `Skill` enum, and is
+--- only built when a tooltip is built. So "tell me about Heimlichkeit" answered with the
+--- ability it rolls against and the modifier - true, cryptic, and not what was asked.
+---
+--- Handles and not sentences, so this stays right in all fifteen languages: `loca` resolves
+--- them through the game's own table and a German game hears German. Read out of
+--- `Public/Game/GUI/Library/Tooltips.xaml`, where each is a `DataTrigger` on the skill's enum
+--- value setting the tooltip's `Description`. Eighteen skills, eighteen entries, complete.
+---
+--- This is the small specific answer beside the general one. `accessibleTip` is the general
+--- one and it is better - the game's own tooltip says the ability, the modifier, the
+--- description *and* the glossary entry on skill checks - but it exists only while the game is
+--- showing a tooltip, which happens only when the player raises one. This needs nothing
+--- raised, so the details key answers on its own.
+local SKILL_DESC = {
+    Acrobatics     = "h241bfb0fgffa2g4ccega96fgb26da384ecf8",
+    AnimalHandling = "hfa186a8cg869cg4ecdgadf3gb7326ab444c4",
+    Arcana         = "hda75bbd8g5613g4f40g8b8dgb8d3f4f6855d",
+    Athletics      = "ha90cb8b6g3aa7g4b94ga7e3gfa0823672af1",
+    Deception      = "h5febcaf6g13f4g4662g9c68ge24ec3c2d80a",
+    History        = "ha31089eegb95fg44d8gb191g302341c0b57a",
+    Insight        = "h2eb576b5gc088g40e6gad9ag52751e1f9be7",
+    Intimidation   = "h5e849499g23bfg4e5dga9f3gb6ce36f9abc2",
+    Investigation  = "h2a7019efgfaf7g455fg8fd9g4b7c275fbbfa",
+    Medicine       = "h0eb7380bg4477g4d04ga797ge577e24aa856",
+    Nature         = "h94f2954eg8a71g49c9ga9bdg66b65a04a23c",
+    Perception     = "h7896bd12g83b9g4058gbc2cg477ba13c728a",
+    Performance    = "ha6c0ffb0g73ccg4435g9d7ag8a24ee90a849",
+    Persuasion     = "h3d5ecb16g20f8g4febgba03g41ae11b9ddf2",
+    Religion       = "h3adc18e5gc8c3g459dgbe82gb27aca09da54",
+    SleightOfHand  = "ha18e79b2g111ag441egb532g3ff79d4ba842",
+    Stealth        = "hb2487d1bga7a8g4a2dgb6a8g447842179f6d",
+    Survival       = "had65a34cg53b1g4d6ag86d2g04258e4ed338",
+}
+
+--- The description of the skill a row is about, if it is about one.
+function M.skillProse(rec)
+    if type(rec) ~= "table" then return nil end
+    local h = SKILL_DESC[str(rec.Skill)]
+    if h == nil then return nil end
+    local t = unmarkup(loca(h))
+    if type(t) ~= "string" or t == "" or t == h then return nil end
+    return t
+end
 
 local ABILITY_RU = {
     Strength = T"Strength", Dexterity = T"Dexterity", Constitution = T"Constitution",
