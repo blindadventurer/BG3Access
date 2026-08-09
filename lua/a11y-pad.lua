@@ -3938,6 +3938,13 @@ end
 -- The lists a level-up panel is made of, and what to call each of them. The panel labels its
 -- own sections in text ("Выбрано", "Доступно"), but those are separate nodes several levels
 -- from the list they belong to, so a list read on its own would arrive unlabelled.
+--
+-- Taken from the markup rather than from what a session happened to show, because a list only
+-- appears when something grants it and a table built by walking into screens is a table of
+-- whatever was played. Every ItemsControl in `Mods/MainUI/GUI/Pages/CharacterLevelUp_c.xaml`
+-- is here now; the three `subclassProgression*` were the ones missing, and they belong to a
+-- subclass that grants on level - Circle of the Land, Battle Master - so the list nobody had
+-- seen was the one a second subclass feature draws itself from.
 local LEVELUP_LISTS = {
     chosenSpells = T"Chosen", availableSpells = T"Available",
     availableSpellsByLevel = T"Available", classPassiveActions = T"Actions",
@@ -3945,6 +3952,8 @@ local LEVELUP_LISTS = {
     classProgressionActions = T"Actions", classProgressionCantrips = T"Cantrips",
     classProgressionSpells = T"Spells", subclassPassiveActions = T"Actions",
     subclassPassiveCantrips = T"Cantrips", subclassPassiveSpells = T"Spells",
+    subclassProgressionActions = T"Actions", subclassProgressionCantrips = T"Cantrips",
+    subclassProgressionSpells = T"Spells",
     featureSpells = T"Features", subRaceFeatureSpells = T"Features",
 }
 
