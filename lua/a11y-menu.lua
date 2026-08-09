@@ -1496,6 +1496,14 @@ local LAYOUT_WORDS = {
     Image = true, Rectangle = true, Ellipse = true, Path = true, Run = true,
     TextBlock = true, ScrollViewer = true, Separator = true, Track = true,
     Thumb = true, RepeatButton = true, ScrollBar = true, ItemsControl = true,
+    -- Heard, not guessed. `ListBox` is what the appearance carousels hand back as their
+    -- caption - "ListBox, Stimme", "ListBox, Körperbau", "ListBox, Zufällig" - because the
+    -- caption walk takes the first ancestor that says anything and the container says its own
+    -- class name. `AdornerDecorator` is what the reader announced the instant a pinned
+    -- tooltip was dismissed. Neither is a word anybody meant a player to hear.
+    ListBox = true, ListBoxItem = true, ListView = true, ListViewItem = true,
+    AdornerDecorator = true, AdornerLayer = true, Adorner = true,
+    ScrollContentPresenter = true, VirtualizingStackPanel = true, TabControl = true,
 }
 
 local function looksLikeText(s)
