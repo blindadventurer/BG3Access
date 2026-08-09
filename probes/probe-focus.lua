@@ -245,6 +245,11 @@ local function block(a, focused, full, budget, saturated)
     -- context is inherited and so appears in neither its properties nor its children.
     local rec = soft(Pad.dataBehind, focused)
     if type(rec) == "table" then
+        -- One `seen` for the whole record, not one per key. A view model shares sub-objects
+        -- between its keys, so a fresh table per key re-expanded the same graph over and over:
+        -- the carousel rows came out at 2436 lines each and sealed three log parts in four
+        -- seconds. Shared, every distinct object is written once and the rest point at it.
+        local seen = {}
         local keys = {}
         for k in pairs(rec) do keys[#keys + 1] = tostring(k) end
         table.sort(keys)
@@ -261,7 +266,7 @@ local function block(a, focused, full, budget, saturated)
                     put("  rec." .. k .. " = " .. v)
                 end
             elseif t == "userdata" then
-                for _, line in ipairs(scalars(v, k, {}, 0, {})) do put("  rec." .. line) end
+                for _, line in ipairs(scalars(v, k, {}, 0, seen)) do put("  rec." .. line) end
             end
         end
     end
@@ -292,6 +297,8 @@ local function screenBlock(a)
     if type(rec) ~= "table" then return end
     put("")
     put("--- screen " .. str(a.name) .. " view model ---")
+    -- Shared for the whole dump, for the reason the record dump above shares its own.
+    local seen = {}
     local keys = {}
     for k in pairs(rec) do keys[#keys + 1] = tostring(k) end
     table.sort(keys)
@@ -308,7 +315,7 @@ local function screenBlock(a)
                 put("  vm." .. k .. " = " .. v)
             end
         elseif t == "userdata" then
-            for _, line in ipairs(scalars(v, k, {}, 0, {})) do put("  vm." .. line) end
+            for _, line in ipairs(scalars(v, k, {}, 0, seen)) do put("  vm." .. line) end
         end
     end
 end
