@@ -163,6 +163,31 @@ M.REVIEW_BUTTONS = {}
 -- and so has no word for this button - worth fixing, but not from here.
 M.SCREEN_BUTTONS = { RightStick = "detailsStep" }
 
+-- Commands that answer a press without taking it away from the game.
+--
+-- `detailsStep` is the only one, and it is the whole point of this table. What the game does
+-- with `UIShowInfo` is `ToggleTooltipOnUIElementCommand` against the focused element, and
+-- that raises a tooltip built for that element specifically - which on a skills tab is the
+-- skill's description, on a race tab the passive's, on an inventory the item's. Nothing else
+-- on those screens carries that text: measured on character creation, a skill row's record
+-- holds `Skill`, `Ability`, `ProficiencyType` and a number, and no prose at all, because the
+-- prose lives in the tooltip template and is only built when a tooltip is built.
+--
+-- So suppressing this press was suppressing the richest sentence on the screen and answering
+-- with a scan of the panel instead. The press now goes through, the game puts its tooltip up,
+-- and the reader speaks it the way it already speaks any pinned tooltip. The layer's own
+-- answer is kept for where the game offers nothing - see `detailsStep` in `perform`.
+M.SHARED = { detailsStep = true }
+
+-- How long to let the game have, before the layer answers the details button itself.
+--
+-- Long enough for a tooltip to be built and reach the widget list, short enough that a screen
+-- with no tooltip does not feel like a button that did not register - which is the failure
+-- mode this layer has hit most often and the reason nothing here is allowed to end in
+-- silence. The reader passes about five times a second, so this is two or three passes.
+local TIP_WAIT_MS = 400
+M.tipWait = nil
+
 -- Whether the screen now up declares `UIShowInfo`. Worked out once per screen by the tick;
 -- never inside the input handler, where the reads it needs are degraded (§9 rule 2).
 M.showInfo = false
@@ -256,7 +281,7 @@ local function onPad(eventName)
         if cmd == nil and M.showInfo then cmd = M.SCREEN_BUTTONS[name] end
         if cmd ~= nil then
             -- Suppression is the one thing that cannot be deferred a frame.
-            soft(function() e:PreventAction() end)
+            if not M.SHARED[cmd] then soft(function() e:PreventAction() end) end
             -- Everything else is queued: inside an input handler the property read is
             -- degraded and a node looks like it carries nothing (§9 rule 2).
             M.queue[#M.queue + 1] = cmd
@@ -893,6 +918,9 @@ local function perform(cmd)
         local lines = M.detailsLines()
         if lines == nil then say(T"No details") return end
         M.lines, M.cursor, M.linesFrom = lines, 0, "details"
+        -- Whose answer this is. See `detailsStep`, which will not walk it once the cursor has
+        -- moved on to something the list does not describe.
+        M.linesFocus = M.lastFocus
         -- No head: the player pressed the details key, so naming the list back to them spends
         -- a word on something they already know.
         sayList(nil)
@@ -969,11 +997,37 @@ local function perform(cmd)
         -- It wraps instead of stopping at the end. Stopping is silence, and silence on a pad
         -- cannot be told apart from a button that never registered - the one failure mode this
         -- layer has hit most often.
-        if M.linesFrom == "details" and #M.lines > 0 then
+        --
+        -- The press is not taken from the game any more (see `M.SHARED`), so by the time this
+        -- runs the game is already building its own tooltip for the focused element. Three
+        -- outcomes, and the button means the same thing in all of them:
+        --
+        --   * a tooltip is up  - this press is the one that closes it, and the game is doing
+        --     that. Saying anything over it would be answering a question nobody asked.
+        --   * a tooltip appears - the reader speaks it, as it speaks any pinned tooltip, and
+        --     puts its lines under the cursor so they can be walked.
+        --   * nothing appears - the screen had no tooltip to give, and the layer answers for
+        --     itself. That is the case the panel scan was written for and it is still right
+        --     there: on the ability tab the answer is the whole settings column, which is not
+        --     prose and is not in any tooltip.
+        --
+        -- Which of the three it is cannot be known here - the tooltip is a widget of its own
+        -- and it is not up yet - so the fallback is armed and the tick decides.
+        -- Through `M` and not the local: `tooltipNode` is declared further down the file, so
+        -- the name does not exist yet where this function is compiled.
+        local tipUp = soft(function() return M.tooltipNode(findWidgets()) end)
+        -- `linesFocus` is what stops this walking last time's answer. The tick now leaves a
+        -- tooltip it read under the cursor, and without a subject attached to that list every
+        -- later press walked it again, wherever the cursor had gone: the first tooltip read
+        -- correctly and then Überlegene Dunkelsicht was the answer to every question on the
+        -- screen. An answer belongs to the thing it was asked about, and stops being an
+        -- answer when the cursor leaves it.
+        if M.linesFrom == "details" and #M.lines > 0 and tipUp == nil
+           and M.linesFocus ~= nil and M.linesFocus == M.lastFocus then
             if M.cursor >= #M.lines then M.cursor = 0 end
             sayLine(1)
         else
-            perform("details")
+            M.tipWait = now() + TIP_WAIT_MS
         end
     elseif cmd == "probe" then M.probeSelection("chord")
     end
@@ -1577,6 +1631,43 @@ local function tooltipLines(node)
 end
 M.tooltipLines = tooltipLines
 
+--- The accessible tooltip for whatever is under the cursor. One source, and every caller.
+---
+--- Three things ask this question and they used to answer it three different ways: the
+--- reader's tick, which notices a tooltip appearing; the details key on the keyboard; and the
+--- details button on the pad, which had its own idea again. That is three places to change
+--- whenever the game moves a tooltip, and it is why the pad's button spent a release reading
+--- a settings column while the description a player wanted was already on screen and already
+--- readable. Everything comes here now.
+---
+--- There is exactly one place a tooltip can be read from, and it is a widget the game has
+--- raised: Back on the pad (`UIPinTooltip`), which puts `PinnedTooltips_c` on ContentRoot.
+--- Measured on the skills tab, it carries the whole of what a sighted player sees -
+--- "Heimlichkeit, Geschicklichkeit, +0 auf Heimlichkeit-Würfe. Bleibe im Verborgenen… "
+--- followed by the glossary entry on skill checks.
+---
+--- The `ToolTip` object a row carries is **not** a second source, and this is written down so
+--- nobody tries it twice. It is there - `dataBehind` reaches records through one - and it is
+--- empty: measured across a whole character-creation pass, every row reported a live ToolTip
+--- object whose content walked to nothing at any budget, because the game does not build a
+--- tooltip's content until it shows it. Reading it also invites the worse bug, since
+--- `ManagedTooltip` is one StaticResource used fifteen times in CCLib_c.xaml: unguarded, the
+--- first row answers correctly and every row after it repeats that answer, confidently and in
+--- the right format, about the wrong thing. That was shipped for one afternoon and it is the
+--- worst failure this layer can have.
+---
+--- The kind comes back with the lines because it decides who may speak: a raised tooltip is
+--- news, and the tick says it unprompted.
+function M.accessibleTip(ws)
+    ws = ws or findWidgets()
+    local raised = tooltipNode(ws)
+    if raised ~= nil then
+        local t = tooltipLines(raised)
+        if #t > 0 then return t, "raised" end
+    end
+    return nil
+end
+
 --- Everything the game has to say about the choice under the cursor, on demand.
 ---
 --- The settings column whole, and not just the description in it. That is a deliberate
@@ -1588,11 +1679,10 @@ M.tooltipLines = tooltipLines
 --- between". A pinned tooltip, when there is one, is more specific still and wins outright.
 function M.detailsLines()
     local ws = findWidgets()
-    local tip = tooltipNode(ws)
-    if tip ~= nil then
-        local t = tooltipLines(tip)
-        if #t > 0 then return t end
-    end
+    -- Both kinds, because this *is* the asking. The distinction the tick needs - news against
+    -- answer - does not exist here: the player pressed the key that means "tell me about this".
+    local tip = M.accessibleTip(ws)
+    if tip ~= nil and #tip > 0 then return tip end
 
     local a = M.active(10)
     if a == nil then return nil end
@@ -7336,22 +7426,43 @@ local function readerTick()
 
     local ws = findWidgets()
 
-    -- A pinned tooltip takes the whole pass. It is the one thing on screen the player asked
+    -- A raised tooltip takes the whole pass. It is the one thing on screen the player asked
     -- for by name - Back on the pad - and answering it a beat later, behind a row readout,
-    -- would be answering a different question. Only when its text is new: it stays pinned and
+    -- would be answering a different question. Only when its text is new: it stays up and
     -- follows the focus, so it would otherwise be repeated every pass.
-    local tip = tooltipNode(ws)
-    if tip == nil then
+    --
+    -- Through `accessibleTip`, which is the one place that answers this question, and only
+    -- for the kind that is news.
+    local lines, kind = M.accessibleTip(ws)
+    if kind ~= "raised" then
         M.lastTip = nil
     else
-        local joined = table.concat(tooltipLines(tip), ". ")
+        local joined = table.concat(lines, ". ")
         if joined ~= "" and joined ~= M.lastTip then
             M.lastTip = joined
+            -- The game answered, so the fallback is not needed and must not fire behind it.
+            M.tipWait = nil
             _P("[pad] tooltip: " .. joined)
+            -- Under the review cursor as well as out loud, the same way the details key
+            -- leaves what it read. A tooltip is the longest thing this layer says and the
+            -- first hearing of it goes past at speaking speed; PageUp and PageDown are how
+            -- the sentence that mattered is found again without pinning it a second time.
+            M.lines, M.cursor, M.linesFrom = lines, 0, "details"
+            M.linesFocus = M.lastFocus
             say(joined)
             throttle(micros() - t0)
             return
         end
+    end
+
+    -- The details button was pressed, the game was given its beat, and it put nothing up.
+    -- So the screen has no tooltip for what is under the cursor and the layer answers for
+    -- itself - the settings column, the save entry, the mod row, whichever this screen is.
+    if M.tipWait ~= nil and now() >= M.tipWait then
+        M.tipWait = nil
+        soft(function() perform("details") end)
+        throttle(micros() - t0)
+        return
     end
 
     -- Saving, when it happens without a screen: F5 and the autosaves. Said behind whatever is

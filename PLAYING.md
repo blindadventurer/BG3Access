@@ -275,6 +275,22 @@ it as one: the moment you steer for yourself, it stops steering for you. It keep
 long as the character might still be running, including after the layer has given up on a long
 walk and said so — that used to be exactly when it stopped working.
 
+**Back** — the game's own explanation of whatever is under the cursor, in full. This is the
+game's button and it stays the game's: pressing it pins the game's tooltip, and the layer reads
+whatever is in it. On a skill that is the name, the ability it rolls against, your bonus, the
+sentence saying what the skill is *for*, and the game's own note on how skill checks work.
+Press it again to put the tooltip away. While it is up, PageUp and PageDown walk it a line at a
+time, and Home returns you to the screen.
+
+It has to be Back and not the right stick, which is worth saying because the right stick looks
+like the button for this and is not. The right stick is `UIShowInfo`, and what it raises is a
+tooltip drawn inside the screen rather than a window of its own — nothing the layer can see,
+however long it waits. Back is `UIPinTooltip` and raises a real one. If you press the right
+stick and hear the layer's own answer instead, that is why.
+
+**Delete** gives the layer's own answer without pinning anything, and on a skill that now
+includes what the skill is for. Back gives more; Delete needs no game button.
+
 There is deliberately no key that reads out everything around you. Thirty entries of barrels
 and reeds is not a picture of a room; it is a wall you have to sit through, with the one entry
 that mattered somewhere in the middle. The list is walked a step at a time and filtered by
