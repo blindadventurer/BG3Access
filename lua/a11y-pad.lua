@@ -3863,6 +3863,29 @@ local function recordLine(rec, short)
 end
 M.recordLine = recordLine
 
+--- What the next point on an ability costs.
+---
+--- The prices rise, and nothing on the screen says so. A score starts at 8 and each step to
+--- 13 costs one point; 14 and 15 cost two each, and 15 is the cap - which is why the pot is
+--- 27 and why a recommended spread of 15/14/13/12/10/8 spends exactly 27 (9+7+5+4+2+0).
+--- Confirmed twice over: against every class preset in
+--- `Public/Shared/CharacterCreationPresets/AbilityDistributionPresets.lsx`, and against
+--- `TotalAbilityPoints`, which the model reports as 27.
+---
+--- Taken from `BaseValue`, never `Value`: `Value` includes the bonus assigned by the pickers
+--- at the top of the tab, and a Strength showing 17 is a 15 that was bought and a 2 that was
+--- given. Priced off the total it would look past the cap and say nothing.
+---
+--- Not read from the model, because it is not in the model - the engine spends the points
+--- itself and exposes only `CanIncrease`. So this is the rulebook written down, and it is
+--- wrong the moment a mod rewrites the rulebook. It says nothing at the cap, which is the
+--- case that would mislead rather than merely misinform.
+local POINT_CAP, POINT_STEEP = 15, 13
+local function pointPrice(base)
+    if base == nil or base >= POINT_CAP then return nil end
+    return (base >= POINT_STEEP) and 2 or 1
+end
+
 --- What a character-creation row carries that its own text does not say.
 ---
 --- Both point-spending tabs read as a name and a number - "Stärke, 17" on the abilities,
@@ -3904,8 +3927,11 @@ local function rowFacts(rec)
             out[#out + 1] = T"including a bonus of +" .. tostring(math.floor(imp + 0.5))
         end
         if rec.IsPrimary == true then out[#out + 1] = T"primary ability" end
-        if rec.CanIncrease == true then out[#out + 1] = T"can be raised" end
-        if rec.CanDecrease == true then out[#out + 1] = T"can be lowered" end
+        -- What the next point costs, which is the one thing about this screen a player cannot
+        -- work out by listening. Nothing states it and nothing in the model carries it: the
+        -- engine enforces it through CanIncrease alone.
+        local price = pointPrice(tonumber(str(rec.BaseValue)))
+        if price ~= nil then out[#out + 1] = T"price " .. price end
     end
 
     if #out == 0 then return nil end
@@ -4028,13 +4054,16 @@ local function budgetLines(rec)
     if type(rec) ~= "table" then return nil end
     local out = {}
 
-    -- Used rather than unused, because unused alone answers the wrong question: "3 left" does
-    -- not say 3 out of what, and the size of the pot is the thing the screen never states.
+    -- What is left, not what is spent. Both were on the screen and the spent form was tried
+    -- first; it inverts. Lowering a score frees a point, and "26 of 27" going to "25 of 27"
+    -- sounds like losing one at the moment you have just got one back. What a player is
+    -- deciding with is how much is left to spend, so that is the number said.
     local used  = tonumber(str(rec.UsedAbilityPoints))
     local total = tonumber(str(rec.TotalAbilityPoints))
     if used ~= nil and total ~= nil and total > 0 then
         out[#out + 1] = { key = "ability",
-                          line = T"Ability points, " .. used .. T" of " .. total }
+                          line = T"Ability points available, " .. (total - used) ..
+                                 T" of " .. total }
     end
 
     if type(rec.AllSkills) == "userdata" then
@@ -7540,11 +7569,6 @@ local function readerTick()
     -- leads the row it moved the cursor onto.
     soft(function() return M.levelUpTick(widget) end)
 
-    -- The same reasoning for a budget: pressing an arrow moves a number on a panel the cursor
-    -- never visits, so it has to be noticed rather than focused. Before the focus is read, so
-    -- that "17 of 27" leads the row whose value produced it.
-    soft(function() return M.budgetTick(widget) end)
-
     -- The mod manager is read from its model for the same reason the save list is: the focus
     -- sits on a container, and the rows carry no text of their own worth hearing.
     if M.MOD_SCREENS[str(widget.name)] then
@@ -7822,6 +7846,12 @@ local function readerTick()
             say(prose, false)
         end
     end
+    -- A budget moves on a panel the cursor never visits, so it has to be noticed rather than
+    -- focused. Queued last, and that ordering is the whole point: the row that changed is the
+    -- answer to "what did I just do", and the pot is the answer to "what have I got left".
+    -- Said the other way round - which is how it was first built - the number arrives before
+    -- the thing it is about and the player has to hold it until the row catches up.
+    soft(function() return M.budgetTick(widget) end)
     -- No click of our own: in controller mode the game moves the focus itself and plays its
     -- own move and select sounds (§С4). Ours would double them.
     flush()
