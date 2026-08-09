@@ -3460,6 +3460,33 @@ local ABILITY_RU = {
 M.LEVELUP_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
     CharacterRespec_c = true, CharacterFullRespec_c = true,
+    -- Character creation is the same machine wearing tabs. Thirteen of them are static and
+    -- read fine; the ones that do not are built at runtime, one per selector the character's
+    -- class and race grant, out of three strips - subTabsSpellsList, subTabsPassivesList and
+    -- subTabsEquipmentList. A Wizard raises two spell selectors, a Warlock a different set,
+    -- which is why the tabs between the class and the spellbook change with the character and
+    -- why a bumper pressed there landed on nothing at all.
+    --
+    -- They could not have been read as tabs. The whole of the tab item is
+    --
+    --     <DataTemplate x:Key="gameplayTabSpellSelectorTemplate" DataType="ls:VMSpellSelector">
+    --       <Image x:Name="dot" Style="{StaticResource tabDotStyle}">
+    --
+    -- one picture and not a word, so tabItems drops it; and selecting one sets
+    -- gameplayTabs.SelectedIndex to -1, so the strip reports nothing selected either. That is
+    -- the level-up sequence's behaviour exactly, and the answer is the same one: the trigger
+    -- that empties the strip also hands the selector to gameplaySubPanel as its DataContext,
+    -- so levelUpStep finds a VMSpellSelector where it always looks and names the step off its
+    -- own record.
+    --
+    -- Which is also why nothing here needs a fallback to gameplayPanel. On the static tabs the
+    -- sub-panel is genuinely empty and levelUpStep returns nil, quietly and correctly; it has
+    -- something to say on exactly the tabs that had nothing.
+    --
+    -- Read out of Public/Game/GUI/Library/CCLib_c.xaml in Game.pak, where the panels of this
+    -- screen actually live - CharacterCreation_c.xaml is the shell and names almost none of
+    -- them, which is why walking the live tree found lists the page file has never heard of.
+    CharacterCreation_c = true, CharacterCreation = true,
 }
 
 M.spellByName = nil     -- loca handle of a spell's name -> its stats id
@@ -3882,6 +3909,12 @@ function M.levelUpTick(widget)
     -- The step changed under the cursor, so whatever the cursor is on has to be said again
     -- even if it happens to read the same as the last step's first row.
     M.lastFocus = nil
+    -- And said at all. Turning a tab suppresses the row the game parks the cursor on, because
+    -- on a tab that names itself that row is one utterance too many. A step is the opposite
+    -- case: it names the panel and not what is under the cursor, so the row is the other half
+    -- of the answer and belongs in the same breath - "Hochelf-Zaubertrick, chosen 1 of 1" and
+    -- then the cantrip the cursor is actually on, rather than a name and silence.
+    M.tabTurned = nil
     return true
 end
 
