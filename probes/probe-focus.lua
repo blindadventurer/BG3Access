@@ -14,18 +14,38 @@
 --   * what the layer SAID, beside what was actually there, which is the whole diagnosis in
 --     two lines. `Pad.lastSaid` is the sentence that went to the screen reader.
 --   * `near`, the walk at the budget the reader really uses (60/8, `a11y-pad`'s `base`
---     branch), and `deep`, the same walk with the brakes off. Equal means the text is not
---     there and the fix is elsewhere; different means the text is there and the budget is
---     what is stopping it. That is a different fix each way and it is the question that
---     comes up on every screen.
---   * the record behind the row, flattened, because half these screens are template-bound
---     and the caption is as likely to be in the data as in the tree.
---   * the ancestry, so a caption that sits on some ancestor can be found without guessing.
---   * the screen's own view model, scalars only, which is where budgets and counters live.
+--     branch), and `full`, the same walk escalated until it stops finding anything new.
+--     Equal means the text is not there and the fix is elsewhere; different means the text
+--     is there and the budget is what is stopping it. That is a different fix each way and
+--     it is the question that comes up on every screen.
+--   * the record behind the row, flattened, with loca handles resolved.
+--   * the ancestry, all of it, so a caption sitting on some ancestor is found not guessed.
+--   * the screen's own view model, which is where budgets and counters live.
 --
--- The log is read back off disk on every start and appended to, for the reason probe-appear
--- gives: loading a save wipes the client Lua state and every dev module with it, and this is
--- exactly the probe that must survive the player getting on with playing.
+--
+-- ## Nothing here truncates silently
+--
+-- The first version of this file capped the log at 4000 lines and dropped the oldest, clipped
+-- strings at 200 characters, stopped the ancestry at 12, and walked the subtree with a fixed
+-- node budget. One pass over the character-creation ability tab overran the line cap, and the
+-- walk that got there was gone by the time anybody read the file - so the session had to be
+-- played twice. That is the failure this comment exists to prevent repeating.
+--
+-- A cap that throws data away by construction is not a safety measure, it is a second data
+-- collection. Where there is a real cost - and there is exactly one, that `Ext.IO` can only
+-- rewrite a whole file and never append - the answer is to bound the *write*, not the record:
+--
+--   * the log rolls into numbered parts. `focus_log.txt` is the part being written; when it
+--     grows past PART_LINES it is sealed as `focus_log_001.txt` and a fresh one starts.
+--     Every write stays small and no line is ever dropped. Read them in order.
+--   * the subtree walk escalates. It starts small and triples until the text stops growing,
+--     so the budget fits the element instead of the element being cut to fit the budget. If
+--     it ever runs out of escalations the block says BUDGET NOT ENOUGH in full, rather than
+--     quietly handing back a short answer that reads exactly like a complete one.
+--   * strings go down whole. A description clipped at 200 characters is a description that
+--     has to be fetched again.
+--   * repetition is deduplicated rather than dropped: standing still writes nothing, and
+--     coming back to a row writes it again because by then something may have changed.
 --
 --     Mods.BG3Access.A11yBoot.loadDev("probe-focus", "FQ")
 --     Mods.BG3Access.FQ.start(1754300000)   -- epoch seconds, so lines carry wall-clock time
@@ -45,21 +65,25 @@ if A == nil or Pad == nil then
     return
 end
 
-local W = { ticks = 0, sig = nil, lines = nil, blocks = 0 }
+local W = { ticks = 0, sig = nil, lines = nil, blocks = 0, part = 1 }
 
-local LOG  = "A11y/focus_log.txt"
+local LOG   = "A11y/focus_log.txt"
+-- Which part number to open next, so a re-arm after a save load carries on rather than
+-- writing over what the last one collected.
+local INDEX = "A11y/focus_part.txt"
 -- Written about once a second so watch-arm.ps1 can tell "still running" from "the state was
 -- wiped by a save load and took this module with it". Its name is the -Beat argument there.
-local BEAT = "A11y/focus_beat.txt"
+local BEAT  = "A11y/focus_beat.txt"
 
--- The log is rewritten whole, so this is what keeps that write small - but 4000 was far too
--- small: one pass over the ability tab filled it and pushed the walk in that got there off
--- the front. A block is ~25 lines, so this holds roughly 800 of them, a whole session.
-W.LINE_CAP = 20000
+-- Not a limit on what is kept - only on how much is rewritten per write, which is the one
+-- real cost, since Ext.IO has no append. Crossing it seals the part and opens the next.
+W.PART_LINES = 4000
+
 W.EVERY = 6             -- ticks between passes, i.e. ~5 Hz, the rate the reader polls at
-W.CHAIN_MAX = 12
-W.DEEP = { 400, 14 }    -- "everything there"
-W.NEAR = { 60, 8 }      -- what a11y-pad's `base` branch actually gets
+W.NEAR = { 60, 8 }      -- what a11y-pad's `base` branch actually gets, for the comparison
+W.WALK0 = 120           -- where the escalating walk starts
+W.WALK_STEPS = 8        -- 120 -> 360 -> ... -> 262440 nodes; past that something is wrong
+W.DEPTH = 60            -- focusChain itself guards at 40; no Noesis row is near this
 
 local function soft(fn, ...)
     local ok, r = pcall(fn, ...)
@@ -78,26 +102,32 @@ local function now()
     return (W.base or 0) + math.floor((t - W.t0) / 1000000)
 end
 
+local function partName(n)
+    return string.format("A11y/focus_log_%03d.txt", n)
+end
+
+--- Write the open part. When it has grown past the write budget, seal it under its number and
+--- start the next one - the sealed file is never touched again, so nothing is ever rewritten
+--- twice and nothing is ever dropped.
 local function save()
-    -- Trimming moves every line down, and `W.saidAt` is an index into this same table waiting
-    -- to be filled in on the next pass. Left uncorrected it would rewrite whatever line had
-    -- slid into that slot - a `rec.` line in the middle of an unrelated block.
-    local over = #W.lines - W.LINE_CAP
-    if over > 0 then
-        for _ = 1, over do table.remove(W.lines, 1) end
-        if W.saidAt ~= nil then
-            W.saidAt = W.saidAt - over
-            if W.saidAt < 1 then W.saidAt = nil end
-        end
-    end
     soft(Ext.IO.SaveFile, LOG, table.concat(W.lines, "\n"))
+    if #W.lines >= W.PART_LINES then
+        soft(Ext.IO.SaveFile, partName(W.part), table.concat(W.lines, "\n"))
+        W.part = W.part + 1
+        soft(Ext.IO.SaveFile, INDEX, tostring(W.part))
+        W.lines = { "######## part " .. W.part .. " continues from focus_log_" ..
+                    string.format("%03d", W.part - 1) .. ".txt" }
+        W.saidAt = nil
+        soft(Ext.IO.SaveFile, LOG, table.concat(W.lines, "\n"))
+        Ext.Utils.Print("[focus] sealed part " .. (W.part - 1) .. ", continuing")
+    end
 end
 
 local function put(line)
     W.lines[#W.lines + 1] = tostring(line)
 end
 
-local function loadLog()
+local function loadLines()
     local s = soft(Ext.IO.LoadFile, LOG)
     local out = {}
     if type(s) == "string" then
@@ -106,15 +136,51 @@ local function loadLog()
     return out
 end
 
---- One line per scalar the object carries, sorted, objects followed one level down.
+local function loadPart()
+    local s = soft(Ext.IO.LoadFile, INDEX)
+    return tonumber(s and s:match("%d+")) or 1
+end
+
+local function textOf(o, nodes, depth)
+    local t = soft(A.collectText, o, nodes, depth or W.DEPTH)
+    if type(t) ~= "table" or #t == 0 then return "" end
+    return table.concat(t, " | ")
+end
+
+--- Everything the subtree says, with the budget grown to fit rather than the answer cut to
+--- fit the budget.
 ---
---- One level and not more on purpose: `DummyCharacter.Stats.Abilities` is a collection of six
---- records each holding a dozen numbers, and unfolded whole it buries the four keys anybody
---- came for. What is wanted here is the shape - which names exist and what type they are -
---- and the shape is visible at one level.
-local function scalars(o, prefix, out, depth)
-    out = out or {}
-    depth = depth or 0
+--- Triples until two successive walks agree, which is the only honest test available:
+--- `collectText` reports what it found and not whether it stopped early, so "did I get all of
+--- it" can only be answered by asking for more and seeing whether more arrives. Returns the
+--- text, the budget that settled it, and whether it never settled - and that last one is
+--- reported in the block, because a short answer that came from a wall reads exactly like a
+--- short answer that came from a small subtree.
+local function fullText(o)
+    local budget, prev = W.WALK0, nil
+    for _ = 1, W.WALK_STEPS do
+        local t = textOf(o, budget)
+        if prev ~= nil and t == prev then return t, budget, false end
+        prev = t
+        budget = budget * 3
+    end
+    return prev or "", budget, true
+end
+
+--- Every scalar the record carries, sorted, objects followed down.
+---
+--- Depth is bounded because a view model holds cycles (`Next`/`Prev` on a carousel point at
+--- each other) and an unbounded walk would not return. Where it stops it says so, so a field
+--- that matters and is not here can be asked for on purpose rather than assumed absent.
+local MAX_REC_DEPTH = 4
+local function scalars(o, prefix, out, depth, seen)
+    out, depth, seen = out or {}, depth or 0, seen or {}
+    local id = tostring(o)
+    if seen[id] then
+        out[#out + 1] = prefix .. " = <already written above>"
+        return out
+    end
+    seen[id] = true
     local p = soft(function() return o:GetAllProperties() end)
     if type(p) ~= "table" then return out end
     local names = {}
@@ -127,38 +193,34 @@ local function scalars(o, prefix, out, depth)
         if t == "boolean" or t == "number" then
             out[#out + 1] = key .. " = " .. str(v)
         elseif t == "string" then
-            local s = (#v > 200) and (v:sub(1, 200) .. "...") or v
-            -- A handle is unreadable and its text is the point, so both go down.
+            -- Whole, never clipped. A description cut at 200 characters is one to fetch again.
             local loc = soft(function() return Pad.loca(v) end)
             if type(loc) == "string" and loc ~= v and loc ~= "" then
-                out[#out + 1] = key .. " = " .. s .. "  -> " .. loc
+                out[#out + 1] = key .. " = " .. v .. "  -> " .. loc
             else
-                out[#out + 1] = key .. " = " .. s
+                out[#out + 1] = key .. " = " .. v
             end
-        elseif t == "userdata" and depth < 1 then
-            scalars(v, key, out, depth + 1)
+        elseif t == "userdata" then
+            if depth < MAX_REC_DEPTH then
+                scalars(v, key, out, depth + 1, seen)
+            else
+                out[#out + 1] = key .. " = <deeper than " .. MAX_REC_DEPTH ..
+                                "; raise MAX_REC_DEPTH to follow it>"
+            end
         end
     end
     return out
 end
 
-local function textOf(o, budget)
-    local t = soft(A.collectText, o, budget[1], budget[2])
-    if type(t) ~= "table" or #t == 0 then return "" end
-    return table.concat(t, " | ")
-end
-
 --- What the cursor is on, and what the layer made of it.
-local function block(a, focused)
+local function block(a, focused, full, budget, saturated)
     local p = A.props(focused)
     local cls, label = A.splitToString(A.realType(focused))
-
-    local near = textOf(focused, W.NEAR)
-    local deep = textOf(focused, W.DEEP)
+    local near = textOf(focused, W.NEAR[1], W.NEAR[2])
 
     put("")
     put("=== " .. now() .. "s  " .. str(a.name) .. "  [" .. cls .. " " .. str(p.Name) .. "]")
-    -- A placeholder, filled in by the flush below once the layer has had a pass to speak.
+    -- A placeholder, filled in by the flush in W.tick once the layer has had a pass to speak.
     -- Read at this instant it is the *previous* element's sentence: this probe notices the
     -- focus change on the same tick the reader does, and there is no ordering between two
     -- Tick subscribers. The first capture had every block reporting the line before it, which
@@ -166,10 +228,15 @@ local function block(a, focused)
     W.saidAt = #W.lines + 1
     put("said : ...")
     put("near : " .. near)
-    if deep ~= near then
-        put("DEEP : " .. deep)
+    if full ~= near then
+        put("FULL : " .. full .. "   (needed " .. budget .. " nodes; the reader gets " ..
+            W.NEAR[1] .. "/" .. W.NEAR[2] .. ")")
     else
-        put("deep : (same - the text is not there, the budget is not what is stopping it)")
+        put("full : (same - the text is not there, the budget is not what is stopping it)")
+    end
+    if saturated then
+        put("!!!! : BUDGET NOT ENOUGH - the walk was still finding new text at " .. budget ..
+            " nodes. Raise W.WALK_STEPS; this block is INCOMPLETE.")
     end
     if type(p.Text) == "string" and p.Text ~= "" then put("text : " .. p.Text) end
     if type(label) == "string" and label ~= "" then put("label: " .. label) end
@@ -191,24 +258,24 @@ local function block(a, focused)
                 if type(loc) == "string" and loc ~= v and loc ~= "" then
                     put("  rec." .. k .. " = " .. v .. "  -> " .. loc)
                 else
-                    put("  rec." .. k .. " = " .. ((#v > 200) and (v:sub(1, 200) .. "...") or v))
+                    put("  rec." .. k .. " = " .. v)
                 end
             elseif t == "userdata" then
-                for _, line in ipairs(scalars(v, k, {}, 0)) do put("  rec." .. line) end
+                for _, line in ipairs(scalars(v, k, {}, 0, {})) do put("  rec." .. line) end
             end
         end
     end
 
-    -- The ancestry, nearest first. A caption that lives on an ancestor is found here rather
-    -- than guessed at, and the depth it sits at is the number the budget has to clear.
+    -- The ancestry, nearest first, all of it. A caption that lives on an ancestor is found
+    -- here rather than guessed at, and the depth it sits at is the number a budget has to
+    -- clear. `focusChain` already guards its own descent at 40, so this cannot run away.
     local chain = Pad.focusPath
-    if type(chain) == "table" and #chain > 0 then
-        local from = math.max(1, #chain - W.CHAIN_MAX)
-        for i = #chain, from, -1 do
+    if type(chain) == "table" then
+        for i = #chain, 1, -1 do
             local o = chain[i]
             local ap = A.props(o)
             local acls = A.splitToString(A.realType(o))
-            local own = textOf(o, { 40, 4 })
+            local own = textOf(o, 40, 4)
             put("  up" .. (#chain - i) .. " : " .. acls .. " " .. str(ap.Name) ..
                 ((own ~= "") and ("  <" .. own .. ">") or ""))
         end
@@ -218,8 +285,8 @@ end
 
 --- The screen's own view model, written once per screen rather than once per element.
 ---
---- It does not change while the player moves inside a screen, and it is the longest part of
---- the block: repeating it for every row would push the rows themselves out of the log.
+--- It does not change while the player moves inside a screen, and it is the longest thing
+--- written: repeating it per row would bury the rows in it.
 local function screenBlock(a)
     local rec = soft(Pad.dataOf, a.node)
     if type(rec) ~= "table" then return end
@@ -231,10 +298,17 @@ local function screenBlock(a)
     for _, k in ipairs(keys) do
         local v = rec[k]
         local t = type(v)
-        if t == "boolean" or t == "number" or t == "string" then
+        if t == "boolean" or t == "number" then
             put("  vm." .. k .. " = " .. str(v))
+        elseif t == "string" then
+            local loc = soft(function() return Pad.loca(v) end)
+            if type(loc) == "string" and loc ~= v and loc ~= "" then
+                put("  vm." .. k .. " = " .. v .. "  -> " .. loc)
+            else
+                put("  vm." .. k .. " = " .. v)
+            end
         elseif t == "userdata" then
-            for _, line in ipairs(scalars(v, k, {}, 0)) do put("  vm." .. line) end
+            for _, line in ipairs(scalars(v, k, {}, 0, {})) do put("  vm." .. line) end
         end
     end
 end
@@ -274,9 +348,11 @@ function W.tick()
     -- built for changes the value without moving the cursor: pressing right on a carousel
     -- leaves the focus exactly where it was and swaps what it holds. Keying on the node alone
     -- would log the row once and then go quiet for the whole interesting part.
+    --
+    -- This is also the deduplication: standing still repeats the signature and writes nothing.
     local p = A.props(focused)
-    local deep = textOf(focused, W.DEEP)
-    local sig = str(a.name) .. "|" .. str(p.Name) .. "|" .. deep
+    local full, budget, saturated = fullText(focused)
+    local sig = str(a.name) .. "|" .. str(p.Name) .. "|" .. full
 
     if sig == W.sig then return end
     W.sig = sig
@@ -286,8 +362,7 @@ function W.tick()
         soft(screenBlock, a)
     end
 
-    local ok = soft(block, a, focused)
-    if ok then
+    if soft(block, a, focused, full, budget, saturated) then
         W.blocks = W.blocks + 1
         save()
     end
@@ -298,14 +373,15 @@ function W.start(base)
     W.base = tonumber(base) or 0
     -- saidAt indexes the previous run's line table and means nothing against the reloaded one.
     W.t0, W.sig, W.screen, W.saidAt = nil, nil, nil, nil
-    W.lines = loadLog()
+    W.part = loadPart()
+    W.lines = loadLines()
     W.ticks, W.blocks = 0, 0
     put("")
-    put("######## ARMED (" .. #W.lines .. " lines carried over)")
+    put("######## ARMED at part " .. W.part .. " (" .. #W.lines .. " lines carried over)")
     save()
     W.id = Ext.Events.Tick:Subscribe(W.tick)
     _G.A11Y_FOCUS = W.id
-    Ext.Utils.Print("[focus] watching, log has " .. #W.lines .. " lines")
+    Ext.Utils.Print("[focus] watching, part " .. W.part .. ", log has " .. #W.lines .. " lines")
     return true
 end
 
@@ -319,8 +395,8 @@ end
 --- How much has been caught, for a caller outside that cannot read the file cheaply.
 function W.status()
     Ext.Utils.Print("[focus] armed=" .. tostring(W.id ~= nil) .. " blocks=" ..
-                    tostring(W.blocks) .. " lines=" .. tostring(W.lines and #W.lines or 0) ..
-                    " screen=" .. str(W.screen))
+                    tostring(W.blocks) .. " part=" .. tostring(W.part) .. " lines=" ..
+                    tostring(W.lines and #W.lines or 0) .. " screen=" .. str(W.screen))
     return W.blocks
 end
 
