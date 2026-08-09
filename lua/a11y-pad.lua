@@ -873,6 +873,20 @@ end
 local function navMode()
     local nav = _G.Nav
     if nav == nil or M.inDialogue then return nil end
+    -- A tooltip the player raised is a thing to read, not a room to walk around in. Without
+    -- this the list keys went to the world scanner while a tooltip was on screen and answered
+    -- "Attrappe, companion, 1 m" to somebody trying to reach the second half of a description.
+    --
+    -- `M.screenUp` could not catch it. That is `screenBig`, and `screenBig` is "does this
+    -- widget have at least eight strings in it", measured by a plain scan - and a tooltip
+    -- widget does not: the reader's own walk over `PinnedTooltips_c` returns "AdornerDecorator"
+    -- and nothing else, because its text is behind presenters that only `tooltipLines` knows
+    -- how to open. So by the only test available it looked like a HUD badge, and the layer
+    -- decided the player was outdoors.
+    --
+    -- `M.lastTip` is the tick's own record of a tooltip being up and having been read, so this
+    -- costs nothing and cannot disagree with what was just spoken.
+    if M.lastTip ~= nil then return nil end
     if M.screenUp then return nil end
     if soft(function() return nav.me() end) == nil then return nil end
     return nav
@@ -1603,7 +1617,9 @@ M.tooltipNode = tooltipNode
 ---
 --- One line per section, glued within it. The sections are separate facts and belong under the
 --- review cursor separately; the pieces inside one are a split sentence and belong together.
-local function tooltipLines(node)
+--- Pass a table as `rows` to collect the same sections unglued, one string per line of the
+--- tooltip, for the review cursor to step through.
+local function tooltipLines(node, rows)
     local out, n, seen = {}, 0, {}
     local function rec(o, depth)
         if o == nil or n >= 1500 or depth > 40 then return end
@@ -1619,7 +1635,17 @@ local function tooltipLines(node)
         -- The body, and nothing below it: visibleScan takes it from here, and inside the
         -- presenter the nine-slice is a frame again and skipping it is right.
         if str(p.Name) == "tooltipContent" then
-            local s = glue(visibleScan(o, 600, 40).texts)
+            local texts = visibleScan(o, 600, 40).texts
+            -- Two shapes of the same section, because two things want it and they want it
+            -- differently. Spoken, it has to be one sentence: the bridge rewrites a file
+            -- whole, so a section said in six pieces is five pieces erased (§G2). Walked, six
+            -- pieces is the point - "Heimlichkeit", "Geschicklichkeit", "+0 auf
+            -- Heimlichkeit-Würfe", the description, are four answers to four questions, and a
+            -- cursor that steps over all of them in one go is a cursor with two positions.
+            if rows ~= nil then
+                for i = 1, #texts do rows[#rows + 1] = texts[i] end
+            end
+            local s = glue(texts)
             if s ~= nil and s ~= "" then out[#out + 1] = s end
             return
         end
@@ -1658,11 +1684,13 @@ M.tooltipLines = tooltipLines
 ---
 --- The kind comes back with the lines because it decides who may speak: a raised tooltip is
 --- news, and the tick says it unprompted.
-function M.accessibleTip(ws)
+--- `rows`, when a table is passed, is filled with the same text one line at a time, for the
+--- review cursor. What is said and what is walked are not the same shape - see `tooltipLines`.
+function M.accessibleTip(ws, rows)
     ws = ws or findWidgets()
     local raised = tooltipNode(ws)
     if raised ~= nil then
-        local t = tooltipLines(raised)
+        local t = tooltipLines(raised, rows)
         if #t > 0 then return t, "raised" end
     end
     return nil
@@ -7733,7 +7761,8 @@ local function readerTick()
     --
     -- Through `accessibleTip`, which is the one place that answers this question, and only
     -- for the kind that is news.
-    local lines, kind = M.accessibleTip(ws)
+    local rows = {}
+    local lines, kind = M.accessibleTip(ws, rows)
     if kind ~= "raised" then
         M.lastTip = nil
     else
@@ -7747,7 +7776,10 @@ local function readerTick()
             -- leaves what it read. A tooltip is the longest thing this layer says and the
             -- first hearing of it goes past at speaking speed; PageUp and PageDown are how
             -- the sentence that mattered is found again without pinning it a second time.
-            M.lines, M.cursor, M.linesFrom = lines, 0, "details"
+            --
+            -- The unglued rows and not the spoken sections: a skill tooltip is two sections
+            -- and a dozen lines, and a cursor with two positions in it is not a cursor.
+            M.lines, M.cursor, M.linesFrom = (#rows > 0) and rows or lines, 0, "details"
             M.linesFocus = M.lastFocus
             say(joined)
             throttle(micros() - t0)
