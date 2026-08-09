@@ -103,9 +103,33 @@ if ((Test-Path $pakFile) -and $grafted) {
 #    and again after every save load, so a stale timestamp here means it did not come back.
 if (Test-Path $boot) {
     $b = Get-Content $boot -Raw -Encoding UTF8 | ConvertFrom-Json
-    $age = [int]((Get-Date) - (Get-Item $boot).LastWriteTime).TotalSeconds
-    Line "bootstrap" ($b.state -eq "running") ("state=$($b.state) modules=$($b.modules -join ' ') " +
-        "controllerMode=$($b.controllerMode) SE=v$($b.extender) ${age}s ago")
+    $written = (Get-Item $boot).LastWriteTime
+    $age = [int]((Get-Date) - $written).TotalSeconds
+
+    # "running" is what the LAST launch wrote, and this page used to report it as the state of
+    # the launch in front of you. It is not. The bootstrap runs when the client state is built,
+    # so with the game up and this file older than the game process, the layer did not come up
+    # in this session - and the file still says state=running, from yesterday.
+    #
+    # Measured 2026-08-09: nine OK lines, including this one, through an afternoon in which no
+    # mod was loaded at all. A game started from its own executable rather than from Steam or
+    # GOG loads none - see install.ps1 - and this is what that looks like from outside. It is
+    # also what a mod switched off, a pak the game refused, and an extender that did not attach
+    # look like, so the line names the state and not a single cause.
+    $stale = $false
+    if ($game) {
+        try { $stale = $written -lt $game[0].StartTime } catch { }
+    }
+    if ($stale) {
+        Line "bootstrap" $false ("the game is running and the layer did not come up in it - " +
+            "boot.json is older than the game. Start the game from Steam or GOG rather than " +
+            "from bg3.exe or the Desktop shortcut; a game started that way loads no mods.")
+        Write-Host ("    last run: state=$($b.state) modules=$($b.modules -join ' ') " +
+            "SE=v$($b.extender) ${age}s ago")
+    } else {
+        Line "bootstrap" ($b.state -eq "running") ("state=$($b.state) modules=$($b.modules -join ' ') " +
+            "controllerMode=$($b.controllerMode) SE=v$($b.extender) ${age}s ago")
+    }
     if ($b.error) { Write-Host "    error: $($b.error)" }
     # Which language the layer speaks, and where that came from. The first thing a report from
     # somebody playing in a language nobody here has heard needs to establish.
