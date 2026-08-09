@@ -82,8 +82,24 @@ is asked.
 The installer finds the game by itself, offers to fetch the Script Extender if it is not
 already there, installs the layer as a mod and switches it on, sets up the piece that turns the
 game's speech into your screen reader's speech, and puts a shortcut on your Desktop that starts
-the game **without the launcher** — Larian's launcher window has no accessibility information in it at all, and this
-is the simplest way past it. Steam still has to be running for that shortcut to work.
+the speech companion and then the game.
+
+**Start the game the way your store starts it — from Steam or from GOG — and not by running
+`bg3.exe` yourself.** This is worth saying plainly, because this guide used to say the opposite.
+A game started directly from its own executable loads **no mods at all**: not this layer, not
+anybody's. Everything looks right — the game runs, the mod is installed, it is switched on in the
+mod list, and the game even knows it is there — but it is never loaded, nothing anywhere says so,
+and the layer is simply silent. Measured on a Patch 8 install with a second, unrelated mod
+installed beside this one: both were dropped the same way, and both came back when the game was
+started from the store instead.
+
+That includes the Desktop shortcut this installer creates, which runs the executable. Use it if
+you only want speech running; start the game itself from your store. Nothing is lost by doing so:
+a scheduled task keeps the speech companion alive whatever you launch from.
+
+Larian's launcher window appears either way. This guide used to promise the shortcut avoided it,
+and that was never true — the game raises the launcher itself, and nothing this mod can do from
+outside prevents it.
 
 **Start the game however you like — Steam, the shortcut, anything.** The half of the mod that
 lives outside the game (it turns what the game writes into what your screen reader says) is
