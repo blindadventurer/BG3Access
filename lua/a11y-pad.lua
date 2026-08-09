@@ -3754,6 +3754,22 @@ local function pointPrice(base)
     return (base >= POINT_STEEP) and 2 or 1
 end
 
+--- Is this screen spending a pool of ability points at all?
+---
+--- Creation and respec are, and report the size of the pot in `TotalAbilityPoints`. A
+--- level-up is not: its ability increases arrive with a feat, two or three points at a time,
+--- from no pot and at no price. So the price is a fact about the screen as much as about the
+--- row, and saying it where there is no pot would be inventing a rule the game is not
+--- applying. Asked of the screen rather than assumed from the record, because the record for
+--- an ability looks the same on all three.
+local function abilityPool(node)
+    local rec = dataOf(node)
+    if type(rec) ~= "table" then return nil end
+    local total = tonumber(str(rec.TotalAbilityPoints))
+    if total ~= nil and total > 0 then return total end
+    return nil
+end
+
 --- What a character-creation row carries that its own text does not say.
 ---
 --- Both point-spending tabs read as a name and a number - "Stärke, 17" on the abilities,
@@ -3766,7 +3782,7 @@ end
 --- the widget tree, where the game has translated them; this record spells the same ability
 --- `Strength` and the same skill `Athletics` whatever the screen language is, so a name taken
 --- from here would speak English over a German screen.
-local function rowFacts(rec)
+local function rowFacts(rec, pool)
     if type(rec) ~= "table" then return nil end
     local out = {}
 
@@ -3797,9 +3813,12 @@ local function rowFacts(rec)
         if rec.IsPrimary == true then out[#out + 1] = T"primary ability" end
         -- What the next point costs, which is the one thing about this screen a player cannot
         -- work out by listening. Nothing states it and nothing in the model carries it: the
-        -- engine enforces it through CanIncrease alone.
-        local price = pointPrice(tonumber(str(rec.BaseValue)))
-        if price ~= nil then out[#out + 1] = T"price " .. price end
+        -- engine enforces it through CanIncrease alone. Only where there is a pot to spend
+        -- from - see `abilityPool`.
+        if pool ~= nil then
+            local price = pointPrice(tonumber(str(rec.BaseValue)))
+            if price ~= nil then out[#out + 1] = T"price " .. price end
+        end
     end
 
     if #out == 0 then return nil end
@@ -7500,7 +7519,7 @@ local function readerTick()
             -- translated them there; the record carries the same ability as `Strength` and
             -- the same skill as `Athletics`, which would speak English on a German screen.
             -- So the record is asked only for the facts that have no text of their own.
-            local facts = M.rowFacts(dataBehind(focused))
+            local facts = M.rowFacts(dataBehind(focused), abilityPool(widget.node))
             if facts ~= nil then text = text .. ", " .. facts end
             dedup = text
         end
