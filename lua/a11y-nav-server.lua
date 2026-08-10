@@ -363,7 +363,12 @@ function M.buildIndex(force)
         _P("[nav-srv] index: cannot tell which level the host is in - not building one")
         return false
     end
-    M.indexing = { all = all, at = 1, rows = {}, kept = 0, seen = 0, level = level, skipped = 0 }
+    -- The first row is the level's name, and the client refuses the file without it. That
+    -- check exists on the client since the stale-index bug (a prologue index offered as
+    -- landmarks in another region) - but nothing here ever wrote the header it checks for,
+    -- so every index built was discarded as unmarked and the rescue names never arrived.
+    M.indexing = { all = all, at = 1, rows = { "#level\t" .. level },
+                   kept = 0, seen = 0, level = level, skipped = 0 }
     _P("[nav-srv] index: walking " .. #all .. " entities of " .. level)
 
     local tick
