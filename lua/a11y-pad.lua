@@ -7377,6 +7377,21 @@ local function readerTick()
     drain()
     M.ticks = M.ticks + 1
     if M.ticks % 30 == 0 then watchMode() end
+
+    -- Every frame, and it has to be every frame.
+    --
+    -- Measured 10.08.2026: the game had taken `PlayerDevices[1]` back twenty-six times in one
+    -- character creation, and the layer had put it back all twenty-six - but only from the key
+    -- handler, which runs *before* the game processes the key, and from `watchMode`, which runs
+    -- twice a second. So the order was: we write the pad, the game processes the letter and
+    -- writes the keyboard, and the field stays wrong for up to half a second. Half a second is
+    -- ample: the interface tears itself down, rebuilds as mouse-and-keyboard, and the player
+    -- hears "Controller interface off" and lands back on the tab page with the letter they
+    -- typed gone. The speech log has it twice over, two seconds apart each time.
+    --
+    -- One array read per frame, and a write only when it differs.
+    if M.padHold then soft(M.holdPadDevice) end
+
     if M.ticks % M.period ~= 0 then return end
 
     -- A conversation takes precedence over everything else on screen, and it is read on its
