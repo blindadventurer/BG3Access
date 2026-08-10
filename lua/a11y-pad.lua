@@ -8794,20 +8794,36 @@ local function readerTick()
         -- that plus Женщина and Иное, and "Голос" into all eight. Lowering the reach is what
         -- leaves the ability-bonus pickers on the Способности tab reading "Бонус +1" without
         -- the ability they apply to: their name sits deeper than this.
-        local own = A.collectText(focused, 60, 8)
-
-        -- One string is a row that gave up its caption and kept its value to itself, and the
-        -- ability-bonus pickers are the case: measured, the ability they apply to sits at 360
-        -- nodes, six times the budget. So they are retried - and only they, because a row that
-        -- already answered with two is a row this must not touch.
+        -- The chosen-only walk leads, and this order is the fix for a row that used to read a
+        -- different value every pass.
         --
-        -- What makes the deeper walk safe is `onlyChosen`, not the number: at 400 nodes a
-        -- carousel would otherwise hand back every option it is holding. Still required to
-        -- come back with exactly two, so a retry that drags in something unexpected is
-        -- dropped rather than spoken.
-        if #own == 1 then
-            local deeper = A.collectText(focused, 400, 12, true)
-            if #deeper == 2 then own = deeper end
+        -- The voice carousel is the case. Its options are not drawn as text at all - the
+        -- template renders one dash per voice as a pagination indicator - so the names reach
+        -- the reader only as the `ToString` labels of the eight `ListBoxItem`s, and all eight
+        -- are in the tree at once. A 60-node walk therefore returned the caption plus
+        -- *whichever option it happened to reach first*, and which one that was moved between
+        -- passes as the list realised its containers. Standing still on the row, the reader
+        -- said "Stimme, Stimme 4", "Stimme, Stimme 7", "Stimme, Stimme 3" - three a second, in
+        -- no order, none of them necessarily the voice actually selected. Caught in the speech
+        -- log 10.08.2026; the same thing was happening on the identity carousel beside it.
+        --
+        -- `onlyChosen` does not descend into a `ListBoxItem` whose `IsSelected` is false, and
+        -- the paginated carousels key their own dash off exactly that property, so what comes
+        -- back is the caption and the option in force. Deterministic, which is the whole
+        -- point: a value that changes while nothing is being pressed is not a reading, it is
+        -- noise that sounds like one.
+        --
+        -- The comment two paragraphs down already said `onlyChosen` was what made a deep walk
+        -- safe. It was only ever reached as a retry for rows that came back with one string,
+        -- so the rows that came back with two - the broken ones - never got it.
+        local own = A.collectText(focused, 400, 12, true)
+
+        -- And the plain walk as the fallback, for a row where pruning the unselected costs
+        -- the answer rather than finding it: a deeper reach can drag in a neighbour, and a
+        -- row that reads as a clean pair at 60 nodes is a row that was already right.
+        if #own ~= 2 then
+            local plain = A.collectText(focused, 60, 8)
+            if #plain == 2 then own = plain end
         end
 
         if #own == 2 then
