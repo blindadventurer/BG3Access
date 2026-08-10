@@ -247,7 +247,21 @@ local function onPad(eventName)
         if eventName == "ControllerButtonInput" then
             M.log[#M.log + 1] = { t = now(), button = name, pressed = down }
             if #M.log > 120 then table.remove(M.log, 1) end
+            -- Which buttons are down right now. `M.held` has been declared and cleared by
+            -- padStart/padStop since the beginning and never once written to; filling it in
+            -- is finishing what was started rather than inventing a mechanism.
+            --
+            -- It exists now because something has to be able to ask "is the player in the
+            -- middle of a press", and the device hold below has to not write while they are.
+            if name ~= "?" then
+                if down == true then M.held[name] = true
+                elseif down == false then M.held[name] = nil end
+            end
         end
+        -- Any pad traffic at all, button or stick, as a tick number. A release is processed by
+        -- the game a frame or two after it arrives here, so "nothing is held" is not the same
+        -- as "the press is finished with".
+        M.padSeenAt = M.ticks
         if M.speakPad and down == true then say(name, true) end
         if name == "?" or down ~= true then return end
 
@@ -397,9 +411,11 @@ local function onKey(e)
     -- Not a tree read, so §9 rule 2 does not apply - the input manager is a plain struct and
     -- the whole call is one field read and, rarely, one write.
     if M.holdMixedInput ~= nil then soft(M.holdMixedInput) end
-    -- And the one that looks like it actually governs the switch: which device the game
-    -- thinks player one is driving with. Off unless somebody turned it on - see `M.holdPad`.
-    if M.padHold and M.holdPadDevice ~= nil then soft(M.holdPadDevice) end
+    -- A keystroke is the only thing the device hold exists to undo, so it is also the only
+    -- thing that opens the window in which it is allowed to write. Set here and read by the
+    -- reader; nothing is written from inside the input handler, which runs before the game
+    -- has processed the key and so would be putting the device back too early to matter.
+    M.padKeyAt = M.ticks
 
     -- Tracked on both edges, and never suppressed: holding Alt is how BG3 highlights loot.
     if M.ALT_KEYS[k] then
@@ -7237,17 +7253,20 @@ M.holdMixedInput = holdMixedInput
 -- it proves the write and nothing about the effect. That is the experiment this switch exists
 -- to run, and it has to be run by somebody sitting at the game.
 --
--- **It is off by default, and that is not caution for its own sake.** If the game routes
--- keyboard input to the device assigned to the player, then holding the pad there could stop
--- the keyboard reaching the game at all - which would take the text boxes with it, the one
--- thing this was written to make work. The layer's own keys survive either way, because they
--- come from the extender's raw hook rather than from the game's binding table, so a player
--- who turns this on can always turn it off again.
+-- **On, and under test.** Without it every text field in the game is unusable: a keystroke
+-- moves the interface, the widgets are rebuilt, and the letter goes nowhere. With it, typing
+-- a character's name works. What is not yet settled is whether it also disturbs the pad -
+-- a single d-pad press on the voice carousel was seen shuffling through the options and
+-- playing their samples, which means the game was genuinely switching, and this is the only
+-- thing the layer does that writes into the input manager.
 --
---     Pad.holdPad(true)    -- try it
---     Pad.holdPad(false)   -- put it back
+-- The layer's own keys survive either way, because they come from the extender's raw hook
+-- rather than from the game's binding table, so it can always be switched off:
+--
+--     Pad.holdPad(false)   -- give the game its device back
+--     Pad.holdPad(true)    -- take it again
 --     Pad.holdPad()        -- what is it doing
-M.padHold = false
+M.padHold = true
 M.padWrites = 0
 M.padDeviceId = nil
 
@@ -7291,8 +7310,37 @@ end
 ---
 --- Deliberately narrow, and each of the three refusals below is a case where writing would be
 --- inventing a state rather than restoring one.
+-- How long after a keystroke the device may be put back, and how long after any pad traffic
+-- it may not be. Half a second either way at 60 fps: the interface flips within a frame or two
+-- of the keystroke that caused it, so the window only has to be long enough to catch that, and
+-- the quiet period only long enough for the game to finish with a release.
+M.PAD_WINDOW = 30
+M.PAD_QUIET = 30
+
 local function holdPadDevice()
     if not M.padHold then return end
+
+    -- Never while the pad is in use, and this is the whole of the bug it was written for.
+    --
+    -- Pressing d-pad right once on the voice carousel set it shuffling through every voice
+    -- and playing their samples - the game genuinely switching, not the reader misreading.
+    -- `ls:LSRepeatButton` is what that carousel is built from and it fires *while held*, so
+    -- what went missing was the release. `PlayerDevices[1]` is which device player one is
+    -- driving with, and the game routes an input event through it; rewriting it between the
+    -- press and the release is asking the game to look for the end of a press somewhere the
+    -- press never started. Everything else was fine because nothing else in this interface
+    -- cares whether a button is still down.
+    --
+    -- So: not while anything is held, and not for half a second after the last pad event of
+    -- any kind, because the release is processed a frame or two after it arrives here.
+    if next(M.held) ~= nil then return end
+    if M.padSeenAt ~= nil and (M.ticks - M.padSeenAt) < M.PAD_QUIET then return end
+
+    -- And only in the window a keystroke opens. A keystroke is the only thing this undoes, so
+    -- outside that window there is nothing to undo and no reason to be writing at all - which
+    -- also means the pad is never touched during ordinary play.
+    if M.padKeyAt == nil or (M.ticks - M.padKeyAt) > M.PAD_WINDOW then return end
+
     local im = soft(Ext.ClientInput.GetInputManager)
     if im == nil then return end
     local pad, kinds = padDevices(im)
