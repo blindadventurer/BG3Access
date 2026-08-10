@@ -4610,11 +4610,23 @@ function M.ccStepTick(ws)
     -- the screen - which has not changed and will not, because the pages share one widget.
     M.formOrder, M.formSaidTyping, M.fieldLabels = nil, nil, nil
 
+    -- Only the pages that get read whole pay for the scan.
+    --
+    -- The step also changes every time a tab is turned - `Origin`, `Class` and `Appearance`
+    -- each invoke `SetCharacterCreationStep` when their panel loads - and on those there is
+    -- nothing to say, because the tab strip and the focused row already say it. Building the
+    -- lines there anyway cost a `visibleScan`, a 4000-node `levelUpLines` and a 2000-node
+    -- prompt walk on every bumper press, to produce a list that `refreshLines` rebuilds from
+    -- scratch on the next PageUp regardless.
+    if not M.CC_WHOLE_PAGE[step] then
+        _P("[pad] character creation step -> " .. step)
+        return false
+    end
+
     local lines = ccPageLines(widget)
     M.lines, M.cursor, M.linesFrom = lines, 0, "screen"
     _P("[pad] character creation step -> " .. step .. " (" .. #lines .. " lines)")
 
-    if not M.CC_WHOLE_PAGE[step] then return false end
     local line = ccPageLine(widget, lines)
     if line == nil then return false end
     pend(line)
@@ -7236,13 +7248,30 @@ local function fieldLabel(widgetNode, name, node, own, screen)
 
     local found = nil
     if type(name) == "string" then
-        local base = name:match("^(.+)Edit$") or name:match("^(.+)Input$")
-                     or name:match("^(.+)Field$")
-        if base ~= nil then
-            local n = M.namedNode(widgetNode, base, 12, 2000, true)
+        -- Two naming conventions, both Larian's. A form field is `<Caption>Edit` and its
+        -- caption element is `<Caption>`; a captioned box is `<thing>` with a
+        -- `<Thing>Header` beside it - `characterName` and `CharacterNameHeader` on the naming
+        -- page, which is camelCase for the control and PascalCase for the heading. Neither
+        -- can be derived from the other without knowing both, so both are tried.
+        local pascal = name:sub(1, 1):upper() .. name:sub(2)
+        -- Appended one at a time and never as a constructor with holes in it: three of these
+        -- are `match` results and `match` returns nil, and `ipairs` over a table whose first
+        -- entry is nil stops immediately. That is §E5 rule 1, written down after it silenced
+        -- every field in the game once already.
+        local names = {}
+        local function want(s) if s ~= nil then names[#names + 1] = s end end
+        want(name:match("^(.+)Edit$"))
+        want(name:match("^(.+)Input$"))
+        want(name:match("^(.+)Field$"))
+        want(name .. "Header")
+        want(pascal .. "Header")
+        want(name .. "Title")
+        want(pascal .. "Title")
+        for _, candidate in ipairs(names) do
+            local n = M.namedNode(widgetNode, candidate, 14, 3000, true)
             if n ~= nil then
                 local t = A.collectText(n, 20, 6)[1]
-                if t ~= nil and A.looksLikeText(t) then found = t end
+                if t ~= nil and A.looksLikeText(t) and t ~= own then found = t break end
             end
         end
     end
@@ -8895,6 +8924,13 @@ local function readerTick()
             -- name in it does not read the name twice - once as the field and once as a
             -- change that never happened.
             M.edit = { key = str(widget.name) .. "/" .. f.name, text = f.text }
+            -- And throw away what was learnt about this field's caption while nothing was
+            -- focused on it. `labelBefore` finds the row by walking the branches that claim
+            -- keyboard focus, and before the box is focused none of them do - so the walk
+            -- falls back to an unpruned search that the naming page is too big for, fails,
+            -- and the failure is cached. That is why the box announced itself as "text box,
+            -- empty" with no caption even after the caption became findable.
+            M.fieldLabels = nil
         end
         M.editing = typing
     end
