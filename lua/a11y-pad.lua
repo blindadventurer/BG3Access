@@ -53,6 +53,17 @@ local function str(v)
 end
 M.str = str
 
+--- A property that is really there, or nil - rather than the string "nil" `str` gives for one
+--- that is not. Wanted wherever a value is a symbol to compare against rather than words to
+--- say: `if str(p.Mask) == "Filename"` is true of a box with no mask on a bad day.
+local function opt(v)
+    if v == nil then return nil end
+    local s = str(v)
+    if s == "nil" or s == "" then return nil end
+    return s
+end
+M.opt = opt
+
 --- A number and the thing it counts, said the way the language counts.
 ---
 --- The word is always the English singular; what happens to it belongs to a11y-lang, because
@@ -395,6 +406,29 @@ ALT_CMD["quest"] = "fight"
 -- constantly, and closing on the game's target moves to Alt, where it is still there for the
 -- fight it was written for.
 ALT_CMD["range"] = "approach"
+
+-- The keys the layer must hand back while the cursor is inside a text box.
+--
+-- Three of the layer's five are editing keys everywhere else in computing: Home and End move
+-- the caret to the ends of the line and Delete removes the character in front of it. A player
+-- typing a character's name who reaches for Home to fix the first letter would instead be told
+-- the top of the screen, and the box would never see the press - `PreventAction` had already
+-- taken it. There is no way to notice that from inside the game: the layer answers, so the key
+-- is clearly arriving, and the only sign that the box was meant to have it is the name not
+-- changing.
+--
+-- PageUp and PageDown stay with the layer, and that is not an oversight. A Noesis text box does
+-- nothing with either, so nothing is being taken from the box - and re-reading the screen is
+-- exactly what a player wants most while typing into it.
+--
+-- Alt makes no difference here. Alt+Home and Alt+Delete are world commands - walk there, close
+-- on the target - and there is no world to walk in while a name is being typed.
+local EDIT_KEYS = { HOME = true, END = true, DELETE = true, DEL = true }
+
+-- Set by the reader, read here. The input handler cannot ask the tree anything: its reads are
+-- degraded (§9 rule 2) and this one has to be right on the first frame of a keypress. So the
+-- reader decides once a pass whether the cursor is in a field and leaves the answer here.
+M.editing = false
 
 local function onKey(e)
     local k = keyName(e)
@@ -4253,6 +4287,128 @@ function M.levelUpTick(widget)
     return true
 end
 
+-- Pages that swap inside one widget -----------------------------------------------------
+--
+-- Character creation is not one screen. It is three, and they take turns inside a single
+-- `CharacterCreation_c`: `gamePlayPage` for the tabs, `namingPage` for the name, `daisyPage`
+-- for the companion. The screen flips their `Visibility` and nothing else changes - same
+-- widget, same name, same node - so the reader's "the screen changed" branch never fires and
+-- two of the three arrived in total silence. That is the whole of "the name character screen
+-- does nothing yet": not an unreadable page, an unnoticed one.
+--
+-- The page is not worked out from the tree. The same triggers that flip the visibilities also
+-- invoke `SetCharacterCreationStep`, and the result sits on the screen's own view model as
+-- `CharacterCreationStep` - one property read, already made by `budgetTick` on the same pass,
+-- and a symbol rather than a caption, so it reads the same in all fifteen languages.
+--
+--   Origin      pick a ready-made hero or your own
+--   Class       the class column
+--   Appearance  the appearance column
+--   Naming      the box this was written for
+--   Companion   the tressym, and the last page before the game starts
+--   Finish
+--
+-- Two of those hold a Noesis focus and are read by the ordinary reader as the cursor moves.
+-- The other two hold none at all - the naming page has one control on it and the player has
+-- to press A to reach it - and a page with no cursor can only be read whole. Which is which
+-- is a fact about the page, so it is written down as a page and not guessed from a count.
+M.CC_WHOLE_PAGE = { Naming = true, Companion = true, Finish = true }
+
+M.ccStep = nil
+
+--- What can be pressed here, from the game's own bindings, wherever they hang.
+---
+--- `savePrompts`, `modPrompts` and the message-box reader each find their strip by the name
+--- of the container it lives in - `ButtonPrompts`, `BottomButtonsPanel`, `ActionsList` - which
+--- is right on those screens and useless on a page that has no such container. The naming
+--- page's buttons sit in an unnamed StackPanel and in the middle of the column, so the thing
+--- to search for is the property that makes a button a prompt at all: `BoundEvent`, the input
+--- event the game itself binds it to, which doubles as the name of the pad button.
+function M.boundPrompts(node, cap)
+    local out, seen, budget = {}, {}, { n = cap or 2000 }
+    local function rec(o, depth)
+        if o == nil or depth > 24 or budget.n <= 0 then return end
+        budget.n = budget.n - 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        if p.BoundEvent ~= nil and p.IsEnabled ~= false then
+            local text = A.collectText(o, 40, 6)[1]
+            if text ~= nil and A.looksLikeText(text) and not seen[text] then
+                seen[text] = true
+                local button = PROMPT_BUTTON[str(p.BoundEvent)]
+                out[#out + 1] = button and (button .. " — " .. text) or text
+            end
+        end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], depth + 1) end
+    end
+    rec(node, 0)
+    return out
+end
+
+--- A page of character creation that keeps no cursor, read whole.
+---
+--- The visible text in order and then what the buttons do. `visibleScan` prunes anything
+--- `IsVisible == false`, and the pages that are not up are exactly that, so this comes back
+--- with the page in front of the player and nothing from the other two.
+local function ccPageLines(widget)
+    local info = visibleScan(widget.node, M.nodeCap, 80)
+    local lines = M.linesOf({ name = widget.name, node = widget.node, texts = info.texts })
+    local prompts = M.boundPrompts(widget.node)
+    if #prompts > 0 then lines[#lines + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    return lines
+end
+
+--- Notice the page turning, and read the new one.
+---
+--- Handed the widget list rather than the focused widget, and that is the whole reason this
+--- works. Two of the three pages hold no Noesis focus, so on those the reader never gets as
+--- far as naming a widget - and turning from a page that has a focus to one that has none
+--- changes nothing in the widget set either, so the "settled tree" shortcut returns before
+--- anything is looked at. A page turn is invisible from both of the reader's usual vantage
+--- points; it is visible from the model, and the model is reachable from the widget alone.
+function M.ccStepTick(ws)
+    local widget = nil
+    for i = #ws, 1, -1 do
+        local w = ws[i]
+        if w.visible ~= false and M.LEVELUP_SCREENS[str(w.name)] then widget = w break end
+    end
+    if widget == nil then
+        M.ccStep = nil
+        return false
+    end
+    local vm = dataOf(widget.node)
+    if type(vm) ~= "table" then return false end
+    local step = opt(vm.CharacterCreationStep)
+    if step == nil or step == M.ccStep then return false end
+    local first = (M.ccStep == nil)
+    M.ccStep = step
+    -- The first pass on the screen records where it already is and says nothing. Arriving at
+    -- character creation announces itself, and the step would talk over its own screen.
+    if first then return false end
+
+    -- The page under the cursor is a different page now, so whatever the cursor is on has to
+    -- be said again even where it happens to read the same, and the review keys have to be
+    -- looking at the new page rather than the one before it.
+    M.lastFocus, M.saidCaption, M.lastProse, M.lastSection = nil, nil, nil, nil
+    -- The page is a different form with different captions, and both of these are keyed by
+    -- the screen - which has not changed and will not, because the pages share one widget.
+    M.formOrder, M.formSaidTyping, M.fieldLabels = nil, nil, nil
+
+    local lines = ccPageLines(widget)
+    M.lines, M.cursor, M.linesFrom = lines, 0, "screen"
+    _P("[pad] character creation step -> " .. step .. " (" .. #lines .. " lines)")
+
+    if not M.CC_WHOLE_PAGE[step] then return false end
+    if #lines == 0 then return false end
+    pend(table.concat(lines, ". "))
+    -- Said here rather than left for the caller. The pages this fires on are the ones that
+    -- hold no focus, and the reader's no-focus path returns on a settled tree without ever
+    -- reaching a flush - which is exactly the path a page turn arrives on.
+    flush()
+    return true
+end
+
 --- The choice under the cursor at length: the facts, then the game's own prose about it.
 ---
 --- The spoken line is one utterance and has to stay one; this is what the "tell me more" key
@@ -6695,16 +6851,82 @@ local function inputKind(cls)
     return nil
 end
 
---- The words beside a field, from the node named after it.
-local function fieldLabel(widgetNode, name)
-    if type(name) ~= "string" then return nil end
-    local base = name:match("^(.+)Edit$") or name:match("^(.+)Input$") or name:match("^(.+)Field$")
-    if base == nil then return nil end
-    local n = M.namedNode(widgetNode, base, 12, 2000, true)
-    if n == nil then return nil end
-    local t = A.collectText(n, 20, 6)[1]
-    if t ~= nil and A.looksLikeText(t) then return t end
+--- The words above a field, taken from where a sighted player reads them.
+---
+--- The name rule below covers the forms Larian built as forms and nothing else. Every other
+--- box in the game is a box with a caption over it and no relationship between the two beyond
+--- the layout: `characterName` on the naming page of character creation sits under a
+--- `CharacterNameHeader`, `SaveName` under `SubtitleContainer`, and neither name can be
+--- derived from the other.
+---
+--- What they do have in common is the arrangement, and it is the same arrangement in every
+--- language, because it is not words: the caption is the nearest thing *before* the field in
+--- reading order. So this climbs from the field, and at each level looks back through the
+--- siblings the field's branch was reached from, nearest first, taking the first that says
+--- anything. On the naming page the first level is a Grid holding a backing rectangle and the
+--- box; the second is the StackPanel, where the sibling before is the header.
+---
+--- Six levels and no more. A caption is close by definition, and past that the walk starts
+--- finding the previous *section* of the screen and lending its title to a field it has
+--- nothing to do with - which is worse than saying nothing, because the player cannot tell.
+local function labelBefore(widgetNode, node, own)
+    if not pathTo(widgetNode, node) then return nil end
+    local chain = M.focusPath
+    for i = #chain - 1, math.max(1, #chain - 6), -1 do
+        local parent, kid = chain[i], chain[i + 1]
+        local ch, cn = A.kids(parent)
+        local idx = nil
+        for j = 1, cn do
+            if tostring(ch[j]) == tostring(kid) then idx = j break end
+        end
+        if idx ~= nil then
+            for j = idx - 1, 1, -1 do
+                local t = A.collectText(ch[j], 40, 6)[1]
+                -- Not the field's own content read back as its caption, which is what a box
+                -- whose value has been copied into a heading beside it would otherwise give.
+                if t ~= nil and A.looksLikeText(t) and t ~= own then return t end
+            end
+        end
+    end
     return nil
+end
+
+-- Found once per field and kept until the screen changes. Both routes below are walks - the
+-- named one up to 2000 nodes, the positional one a `pathTo` - and the caller runs on every
+-- pass of the reader while the cursor sits in the box, which is the whole time the player is
+-- typing. A caption does not move while a screen is up.
+M.fieldLabels = nil
+
+--- The words beside a field: by name where the screen was built that way, by position
+--- otherwise.
+local function fieldLabel(widgetNode, name, node, own, screen)
+    if M.fieldLabels == nil or M.fieldLabels.screen ~= screen then
+        M.fieldLabels = { screen = screen, at = {} }
+    end
+    local hit = M.fieldLabels.at[name]
+    -- `false` is "looked and there is nothing", which has to be remembered as firmly as a
+    -- caption or the expensive walk runs again on every pass for exactly the fields that
+    -- cost the most to fail at.
+    if hit ~= nil then
+        if hit == false then return nil end
+        return hit
+    end
+
+    local found = nil
+    if type(name) == "string" then
+        local base = name:match("^(.+)Edit$") or name:match("^(.+)Input$")
+                     or name:match("^(.+)Field$")
+        if base ~= nil then
+            local n = M.namedNode(widgetNode, base, 12, 2000, true)
+            if n ~= nil then
+                local t = A.collectText(n, 20, 6)[1]
+                if t ~= nil and A.looksLikeText(t) then found = t end
+            end
+        end
+    end
+    if found == nil and node ~= nil then found = labelBefore(widgetNode, node, own) end
+    M.fieldLabels.at[name] = found or false
+    return found
 end
 
 -- The fields of the open form, in the order they are walked, so a player knows how far down
@@ -6757,44 +6979,120 @@ M.formFields = formFields
 
 M.formSaidTyping = nil
 
+-- What the box will accept, where the game has said so.
+--
+-- `Mask` is Larian's own restriction on a field and it is set on exactly the boxes where
+-- getting it wrong wastes a whole attempt: the save name refuses the characters a filename
+-- cannot hold, the sign-up address wants an address, the split-stack box wants a number.
+-- Hearing that before typing is the difference between one attempt and three.
+local FIELD_MASK = {
+    Filename = T"file name", Email = T"email address", Integer = T"number",
+}
+
+--- The placeholder a box shows while it is empty, which is the game's own words for what it
+--- wants put in it.
+---
+--- Bound as `noesis:Text.Placeholder`, an attached property, and an attached property is not
+--- reliably a key in `GetAllProperties`. So the value is taken and, when it is not there, the
+--- template's own `Placeholder` element is asked instead - which is where it is drawn, and is
+--- therefore true whichever way the binding is exposed.
+local function fieldHint(node, p)
+    p = p or props(node)
+    local direct = opt(p["Text.Placeholder"]) or opt(p.Placeholder)
+    if direct ~= nil then return direct end
+    local n = M.namedNode(node, "Placeholder", 6, 200, false)
+    if n == nil then return nil end
+    local t = A.collectText(n, 20, 6)[1]
+    if t ~= nil and A.looksLikeText(t) then return t end
+    return nil
+end
+
+--- Everything a text field is and holds, or nil when the node is not one.
+---
+--- The one place any of this is read. `fieldLine` says it when the cursor arrives, `editTick`
+--- watches it while the player types, and the naming page reads it without a cursor on it at
+--- all - three callers that would otherwise each grow their own idea of what a box is.
+function M.fieldFacts(node, p)
+    if node == nil then return nil end
+    p = p or props(node)
+    local cls = select(1, A.splitToString(A.realType(node)))
+    local kind = inputKind(cls)
+    if kind == nil then return nil end
+    local text = p.Text
+    if type(text) ~= "string" then text = "" end
+    local max = tonumber(str(p.MaxLength))
+    if max ~= nil and max <= 0 then max = nil end
+    return {
+        node = node, kind = kind, name = str(p.Name),
+        text = text,
+        trimmed = (text:gsub("^%s+", ""):gsub("%s+$", "")),
+        empty = (text:gsub("%s", "") == ""),
+        enabled = (p.IsEnabled ~= false),
+        readOnly = (p.IsReadOnly == true),
+        focused = (p.IsFocused == true),
+        maxLength = max,
+        mask = opt(p.Mask),
+        checked = p.IsChecked,
+    }
+end
+
+--- What a field is holding, said the way a listener needs it.
+---
+--- Split out of `fieldLine` because it is the half that is true wherever the box is: with the
+--- cursor in it, with the cursor merely near it, and on a page that never focuses it at all.
+function M.fieldValue(f, node)
+    local parts = {}
+    if f.kind == "password" then
+        -- Whether, never what. A screen reader speaks aloud, often into a room.
+        parts[#parts + 1] = T"password box"
+        parts[#parts + 1] = f.empty and T"empty" or T"filled in"
+        return parts
+    end
+    if f.kind == "check" or f.kind == "radio" then
+        parts[#parts + 1] = T"checkbox"
+        parts[#parts + 1] = (f.checked == true) and T"on" or T"off"
+        return parts
+    end
+
+    parts[#parts + 1] = T"text box"
+    if f.empty then
+        -- What the box is asking for, when it is empty and the game has said. Better than
+        -- "empty" alone, which answers a question nobody asked.
+        local hint = (node ~= nil) and fieldHint(node, nil) or nil
+        parts[#parts + 1] = (hint ~= nil) and (T"empty, " .. hint) or T"empty"
+    else
+        parts[#parts + 1] = f.trimmed
+    end
+    -- A box that cannot be typed into at all. The origin characters are the case: their name
+    -- is fixed, and a player pressing A at it and hearing nothing has no way to know whether
+    -- the game refused or the layer went quiet.
+    if not f.enabled or f.readOnly then parts[#parts + 1] = T"cannot be changed" end
+    return parts
+end
+
 --- One field of a form, or nil when the focus is not on one.
 function M.fieldLine(widgetNode, focused, fp, screen)
     fp = fp or props(focused)
-    local cls = select(1, A.splitToString(A.realType(focused)))
-    local kind = inputKind(cls)
-    if kind == nil then return nil end
+    local f = M.fieldFacts(focused, fp)
+    if f == nil then return nil end
 
-    local name = str(fp.Name)
     local parts = {}
 
     -- A checkbox carries its own words; an edit box has none and takes them from its label.
     local label = nil
-    if kind == "check" or kind == "radio" then
+    if f.kind == "check" or f.kind == "radio" then
         label = A.collectText(focused, 20, 6)[1]
     else
-        label = fieldLabel(widgetNode, name)
+        label = fieldLabel(widgetNode, f.name, focused, f.trimmed, screen)
     end
     if label ~= nil and A.looksLikeText(label) then parts[#parts + 1] = label end
 
-    if kind == "text" then
-        parts[#parts + 1] = T"text box"
-        local v = fp.Text
-        if type(v) == "string" then v = v:gsub("^%s+", ""):gsub("%s+$", "") else v = "" end
-        parts[#parts + 1] = (v ~= "") and v or T"empty"
-    elseif kind == "password" then
-        parts[#parts + 1] = T"password box"
-        -- Whether, never what.
-        local v = fp.Text
-        parts[#parts + 1] = (type(v) == "string" and v ~= "") and T"filled in" or T"empty"
-    else
-        parts[#parts + 1] = T"checkbox"
-        parts[#parts + 1] = (fp.IsChecked == true) and T"on" or T"off"
-    end
+    for _, s in ipairs(M.fieldValue(f, focused)) do parts[#parts + 1] = s end
 
     local names = formFields(widgetNode, screen)
     if #names > 1 then
         for i = 1, #names do
-            if names[i] == name then
+            if names[i] == f.name then
                 parts[#parts + 1] = i .. T" of " .. #names
                 break
             end
@@ -6804,12 +7102,147 @@ function M.fieldLine(widgetNode, focused, fp, screen)
     -- Said once per screen. On a form the game takes typed characters straight into the field,
     -- and a player who has been told for hours that the keyboard belongs to the layer has no
     -- reason to assume it.
-    if (kind == "text" or kind == "password") and M.formSaidTyping ~= screen then
+    if (f.kind == "text" or f.kind == "password") and M.formSaidTyping ~= screen
+       and f.enabled and not f.readOnly then
         M.formSaidTyping = screen
-        parts[#parts + 1] = T"type with the keyboard"
+        local how = T"type with the keyboard"
+        if f.mask ~= nil and FIELD_MASK[f.mask] ~= nil then
+            how = how .. ", " .. FIELD_MASK[f.mask]
+        end
+        if f.maxLength ~= nil then
+            how = how .. ", " .. M.plural(f.maxLength, "character") .. T" at most"
+        end
+        parts[#parts + 1] = how
     end
 
     return table.concat(parts, ", ")
+end
+
+-- Hearing what you typed --------------------------------------------------------------
+--
+-- A field is the one control in this game whose value changes while the cursor stands still,
+-- one character at a time, and the whole of using it is hearing each one land. The reader
+-- polls at 5 Hz and follows the *focus*; neither is enough here, so typing gets its own pass.
+--
+-- **The echo is a diff, not a keystroke.** Reading the key that was pressed would be the
+-- obvious route - `Ext.Events.KeyInput` is already subscribed - and it is wrong on this
+-- machine and most others: the event carries an SDL scancode, and a scancode is a position on
+-- the keyboard rather than a letter. On the German layout the player is testing with, the key
+-- SDL calls `Z` types a y, `Y` types a z, and the whole right-hand side of the alphabet row
+-- types characters SDL has no name for at all. What actually went in is what the box now says
+-- it holds, so the echo compares the text against the text of the last pass and speaks the
+-- difference. That is layout-proof, dead-key-proof and paste-proof, and it costs one property
+-- read per pass.
+--
+-- The difference is taken from both ends. Comparing only the front handles typing and
+-- backspacing at the end of a line, and says the whole name again for an edit in the middle -
+-- which is what the first build did, and it makes fixing a typo unbearable. Trimming the
+-- common head *and* the common tail names exactly the characters that changed, wherever in
+-- the string they were, and does it without a caret - which is fortunate, because whether this
+-- binding exposes one is not yet known (`probes/probe-input.lua` is the measurement).
+
+M.edit = nil                -- { key, text } for the field the cursor is in
+M.EDIT_EVERY = 3            -- ticks between echo passes: 20 Hz, well ahead of any typist
+
+--- Back off to the start of a UTF-8 character, so a diff never splits one in half.
+---
+--- Not a nicety. Every language this layer speaks has characters outside ASCII, the German
+--- test keyboard puts three of them on the home row, and half of a two-byte character handed
+--- to the speech bridge is not a quiet failure - it is a broken file write.
+local function utf8Back(s, i)
+    while i > 0 do
+        local b = s:byte(i + 1)
+        if b == nil or b < 0x80 or b >= 0xC0 then return i end
+        i = i - 1
+    end
+    return 0
+end
+
+--- What changed between two states of a field, as a sentence.
+function M.editEcho(was, now)
+    if now == "" then return T"empty" end
+
+    local head, n = 0, math.min(#was, #now)
+    while head < n and was:byte(head + 1) == now:byte(head + 1) do head = head + 1 end
+    head = utf8Back(now, head)
+
+    local tail, m = 0, math.min(#was, #now) - head
+    while tail < m and was:byte(#was - tail) == now:byte(#now - tail) do tail = tail + 1 end
+    -- The tail is counted from the end, so the boundary to respect is the one in front of it.
+    while tail > 0 do
+        local b = now:byte(#now - tail + 1)
+        if b == nil or b < 0x80 or b >= 0xC0 then break end
+        tail = tail - 1
+    end
+
+    local added = now:sub(head + 1, #now - tail)
+    local gone  = was:sub(head + 1, #was - tail)
+
+    if gone == "" and added ~= "" then return added end
+    if added == "" and gone ~= "" then return T"deleted " .. gone end
+    -- Both, which is a replacement - a selection typed over, or a paste. Neither half alone
+    -- is the truth, so the field is read as it now stands.
+    return now
+end
+
+--- The field the cursor is in, cheaply, or nil.
+---
+--- Deliberately not the reader's own pass: this runs four times as often, so it pays for
+--- `findWidgets` (about fifteen nodes) and two property reads and nothing else. Re-found
+--- every time rather than kept, because a node handle does not survive to the next tick
+--- (§9 rule 1).
+local function focusedField()
+    local ws = findWidgets()
+    for i = #ws, 1, -1 do
+        local w = ws[i]
+        if w.visible ~= false then
+            local node = widgetFocus(w.node)
+            if node ~= nil then
+                local p = props(node)
+                local f = M.fieldFacts(node, p)
+                if f == nil then return nil end
+                return f, w, p
+            end
+        end
+    end
+    return nil
+end
+
+--- Is this a box that will take typing? The one test, so that the key handler and the echo
+--- can never disagree about whose the keyboard is.
+function M.isTyping(f)
+    return f ~= nil and (f.kind == "text" or f.kind == "password")
+           and f.enabled and not f.readOnly
+end
+
+--- Say what has just been typed. Runs between the reader's passes.
+function M.editTick()
+    local f, w = focusedField()
+    if not M.isTyping(f) then
+        M.editing = false
+        M.edit = nil
+        return false
+    end
+    M.editing = true
+
+    local key = str(w.name) .. "/" .. f.name
+    local st = M.edit
+    if st == nil or st.key ~= key then
+        -- Arriving in a field is the reader's announcement to make, not this one's: it has the
+        -- label and the position and this has neither. Take the state as read and stay quiet.
+        M.edit = { key = key, text = f.text }
+        return false
+    end
+    if f.text == st.text then return false end
+    local was = st.text
+    st.text = f.text
+    -- A password echoes nothing at all. Not the characters, not their count: a count is a
+    -- length, and a length said out loud in a room is worth having.
+    if f.kind ~= "text" then return false end
+    -- Interrupting, and that is the point. A typist ahead of the voice wants the last
+    -- character, not a queue of every one before it read out in order.
+    say(M.editEcho(was, f.text), true)
+    return true
 end
 
 -- Keeping the input scheme ---------------------------------------------------------
@@ -7531,6 +7964,20 @@ local function readerTick()
     -- One array read per frame, and a write only when it differs.
     if M.padHold then soft(M.holdPadDevice) end
 
+    -- Typing gets its own pass, ahead of the gate below and four times as often.
+    --
+    -- The reader runs at 5 Hz and that is the right rate for a cursor: a press moves it once
+    -- and the answer can afford a fifth of a second. Typing is not like that. Characters
+    -- arrive faster than five a second from anyone who can touch-type, and at 5 Hz they arrive
+    -- in clumps - "nad", "ar" - which is not a name being spelled back, it is noise.
+    --
+    -- Gated on `M.editing`, which the pass below sets, so this costs one boolean test on every
+    -- frame the player is not inside a box - which is all but a handful of frames in a
+    -- playthrough. Entering a box is noticed at the reader's own rate; leaving one is noticed
+    -- here, which is the way round that matters, because leaving is what hands the keyboard
+    -- back to the layer.
+    if M.editing and M.ticks % M.EDIT_EVERY == 0 then soft(M.editTick) end
+
     if M.ticks % M.period ~= 0 then return end
 
     -- A conversation takes precedence over everything else on screen, and it is read on its
@@ -7736,6 +8183,18 @@ local function readerTick()
         end
     end
 
+    -- Character creation turns whole pages inside one widget, and neither of the reader's two
+    -- ways of noticing a change can see it: the widget set does not change, so the tree below
+    -- is settled and the pass returns early, and two of the three pages hold no focus, so
+    -- there is no focused widget to notice one on either. Asked here, ahead of both - and
+    -- ahead of `M.screenUp` being cleared for recalculation, because returning past that
+    -- point would hand the keyboard to the world scanner for a pass, on exactly the pass
+    -- where the player has just been told a new page is up.
+    if soft(function() return M.ccStepTick(ws) end) then
+        throttle(micros() - t0)
+        return
+    end
+
     local widget, focused = nil, nil
     for i = #ws, 1, -1 do
         local w = ws[i]
@@ -7930,6 +8389,21 @@ local function readerTick()
     local field = soft(function()
         return M.fieldLine(widget.node, focused, fp, str(widget.name))
     end)
+    -- Whether the keyboard belongs to the box this moment, decided here because this is the
+    -- pass that already knows what the cursor is on. Two things read it: the fast echo pass at
+    -- the top of the tick, and the key handler, which has to hand Home, End and Delete back to
+    -- a box that is being typed into and cannot ask the tree anything to find that out.
+    do
+        local f = soft(function() return M.fieldFacts(focused, fp) end)
+        local typing = M.isTyping(f)
+        if typing and not M.editing then
+            -- Seed the echo with what is already in the box, so arriving in a field with a
+            -- name in it does not read the name twice - once as the field and once as a
+            -- change that never happened.
+            M.edit = { key = str(widget.name) .. "/" .. f.name, text = f.text }
+        end
+        M.editing = typing
+    end
     if field ~= nil then
         text = field
     elseif alt ~= nil then
