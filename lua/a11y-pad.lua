@@ -4315,6 +4315,78 @@ function M.levelUpTick(widget)
     return true
 end
 
+-- What a carousel has chosen, asked of the list instead of the walk --------------------
+--
+-- Every appearance setting is a `ListBox` whose whole template is one focusable
+-- `ContentControl base`, a title, and a row of dashes - one dash per option, drawn by an
+-- `ItemContainerStyle` that renders no text at all. So the option *names* reach a text walk
+-- only as the `ToString` labels of the containers, all of which are in the tree at once, and
+-- which one a budgeted walk reaches first is luck. Reading them that way gave a different
+-- voice every pass; pruning to the selected one gave, on some rows, no value at all.
+--
+-- Both of those are the same mistake: asking the drawing what the model already knows. The
+-- list carries `SelectedIndex` and `SelectedItem`, and `base` is declared inside
+-- `<ListBox.Template>`, so its `TemplatedParent` *is* that list. One property read reaches the
+-- selection, and the answer cannot be unstable because nothing about it depends on traversal.
+--
+-- Returns nil where there is no list behind the node, which is most rows, and the walk that
+-- has always read them carries on doing so.
+M.chosenSeen = {}
+
+function M.chosenOption(node)
+    local p = props(node)
+    local list = p.TemplatedParent
+    if type(list) ~= "userdata" then return nil end
+    local lp = props(list)
+    if lp.SelectedIndex == nil and lp.SelectedItem == nil then return nil end
+
+    local label = nil
+    local item = lp.SelectedItem
+    if type(item) == "userdata" then
+        -- The record's own ToString tail first: that is where a bound item puts its caption,
+        -- and it is the same string the containers were handing back at random.
+        local _, tail = A.splitToString(A.realType(item))
+        if tail ~= nil then
+            local s = loca(tail)
+            if A.looksLikeText(s) then label = s end
+        end
+        if label == nil then
+            local ip = soft(function() return item:GetAllProperties() end)
+            if type(ip) == "table" then
+                for _, k in ipairs({ "Text", "Label", "DisplayName", "Caption", "Name" }) do
+                    if type(ip[k]) == "string" then
+                        local s = loca(ip[k])
+                        if A.looksLikeText(s) then label = s break end
+                    end
+                end
+            end
+        end
+    end
+
+    local idx = tonumber(str(lp.SelectedIndex))
+    -- How many there are, counted off the list's own non-element children, which is how an
+    -- ItemsControl exposes the records it was given.
+    local count = 0
+    local ch, cn = A.kids(list)
+    for i = 1, cn do
+        if isRecord(props(ch[i])) then count = count + 1 end
+    end
+    if count == 0 then count = nil end
+
+    -- Written down once per distinct row, because this is new and the shape of these records
+    -- has not been measured on every carousel - and a row that comes back with a position and
+    -- no name is a row whose record keeps its caption somewhere the list above does not name.
+    local key = str(lp.Name) .. "|" .. str(p.Name)
+    if M.chosenSeen[key] == nil then
+        M.chosenSeen[key] = true
+        _P("[pad] carousel " .. key .. " -> label=" .. tostring(label) ..
+           " index=" .. tostring(idx) .. " count=" .. tostring(count) ..
+           " itemClass=" .. (type(item) == "userdata"
+                             and str(A.realType(item)) or type(item)))
+    end
+    return label, idx, count
+end
+
 -- Pages that swap inside one widget -----------------------------------------------------
 --
 -- Character creation is not one screen. It is three, and they take turns inside a single
@@ -8794,6 +8866,33 @@ local function readerTick()
         -- that plus Женщина and Иное, and "Голос" into all eight. Lowering the reach is what
         -- leaves the ability-bonus pickers on the Способности tab reading "Бонус +1" without
         -- the ability they apply to: their name sits deeper than this.
+        -- A carousel names its own selection, and is asked before any walk is attempted.
+        --
+        -- This is the third answer to the same row. The first read whatever option the walk
+        -- reached first and said a different voice every pass; the second pruned to the
+        -- selected container and, on the rows whose containers are drawn as bare dashes,
+        -- pruned the value away with them - stable and silent, which is not better. Neither
+        -- was going to work, because both were reading the *drawing* for something only the
+        -- model holds. `chosenOption` asks the list.
+        --
+        -- Additive: where there is no list behind the node it answers nil and the walk below
+        -- runs exactly as it did.
+        local chosen, cidx, ccount = M.chosenOption(focused)
+        if chosen ~= nil then
+            local head = A.collectText(focused, 400, 12, true)[1]
+            if head ~= nil and head ~= chosen then
+                text = head .. ", " .. chosen
+            else
+                text = chosen
+            end
+            -- The position as well, because a carousel gives no other sense of how far along
+            -- it is and "Stimme 4" alone does not say whether there are five or fifty.
+            if cidx ~= nil and ccount ~= nil and ccount > 1 then
+                text = text .. ", " .. (cidx + 1) .. T" of " .. ccount
+            end
+            dedup = text
+        end
+
         -- The chosen-only walk leads, and this order is the fix for a row that used to read a
         -- different value every pass.
         --
@@ -8816,17 +8915,17 @@ local function readerTick()
         -- The comment two paragraphs down already said `onlyChosen` was what made a deep walk
         -- safe. It was only ever reached as a retry for rows that came back with one string,
         -- so the rows that came back with two - the broken ones - never got it.
-        local own = A.collectText(focused, 400, 12, true)
+        local own = (text == nil) and A.collectText(focused, 400, 12, true) or {}
 
         -- And the plain walk as the fallback, for a row where pruning the unselected costs
         -- the answer rather than finding it: a deeper reach can drag in a neighbour, and a
         -- row that reads as a clean pair at 60 nodes is a row that was already right.
-        if #own ~= 2 then
+        if text == nil and #own ~= 2 then
             local plain = A.collectText(focused, 60, 8)
             if #plain == 2 then own = plain end
         end
 
-        if #own == 2 then
+        if text == nil and #own == 2 then
             text = table.concat(own, ", ")
             -- The name and the value come from the tree because the game has already
             -- translated them there; the record carries the same ability as `Strength` and
