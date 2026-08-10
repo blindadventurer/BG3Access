@@ -400,17 +400,6 @@ local function onKey(e)
     local k = keyName(e)
     if k == nil then return end
 
-    -- Hold the interface together on the frame it is at risk, not half a second later.
-    --
-    -- `ControllerAllowKeyboardMouseInput` is what keeps the controller screens up while the
-    -- keyboard is used, and the game clears it on its own. `watchMode` re-asserts it twice a
-    -- second, which is fine for the flag drifting and useless for the case it exists for: the
-    -- keypress *is* the event that tears the interface down, so a poll that runs after the
-    -- key has been processed has already lost. This runs before the game sees the key.
-    --
-    -- Not a tree read, so §9 rule 2 does not apply - the input manager is a plain struct and
-    -- the whole call is one field read and, rarely, one write.
-    if M.holdMixedInput ~= nil then soft(M.holdMixedInput) end
     -- A keystroke is the only thing the device hold exists to undo, so it is also the only
     -- thing that opens the window in which it is allowed to write. Set here and read by the
     -- reader; nothing is written from inside the input handler, which runs before the game
@@ -7201,35 +7190,6 @@ local function controllerUiUp()
     return false
 end
 
---- The one thing still asserted: without this flag any keypress - including the Alt+Tab used
---- to leave the game - tears the controller interface down and takes the layer's eyes with
---- it. The layer's own commands are on the keyboard, so it matters here more than anywhere.
---- The game clears the flag on its own, hence the re-assert.
---- Counted, because "the flag is set" and "the flag keeps being cleared" are different
---- diagnoses and the layer could not tell them apart. If this climbs while the interface
---- keeps collapsing, the game is clearing the flag; if it stays put and the interface
---- collapses anyway, the flag is not what governs it and §C4's coexistence finding is wrong.
----
---- **Measured 10.08.2026, and it is the second one.** With the interface down,
---- `ControllerAllowKeyboardMouseInput` read `true` and this counter had not moved. So the flag
---- is not being cleared and the interface went anyway: it is not what governs the mode. §C4
---- called it "a flag found for coexistence, its influence not fully verified" - it is verified
---- now, and the answer is no. It is left asserted because true is the state Larian's own name
---- for it describes and there is no reason to want it false, not because it does anything.
-M.mixedReasserts = 0
-
-local function holdMixedInput()
-    local im = soft(Ext.ClientInput.GetInputManager)
-    if im == nil then return end
-    if soft(function() return im.ControllerAllowKeyboardMouseInput end) ~= true then
-        M.mixedReasserts = M.mixedReasserts + 1
-        soft(function() im.ControllerAllowKeyboardMouseInput = true end)
-    end
-end
--- Reachable from the key handler, which is declared long before this point in the file and
--- is the one place that has to be able to run it.
-M.holdMixedInput = holdMixedInput
-
 -- Holding the pad as the device the player is driving with -----------------------------
 --
 -- The real shape of the problem, found by dumping the input manager on 10.08.2026:
@@ -7395,7 +7355,6 @@ function M.holdPad(on)
 end
 
 local function watchMode()
-    holdMixedInput()
     holdPadDevice()
 
     local up = controllerUiUp()
@@ -7432,19 +7391,23 @@ local function watchMode()
 
     if not up then
         -- Everything known about the moment it went, written where it can be read from
-        -- outside. The spoken line says the interface is gone and nothing about why, and
-        -- "why" has three candidate answers that look identical from a chair: the flag was
-        -- cleared and not put back in time, the flag held and does not govern this at all,
-        -- or the game's Input Mode is Auto and simply followed the last device touched.
-        -- `mixedReasserts` separates the first two; `inputMode` names the third.
+        -- outside. The spoken line says the interface is gone and nothing about why; the
+        -- record answers "why" for whoever reads it later. The device hold is the one
+        -- mechanism keeping the interface up (§I1), so its state and write count are the
+        -- diagnosis: a hold that was off and one that never wrote name two different
+        -- failures. The flag is still recorded even though it was measured not to govern
+        -- the mode (§I2) - a machine where it reads false here would be the first
+        -- counterexample.
         local im = soft(Ext.ClientInput.GetInputManager)
         local flag = im ~= nil
                      and soft(function() return im.ControllerAllowKeyboardMouseInput end) or nil
         _P("[pad] no controller screens (ControllerMode " .. tostring(M.lastMode) ..
-           ", allowKbm " .. tostring(flag) .. ", reasserts " .. tostring(M.mixedReasserts) .. ")")
+           ", allowKbm " .. tostring(flag) .. ", hold " .. tostring(M.padHold) ..
+           ", writes " .. tostring(M.padWrites) .. ")")
         A.write("inputmode", { at = now(), controllerMode = tostring(M.lastMode),
                                allowKeyboardMouse = tostring(flag),
-                               reasserts = M.mixedReasserts, everUp = M.uiEverUp == true })
+                               padHold = M.padHold == true, padWrites = M.padWrites,
+                               everUp = M.uiEverUp == true })
         say(T"Controller interface off", false)
     else
         _P("[pad] controller screens up (ControllerMode " .. tostring(M.lastMode) .. ")")
