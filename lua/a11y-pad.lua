@@ -7210,6 +7210,35 @@ local function fieldHint(node, p)
     return nil
 end
 
+--- What is actually in the box, which is not on the box.
+---
+--- `ls.LSTextBox` does not hand back `Text`. Not "returns empty" - the key is absent from
+--- `GetAllProperties` altogether, and asking for it by name answers nil as well. Measured
+--- 10.08.2026 on the naming page with seven characters typed into it: every other property of
+--- the control was there, including `MaxLength`, `CaretIndex`, `SelectionStart` and
+--- `SelectedText`, and `Text` was not among them. The echo was reading `p.Text`, getting nil,
+--- calling it "" and diffing "" against "" forever, which is why typing was silent.
+---
+--- The content is in the control's subtree, where the template renders it, and that is where
+--- the review cursor has been reading it from all along - which is why PageUp could say the
+--- name back while the field reader thought the box was empty. Two readers, two answers, and
+--- the one that was wrong was the one being spoken.
+---
+--- Pruned to what is visible, because an empty box shows its placeholder and a walk that does
+--- not prune would hand back the placeholder as the content - so the box would report the
+--- words "enter a name" as the name. The placeholder is compared against as well, for the
+--- templates that draw it without hiding it.
+local function fieldText(node, p)
+    local t = p.Text
+    if type(t) == "string" then return t end
+    local parts = visibleScan(node, 200, 4).texts
+    local s = parts[1]
+    if type(s) ~= "string" then return "" end
+    local hint = fieldHint(node, p)
+    if hint ~= nil and s == hint then return "" end
+    return s
+end
+
 --- Everything a text field is and holds, or nil when the node is not one.
 ---
 --- The one place any of this is read. `fieldLine` says it when the cursor arrives, `editTick`
@@ -7221,8 +7250,7 @@ function M.fieldFacts(node, p)
     local cls = select(1, A.splitToString(A.realType(node)))
     local kind = inputKind(cls)
     if kind == nil then return nil end
-    local text = p.Text
-    if type(text) ~= "string" then text = "" end
+    local text = (kind == "text" or kind == "password") and fieldText(node, p) or ""
     local max = tonumber(str(p.MaxLength))
     if max ~= nil and max <= 0 then max = nil end
     return {
@@ -7236,6 +7264,12 @@ function M.fieldFacts(node, p)
         maxLength = max,
         mask = opt(p.Mask),
         checked = p.IsChecked,
+        -- The caret, which this control does expose - and which decides whether a name can be
+        -- corrected or only retyped. `CaretIndex` counts from zero.
+        caret = tonumber(str(p.CaretIndex)),
+        selLen = tonumber(str(p.SelectionLength)),
+        -- Larian's own verdict on what has been typed, on the boxes that have a `Mask`.
+        valid = p.InputIsValid,
     }
 end
 
@@ -7388,6 +7422,41 @@ function M.editEcho(was, now)
     return now
 end
 
+--- Where the caret has landed, said the way a screen reader says it.
+---
+--- The character in front of the caret, because that is the one every editing key is about:
+--- Backspace removes what is behind it, Delete removes this one, and a typed letter goes
+--- before it. At the end of the line there is no such character, and "end" is a better answer
+--- than silence - silence is indistinguishable from a key that never arrived, which is the
+--- failure this layer meets more than any other.
+---
+--- Counted in characters and not in bytes. `CaretIndex` is a character offset, and on a
+--- keyboard with umlauts on the home row a byte offset would name the wrong letter within
+--- three keystrokes.
+function M.caretEcho(text, caret, was)
+    if type(text) ~= "string" or text == "" then return T"empty" end
+    local n = tonumber(soft(function() return utf8.len(text) end))
+    if n == nil then return text end
+    if caret >= n then return T"end" end
+    if caret <= 0 and was ~= nil and was > caret then
+        -- Arriving at the very front is worth saying as well as reading the first character:
+        -- "start, f" answers "have I gone as far as I can" in the same breath.
+        local first = soft(function()
+            return text:sub(utf8.offset(text, 1), (utf8.offset(text, 2) or 0) - 1)
+        end)
+        return (first ~= nil) and (T"start" .. ", " .. first) or T"start"
+    end
+    local ch = soft(function()
+        local from = utf8.offset(text, caret + 1)
+        local to = utf8.offset(text, caret + 2)
+        if from == nil then return nil end
+        return text:sub(from, (to ~= nil) and (to - 1) or #text)
+    end)
+    if ch == nil or ch == "" then return T"end" end
+    if ch == " " then return T"space" end
+    return ch
+end
+
 --- The field the cursor is in, cheaply, or nil.
 ---
 --- Deliberately not the reader's own pass: this runs four times as often, so it pays for
@@ -7463,16 +7532,30 @@ function M.editTick()
         M.edit = { key = key, text = f.text }
         return false
     end
-    if f.text == st.text then return false end
-    local was = st.text
-    st.text = f.text
-    -- A password echoes nothing at all. Not the characters, not their count: a count is a
-    -- length, and a length said out loud in a room is worth having.
-    if f.kind ~= "text" then return false end
-    -- Interrupting, and that is the point. A typist ahead of the voice wants the last
-    -- character, not a queue of every one before it read out in order.
-    say(M.editEcho(was, f.text), true)
-    return true
+    if f.text ~= st.text then
+        local was = st.text
+        st.text = f.text
+        st.caret = f.caret
+        -- A password echoes nothing at all. Not the characters, not their count: a count is a
+        -- length, and a length said out loud in a room is worth having.
+        if f.kind ~= "text" then return false end
+        -- Interrupting, and that is the point. A typist ahead of the voice wants the last
+        -- character, not a queue of every one before it read out in order.
+        say(M.editEcho(was, f.text), true)
+        return true
+    end
+
+    -- The text stood still and the caret moved: an arrow key, or Home, or End. What a screen
+    -- reader says here is the character the caret has landed in front of, which is the one
+    -- about to be deleted by Backspace and the one a replacement would go before.
+    if f.caret ~= nil and st.caret ~= nil and f.caret ~= st.caret and f.kind == "text" then
+        local was = st.caret
+        st.caret = f.caret
+        say(M.caretEcho(f.text, f.caret, was), true)
+        return true
+    end
+    st.caret = f.caret
+    return false
 end
 
 -- Keeping the input scheme ---------------------------------------------------------
