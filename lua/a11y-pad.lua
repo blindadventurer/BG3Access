@@ -7585,6 +7585,15 @@ end
 --- `findWidgets` (about fifteen nodes) and two property reads and nothing else. Re-found
 --- every time rather than kept, because a node handle does not survive to the next tick
 --- (§9 rule 1).
+--- The pad button pressed most recently, from the log the button handler already keeps.
+local function lastButton()
+    for i = #M.log, 1, -1 do
+        local e = M.log[i]
+        if e.pressed == true then return e.button end
+    end
+    return nil
+end
+
 local function focusedField()
     local ws = findWidgets()
     for i = #ws, 1, -1 do
@@ -7596,6 +7605,32 @@ local function focusedField()
                 local f = M.fieldFacts(node, p)
                 if f == nil then return nil end
                 return f, w, p
+            end
+        end
+    end
+
+    -- The other way a box is engaged, because the focus mark is not a promise. Measured
+    -- 10.08.2026, twice in one evening on code that did not change between: one session set
+    -- `IsFocused` on the naming box the moment A engaged it, and the reader followed the
+    -- typing; the next session set it on nothing, ever, while the box took every letter all
+    -- the same. Which of the two a session will be is decided somewhere in the game and
+    -- nothing observable from here says where.
+    --
+    -- So on the pages known to hold one box and no cursor, the box is found by what it is
+    -- (`findField`) rather than by a mark it may not carry, and "engaged" is read from the
+    -- pad instead: A is the button that enters the box on these pages and B the one that
+    -- leaves it, so the last button pressed says which side of that door the player is on.
+    if M.ccStep ~= nil and M.CC_WHOLE_PAGE[M.ccStep] and lastButton() == "A" then
+        for i = #ws, 1, -1 do
+            local w = ws[i]
+            if w.visible ~= false and M.LEVELUP_SCREENS[str(w.name)] then
+                local node = M.findField(w.node)
+                if node ~= nil then
+                    local p = props(node)
+                    local f = M.fieldFacts(node, p)
+                    if f ~= nil then return f, w, p end
+                end
+                break
             end
         end
     end
@@ -7652,6 +7687,13 @@ function M.editTick()
         -- Arriving in a field is the reader's announcement to make, not this one's: it has the
         -- label and the position and this has neither. Take the state as read and stay quiet.
         M.edit = { key = key, text = f.text }
+        -- Unless no announcement is coming. A box that holds no focus mark (the fallback in
+        -- `focusedField`) is a box the reader's own pass will never land on, so the player
+        -- who just pressed A would hear nothing at all - and silence after a press is the
+        -- one failure this layer never accepts. Said from here, in the field's own words.
+        if f.focused ~= true and f.kind == "text" then
+            say(table.concat(M.fieldValue(f, f.node), ", "), true)
+        end
         return false
     end
     if f.text ~= st.text then
@@ -8411,7 +8453,14 @@ local function readerTick()
     -- playthrough. Entering a box is noticed at the reader's own rate; leaving one is noticed
     -- here, which is the way round that matters, because leaving is what hands the keyboard
     -- back to the layer.
-    if M.editing and M.ticks % M.EDIT_EVERY == 0 then soft(M.editTick) end
+    if M.editing and M.ticks % M.EDIT_EVERY == 0 then soft(M.editTick)
+    -- Entering a box is normally noticed by the reader's pass on the focused node, which a
+    -- session that grants no focus mark never has. On the one-box pages the echo pass itself
+    -- checks for engagement at the reader's own rate - cheap, because `focusedField` only
+    -- reaches its fallback walk there - and flips `M.editing` on, after which the fast pass
+    -- above carries the typing.
+    elseif not M.editing and M.ccStep ~= nil and M.CC_WHOLE_PAGE[M.ccStep]
+           and M.ticks % M.period == 0 then soft(M.editTick) end
 
     if M.ticks % M.period ~= 0 then return end
 
