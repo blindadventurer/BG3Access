@@ -7387,7 +7387,7 @@ function M.holdPad(on)
         else
             local im = soft(Ext.ClientInput.GetInputManager)
             _P("[pad] pad hold on, pad device = " ..
-               tostring(im ~= nil and padDevice(im) or nil))
+               tostring(im ~= nil and padDevices(im) or nil))
         end
     end
     say(M.padHold and T"Holding the controller" or T"Not holding the controller")
