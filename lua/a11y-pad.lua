@@ -7369,7 +7369,7 @@ local function watchMode()
         if not M.uiEverUp and not M.uiAlarmed and M.uiMisses >= M.UI_ALARM then
             M.uiAlarmed = true
             _P("[pad] controller interface never came up")
-            say(T"The controller interface is not on. In the game's options the input mode has to be Controller", false)
+            say(T"The controller interface is not on. Plug in a controller and press a button on it; the input mode can stay on Auto", false)
         end
         if M.uiMisses < M.UI_GRACE then return end
     end
