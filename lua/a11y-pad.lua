@@ -397,6 +397,9 @@ local function onKey(e)
     -- Not a tree read, so §9 rule 2 does not apply - the input manager is a plain struct and
     -- the whole call is one field read and, rarely, one write.
     if M.holdMixedInput ~= nil then soft(M.holdMixedInput) end
+    -- And the one that looks like it actually governs the switch: which device the game
+    -- thinks player one is driving with. Off unless somebody turned it on - see `M.holdPad`.
+    if M.padHold and M.holdPadDevice ~= nil then soft(M.holdPadDevice) end
 
     -- Tracked on both edges, and never suppressed: holding Alt is how BG3 highlights loot.
     if M.ALT_KEYS[k] then
@@ -7190,6 +7193,13 @@ end
 --- diagnoses and the layer could not tell them apart. If this climbs while the interface
 --- keeps collapsing, the game is clearing the flag; if it stays put and the interface
 --- collapses anyway, the flag is not what governs it and §C4's coexistence finding is wrong.
+---
+--- **Measured 10.08.2026, and it is the second one.** With the interface down,
+--- `ControllerAllowKeyboardMouseInput` read `true` and this counter had not moved. So the flag
+--- is not being cleared and the interface went anyway: it is not what governs the mode. §C4
+--- called it "a flag found for coexistence, its influence not fully verified" - it is verified
+--- now, and the answer is no. It is left asserted because true is the state Larian's own name
+--- for it describes and there is no reason to want it false, not because it does anything.
 M.mixedReasserts = 0
 
 local function holdMixedInput()
@@ -7204,8 +7214,105 @@ end
 -- is the one place that has to be able to run it.
 M.holdMixedInput = holdMixedInput
 
+-- Holding the pad as the device the player is driving with -----------------------------
+--
+-- The real shape of the problem, found by dumping the input manager on 10.08.2026:
+--
+--     PerDeviceData   DeviceId 0  ControllerMapping 0   InputPlayerIndex -1    keyboard
+--                     DeviceId 1  ControllerMapping 1   InputPlayerIndex -1    mouse
+--                     DeviceId 3  ControllerMapping 2   InputPlayerIndex  0    the pad
+--     PlayerDevices   { 0, -1, -1, -1 }
+--
+-- "Auto" is not a setting the game consults. It is that integer: `PlayerDevices[1]` is which
+-- device player one is currently driving with, and it read **0** - the keyboard - at a moment
+-- when the interface was in mouse mode. Every keystroke rewrites it, the interface follows,
+-- and the `_c` widgets are torn down and rebuilt with whatever the player was doing inside
+-- them. That is the whole mechanism, and none of the three things tried before this went near
+-- it: `GlobalSwitches.ControllerMode` is read-only, the options combo moves the widget and not
+-- the setting, and `ControllerAllowKeyboardMouseInput` turns out not to govern it at all.
+--
+-- The field **is writable and it holds**: measured, 0 to 3, and still 3 a second later. What
+-- is not known is whether the game reads it or only writes it - the write was made with the
+-- game window in the background, where the game processes no input and repaints nothing, so
+-- it proves the write and nothing about the effect. That is the experiment this switch exists
+-- to run, and it has to be run by somebody sitting at the game.
+--
+-- **It is off by default, and that is not caution for its own sake.** If the game routes
+-- keyboard input to the device assigned to the player, then holding the pad there could stop
+-- the keyboard reaching the game at all - which would take the text boxes with it, the one
+-- thing this was written to make work. The layer's own keys survive either way, because they
+-- come from the extender's raw hook rather than from the game's binding table, so a player
+-- who turns this on can always turn it off again.
+--
+--     Pad.holdPad(true)    -- try it
+--     Pad.holdPad(false)   -- put it back
+--     Pad.holdPad()        -- what is it doing
+M.padHold = false
+M.padWrites = 0
+M.padDeviceId = nil
+
+--- Which device is the pad, asked once. `ControllerMapping == 2` is what the dump shows for a
+--- gamepad against 0 for the keyboard and 1 for the mouse, and `InputPlayerIndex >= 0` means
+--- the game has actually assigned it to somebody rather than leaving a slot open.
+local function padDevice(im)
+    if M.padDeviceId ~= nil then return M.padDeviceId end
+    local found = nil
+    soft(function()
+        local pd = im.PerDeviceData
+        for i = 1, #pd do
+            local d = pd[i]
+            local id = tonumber(str(d.DeviceId))
+            local map = tonumber(str(d.ControllerMapping))
+            local who = tonumber(str(d.InputPlayerIndex))
+            if id ~= nil and id ~= 65535 and map == 2 and who ~= nil and who >= 0 then
+                found = id
+                return
+            end
+        end
+    end)
+    M.padDeviceId = found
+    return found
+end
+
+--- Put the pad back as player one's device, if it has been taken.
+local function holdPadDevice()
+    if not M.padHold then return end
+    local im = soft(Ext.ClientInput.GetInputManager)
+    if im == nil then return end
+    local pad = padDevice(im)
+    -- No pad plugged in is not a failure to report on every frame; it is the ordinary state
+    -- of a machine with no pad, and the layer already says so through `controllerUiUp`.
+    if pad == nil then return end
+    local now = tonumber(str(soft(function() return im.PlayerDevices[1] end)))
+    if now == pad then return end
+    M.padWrites = M.padWrites + 1
+    soft(function() im.PlayerDevices[1] = pad end)
+end
+M.holdPadDevice = holdPadDevice
+
+--- Turn the experiment on or off, and say what it has done.
+function M.holdPad(on)
+    if on ~= nil then
+        M.padHold = (on == true)
+        M.padDeviceId = nil
+        if not M.padHold then
+            -- Not put back to the keyboard on the way out. The player is about to touch
+            -- something, and whatever they touch is the honest answer to which device they
+            -- are driving with - which is exactly what this was overriding.
+            _P("[pad] pad hold off after " .. M.padWrites .. " writes")
+        else
+            local im = soft(Ext.ClientInput.GetInputManager)
+            _P("[pad] pad hold on, pad device = " ..
+               tostring(im ~= nil and padDevice(im) or nil))
+        end
+    end
+    say(M.padHold and T"Holding the controller" or T"Not holding the controller")
+    return M.padHold, M.padWrites, M.padDeviceId
+end
+
 local function watchMode()
     holdMixedInput()
+    holdPadDevice()
 
     local up = controllerUiUp()
     if up == nil then return end
