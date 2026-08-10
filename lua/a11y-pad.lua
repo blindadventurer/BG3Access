@@ -4352,10 +4352,22 @@ M.ccStep = nil
 --- page's buttons sit in an unnamed StackPanel and in the middle of the column, so the thing
 --- to search for is the property that makes a button a prompt at all: `BoundEvent`, the input
 --- event the game itself binds it to, which doubles as the name of the pad button.
+--- The budget is `M.NAMED_CAP`, and it is not generous by accident.
+---
+--- At 2000 the naming page came back with two of its four prompts: A and Y were found, and
+--- "hide summary" and "back" were not, because the summary panel is declared before the
+--- bottom button strip and is most of the page's nodes. Caught by reading the speech log
+--- against the page text on 10.08.2026 - the two missing captions were in the text and absent
+--- from the actions, which is the only way a truncated walk ever shows itself.
+---
+--- A prompt list that is quietly short is worse than none: it reads as the complete set of
+--- things that can be done here, so the player stops looking. Hence the counter is reported
+--- rather than swallowed.
 function M.boundPrompts(node, cap)
-    local out, seen, budget = {}, {}, { n = cap or 2000 }
+    local out, seen, budget = {}, {}, { n = cap or M.NAMED_CAP }
     local function rec(o, depth)
-        if o == nil or depth > 24 or budget.n <= 0 then return end
+        if o == nil or depth > 24 then return end
+        if budget.n <= 0 then budget.hit = true return end
         budget.n = budget.n - 1
         local p = props(o)
         if p.IsVisible == false then return end
@@ -4371,6 +4383,10 @@ function M.boundPrompts(node, cap)
         for i = 1, cn do rec(ch[i], depth + 1) end
     end
     rec(node, 0)
+    if budget.hit then
+        _P("[pad] boundPrompts ran out at " .. (cap or M.NAMED_CAP) ..
+           " nodes on " .. str(props(node).Name) .. " - the list below is INCOMPLETE")
+    end
     return out
 end
 
