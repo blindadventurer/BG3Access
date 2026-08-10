@@ -7251,12 +7251,25 @@ M.padHold = false
 M.padWrites = 0
 M.padDeviceId = nil
 
---- Which device is the pad, asked once. `ControllerMapping == 2` is what the dump shows for a
---- gamepad against 0 for the keyboard and 1 for the mouse, and `InputPlayerIndex >= 0` means
---- the game has actually assigned it to somebody rather than leaving a slot open.
-local function padDevice(im)
-    if M.padDeviceId ~= nil then return M.padDeviceId end
-    local found = nil
+--- The devices, sorted into the pad and the ones that steal it from us.
+---
+--- `ControllerMapping` is the kind: 0 keyboard, 1 mouse, 2 gamepad, measured off
+--- `PerDeviceData` on this machine. `InputPlayerIndex >= 0` means the game has actually given
+--- the device to somebody rather than leaving the slot open, which is how a pad that is
+--- plugged in is told from one of the ten empty entries the array always carries.
+---
+--- Re-scanned rather than cached forever. A pad can be unplugged mid-session - it is the
+--- thing that goes wrong most often with this layer - and a cached device id would then have
+--- the reader writing a dead number into the input manager sixty times a second. Twelve
+--- entries every five seconds is nothing.
+M.PAD_RESCAN = 300
+
+local function padDevices(im)
+    M.padScanAt = (M.padScanAt or 0) + 1
+    if M.padKinds ~= nil and M.padScanAt % M.PAD_RESCAN ~= 0 then
+        return M.padDeviceId, M.padKinds
+    end
+    local pad, kinds = nil, {}
     soft(function()
         local pd = im.PerDeviceData
         for i = 1, #pd do
@@ -7264,27 +7277,50 @@ local function padDevice(im)
             local id = tonumber(str(d.DeviceId))
             local map = tonumber(str(d.ControllerMapping))
             local who = tonumber(str(d.InputPlayerIndex))
-            if id ~= nil and id ~= 65535 and map == 2 and who ~= nil and who >= 0 then
-                found = id
-                return
+            if id ~= nil and id ~= 65535 and map ~= nil then
+                kinds[id] = map
+                if map == 2 and who ~= nil and who >= 0 and pad == nil then pad = id end
             end
         end
     end)
-    M.padDeviceId = found
-    return found
+    M.padDeviceId, M.padKinds = pad, kinds
+    return pad, kinds
 end
 
---- Put the pad back as player one's device, if it has been taken.
+--- Put the pad back as player one's device, when a keyboard or a mouse has taken it.
+---
+--- Deliberately narrow, and each of the three refusals below is a case where writing would be
+--- inventing a state rather than restoring one.
 local function holdPadDevice()
     if not M.padHold then return end
     local im = soft(Ext.ClientInput.GetInputManager)
     if im == nil then return end
-    local pad = padDevice(im)
+    local pad, kinds = padDevices(im)
     -- No pad plugged in is not a failure to report on every frame; it is the ordinary state
     -- of a machine with no pad, and the layer already says so through `controllerUiUp`.
     if pad == nil then return end
+
+    -- Somebody else is playing on this machine. Split-screen gives player two a device of
+    -- their own, and a reader that reaches into the input manager on a shared game had better
+    -- confine itself to the seat it belongs to - especially since the second seat is the one
+    -- likely to be holding the pad we would be claiming.
+    local other = tonumber(str(soft(function() return im.PlayerDevices[2] end)))
+    if other ~= nil and other >= 0 then return end
+
     local now = tonumber(str(soft(function() return im.PlayerDevices[1] end)))
-    if now == pad then return end
+    if now == nil or now == pad then return end
+
+    -- Only take it back from a keyboard or a mouse, which is the whole of what this is for.
+    -- Measured 10.08.2026: the field also spends time at -1, and it did so while the layer
+    -- was holding it, three thousand writes in. -1 is not the keyboard having stolen the
+    -- interface; it is the game saying player one has no device at all, which it means at the
+    -- main menu and through a load. Overwriting that is asserting something nobody asked for,
+    -- and it was the layer writing sixty times a second into a field the game had deliberately
+    -- cleared. What this fixes is a keystroke moving the interface, so a keystroke - or a
+    -- mouse - is the only thing it takes it back from.
+    local kind = kinds ~= nil and kinds[now] or nil
+    if kind ~= 0 and kind ~= 1 then return end
+
     M.padWrites = M.padWrites + 1
     soft(function() im.PlayerDevices[1] = pad end)
 end
@@ -7294,7 +7330,7 @@ M.holdPadDevice = holdPadDevice
 function M.holdPad(on)
     if on ~= nil then
         M.padHold = (on == true)
-        M.padDeviceId = nil
+        M.padDeviceId, M.padKinds, M.padScanAt = nil, nil, nil
         if not M.padHold then
             -- Not put back to the keyboard on the way out. The player is about to touch
             -- something, and whatever they touch is the honest answer to which device they
