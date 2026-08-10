@@ -4340,8 +4340,40 @@ function M.chosenOption(node)
     local lp = props(list)
     if lp.SelectedIndex == nil and lp.SelectedItem == nil then return nil end
 
+    local idx = tonumber(str(lp.SelectedIndex))
+
+    -- The records the list was given, in order, deduplicated by identity because `A.kids`
+    -- hands back the visual children and then the logical ones without merging them.
+    local records = {}
+    do
+        local ch, cn = A.kids(list)
+        local seen = {}
+        for i = 1, cn do
+            local id = tostring(ch[i])
+            if not seen[id] then
+                seen[id] = true
+                if isRecord(props(ch[i])) then records[#records + 1] = ch[i] end
+            end
+        end
+    end
+    local count = (#records > 0) and #records or nil
+
     local label = nil
     local item = lp.SelectedItem
+
+    -- `SelectedItem` is only there for a list whose options are declared as containers in the
+    -- markup - the body type, the identity, "Eigener". Where the options come from a binding,
+    -- as the voices and the heads do, `GetAllProperties` does not hand the property over at
+    -- all and this reads nil. Measured 10.08.2026: `voices` answered `SelectedIndex = 1`,
+    -- `SelectedItem = nil` and eight records.
+    --
+    -- So the index is what to trust, and the record it points at is the option. Position into
+    -- the list's own children, which is the same relationship `rowAt` already relies on: an
+    -- ItemsControl generates its rows in the order of the records it was given.
+    if type(item) ~= "userdata" and idx ~= nil and idx >= 0 then
+        item = records[idx + 1]
+    end
+
     if type(item) == "userdata" then
         -- The record's own ToString tail first: that is where a bound item puts its caption,
         -- and it is the same string the containers were handing back at random.
@@ -4363,26 +4395,44 @@ function M.chosenOption(node)
         end
     end
 
-    local idx = tonumber(str(lp.SelectedIndex))
-    -- How many there are, counted off the list's own non-element children, which is how an
-    -- ItemsControl exposes the records it was given.
-    local count = 0
-    local ch, cn = A.kids(list)
-    for i = 1, cn do
-        if isRecord(props(ch[i])) then count = count + 1 end
-    end
-    if count == 0 then count = nil end
-
-    -- Written down once per distinct row, because this is new and the shape of these records
-    -- has not been measured on every carousel - and a row that comes back with a position and
-    -- no name is a row whose record keeps its caption somewhere the list above does not name.
+    -- Written to disk once per distinct row, and to disk rather than to the console for the
+    -- reason §E7 gives: the extender console renders non-Latin text as question marks and a
+    -- busy screen pushes a line out of the buffer faster than it can be read. A file is the
+    -- channel that works, and this file is what says which of the four ways of naming an
+    -- option a given carousel actually answers to.
     local key = str(lp.Name) .. "|" .. str(p.Name)
     if M.chosenSeen[key] == nil then
-        M.chosenSeen[key] = true
-        _P("[pad] carousel " .. key .. " -> label=" .. tostring(label) ..
-           " index=" .. tostring(idx) .. " count=" .. tostring(count) ..
-           " itemClass=" .. (type(item) == "userdata"
-                             and str(A.realType(item)) or type(item)))
+        local rec = {
+            list = str(lp.Name), listClass = str(A.realType(list)),
+            focusName = str(p.Name),
+            selectedIndex = str(lp.SelectedIndex),
+            itemType = type(item),
+            itemClass = (type(item) == "userdata") and str(A.realType(item)) or "-",
+            label = tostring(label), count = tostring(count),
+            walkChosen = table.concat(A.collectText(node, 400, 12, true), " | "),
+            walkPlain = table.concat(A.collectText(node, 60, 8), " | "),
+            kids = tostring(select(2, A.kids(list))),
+        }
+        if type(item) == "userdata" then
+            local ip = soft(function() return item:GetAllProperties() end)
+            local fields = {}
+            if type(ip) == "table" then
+                for k, v in pairs(ip) do
+                    local t = type(v)
+                    if t == "string" or t == "number" or t == "boolean" then
+                        fields[tostring(k)] = str(v) .. ((t == "string" and loca(v) ~= v)
+                                                         and ("  -> " .. tostring(loca(v))) or "")
+                    else
+                        fields[tostring(k)] = "<" .. t .. ">"
+                    end
+                end
+            else
+                fields["<no properties>"] = "GetAllProperties answered " .. type(ip)
+            end
+            rec.item = fields
+        end
+        M.chosenSeen[key] = rec
+        A.write("carousel_log", M.chosenSeen)
     end
     return label, idx, count
 end
