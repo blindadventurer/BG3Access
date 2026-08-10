@@ -4121,7 +4121,13 @@ function M.levelUpStep(widgetNode)
     local rec = dataOf(sub)
     if type(rec) ~= "table" then return nil end
 
-    local title = loca(str(rec.Title))
+    -- `opt`, not `str`. A step with no `Title` - the origin tab is one - gave `str(nil)`, which
+    -- is the four-letter string "nil", and nothing below rejects it: it is not empty and it
+    -- does not start with a loca handle, so it went through as the name of the step and the
+    -- screen announced itself as "Character creation. nil. Herkunft, 1 of 13". Caught in the
+    -- speech log 10.08.2026; it had been said on every arrival at the screen.
+    local raw = opt(rec.Title)
+    local title = (raw ~= nil) and loca(raw) or nil
     if type(title) ~= "string" or title == "" or title:find("^h%x") then title = nil end
     local parts = {}
     if title ~= nil then parts[#parts + 1] = title end
@@ -4368,7 +4374,7 @@ function M.boundPrompts(node, cap)
     return out
 end
 
---- A page of character creation that keeps no cursor, read whole.
+--- A page of character creation that keeps no cursor, as lines for the review cursor.
 ---
 --- The visible text in order and then what the buttons do. `visibleScan` prunes anything
 --- `IsVisible == false`, and the pages that are not up are exactly that, so this comes back
@@ -4379,6 +4385,52 @@ local function ccPageLines(widget)
     local prompts = M.boundPrompts(widget.node)
     if #prompts > 0 then lines[#lines + 1] = T"Actions: " .. table.concat(prompts, ", ") end
     return lines
+end
+
+--- The one sentence worth hearing on arriving at such a page.
+---
+--- Not the page. The first build of this spoke every line of it, and on the naming page that
+--- is fifty-two: the question, the name, and then the entire character summary - class, every
+--- ability score, every proficiency, every skill - before the two words that say what to
+--- press. Measured in the speech log 10.08.2026. That is the wall this project's own reading
+--- rules exist to prevent, and it was self-inflicted.
+---
+--- What a page like this is actually asking is answered by three things: what it wants, what
+--- is in the box, and what the buttons do. The rest stays under PageUp and PageDown, where a
+--- listener can reach it at their own pace, which is the whole point of the review cursor.
+local function ccPageLine(widget, lines)
+    local parts = {}
+    local box = soft(function() return M.findField(widget.node) end)
+
+    if box ~= nil then
+        local f = soft(function() return M.fieldFacts(box) end)
+        if f ~= nil then
+            local label = soft(function()
+                return M.fieldLabel(widget.node, f.name, box, f.trimmed, str(widget.name))
+            end)
+            if label ~= nil then parts[#parts + 1] = label end
+            for _, s in ipairs(M.fieldValue(f, box)) do parts[#parts + 1] = s end
+        end
+        -- The one blocker that belongs on a page with a name box on it. The rest - which
+        -- selectors are unfinished - belong to the page the choices are made on, and the
+        -- player has already passed it.
+        local vm = dataOf(widget.node)
+        local val = type(vm) == "table" and type(vm.Validity) == "userdata"
+                    and soft(function() return vm.Validity:GetAllProperties() end) or nil
+        if type(val) == "table" and val.Name == false then
+            parts[#parts + 1] = T"The name is not accepted"
+        end
+    elseif lines ~= nil and #lines > 0 then
+        -- No box: say the page's own first words and how much there is, the way every other
+        -- screen that keeps no focus is announced.
+        parts[#parts + 1] = lines[1]
+        parts[#parts + 1] = M.plural(#lines, "line")
+    end
+
+    local prompts = M.boundPrompts(widget.node)
+    if #prompts > 0 then parts[#parts + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    if #parts == 0 then return nil end
+    return table.concat(parts, ", ")
 end
 
 --- Notice the page turning, and read the new one.
@@ -4395,6 +4447,9 @@ function M.ccStepTick(ws)
         local w = ws[i]
         if w.visible ~= false and M.LEVELUP_SCREENS[str(w.name)] then widget = w break end
     end
+    -- Recorded whether or not there is anything to say, because the reader needs it for a
+    -- different question: whose the review keys are. See where it is read.
+    M.ccUp = (widget ~= nil)
     if widget == nil then
         M.ccStep = nil
         return false
@@ -4422,8 +4477,13 @@ function M.ccStepTick(ws)
     _P("[pad] character creation step -> " .. step .. " (" .. #lines .. " lines)")
 
     if not M.CC_WHOLE_PAGE[step] then return false end
-    if #lines == 0 then return false end
-    pend(table.concat(lines, ". "))
+    local line = ccPageLine(widget, lines)
+    if line == nil then return false end
+    pend(line)
+    if not M.hintGiven then
+        M.hintGiven = true
+        pend(T"Review with PageUp and PageDown")
+    end
     -- Said here rather than left for the caller. The pages this fires on are the ones that
     -- hold no focus, and the reader's no-focus path returns on a settled tree without ever
     -- reaching a flush - which is exactly the path a page turn arrives on.
@@ -7052,6 +7112,9 @@ local function fieldLabel(widgetNode, name, node, own, screen)
     M.fieldLabels.at[name] = found or false
     return found
 end
+-- Reachable from the character-creation reader, which is declared earlier in the file and
+-- has to name a box nothing is focused on.
+M.fieldLabel = fieldLabel
 
 -- The fields of the open form, in the order they are walked, so a player knows how far down
 -- the column they are. Counted once per screen: a form does not grow.
@@ -7330,6 +7393,33 @@ local function focusedField()
         end
     end
     return nil
+end
+
+--- The first text field on a page, whether or not anything is focused on it.
+---
+--- `fieldLine` answers "what is the cursor on"; this answers "is there a box here at all",
+--- which is the question a page with no cursor raises. The naming page is the case it was
+--- written for - one box that nothing can focus until A is pressed - and the save-name dialog
+--- and the generic input message box are built the same way.
+---
+--- Visible branches only, and the budget is small on purpose: a field the player is meant to
+--- type into is never buried, and the pages this runs on are hundreds of nodes, not thousands.
+function M.findField(node, cap, maxDepth)
+    local found, budget = nil, tonumber(cap) or 800
+    local function rec(o, d)
+        if o == nil or found ~= nil or budget <= 0 or d > (maxDepth or 20) then return end
+        budget = budget - 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        local cls = select(1, A.splitToString(A.realType(o)))
+        if A.NO_TEXT[cls] then return end
+        local kind = inputKind(cls)
+        if kind == "text" or kind == "password" then found = o return end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], d + 1) end
+    end
+    rec(node, 0)
+    return found
 end
 
 --- Is this a box that will take typing? The one test, so that the key handler and the echo
@@ -8347,6 +8437,16 @@ local function readerTick()
             break
         end
     end
+
+    -- Character creation keeps the review keys whether or not anything on it holds a focus,
+    -- and this line is the whole of a bug the speech log caught on 10.08.2026: standing on
+    -- the naming page, PageDown answered "Attrappe, companion, 2 m, 3 of 7". The keys had gone
+    -- to the world scanner, because `screenUp` is set from the *focused* widget and that page
+    -- focuses nothing - while character creation is a screen inside a running session, so
+    -- `nav.me()` answers and `navMode` hands the keyboard to the world. Unlike the panels
+    -- above, the widget is not cleared: on the pages that do hold a focus the ordinary reader
+    -- is still the right one, and only the claim on the keys is being made here.
+    if M.ccUp then M.screenUp = true end
 
     -- Which screens exist and which are up. Cheap, and it is what says whether anything has
     -- happened at all - without it, a screen that keeps no focus would be scanned in full on
