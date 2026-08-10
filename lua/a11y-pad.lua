@@ -4148,6 +4148,7 @@ end
 M.lvlStepKey = nil
 M.lvlStepWait = 0
 M.lvlDone = nil
+M.ccReady = nil
 
 -- Every screen built on the character view model, all of which spend one budget or another.
 M.BUDGET_SCREENS = {
@@ -4241,7 +4242,7 @@ end
 --- announced by the ordinary reader in the meantime.
 function M.levelUpTick(widget)
     if widget == nil or not M.LEVELUP_SCREENS[str(widget.name)] then
-        M.lvlStepKey, M.lvlStepWait, M.lvlDone = nil, 0, nil
+        M.lvlStepKey, M.lvlStepWait, M.lvlDone, M.ccReady = nil, 0, nil, nil
         return false
     end
     -- Except the first pass on the screen, which is the one the player is waiting on.
@@ -4263,6 +4264,27 @@ function M.levelUpTick(widget)
                 pend(T"Every choice is made. The level-up can be finished")
                 M.lvlStepKey = "<done>"
                 return true
+            end
+        end
+        -- The same moment on character creation, which has no `IsLevelUpComplete` at all -
+        -- its gate is `IsCharacterCompleteExceptName`, and it is the property that decides
+        -- whether Y does anything. Nothing announces it: the game turns a heading from red to
+        -- white and enables a button, so without this the only way to find out is to press Y
+        -- and listen for whether the screen changed.
+        if vm.IsCharacterCompleteExceptName ~= nil then
+            local ready = (vm.IsCharacterCompleteExceptName == true)
+            if ready ~= M.ccReady then
+                local was = M.ccReady
+                M.ccReady = ready
+                if was ~= nil then
+                    -- Both ways round. Going backwards matters as much: undoing a choice is
+                    -- how a player finds out they had finished, and hearing nothing when the
+                    -- way forward closes again is how they press Y at a dead button.
+                    pend(ready and T"Everything is chosen. Y goes on to the name"
+                               or T"The choices are not finished")
+                    M.lvlStepKey = "<ccready>"
+                    return true
+                end
             end
         end
     end
@@ -4605,7 +4627,109 @@ function M.levelUpTodo(widgetNode)
     if rec.IsLevelUpComplete == true then out[#out + 1] = T"Every choice is made"
     elseif rec.IsLevelUpComplete == false then out[#out + 1] = T"The choices are not finished" end
 
+    for _, line in ipairs(M.ccBlockers(rec)) do out[#out + 1] = line end
+
     if #out == 0 then return nil end
+    return out
+end
+
+-- Why the button will not let you past ---------------------------------------------------
+--
+-- Character creation gates the whole flow on one property. `gotoNamingButton` - Y on the
+-- gameplay page, the way to the name and to the rest of the game - carries
+-- `IsEnabled="{Binding IsCharacterCompleteExceptName}"`, so with one choice unmade the press
+-- does *nothing at all*. Not a refusal, not a sound, nothing. The game does say why: it turns
+-- a tab heading red and shows `MissingRequirementsMainError`, a red exclamation mark beside
+-- one line of text. Both of those are invisible here, so the whole of the experience is a
+-- button that has stopped working, and there is no way from inside the game to tell that from
+-- the layer having gone quiet - which is this project's most-repeated failure.
+--
+-- The answer is on the model as `Validity`, and it needed measuring rather than reading,
+-- because two of its fields are traps. Taken from a live capture of the screen
+-- (`logs/focus-2026-08-09-2248`, 09.08.2026), the tree is:
+--
+--   Validity.Overall                       false while anything below is unsatisfied
+--   Validity.Name                          whether what is typed is accepted
+--   Validity.SameOriginSelectedByMultiplePlayers
+--   Validity.ClassSelectors.*              one set per source of choices
+--   Validity.RacialSelectors.*             the same names again
+--
+-- and each selector set carries `AbilitySelectors`, `AbilityBonusSelectors`,
+-- `SkillProficiencySelectors`, `SkillExpertiseSelectors`, `SpellSelectors`,
+-- `PassiveSelectors`, `EquipmentSelectors` - plus `AbilityBonusSelectorFirst` and
+-- `AbilityBonusSelectorSecond`.
+--
+-- **Those last two are not blockers and must not be read as ones.** In every sample of that
+-- capture both are `false` on both sets, including samples where `AbilityBonusSelectors` next
+-- to them is `true` and the character is complete. Reporting every false field would therefore
+-- announce two permanent phantom requirements that no amount of play can satisfy, on every
+-- character, forever. They are skipped, and this paragraph is why - so that the next reader
+-- who sees two obviously-relevant booleans being ignored does not put them back.
+--
+-- `SkillProficiencySelectors` is the one observed changing from false to true across the
+-- capture as the player made choices, which is what confirms the aggregates are the real
+-- flags.
+local CC_SELECTORS = {
+    { "AbilitySelectors", T"ability scores" },
+    { "AbilityBonusSelectors", T"ability bonuses" },
+    { "SkillProficiencySelectors", T"skills" },
+    { "SkillExpertiseSelectors", T"expertise" },
+    { "SpellSelectors", T"spells" },
+    { "PassiveSelectors", T"features" },
+    { "EquipmentSelectors", T"equipment" },
+}
+
+--- What is still unchosen, and whether that is what is stopping the screen.
+---
+--- Returns lines rather than one sentence, because the caller decides: the summary key reads
+--- them all, and the completion watcher speaks only the verdict.
+function M.ccBlockers(rec)
+    local out = {}
+    if type(rec) ~= "table" then return out end
+    local done = rec.IsCharacterCompleteExceptName
+    if done == nil then return out end
+
+    -- The game's own sentence about the appearance, where it has one. Said verbatim and
+    -- first: it is the only blocker that names a specific thing rather than a category.
+    local appearance = opt(rec.AppearanceValidationError)
+    if appearance ~= nil then out[#out + 1] = appearance end
+
+    local val = type(rec.Validity) == "userdata"
+                and soft(function() return rec.Validity:GetAllProperties() end) or nil
+    if type(val) == "table" then
+        local missing = {}
+        for _, set in ipairs({ { "ClassSelectors", T"Class" },
+                               { "RacialSelectors", T"Race" } }) do
+            local o = val[set[1]]
+            local p = type(o) == "userdata"
+                      and soft(function() return o:GetAllProperties() end) or nil
+            if type(p) == "table" then
+                for _, s in ipairs(CC_SELECTORS) do
+                    if p[s[1]] == false then missing[#missing + 1] = set[2] .. " " .. s[2] end
+                end
+            end
+        end
+        if #missing > 0 then
+            out[#out + 1] = T"Still to choose: " .. table.concat(missing, ", ")
+        end
+        if val.SameOriginSelectedByMultiplePlayers == false then
+            out[#out + 1] = T"Another player has taken this origin"
+        end
+        -- Only once the rest is settled. Before the name page is reached the name is empty
+        -- and invalid by definition, and saying so at every step is noise about a box the
+        -- player cannot even reach yet.
+        if done == true and val.Name == false then
+            out[#out + 1] = T"The name is not accepted"
+        end
+    end
+
+    if done == true then
+        out[#out + 1] = T"Everything is chosen. Y goes on to the name"
+    elseif #out == 0 then
+        -- Incomplete, and `Validity` said nothing about why. Better than silence: the player
+        -- still needs to know the button is not going to work.
+        out[#out + 1] = T"The choices are not finished"
+    end
     return out
 end
 
