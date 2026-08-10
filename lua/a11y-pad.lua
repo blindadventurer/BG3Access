@@ -7210,6 +7210,10 @@ M.UI_ALARM = 40
 M.uiEverUp = false
 M.uiAlarmed = false
 
+--- Every interface loss this boot and, once seeded from disk, the boots before it - the list
+--- behind `A11y/inputmode.json`. Built lazily on the first fall; nil until then.
+M.lossLog = nil
+
 --- Is there a screen on the tree that the layer can read?
 ---
 --- Cheap on purpose - the widget list straight off ContentRoot, about fifteen nodes, none of
@@ -7470,14 +7474,35 @@ local function watchMode()
            ", allowKbm " .. tostring(flag) .. ", hold " .. tostring(M.padHold) ..
            ", writes " .. tostring(M.padWrites) .. ", reasserts " .. tostring(M.mixedReasserts) ..
            ", pad " .. tostring(pad) .. ")")
-        A.write("inputmode", { at = now(), controllerMode = tostring(M.lastMode),
-                               allowKeyboardMouse = tostring(flag),
-                               padHold = M.padHold == true, padWrites = M.padWrites,
-                               reasserts = M.mixedReasserts, padPresent = pad ~= nil,
-                               everUp = M.uiEverUp == true })
+        -- Appended, never overwritten. An evening of play is several boots and several falls,
+        -- and a file that keeps only the last one answers for the last flap while the session
+        -- it was written to diagnose goes unrecorded - which is what happened on 10.08: five
+        -- falls, one record. On the first fall of a boot the list is seeded from what earlier
+        -- boots left on disk, so one file carries the whole story. The old single-record shape
+        -- parses as a table with no [1] and seeds an empty list, which retires it quietly.
+        if M.lossLog == nil then
+            local old = soft(Ext.Json.Parse, soft(Ext.IO.LoadFile, A.DIR .. "inputmode.json") or "")
+            M.lossLog = (type(old) == "table" and old[1] ~= nil) and old or {}
+        end
+        M.lossLog[#M.lossLog + 1] = { at = now(), controllerMode = tostring(M.lastMode),
+                                      allowKeyboardMouse = tostring(flag),
+                                      padHold = M.padHold == true, padWrites = M.padWrites,
+                                      reasserts = M.mixedReasserts, padPresent = pad ~= nil,
+                                      everUp = M.uiEverUp == true }
+        A.write("inputmode", M.lossLog)
         say(T"Controller interface off", false)
     else
         _P("[pad] controller screens up (ControllerMode " .. tostring(M.lastMode) .. ")")
+        -- The record of the fall gains its other half: how long the interface stayed down.
+        -- `at` and `backAt` are the same monotonic clock, so a reader subtracts; a fall with
+        -- no `backAt` is one the session ended inside, which is its own finding.
+        if M.lossLog ~= nil then
+            local last = M.lossLog[#M.lossLog]
+            if last ~= nil and last.backAt == nil then
+                last.backAt = now()
+                A.write("inputmode", M.lossLog)
+            end
+        end
         say(T"Controller interface", false)
     end
 end
