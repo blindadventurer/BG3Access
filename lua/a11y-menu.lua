@@ -1620,11 +1620,31 @@ end
 M.lastNodes = nil
 M.autoDumps = 0
 
+--- Keep the controller UI from being torn down by a stray keypress.
+---
+--- The game switches its whole interface back to mouse-and-keyboard on any keyboard
+--- input - even the Alt+Tab used to leave the game, which is why nothing observed from
+--- outside reflected what the tester actually had on screen. This flag exists precisely
+--- to let both coexist, and the game may clear it, so it is re-asserted periodically.
+--- Removed once on a confounded measurement and restored - a11y-pad's `holdMixedInput`
+--- carries the full account.
+local function holdControllerMode()
+    local im = soft(Ext.ClientInput.GetInputManager)
+    if im == nil then return end
+    local cur = soft(function() return im.ControllerAllowKeyboardMouseInput end)
+    if cur ~= true then
+        soft(function() im.ControllerAllowKeyboardMouseInput = true end)
+        _P("[a11y] re-asserted ControllerAllowKeyboardMouseInput (was " ..
+           tostring(cur) .. ")")
+    end
+end
+
 M.absent = 0
 M.dumpedThisAbsence = false
 
 local function watchTick()
     M.watchTicks = M.watchTicks + 1
+    if M.watchTicks % 120 == 0 then holdControllerMode() end
     if M.watchTicks % 6 ~= 0 then return end       -- ~10 Hz
 
     -- GetAllProperties, not GetProperty("IsFocused"): the walk also reaches non-visual
@@ -1734,6 +1754,7 @@ function M.watchStart()
     M.watchLast = nil
     M.lastNodes = nil
     M.autoDumps = 0
+    holdControllerMode()
     _P("[a11y] focus watcher running (" .. tostring(id) .. ")")
     M.say(T"Focus watcher on. Move the pad. Screens with no focus will be read whole.", true)
     return true
