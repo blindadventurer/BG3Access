@@ -423,7 +423,33 @@ local function onKey(e)
         return
     end
 
-    if keyPressed(e) ~= true then return end
+    -- While the controller interface is up and the cursor is not in a text box, no keyboard
+    -- key reaches the game at all. There is nothing one could do there: the controller
+    -- screens take no keyboard commands, and the one thing a key press does accomplish is
+    -- tearing the whole interface down - the flap is measured (probe 10.08.2026 evening:
+    -- PlayerDevices[1] runs mouse, then -1, then keyboard within three frames of one arrow
+    -- key) and it is decided before anything reactive can answer. The same probe showed the
+    -- other half: a key the layer suppresses causes no flap at all, which is why the layer's
+    -- own five keys never hurt. Everything reactive was tried first and measured wanting: the
+    -- coexistence flag is never cleared (reasserts stood at zero at the moment of loss), and
+    -- the device hold wrote six times while the interface fell anyway.
+    --
+    -- Inside a text box nothing is suppressed - typing needs the keys, and there the game
+    -- accepts them without moving the interface, with the device hold mopping up the field.
+    -- With the interface down, nothing is suppressed either: the keyboard is then the
+    -- player's only way to drive the mouse-and-keyboard screens the game has put up.
+    --
+    -- `M.editing` follows the reader at 5 Hz, so the first letter typed within a fifth of a
+    -- second of focusing a box can still be eaten. The cost of the other order is worse: a
+    -- suppression that trusted a stale `editing` through a screen change would hand the game
+    -- exactly one interface-tearing key.
+    local mute = (M.controllerUi == true) and not M.editing
+
+    if keyPressed(e) ~= true then
+        if mute then soft(function() e:PreventAction() end) end
+        return
+    end
+    if M.editing and EDIT_KEYS[k] then return end
     local cmd = M.KEYS[k]
     if cmd ~= nil and M.altDown and ALT_CMD[cmd] then cmd = ALT_CMD[cmd] end
     if cmd == nil then
@@ -433,6 +459,7 @@ local function onKey(e)
             M.unknownKeys[k] = true
             _P("[pad] key seen: " .. k)
         end
+        if mute then soft(function() e:PreventAction() end) end
         return
     end
     -- Suppression is the one thing that cannot wait for the next frame (E1).
