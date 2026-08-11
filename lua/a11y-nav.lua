@@ -831,6 +831,10 @@ function M.rebuildView()
             local it = M.list[i]
             if (it.dist or 0) <= limit and matches(cat.key, it) then out[#out + 1] = it end
         end
+        -- Identical rows standing together fold into one counted line - see "Saying them
+        -- once". Only here: the built categories (quest, fights, places) each carry rows
+        -- where every line is its own claim.
+        out = soft(M.groupNear, out) or out
     end
 
     M.view, M.cursor = out, 0
@@ -2444,14 +2448,134 @@ function M.numberFor(it)
     return nil
 end
 
+-- Saying them once, because five identical jars in arm's reach are one fact -----------------
+--
+-- Numbering tells twins apart across a level; this is the opposite mercy for twins that stand
+-- together. A shelf of five Brüheknolle is one thing to a player - "there are jars here" - and
+-- five list entries make the list five entries longer without saying more. So rows that sound
+-- identical AND stand within one reach of each other fold into a single spoken line with the
+-- count in front: "2x Brüheknolle, 7 m".
+--
+-- "Sound identical" is the whole of describe short of where it stands: name, kind, and every
+-- state word - empty, not searched, the lock phrase, what is inside. One of them opened, or
+-- locked differently, and it leaves the group, takes its number back, and is its own line
+-- again - the state is exactly what the player would need to tell them apart.
+--
+-- "Stand together" is every member within GROUP_REACH of every other member (complete linkage,
+-- not chains: a row of barrels each three metres from the next must not daisy-chain into one
+-- group spanning the room). The rule this buys: walk to the group and every member is in reach
+-- from where you stop, so the game's own target cycling picks the specific one - a group never
+-- costs the ability to interact with one member deliberately. GROUP_RISE guards the axis the
+-- scanner's distances ignore: the nautiloid holds two pods 3.9 m apart on the floor plan and
+-- 15 m apart vertically, one deck above the other, and a group must not span decks.
+--
+-- A group speaks no number: the number exists to tell apart what the group deliberately merges.
+M.GROUP_REACH = 3.0
+M.GROUP_RISE = 2.0
+
+--- Everything describe would say about a row short of where it stands, as one comparable
+--- string, or nil for a row that never groups: the special claims - a quest target, a
+--- crossing, a fight's row, an exploration patch - are each worth their own line whatever
+--- stands beside them.
+local function groupKey(it)
+    if it.entity == nil or it.pos == nil or it.count ~= nil then return nil end
+    if it.task ~= nil or it.catSaid ~= nil or it.gate ~= nil or it.cross ~= nil
+       or it.note ~= nil or it.turn ~= nil or it.anchor ~= nil then return nil end
+    local parts = { tostring(it.name), tostring(it.kind) }
+    if it.looted then parts[#parts + 1] = "empty"
+    elseif it.unopened then parts[#parts + 1] = "unopened" end
+    parts[#parts + 1] = tostring(soft(peek, it))
+    parts[#parts + 1] = tostring(M.lockPhrase(it.entity))
+    parts[#parts + 1] = tostring(it.where)
+    return table.concat(parts, "\t")
+end
+
+--- Fold a distance-sorted view. The nearest member of each group stays and speaks for the
+--- rest - a copy rather than a mark on the shared row, because the rows belong to M.list and
+--- outlive this view - so the cursor, the walk and the lock phrase all keep working through
+--- the member the player would reach first.
+function M.groupNear(view)
+    local n = #view
+    if n < 2 then return view end
+    local buckets = {}
+    for i = 1, n do
+        local k = groupKey(view[i])
+        if k ~= nil then
+            local b = buckets[k]
+            if b == nil then b = {} buckets[k] = b end
+            b[#b + 1] = i
+        end
+    end
+    local countOf, drop = {}, {}
+    for _, b in pairs(buckets) do
+        if #b >= 2 then
+            local used = {}
+            for s = 1, #b do
+                if not used[s] then
+                    used[s] = true
+                    local members = { b[s] }
+                    local grew = true
+                    while grew do
+                        grew = false
+                        for t = s + 1, #b do
+                            if not used[t] then
+                                local c = view[b[t]].pos
+                                local fits = true
+                                for m = 1, #members do
+                                    local q = view[members[m]].pos
+                                    local dx, dz = c[1] - q[1], c[3] - q[3]
+                                    if dx * dx + dz * dz > M.GROUP_REACH * M.GROUP_REACH
+                                       or math.abs(c[2] - q[2]) > M.GROUP_RISE then
+                                        fits = false
+                                        break
+                                    end
+                                end
+                                if fits then
+                                    used[t] = true
+                                    members[#members + 1] = b[t]
+                                    grew = true
+                                end
+                            end
+                        end
+                    end
+                    if #members >= 2 then
+                        countOf[members[1]] = #members
+                        for m = 2, #members do drop[members[m]] = true end
+                    end
+                end
+            end
+        end
+    end
+    if next(countOf) == nil then return view end
+    local out = {}
+    for i = 1, n do
+        if not drop[i] then
+            local it = view[i]
+            if countOf[i] ~= nil then
+                local g = {}
+                for k, v in pairs(it) do g[k] = v end
+                g.count = countOf[i]
+                it = g
+            end
+            out[#out + 1] = it
+        end
+    end
+    return out
+end
+
 local function describe(it)
     -- The number sits between the name and everything else - "сундук 2, заперто" - because the
     -- number is part of which thing this is, and the state is only how it is at the moment.
     -- One place in the code says names out loud, and this is it; a second one would be where
-    -- the numbering silently stops matching.
+    -- the numbering silently stops matching. A folded group takes a count in front instead and
+    -- no number at all - the number tells apart what the group deliberately merges.
     local name = it.name
-    local num = soft(M.numberFor, it)
-    if num ~= nil then name = name .. " " .. num end
+    if it.count ~= nil then
+        name = string.format(T"%dx %s", it.count, name)
+    else
+        local num = soft(M.numberFor, it)
+        if num ~= nil then name = name .. " " .. num end
+    end
     local parts = { name }
     if it.kind then parts[#parts + 1] = it.kind end
     -- A fight's rows carry these where a scanned object carries a kind. Health belongs in the

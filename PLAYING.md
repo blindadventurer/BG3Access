@@ -185,6 +185,15 @@ numbered in the order you meet them instead, and a number is never taken back: w
 falls, goblin 1 and goblin 3 keep their names, and the corpse is still goblin 2. A thing with
 no twin stays plain — most names are, and a number on a unique thing would be noise.
 
+And when identical things also stand together, the list folds them into one line with the
+count in front: a shelf of five identical jars is "5x jar" at the nearest one's distance, not
+five lines. Only true twins fold — same name and the same state, so the moment one of them is
+opened, emptied or locked differently it steps out as its own line, number and all, because
+the difference is exactly what you would need to hear. And they only fold when they stand
+within one reach of each other: walk to the folded line and every one of them is in range from
+where you stop, so the game's own target cycling still picks the one you meant. A folded line
+carries no number — the number tells apart what the fold deliberately merges.
+
 Two of those kinds only exist in a fight: **enemies** and **allies**. Outside combat they are
 empty and the category key steps straight past them, so they cost you nothing out in the world.
 Inside one, **enemies** is the list worth having: only what is actually trying to kill you —
