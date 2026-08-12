@@ -174,6 +174,31 @@ M.REVIEW_BUTTONS = {}
 -- and so has no word for this button - worth fixing, but not from here.
 M.SCREEN_BUTTONS = { RightStick = "detailsStep" }
 
+-- Commands that answer a press without taking it away from the game.
+--
+-- `detailsStep` is the only one, and it is the whole point of this table. What the game does
+-- with `UIShowInfo` is `ToggleTooltipOnUIElementCommand` against the focused element, and
+-- that raises a tooltip built for that element specifically - which on a skills tab is the
+-- skill's description, on a race tab the passive's, on an inventory the item's. Nothing else
+-- on those screens carries that text: measured on character creation, a skill row's record
+-- holds `Skill`, `Ability`, `ProficiencyType` and a number, and no prose at all, because the
+-- prose lives in the tooltip template and is only built when a tooltip is built.
+--
+-- So suppressing this press was suppressing the richest sentence on the screen and answering
+-- with a scan of the panel instead. The press now goes through, the game puts its tooltip up,
+-- and the reader speaks it the way it already speaks any pinned tooltip. The layer's own
+-- answer is kept for where the game offers nothing - see `detailsStep` in `perform`.
+M.SHARED = { detailsStep = true }
+
+-- How long to let the game have, before the layer answers the details button itself.
+--
+-- Long enough for a tooltip to be built and reach the widget list, short enough that a screen
+-- with no tooltip does not feel like a button that did not register - which is the failure
+-- mode this layer has hit most often and the reason nothing here is allowed to end in
+-- silence. The reader passes about five times a second, so this is two or three passes.
+local TIP_WAIT_MS = 400
+M.tipWait = nil
+
 -- Whether the screen now up declares `UIShowInfo`. Worked out once per screen by the tick;
 -- never inside the input handler, where the reads it needs are degraded (§9 rule 2).
 M.showInfo = false
@@ -281,7 +306,7 @@ local function onPad(eventName)
         if cmd == nil and M.showInfo then cmd = M.SCREEN_BUTTONS[name] end
         if cmd ~= nil then
             -- Suppression is the one thing that cannot be deferred a frame.
-            soft(function() e:PreventAction() end)
+            if not M.SHARED[cmd] then soft(function() e:PreventAction() end) end
             -- Everything else is queued: inside an input handler the property read is
             -- degraded and a node looks like it carries nothing (§9 rule 2).
             M.queue[#M.queue + 1] = cmd
@@ -940,6 +965,20 @@ end
 local function navMode()
     local nav = _G.Nav
     if nav == nil or M.inDialogue then return nil end
+    -- A tooltip the player raised is a thing to read, not a room to walk around in. Without
+    -- this the list keys went to the world scanner while a tooltip was on screen and answered
+    -- "Attrappe, companion, 1 m" to somebody trying to reach the second half of a description.
+    --
+    -- `M.screenUp` could not catch it. That is `screenBig`, and `screenBig` is "does this
+    -- widget have at least eight strings in it", measured by a plain scan - and a tooltip
+    -- widget does not: the reader's own walk over `PinnedTooltips_c` returns "AdornerDecorator"
+    -- and nothing else, because its text is behind presenters that only `tooltipLines` knows
+    -- how to open. So by the only test available it looked like a HUD badge, and the layer
+    -- decided the player was outdoors.
+    --
+    -- `M.lastTip` is the tick's own record of a tooltip being up and having been read, so this
+    -- costs nothing and cannot disagree with what was just spoken.
+    if M.lastTip ~= nil then return nil end
     if M.screenUp then return nil end
     if soft(function() return nav.me() end) == nil then return nil end
     return nav
@@ -985,6 +1024,9 @@ local function perform(cmd)
         local lines = M.detailsLines()
         if lines == nil then say(T"No details") return end
         M.lines, M.cursor, M.linesFrom = lines, 0, "details"
+        -- Whose answer this is. See `detailsStep`, which will not walk it once the cursor has
+        -- moved on to something the list does not describe.
+        M.linesFocus = M.lastFocus
         -- No head: the player pressed the details key, so naming the list back to them spends
         -- a word on something they already know.
         sayList(nil)
@@ -1061,11 +1103,37 @@ local function perform(cmd)
         -- It wraps instead of stopping at the end. Stopping is silence, and silence on a pad
         -- cannot be told apart from a button that never registered - the one failure mode this
         -- layer has hit most often.
-        if M.linesFrom == "details" and #M.lines > 0 then
+        --
+        -- The press is not taken from the game any more (see `M.SHARED`), so by the time this
+        -- runs the game is already building its own tooltip for the focused element. Three
+        -- outcomes, and the button means the same thing in all of them:
+        --
+        --   * a tooltip is up  - this press is the one that closes it, and the game is doing
+        --     that. Saying anything over it would be answering a question nobody asked.
+        --   * a tooltip appears - the reader speaks it, as it speaks any pinned tooltip, and
+        --     puts its lines under the cursor so they can be walked.
+        --   * nothing appears - the screen had no tooltip to give, and the layer answers for
+        --     itself. That is the case the panel scan was written for and it is still right
+        --     there: on the ability tab the answer is the whole settings column, which is not
+        --     prose and is not in any tooltip.
+        --
+        -- Which of the three it is cannot be known here - the tooltip is a widget of its own
+        -- and it is not up yet - so the fallback is armed and the tick decides.
+        -- Through `M` and not the local: `tooltipNode` is declared further down the file, so
+        -- the name does not exist yet where this function is compiled.
+        local tipUp = soft(function() return M.tooltipNode(findWidgets()) end)
+        -- `linesFocus` is what stops this walking last time's answer. The tick now leaves a
+        -- tooltip it read under the cursor, and without a subject attached to that list every
+        -- later press walked it again, wherever the cursor had gone: the first tooltip read
+        -- correctly and then Überlegene Dunkelsicht was the answer to every question on the
+        -- screen. An answer belongs to the thing it was asked about, and stops being an
+        -- answer when the cursor leaves it.
+        if M.linesFrom == "details" and #M.lines > 0 and tipUp == nil
+           and M.linesFocus ~= nil and M.linesFocus == M.lastFocus then
             if M.cursor >= #M.lines then M.cursor = 0 end
             sayLine(1)
         else
-            perform("details")
+            M.tipWait = now() + TIP_WAIT_MS
         end
     elseif cmd == "probe" then M.probeSelection("chord")
     end
@@ -1641,7 +1709,9 @@ M.tooltipNode = tooltipNode
 ---
 --- One line per section, glued within it. The sections are separate facts and belong under the
 --- review cursor separately; the pieces inside one are a split sentence and belong together.
-local function tooltipLines(node)
+--- Pass a table as `rows` to collect the same sections unglued, one string per line of the
+--- tooltip, for the review cursor to step through.
+local function tooltipLines(node, rows)
     local out, n, seen = {}, 0, {}
     local function rec(o, depth)
         if o == nil or n >= 1500 or depth > 40 then return end
@@ -1657,7 +1727,17 @@ local function tooltipLines(node)
         -- The body, and nothing below it: visibleScan takes it from here, and inside the
         -- presenter the nine-slice is a frame again and skipping it is right.
         if str(p.Name) == "tooltipContent" then
-            local s = glue(visibleScan(o, 600, 40).texts)
+            local texts = visibleScan(o, 600, 40).texts
+            -- Two shapes of the same section, because two things want it and they want it
+            -- differently. Spoken, it has to be one sentence: the bridge rewrites a file
+            -- whole, so a section said in six pieces is five pieces erased (§G2). Walked, six
+            -- pieces is the point - "Heimlichkeit", "Geschicklichkeit", "+0 auf
+            -- Heimlichkeit-Würfe", the description, are four answers to four questions, and a
+            -- cursor that steps over all of them in one go is a cursor with two positions.
+            if rows ~= nil then
+                for i = 1, #texts do rows[#rows + 1] = texts[i] end
+            end
+            local s = glue(texts)
             if s ~= nil and s ~= "" then out[#out + 1] = s end
             return
         end
@@ -1668,6 +1748,45 @@ local function tooltipLines(node)
     return out
 end
 M.tooltipLines = tooltipLines
+
+--- The accessible tooltip for whatever is under the cursor. One source, and every caller.
+---
+--- Three things ask this question and they used to answer it three different ways: the
+--- reader's tick, which notices a tooltip appearing; the details key on the keyboard; and the
+--- details button on the pad, which had its own idea again. That is three places to change
+--- whenever the game moves a tooltip, and it is why the pad's button spent a release reading
+--- a settings column while the description a player wanted was already on screen and already
+--- readable. Everything comes here now.
+---
+--- There is exactly one place a tooltip can be read from, and it is a widget the game has
+--- raised: Back on the pad (`UIPinTooltip`), which puts `PinnedTooltips_c` on ContentRoot.
+--- Measured on the skills tab, it carries the whole of what a sighted player sees -
+--- "Heimlichkeit, Geschicklichkeit, +0 auf Heimlichkeit-Würfe. Bleibe im Verborgenen… "
+--- followed by the glossary entry on skill checks.
+---
+--- The `ToolTip` object a row carries is **not** a second source, and this is written down so
+--- nobody tries it twice. It is there - `dataBehind` reaches records through one - and it is
+--- empty: measured across a whole character-creation pass, every row reported a live ToolTip
+--- object whose content walked to nothing at any budget, because the game does not build a
+--- tooltip's content until it shows it. Reading it also invites the worse bug, since
+--- `ManagedTooltip` is one StaticResource used fifteen times in CCLib_c.xaml: unguarded, the
+--- first row answers correctly and every row after it repeats that answer, confidently and in
+--- the right format, about the wrong thing. That was shipped for one afternoon and it is the
+--- worst failure this layer can have.
+---
+--- The kind comes back with the lines because it decides who may speak: a raised tooltip is
+--- news, and the tick says it unprompted.
+--- `rows`, when a table is passed, is filled with the same text one line at a time, for the
+--- review cursor. What is said and what is walked are not the same shape - see `tooltipLines`.
+function M.accessibleTip(ws, rows)
+    ws = ws or findWidgets()
+    local raised = tooltipNode(ws)
+    if raised ~= nil then
+        local t = tooltipLines(raised, rows)
+        if #t > 0 then return t, "raised" end
+    end
+    return nil
+end
 
 --- Everything the game has to say about the choice under the cursor, on demand.
 ---
@@ -1680,42 +1799,65 @@ M.tooltipLines = tooltipLines
 --- between". A pinned tooltip, when there is one, is more specific still and wins outright.
 function M.detailsLines()
     local ws = findWidgets()
-    local tip = tooltipNode(ws)
-    if tip ~= nil then
-        local t = tooltipLines(tip)
-        if #t > 0 then return t end
-    end
+    local tip = M.accessibleTip(ws)
+    if tip ~= nil and #tip > 0 then return tip end
 
     local a = M.active(10)
     if a == nil then return nil end
+
+    -- A skill row, where the answer is a sentence the screen does not contain. Without this
+    -- the key fell through to the settings column and said "Geschicklichkeit, 0" - the ability
+    -- the skill rolls against and the modifier, which is true and is not what "what is
+    -- Heimlichkeit" means. Ahead of the column rather than instead of it: the column is still
+    -- the answer to "what am I choosing between" and follows underneath.
+    -- Both through `M`: `dataBehind` and `skillProse` are declared further down the file, so
+    -- the local names do not exist yet where this function is compiled.
+    local focused = soft(function() return focusChain(a.node) end)
+    local skill = (focused ~= nil)
+              and soft(function() return M.skillProse(M.dataBehind(focused)) end) or nil
+
+    --- Whatever this screen answers with, led by the sentence if there is one.
+    ---
+    --- It has to wrap every return and not sit at the end, and that is a mistake worth writing
+    --- down rather than quietly fixing: character creation *is* a level-up screen as far as
+    --- `M.LEVELUP_SCREENS` is concerned - the same machine wearing tabs - so the branch below
+    --- returned first and the sentence prepared here was never reached. The key went on saying
+    --- "Dexterity, 0" while the description sat in a local variable two lines above it.
+    local function led(lines)
+        if skill == nil or lines == nil then return lines end
+        table.insert(lines, 1, skill)
+        return lines
+    end
+
     -- On a save screen "tell me more" is about the entry under the cursor: everything the
     -- game keeps about it, and what can be done with it.
     if M.saveScreens[str(a.name)] ~= false then
         local lines = soft(function() return M.saveDetails(a.node, nil, str(a.name)) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
     -- On a level-up the question is about the choice under the cursor and not about the panel
     -- around it: the panel says what kind of thing is being chosen, and the row says nothing
     -- at all without being asked. First, and on its own.
     if M.LEVELUP_SCREENS ~= nil and M.LEVELUP_SCREENS[str(a.name)] then
         local lines = soft(function() return M.levelUpDetails(a.node) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
     -- And on the mod manager, where the row is a record and the screen around it is a filter
     -- tree nobody asked to hear.
     if M.MOD_SCREENS ~= nil and M.MOD_SCREENS[str(a.name)] then
         local lines = soft(function() return M.modDetails(a.node) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
     -- The same on the character panel, where the thing under the cursor is an item and the
     -- panel around it is a paperdoll: the row is the answer, not the screen.
     if M.CHARACTER_PANELS ~= nil and M.CHARACTER_PANELS[str(a.name)] then
         local lines = soft(function() return M.recordDetails(a.node) end)
-        if lines ~= nil and #lines > 0 then return lines end
+        if lines ~= nil and #lines > 0 then return led(lines) end
     end
 
     local marks = landmarks(a.node)
     local out = {}
+    if skill ~= nil then out[#out + 1] = skill end          -- led(), for the fall-through
     -- On the options screen this key is the one that answers "say that again, all of it".
     -- The paragraph is spoken with the row, and moving on cuts it off - which is the right
     -- default and no use at all to someone who wanted to hear the end of it. Taken with the
@@ -3642,10 +3784,92 @@ local LEVELUP_TABS = {
     feat = T"Feat", featdetails = T"Feat", spellprep = T"Spell preparation",
 }
 
+--- What each skill is actually for, as the game words it.
+---
+--- Every skill has a real description and none of it is anywhere the layer could reach. The
+--- row's record carries `Skill`, `Ability`, `ProficiencyType` and a number, and no prose at
+--- all; the prose lives in the game's tooltip template, keyed on the same `Skill` enum, and is
+--- only built when a tooltip is built. So "tell me about Heimlichkeit" answered with the
+--- ability it rolls against and the modifier - true, cryptic, and not what was asked.
+---
+--- Handles and not sentences, so this stays right in all fifteen languages: `loca` resolves
+--- them through the game's own table and a German game hears German. Read out of
+--- `Public/Game/GUI/Library/Tooltips.xaml`, where each is a `DataTrigger` on the skill's enum
+--- value setting the tooltip's `Description`. Eighteen skills, eighteen entries, complete.
+---
+--- This is the small specific answer beside the general one. `accessibleTip` is the general
+--- one and it is better - the game's own tooltip says the ability, the modifier, the
+--- description *and* the glossary entry on skill checks - but it exists only while the game is
+--- showing a tooltip, which happens only when the player raises one. This needs nothing
+--- raised, so the details key answers on its own.
+local SKILL_DESC = {
+    Acrobatics     = "h241bfb0fgffa2g4ccega96fgb26da384ecf8",
+    AnimalHandling = "hfa186a8cg869cg4ecdgadf3gb7326ab444c4",
+    Arcana         = "hda75bbd8g5613g4f40g8b8dgb8d3f4f6855d",
+    Athletics      = "ha90cb8b6g3aa7g4b94ga7e3gfa0823672af1",
+    Deception      = "h5febcaf6g13f4g4662g9c68ge24ec3c2d80a",
+    History        = "ha31089eegb95fg44d8gb191g302341c0b57a",
+    Insight        = "h2eb576b5gc088g40e6gad9ag52751e1f9be7",
+    Intimidation   = "h5e849499g23bfg4e5dga9f3gb6ce36f9abc2",
+    Investigation  = "h2a7019efgfaf7g455fg8fd9g4b7c275fbbfa",
+    Medicine       = "h0eb7380bg4477g4d04ga797ge577e24aa856",
+    Nature         = "h94f2954eg8a71g49c9ga9bdg66b65a04a23c",
+    Perception     = "h7896bd12g83b9g4058gbc2cg477ba13c728a",
+    Performance    = "ha6c0ffb0g73ccg4435g9d7ag8a24ee90a849",
+    Persuasion     = "h3d5ecb16g20f8g4febgba03g41ae11b9ddf2",
+    Religion       = "h3adc18e5gc8c3g459dgbe82gb27aca09da54",
+    SleightOfHand  = "ha18e79b2g111ag441egb532g3ff79d4ba842",
+    Stealth        = "hb2487d1bga7a8g4a2dgb6a8g447842179f6d",
+    Survival       = "had65a34cg53b1g4d6ag86d2g04258e4ed338",
+}
+
+--- The description of the skill a row is about, if it is about one.
+function M.skillProse(rec)
+    if type(rec) ~= "table" then return nil end
+    local h = SKILL_DESC[str(rec.Skill)]
+    if h == nil then return nil end
+    local t = unmarkup(loca(h))
+    if type(t) ~= "string" or t == "" or t == h then return nil end
+    return t
+end
+
 local ABILITY_RU = {
     Strength = T"Strength", Dexterity = T"Dexterity", Constitution = T"Constitution",
     Intelligence = T"Intelligence", Wisdom = T"Wisdom", Charisma = T"Charisma",
 }
+
+--- The six abilities as the game names them, rather than as this layer does.
+---
+--- `ABILITY_RU` is the layer's own word for each, translated by `a11y-lang`, and it is right
+--- for the two languages that are written and wrong for the other thirteen: a German game was
+--- being told "Dexterity, 0" where every other word on the screen was German. The game has the
+--- name already, keyed on the same enum, in `AbilityDisplayName` in DataTemplates.xaml - the
+--- same shape the skill descriptions come from - so it is read through `loca` and comes out
+--- German on a German game and Polish on a Polish one, with nothing to translate.
+---
+--- `ABILITY_RU` stays as the test for "is this record about an ability", which is what its
+--- callers actually use it for; only the spoken word changes.
+local ABILITY_NAME = {
+    Strength     = "hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f",
+    Dexterity    = "hc30ef867gedecg4c22ga387g648ea8224248",
+    Constitution = "hcd19f46ag85bcg41f2gb8fbg1dc69843d250",
+    Intelligence = "h33d41553g12cag401eg8c71g640d3d654054",
+    Wisdom       = "hfb735304g4b35g49e2gbabeg05b183cb6de1",
+    Charisma     = "habf9df38g5018g44c4gbb6fga77177a64218",
+}
+
+--- What to call the ability a record is about. The game's word, with the layer's as a fallback
+--- for a modded ability the table has never heard of.
+local function abilityName(a)
+    local key = str(a)
+    local h = ABILITY_NAME[key]
+    if h ~= nil then
+        local t = loca(h)
+        if type(t) == "string" and t ~= "" and t ~= h then return t end
+    end
+    return ABILITY_RU[key]
+end
+M.abilityName = abilityName
 
 M.LEVELUP_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
@@ -3864,6 +4088,195 @@ local function spellRefLine(rec, short)
 end
 M.spellRefLine = spellRefLine
 
+--- Every passive the game knows, by the name it shows the player.
+---
+--- The way back from a row to the rulebook. A feature row carries its name already translated
+--- and no identifier at all - `TypeId` is empty and `ShortName` is an unset handle - so the
+--- name is the only thing both halves have in common. Matched through `loca` on the stats
+--- side rather than against English text, so a German screen matches German names and the
+--- index is right in all fifteen languages.
+---
+--- Built once, on the first description that needs it, and kept. That is `spellByName`'s
+--- bargain and it is the same one: a walk of every entry is not something to do on a tick, and
+--- the answer never changes while the game runs.
+---
+--- First writer wins on a collision, which is a real if rare risk - two passives may show the
+--- same name - and the cost of getting it wrong is one sentence describing the wrong thing.
+--- Accepted because the alternative is no sentence at all, and because the name is the only
+--- key on offer.
+local function passiveByName()
+    if M.passiveIndex ~= nil then return M.passiveIndex end
+    local by = {}
+    local ids = soft(Ext.Stats.GetStats, "PassiveData")
+    local n = (ids ~= nil) and (tonumber(soft(function() return #ids end)) or 0) or 0
+    for i = 1, n do
+        local id = soft(function() return ids[i] end)
+        local e = (id ~= nil) and soft(Ext.Stats.Get, id) or nil
+        local h = (e ~= nil) and soft(function() return e.DisplayName end) or nil
+        if type(h) == "string" and h ~= "" then
+            local nm = loca(h:match("^([^;]+)") or h)
+            if type(nm) == "string" and nm ~= "" and not nm:find("^h%x") and by[nm] == nil then
+                by[nm] = id
+            end
+        end
+    end
+    M.passiveIndex = by
+    _P("[pad] passives indexed: " .. n)
+    return by
+end
+M.passivesByName = passiveByName
+
+--- What one entry of `DescriptionParams` comes to, in words.
+---
+--- These are the arguments the tooltip engine substitutes for `[1]`, `[2]` and so on, and the
+--- vocabulary is far smaller than it looks. Counted over the 423 passives in Shared: 87 carry
+--- parameters at all, and between them they use five function forms and a scattering of plain
+--- numbers and dice. So this is not an expression evaluator and does not pretend to be - it
+--- knows the forms the game actually writes and says so when it meets one it does not.
+---
+--- `nil` is the honest answer for the rest. `LevelMapValue(RageDamage)` is a table lookup
+--- against the character's level, which this layer has no way to perform, and a sentence with
+--- a guess in it is worse than one that was never said.
+local function paramWord(p)
+    if type(p) ~= "string" then return nil end
+    p = p:gsub("^%s+", ""):gsub("%s+$", "")
+    if p == "" then return nil end
+
+    local d = p:match("^Distance%(([%d%.]+)%)$")
+    if d ~= nil then return math.floor(tonumber(d) + 0.5) .. T" m" end
+
+    local hp = p:match("^RegainHitPoints%(([^%)]+)%)$")
+            or p:match("^GainTemporaryHitPoints%(([^%)]+)%)$")
+    if hp ~= nil then return (hp:gsub("%s+", "")) end
+
+    -- Through the reader the spell facts already use, so "1d6 Feuer" is worded the same
+    -- wherever it is met and the dice letter follows the language.
+    if p:find("^DealDamage%(") then return damageWords(p) end
+
+    -- A number or a roll, written through unchanged: that is what the tooltip engine does
+    -- with it too.
+    if p:match("^[%d%.]+$") or p:match("^%d*d%d+[%d%+%-d]*$") then return p end
+    return nil
+end
+M.paramWord = paramWord
+
+--- The rulebook's own description of a passive, with its holes filled in.
+---
+--- The row's description and the stats entry's are two different sentences - measured on
+--- Superior Darkvision, the row says "Kann in der Dunkelheit bis zu [2] weit sehen" and the
+--- entry says "Du kannst in der Dunkelheit bis zu [1] sehen" - so the row's text cannot be
+--- filled from the entry's parameters: the numbering does not line up and nothing says how it
+--- would. The entry is taken whole instead, text and parameters together, which is the one
+--- pairing that is certainly consistent.
+---
+--- All or nothing. A description with one hole left in it is the case the layer already
+--- refuses to say, and filling three of four holes does not make it sayable.
+local function filledDescription(id)
+    local e = soft(Ext.Stats.Get, id)
+    if e == nil then return nil end
+    local text = unmarkup(loca(str(soft(function() return e.Description end))))
+    if type(text) ~= "string" or text == "" or text:find("^h%x") then return nil end
+    if not text:find("%[%d+%]") then return text end
+
+    local params, raw = {}, str(soft(function() return e.DescriptionParams end))
+    if type(raw) == "string" and raw ~= "nil" then
+        for part in raw:gmatch("[^;]+") do params[#params + 1] = part end
+    end
+
+    local missing = false
+    local filled = text:gsub("%[(%d+)%]", function(n)
+        local w = paramWord(params[tonumber(n)])
+        if w == nil then missing = true return "" end
+        return w
+    end)
+    if missing then return nil end
+    return (filled:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+M.filledDescription = filledDescription
+
+--- The name a record shows the player, whichever way it keeps it.
+---
+--- Same split as the description below: some models keep a loca handle in a plain field and
+--- the feature rows keep an object with the translated name on `.Text`.
+local function recordName(rec)
+    if type(rec) ~= "table" then return nil end
+    for _, field in ipairs({ "NameCTS", "Name", "Title", "DisplayName", "Label" }) do
+        local v = rec[field]
+        if type(v) == "userdata" then
+            v = soft(function() return v.Text end)
+        else
+            v = loca(str(v))
+        end
+        if type(v) == "string" and v ~= "" and v ~= "nil" and not v:find("^h%x")
+           and not v:find("^ls::") and not v:find("^ResStr_") then
+            return v
+        end
+    end
+    return nil
+end
+M.recordName = recordName
+
+--- What a record says its thing is *for*, whichever of the two ways it says it.
+---
+--- The description arrives in two shapes and only one of them was being read. Most records
+--- keep a loca handle in a plain field, and `loca()` turns that into a sentence. A racial
+--- feature does not: measured on the elf tab of character creation, the row behind
+--- "Dunkelsicht" carries `Description` as an *object* with the sentence already translated on
+--- `.Text`, beside `NameCTS.Text` holding the name and `IsDescriptionMissing` saying whether
+--- there is one at all. Read as a handle it is userdata and comes back as nothing, which is
+--- why every racial trait announced itself as a bare name - "Dunkelsicht", "Feenblut",
+--- "Geübt mit Elfenwaffen" - with the sentence explaining it sitting one field away.
+---
+--- Both shapes here, so a caller asks once and does not care which kind of record it has.
+---
+--- A sentence with a hole in it is still not said - but it is no longer the end of the road.
+--- `Description.Text` on Superior Darkvision is "Kann in der Dunkelheit bis zu [2] weit
+--- sehen", and `[2]` is a number the tooltip engine substitutes and the row does not carry.
+--- Saying it with the hole closed up - "bis zu weit sehen" - is worse than silence, and that
+--- was the whole of the answer until now: every passive that quotes a number said nothing,
+--- which is most of the ones worth hearing.
+---
+--- The number is not lost, it is one table away. `Ext.Stats` has the same passive with its own
+--- description and the parameters that fill it, so the row is matched back to the rulebook by
+--- name and the rulebook's sentence is said instead. Where that fails too, the silence stands.
+local function recordProse(rec, limit)
+    if type(rec) ~= "table" then return nil end
+    local cap = limit or 220
+    local function fits(v)
+        return (#v > cap) and (v:sub(1, cap) .. "…") or v
+    end
+
+    local holed = false
+    for _, field in ipairs({ "Description", "ExtraDescription", "Tooltip" }) do
+        local v = rec[field]
+        -- The object form first: its `.Text` is already in the player's language, so there is
+        -- no handle to look up and nothing to translate.
+        if type(v) == "userdata" then
+            v = soft(function() return v.Text end)
+        else
+            v = loca(str(v))
+        end
+        v = unmarkup(v)
+        if type(v) == "string" and v ~= "" and v ~= "nil"
+           and not v:find("^h%x") and not v:find("^ls::") and not v:find("^ResStr_") then
+            if not v:find("%[%d+%]") then return fits(v) end
+            -- Worth going to the rulebook for. A record with no description at all is not:
+            -- there is nothing to be missing.
+            holed = true
+        end
+    end
+    if not holed then return nil end
+
+    local name = recordName(rec)
+    if name == nil then return nil end
+    local id = passiveByName()[name]
+    if id == nil then return nil end
+    local filled = filledDescription(id)
+    if filled == nil then return nil end
+    return fits(filled)
+end
+M.recordProse = recordProse
+
 --- A row of this screen, whatever kind of row it is, from the fields the record carries.
 ---
 --- Deliberately dispatched on the fields present rather than on the view model's class. The
@@ -3896,10 +4309,31 @@ local function recordLine(rec, short)
 
     local parts = {}
 
+    -- A skill, before the ability branch below, and for the reason `rowFacts` gives at its own
+    -- first line: a skill row carries an `Ability` too - the one it rolls against - and a
+    -- `Value`, so without this it was read as an ability score and came out as "Dexterity, 0".
+    -- Two true numbers with the wrong labels on them: `Ability` is not what this row *is*, it
+    -- is what the roll uses, and `Value` is the bonus on that roll and not a score out of 20.
+    -- Nothing here was missing; it was mislabelled, which is worse, because it sounds like an
+    -- answer.
+    if rec.Skill ~= nil then
+        local rolls = abilityName(rec.Ability)
+        if rolls ~= nil then parts[#parts + 1] = T"rolls against " .. rolls end
+        local v = tonumber(str(rec.Value))
+        if v ~= nil then
+            v = math.floor(v + 0.5)
+            parts[#parts + 1] = T"bonus " .. ((v >= 0) and "+" or "") .. tostring(v)
+        end
+        if rec.IsProficient == true then parts[#parts + 1] = T"trained" end
+        if rec.IsExpert == true then parts[#parts + 1] = T"expertise" end
+        if #parts == 0 then return nil end
+        return table.concat(parts, ", ")
+    end
+
     -- An ability: the value, what it modifies, and whether the cursor can still change it.
     -- Measured shape - Ability, BaseValue, Value, Modifier, Improvement, CanIncrease,
     -- CanDecrease, IsPrimary, HasSavingThrowProficiency.
-    local ability = ABILITY_RU[str(rec.Ability)]
+    local ability = abilityName(rec.Ability)
     if ability ~= nil and (rec.Value ~= nil or rec.BaseValue ~= nil) then
         local v = tonumber(str(rec.Value)) or tonumber(str(rec.BaseValue))
         parts[#parts + 1] = ability
@@ -3916,15 +4350,7 @@ local function recordLine(rec, short)
     -- Everything else that has a name: passives, feats, skills, classes, subclasses. The
     -- record's own name field is a handle, and which field it is depends on the model, so
     -- the first one that translates wins.
-    local name = nil
-    for _, field in ipairs({ "Name", "Title", "DisplayName", "Label" }) do
-        local v = loca(str(rec[field]))
-        if type(v) == "string" and v ~= "" and v ~= "nil" and not v:find("^h%x")
-           and not v:find("^ls::") and not v:find("^ResStr_") then
-            name = v
-            break
-        end
-    end
+    local name = recordName(rec)
     if name == nil then return nil end
     parts[#parts + 1] = name
 
@@ -3936,19 +4362,11 @@ local function recordLine(rec, short)
     if rec.Enabled == false or rec.NotAvailable == true or rec.IsEnabled == false then
         parts[#parts + 1] = T"unavailable"
     end
-    local ab = ABILITY_RU[str(rec.Ability)]
+    local ab = abilityName(rec.Ability)
     if ab ~= nil then parts[#parts + 1] = ab end
 
     if not short then
-        local why = nil
-        for _, field in ipairs({ "Description", "Tooltip", "ExtraDescription" }) do
-            local v = unmarkup(loca(str(rec[field])))
-            if type(v) == "string" and v ~= "" and v ~= "nil" and not v:find("^h%x")
-               and not v:find("^ls::") then
-                why = (#v > 220) and (v:sub(1, 220) .. "…") or v
-                break
-            end
-        end
+        local why = recordProse(rec)
         if why ~= nil then parts[#parts + 1] = why end
     end
     return table.concat(parts, ", ")
@@ -4049,6 +4467,37 @@ local function rowFacts(rec, pool)
     return table.concat(out, ", ")
 end
 M.rowFacts = rowFacts
+
+--- Where a setting stands, when the setting is a bar rather than a list of words.
+---
+--- Ten of these sit on the appearance page - Reife, the two freckle counts, the vitiligo
+--- pigmentation, and every colour intensity - and they are the same control as the carousels
+--- around them with one difference that makes them unreadable: `AppearanceSliderCarousel`
+--- draws its value with a `Control` carrying `IsEnabled="False"` and `Focusable="False"`,
+--- from `SliderTemplate`. That is a picture of a bar. There is no text under it at all, so
+--- the walks that read every other row find the caption and stop, and the number the arrows
+--- are moving is never said. Measured: the row came out as "ListBox, Reife", which is a
+--- caption borrowed from the ListBoxItem above it and no value whatsoever.
+---
+--- The record says what the tree does not: `ListItemType` is `Slider`, with `Min`, `Max` and
+--- a live `Value` - live because the game hangs its own `AppearanceValueChanged` trigger off
+--- it. Captured across nine of them, all of them run 0..100 and the values seen were 0, 1,
+--- 40 and 100.
+---
+--- Said as a percentage of the control's own range rather than as the raw number. 0..100 is
+--- what this screen happens to use today; a range that is not that would make "40 of 100" a
+--- lie, and a share of the way along is true whatever the endpoints are.
+local function sliderPercent(rec)
+    if type(rec) ~= "table" or str(rec.ListItemType) ~= "Slider" then return nil end
+    local v = tonumber(str(rec.Value))
+    if v == nil then return nil end
+    local lo = tonumber(str(rec.Min)) or 0
+    local hi = tonumber(str(rec.Max)) or 100
+    if hi <= lo then return nil end
+    if v < lo then v = lo elseif v > hi then v = hi end
+    return math.floor((v - lo) / (hi - lo) * 100 + 0.5)
+end
+M.sliderPercent = sliderPercent
 
 --- What the focused row of a level-up screen is, name and place in its list.
 ---
@@ -8561,22 +9010,47 @@ local function readerTick()
 
     local ws = findWidgets()
 
-    -- A pinned tooltip takes the whole pass. It is the one thing on screen the player asked
+    -- A raised tooltip takes the whole pass. It is the one thing on screen the player asked
     -- for by name - Back on the pad - and answering it a beat later, behind a row readout,
-    -- would be answering a different question. Only when its text is new: it stays pinned and
+    -- would be answering a different question. Only when its text is new: it stays up and
     -- follows the focus, so it would otherwise be repeated every pass.
-    local tip = tooltipNode(ws)
-    if tip == nil then
+    --
+    -- Through `accessibleTip`, which is the one place that answers this question, and only
+    -- for the kind that is news.
+    local rows = {}
+    local lines, kind = M.accessibleTip(ws, rows)
+    if kind ~= "raised" then
         M.lastTip = nil
     else
-        local joined = table.concat(tooltipLines(tip), ". ")
+        local joined = table.concat(lines, ". ")
         if joined ~= "" and joined ~= M.lastTip then
             M.lastTip = joined
+            -- The game answered, so the fallback is not needed and must not fire behind it.
+            M.tipWait = nil
             _P("[pad] tooltip: " .. joined)
+            -- Under the review cursor as well as out loud, the same way the details key
+            -- leaves what it read. A tooltip is the longest thing this layer says and the
+            -- first hearing of it goes past at speaking speed; PageUp and PageDown are how
+            -- the sentence that mattered is found again without pinning it a second time.
+            --
+            -- The unglued rows and not the spoken sections: a skill tooltip is two sections
+            -- and a dozen lines, and a cursor with two positions in it is not a cursor.
+            M.lines, M.cursor, M.linesFrom = (#rows > 0) and rows or lines, 0, "details"
+            M.linesFocus = M.lastFocus
             say(joined)
             throttle(micros() - t0)
             return
         end
+    end
+
+    -- The details button was pressed, the game was given its beat, and it put nothing up.
+    -- So the screen has no tooltip for what is under the cursor and the layer answers for
+    -- itself - the settings column, the save entry, the mod row, whichever this screen is.
+    if M.tipWait ~= nil and now() >= M.tipWait then
+        M.tipWait = nil
+        soft(function() perform("details") end)
+        throttle(micros() - t0)
+        return
     end
 
     -- Saving, when it happens without a screen: F5 and the autosaves. Said behind whatever is
@@ -8977,6 +9451,31 @@ local function readerTick()
     -- is. Those come from the row it sits in, so the focused path is walked first.
     if text == nil and str(fp.Name) == "ExpanderButton" then focusChain(widget.node) end
 
+    -- A setting whose value is a picture of a bar. Ahead of both walks below, because neither
+    -- can win here: the first wants two strings out of the subtree and this row has one, and
+    -- the second then takes the row's own caption for a value and borrows "ListBox" from the
+    -- container above it for a caption. See `sliderPercent` for what the record carries.
+    --
+    -- The caption is said once, for the same reason the walk below says it once: holding the
+    -- arrow moves the value several times a second, and "Reife, 41 percent. Reife, 42
+    -- percent." buries the only part that changed. Moving to another setting brings it back.
+    if text == nil and str(fp.Name) == "base" then
+        local pct = sliderPercent(dataBehind(focused))
+        if pct ~= nil then
+            local caption = A.collectText(focused, 60, 8)[1]
+            local value = tostring(pct) .. T" percent"
+            if caption ~= nil and caption ~= M.saidCaption then
+                text = caption .. ", " .. value
+            else
+                text = value
+            end
+            -- What was read and not what was said, so that dropping the caption is not itself
+            -- a change - the same trap the walk below documents.
+            dedup = tostring(caption) .. "|" .. value
+            pendingCaption = caption
+        end
+    end
+
     -- Character creation is a column of spinners: a caption, then a control holding the
     -- current value between two arrows. The focused element is the spinner, so on its own
     -- it reads "1" or "Женщина" - true, and useless. The caption belongs to an ancestor,
@@ -9119,6 +9618,17 @@ local function readerTick()
             -- caption would itself look like a change and every row would be said twice.
             dedup = tostring(caption) .. "|" .. value
             pendingCaption = caption
+            -- And what the thing under the cursor is for, where the row itself carries it.
+            -- The racial features are the case: a trait row reads as its bare name and the
+            -- sentence explaining it is on the record beside it, so "Feenblut" arrives
+            -- without the one fact a player needs to choose a race over another.
+            --
+            -- After the caption and only on a row that read as a name alone, because a row
+            -- that already said a caption and a value said what it had; and shorter than the
+            -- 220 the record reader allows, since this one lands on every step down the list
+            -- rather than on a key that asked for it.
+            local why = recordProse(dataBehind(focused), 160)
+            if why ~= nil and why ~= value then text = text .. ". " .. why end
         end
     end
     -- A row of a level-up screen or of the character panel carries no text at all - it is an

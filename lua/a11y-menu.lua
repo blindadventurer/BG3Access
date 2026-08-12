@@ -1496,6 +1496,14 @@ local LAYOUT_WORDS = {
     Image = true, Rectangle = true, Ellipse = true, Path = true, Run = true,
     TextBlock = true, ScrollViewer = true, Separator = true, Track = true,
     Thumb = true, RepeatButton = true, ScrollBar = true, ItemsControl = true,
+    -- Heard, not guessed. `ListBox` is what the appearance carousels hand back as their
+    -- caption - "ListBox, Stimme", "ListBox, Körperbau", "ListBox, Zufällig" - because the
+    -- caption walk takes the first ancestor that says anything and the container says its own
+    -- class name. `AdornerDecorator` is what the reader announced the instant a pinned
+    -- tooltip was dismissed. Neither is a word anybody meant a player to hear.
+    ListBox = true, ListBoxItem = true, ListView = true, ListViewItem = true,
+    AdornerDecorator = true, AdornerLayer = true, Adorner = true,
+    ScrollContentPresenter = true, VirtualizingStackPanel = true, TabControl = true,
 }
 
 local function looksLikeText(s)
@@ -1592,7 +1600,35 @@ local function collectText(o, maxNodes, maxDepth, onlyChosen)
             end
         end
         local ch, cn = kids(node)
-        for i = 1, cn do rec(ch[i], depth + 1) end
+
+        -- Where a list has positively marked one of its items, the rest are options the
+        -- player is not on and are not descended into.
+        --
+        -- Keyed on a sibling being chosen rather than on this item being unchosen, and that
+        -- distinction is the whole fix. BG3 leaves `IsSelected` *unset* on the options a
+        -- carousel is not showing - not false - so the test above pruned nothing at all and
+        -- Körperbau came back as "Körperbau | 1 | 2 | 3 | 4" at every budget from 60 nodes to
+        -- 4000. Measured on the appearance page: the four items are `female`, `male`,
+        -- `femaleStrong`, `maleStrong`, and only the one in force reports `IsSelected=true`.
+        --
+        -- Testing for "not true" instead would have been the smaller change and the wrong
+        -- one: on the ability-bonus pickers nothing is marked selected at all, and pruning
+        -- every unmarked item would have taken the ability name with it and put "Bonus +1"
+        -- back. No sibling chosen means nothing is skipped, exactly as before.
+        local chosen = nil
+        if onlyChosen then
+            for i = 1, cn do
+                if props(ch[i]).IsSelected == true then chosen = i break end
+            end
+        end
+
+        for i = 1, cn do
+            local skip = false
+            if chosen ~= nil and i ~= chosen then
+                skip = splitToString(realType(ch[i])):find("ListBoxItem", 1, true) ~= nil
+            end
+            if not skip then rec(ch[i], depth + 1) end
+        end
     end
     rec(o, 0)
     return parts
