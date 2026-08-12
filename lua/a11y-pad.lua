@@ -2063,6 +2063,9 @@ M.PANEL_NAMES = {
 M.ctxOpen = nil
 M.ctxItems = nil
 M.ctxFocus = nil
+M.ctxSettling = nil
+M.ctxFocusSettling = nil
+M.ctxMissed = nil
 
 --- The popup object behind the context menu, or nil when there is none open.
 function M.contextPopup(ws)
@@ -2179,11 +2182,22 @@ M.ctxStrings = ctxStrings
 function M.contextTick(ws)
     local menu, mp = M.contextPopup(ws)
     if menu == nil then
+        -- Gone - or blinked. The popup is re-found from the tree on every pass, and the world
+        -- cursor's header records what such widgets do: they wink for a frame while they are
+        -- still up. A pass that misses the menu once must not reset this state, or the same
+        -- menu is greeted all over again - "Actions, 4" in the middle of choosing one. One
+        -- missed pass is a blink; two is a closed menu.
+        if M.ctxOpen and not M.ctxMissed then
+            M.ctxMissed = true
+            return true
+        end
         if M.ctxOpen then
             M.ctxOpen, M.ctxItems, M.ctxFocus = nil, nil, nil
         end
+        M.ctxSettling, M.ctxFocusSettling, M.ctxMissed = nil, nil, nil
         return false
     end
+    M.ctxMissed = nil
 
     -- Opened: how many actions there are, and nothing else.
     --
@@ -2196,8 +2210,17 @@ function M.contextTick(ws)
     -- The row under the cursor is not lost by this: M.ctxFocus starts nil, so the very next
     -- pass reads whatever the menu opened on, in its own utterance a tick later.
     if not M.ctxOpen then
-        M.ctxOpen = true
+        -- Said once the menu has stopped filling, the way the message box is (see the
+        -- reader): the rows arrive over several frames, so the first sighting can count
+        -- three actions in a menu that will hold five. Two passes that agree make the
+        -- count the true one, and cost a beat.
         local items = ctxStrings(menu)
+        local key = table.concat(items, "|")
+        if key ~= M.ctxSettling then
+            M.ctxSettling = key
+            return true
+        end
+        M.ctxOpen = true
         M.ctxItems = items
         M.ctxFocus = nil
         if #items > 0 then
@@ -2209,14 +2232,20 @@ function M.contextTick(ws)
     end
 
     -- And which row the player is on, as they move. `FocusElement` is the menu's own answer, so
-    -- no highlight has to be guessed at from colours.
+    -- no highlight has to be guessed at from colours. Settled the same way the menu is: a row's
+    -- text is built over frames too, and reading the first pass spoke a half-made row and then
+    -- the finished one - two utterances for one step.
     local focus = mp.FocusElement
     if focus ~= nil then
         local here = ctxStrings(focus, 200)[1]
-        if here ~= nil and here ~= M.ctxFocus then
+        if here == nil or here == M.ctxFocus then
+            M.ctxFocusSettling = nil
+        elseif here == M.ctxFocusSettling then
             M.ctxFocus = here
+            M.ctxFocusSettling = nil
             say(here)
-            return true
+        else
+            M.ctxFocusSettling = here
         end
     end
     return true
