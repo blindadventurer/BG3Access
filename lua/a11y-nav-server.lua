@@ -297,6 +297,25 @@ end
 
 M.INDEX_FILE = "A11y/level_index.txt"
 
+-- Every named thing of the level, for telling twins apart ---------------------------------
+--
+-- The first room of the game holds five identical cradles, and the list says "капсула" five
+-- times. A number tells them apart - but a number computed from whatever happens to be near
+-- the player renumbers itself as the player walks, and a number is only worth saying if it is
+-- the same one tomorrow, in every save, from every direction.
+--
+-- So the numbers are ranked against the *whole level*, and only this half can see the whole
+-- level: the client ECS holds what is streamed in around the player, which is exactly the
+-- moving subset a stable rank must not be built on. The walk already under way for the index
+-- writes down every entity that carries a display-name handle and a position; the client
+-- groups and ranks them (a11y-nav.lua, "numbers"). The handle rather than the words, so the
+-- grouping is the same in all fifteen languages.
+--
+-- Creatures are left out on purpose - they walk, so a spatial rank would renumber them as
+-- they move; the client gives them order-met serials instead and never looks a creature up in
+-- this file. The component check is belt-and-braces, not the guarantee.
+M.NUMBERS_FILE = "A11y/level_numbers.txt"
+
 -- What is worth indexing, and what each thing should be called out loud.
 --
 -- Ordered: the first pattern that matches wins, so the specific ones come before the general.
@@ -368,6 +387,7 @@ function M.buildIndex(force)
     -- landmarks in another region) - but nothing here ever wrote the header it checks for,
     -- so every index built was discarded as unmarked and the rescue names never arrived.
     M.indexing = { all = all, at = 1, rows = { "#level\t" .. level },
+                   names = { "#level\t" .. level },
                    kept = 0, seen = 0, level = level, skipped = 0 }
     _P("[nav-srv] index: walking " .. #all .. " entities of " .. level)
 
@@ -384,6 +404,21 @@ function M.buildIndex(force)
             local u = soft(function() return e.Uuid.EntityUuid end)
             if u ~= nil then
                 st.seen = st.seen + 1
+                -- The numbering rows. A handle and a place in this level are the whole of the
+                -- test: no handle means nothing the game will say (those go through the index
+                -- kinds instead), and the level check is the same one the stale-index bug
+                -- taught - a row of another region is a wrong answer waiting to be believed.
+                local h = soft(function() return e.DisplayName.NameKey.Handle.Handle end)
+                if type(h) == "string" and h ~= "" and
+                   soft(function() return e.ServerCharacter end) == nil and
+                   soft(function() return e.InventoryMember end) == nil and
+                   tostring(soft(function() return e.Level.LevelName end)) == st.level then
+                    local p = soft(function() return e.Transform.Transform.Translate end)
+                    if p ~= nil then
+                        st.names[#st.names + 1] = string.format("%s\t%s\t%.1f\t%.1f\t%.1f",
+                            u, h, p[1], p[2], p[3])
+                    end
+                end
                 local tpl = soft(function() return Osi.GetTemplate(u) end)
                 if type(tpl) == "string" then
                     local kind = indexKind(tpl)
@@ -412,7 +447,9 @@ function M.buildIndex(force)
         if st.at > #st.all then
             soft(function() Ext.Events.Tick:Unsubscribe(tick) end)
             soft(Ext.IO.SaveFile, M.INDEX_FILE, table.concat(st.rows, "\n"))
-            _P("[nav-srv] index: " .. st.kept .. " of " .. st.seen .. " -> " .. M.INDEX_FILE)
+            soft(Ext.IO.SaveFile, M.NUMBERS_FILE, table.concat(st.names, "\n"))
+            _P("[nav-srv] index: " .. st.kept .. " of " .. st.seen .. " -> " .. M.INDEX_FILE ..
+               ", " .. (#st.names - 1) .. " named -> " .. M.NUMBERS_FILE)
             M.indexing = nil
         end
     end)

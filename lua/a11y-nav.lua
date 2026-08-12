@@ -136,6 +136,10 @@ function M.levelWatch()
     _P("[nav] level " .. tostring(was) .. " -> " .. lv .. ", dropping the index")
     M.index, M.indexAsked, M.indexMiss = nil, false, 0
     M.anchors, M.anchorsAt = nil, 0
+    -- The numbers go with it: they are ranks within one level's population, and creature
+    -- serials are a story about who was met here, not anywhere.
+    M.numbers, M.numbersAsked = nil, false
+    M.numMemo, M.serials = nil, nil
     soft(function() M.requestIndex(true) end)
     return true
 end
@@ -2221,8 +2225,234 @@ local function peek(it)
 end
 M.peek = peek
 
+-- Numbers, because five identical cradles are one cradle said five times --------------------
+--
+-- The first room of the game already has them: same word, same kind, nothing to tell one from
+-- another, and "which chest did you mean" is not a question a list should leave open. A number
+-- settles it - but only a number that holds still. The list itself cannot number anything: it
+-- is sorted by distance and reshuffles with every step, which is exactly why the cursor is kept
+-- by identity (idOf) and not by index.
+--
+-- Two schemes, chosen by whether the thing moves, and both carried over from the KOTOR
+-- accessibility mod where they were hardened in the field:
+--
+-- **Things that stand still** are ranked by where they stand: all rows that speak as one word,
+-- from the server's whole-level file (a11y-nav-server.lua, NUMBERS_FILE), scoped to the
+-- smallest shipped place that contains each one and ordered along fixed world axes. Ranked
+-- against the whole level rather than what was scanned, because a rank over the streamed-in
+-- subset renumbers itself as the player walks; scoped to the place so a tavern with three
+-- chests says "one, two, three" and not "seventeen". Nothing is ever stored: the rank is a
+-- function of fixed geometry, so it is the same in every save, for every player, from every
+-- direction of approach.
+--
+-- The group key was first the display-name handle, on the belief that one word is one handle
+-- and the numbering would then be identical in all fifteen languages. The first level of the
+-- game disproved it: five different handles all say "mind flayer pod" and nineteen all say
+-- "fire sparks", so handle groups spoke two "pod 1"s side by side and left every spark bare.
+-- The key is now the word itself, resolved from the handle in the language being played -
+-- because the number exists to tell apart what the ear cannot, and the ear hears words, not
+-- handles. The cost is honest: a pair that collides in one language may not collide in
+-- another, so the numbering is per-language. Within a language it is as stable as ever.
+--
+-- **Things that walk** would be renumbered by any spatial rank as they move, so they are
+-- numbered in the order they are first spoken, keyed on the entity, and the bucket's counter
+-- never counts down - a dead "гоблин 2" stays гоблин 2 and the others keep their numbers.
+-- Corpses stay in this scheme: a goblin does not change its number by dying.
+--
+-- What was weighed and put aside: numbering by distance from where the player entered the
+-- level promises "the first one met is 1" and cannot keep it (a route is not a radius), while
+-- costing the one property worth having - that two players, or two playthroughs, mean the same
+-- chest by the same number. Numbering by discovery order has the same cost and adds a rename:
+-- a thing spoken bare while it seems unique gets a number bolted on hours later when a twin
+-- turns up. The number is spoken only when a twin exists at all, so unique names - most names -
+-- stay clean.
+
+M.numbers = nil
+M.numbersAsked = false
+M.numMemo = nil
+M.serials = nil
+
+--- The whole-level file of named things, read once and kept. Tried again on every call, which
+--- is NOT levelIndex's miss path: that gate is fed hundreds of calls per scan pass, this one is
+--- fed one call per spoken sentence, and the same 1-in-500 throttle starved it for the whole
+--- session the first time the file arrived a breath after the level did. A sentence is a
+--- human-scale event and a failed file open costs nothing on its scale; the parse still
+--- happens once, because success is kept.
+function M.numbersLoad()
+    if M.numbers ~= nil then return M.numbers end
+    local src = soft(Ext.IO.LoadFile, "A11y/level_numbers.txt")
+    if type(src) ~= "string" or src == "" then
+        if not M.numbersAsked then
+            M.numbersAsked = true
+            soft(function() M.requestIndex() end)
+            _P("[nav] numbers file missing - asked the server to build one")
+        end
+        return nil
+    end
+    local head = src:match("^#level\t([^\r\n]+)")
+    local mine = M.myLevel()
+    if head == nil or (mine ~= nil and head ~= mine) then
+        _P("[nav] numbers are for " .. tostring(head) .. ", we are in " .. tostring(mine) ..
+           " - discarded")
+        if not M.numbersAsked then
+            M.numbersAsked = true
+            soft(function() M.requestIndex(true) end)
+        end
+        return nil
+    end
+    local byUuid, byName, n = {}, {}, 0
+    -- handle -> the word the player hears, resolved once per handle rather than per row. A
+    -- handle with no translation groups under itself: those rows still get told apart, just
+    -- among their own kind.
+    local spoken = {}
+    for line in src:gmatch("[^\r\n]+") do
+        local u, h, x, y, z = line:match("^(%S+)\t(%S+)\t(%S+)\t(%S+)\t(%S+)$")
+        if u ~= nil then
+            n = n + 1
+            local name = spoken[h]
+            if name == nil then
+                local t = soft(Ext.Loca.GetTranslatedString, h)
+                name = (type(t) == "string" and t ~= "" and t) or h
+                spoken[h] = name
+            end
+            local row = { uuid = u, name = name,
+                          x = tonumber(x), y = tonumber(y), z = tonumber(z) }
+            byUuid[u] = row
+            local g = byName[name]
+            if g == nil then g = {} byName[name] = g end
+            g[#g + 1] = row
+        end
+    end
+    if n == 0 then return nil end
+    M.numbers = { byUuid = byUuid, byName = byName }
+    M.numMemo = {}
+    _P("[nav] numbers: " .. n .. " named things")
+    return M.numbers
+end
+
+--- A total order on positions, so a rank can never depend on how the rows arrived. The axes
+--- are the world's, all three are compared, and the uuid settles anything that stands in the
+--- exact same spot - two things may share a number only by being one thing.
+local function numOrder(a, b)
+    if a.z ~= b.z then return a.z < b.z end
+    if a.x ~= b.x then return a.x < b.x end
+    if a.y ~= b.y then return a.y < b.y end
+    return a.uuid < b.uuid
+end
+
+--- Ordinals for one name's rows: uuid -> rank, or 0 for everything when the name is unique.
+---
+--- Scoped to the smallest shipped place containing each row (M.placeAt), level-wide where no
+--- outline covers the ground. The scope keeps the numbers small where things cluster - and the
+--- place word describe() already says is what tells one scope's "2" from another's. Memoised:
+--- a group is a few dozen point-in-polygon tests, worth paying once, not per sentence.
+function M.numRank(key, members)
+    local memo = M.numMemo
+    if memo ~= nil and memo[key] ~= nil then return memo[key] end
+    local out = {}
+    if #members < 2 then
+        for i = 1, #members do out[members[i].uuid] = 0 end
+    else
+        local scopes = {}
+        for i = 1, #members do
+            local m = members[i]
+            local row = soft(function() return M.placeAt({ m.x, m.y, m.z }) end)
+            local sk = (row ~= nil) and tostring(row[1]) or ""
+            local s = scopes[sk]
+            if s == nil then s = {} scopes[sk] = s end
+            s[#s + 1] = m
+        end
+        for _, s in pairs(scopes) do
+            table.sort(s, numOrder)
+            for i = 1, #s do out[s[i].uuid] = i end
+        end
+    end
+    if memo == nil then memo = {} M.numMemo = memo end
+    memo[key] = out
+    return out
+end
+
+--- The serial of a thing that walks: first spoken is 1, and nothing is ever given back.
+---
+--- Keyed on the uuid where there is one and the entity proxy where there is not; bucketed on
+--- the spoken name, so what the player hears is what the number counts. A renamed thing gets a
+--- fresh serial in its new bucket and the old bucket's counter stands - the survivors of the
+--- old name keep their numbers.
+function M.serialFor(it)
+    local key = it.uuid or soft(function() return it.entity.Uuid.EntityUuid end)
+    if key == nil and it.entity ~= nil then key = tostring(it.entity) end
+    if key == nil or it.name == nil then return nil end
+    key = tostring(key)
+    local s = M.serials
+    if s == nil then s = { buckets = {}, byKey = {} } M.serials = s end
+    local rec = s.byKey[key]
+    if rec ~= nil and rec.name ~= it.name then rec = nil end
+    if rec == nil then
+        local b = s.buckets[it.name]
+        if b == nil then b = { n = 0 } s.buckets[it.name] = b end
+        b.n = b.n + 1
+        rec = { name = it.name, serial = b.n }
+        s.byKey[key] = rec
+    end
+    local b = s.buckets[it.name]
+    if b == nil or b.n < 2 then return nil end
+    return rec.serial
+end
+
+--- The number an entry carries, or nil when its name is its own.
+function M.numberFor(it)
+    if it == nil or it.name == nil then return nil end
+    -- The things that walk. Scan entries say so in their kind; a fight's rows carry no kind at
+    -- all (combatView), so the entity is asked the way kindOf asks it.
+    local walks = it.kind == T"creature" or it.kind == T"companion" or it.kind == T"corpse"
+    if not walks and it.kind == nil and it.entity ~= nil and it.row == nil and it.anchor == nil then
+        walks = has(it.entity, "ClientCharacter") or has(it.entity, "Character")
+    end
+    if walks then return M.serialFor(it) end
+    local u = it.uuid or soft(function() return it.entity.Uuid.EntityUuid end)
+    if u == nil then return nil end
+    u = tostring(u)
+    local nums = M.numbersLoad()
+    if nums ~= nil then
+        local row = nums.byUuid[u]
+        if row ~= nil then
+            local n = M.numRank("n:" .. row.name, nums.byName[row.name])[u]
+            if n ~= nil and n > 0 then return n end
+            return nil
+        end
+    end
+    -- Not in the numbers file - the index-named fixtures have no display name to be filed
+    -- under, so their group is the index rows that share their word: three ladders become
+    -- ladder 1, 2 and 3. Anything in neither file - spawned since the walk - keeps a bare
+    -- name, and that is the honest answer until the next build.
+    local idx = M.levelIndex()
+    local row = idx ~= nil and idx[u] or nil
+    if row == nil then return nil end
+    local key = "k:" .. tostring(row.kind)
+    local map = (M.numMemo ~= nil) and M.numMemo[key] or nil
+    if map == nil then
+        local members = {}
+        for iu, r in pairs(idx) do
+            if r.kind == row.kind and r.x ~= nil then
+                members[#members + 1] = { uuid = tostring(iu), x = r.x, y = r.y, z = r.z }
+            end
+        end
+        map = M.numRank(key, members)
+    end
+    local n = map[u]
+    if n ~= nil and n > 0 then return n end
+    return nil
+end
+
 local function describe(it)
-    local parts = { it.name }
+    -- The number sits between the name and everything else - "сундук 2, заперто" - because the
+    -- number is part of which thing this is, and the state is only how it is at the moment.
+    -- One place in the code says names out loud, and this is it; a second one would be where
+    -- the numbering silently stops matching.
+    local name = it.name
+    local num = soft(M.numberFor, it)
+    if num ~= nil then name = name .. " " .. num end
+    local parts = { name }
     if it.kind then parts[#parts + 1] = it.kind end
     -- A fight's rows carry these where a scanned object carries a kind. Health belongs in the
     -- row and not behind the details key: it is what the next decision is taken on, and asking

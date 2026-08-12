@@ -176,6 +176,15 @@ the things standing around you; on a panel it is the lines of the panel.
 doors, items. This is how a room gets built up in your head without sitting through thirty
 barrels first.
 
+Things that share a name carry a number now: the first room's five identical pods arrive as
+"pod 1" to "pod 5", and the number belongs to the thing, not to the moment. For anything that
+stands still it is worked out from where the thing stands, counted within the place it belongs
+to — so it is the same number in every save, on every visit, from every direction, and for
+every player, which means "chest 2" said in a guide is the chest 2 you hear. Creatures are
+numbered in the order you meet them instead, and a number is never taken back: when goblin 2
+falls, goblin 1 and goblin 3 keep their names, and the corpse is still goblin 2. A thing with
+no twin stays plain — most names are, and a number on a unique thing would be noise.
+
 Two of those kinds only exist in a fight: **enemies** and **allies**. Outside combat they are
 empty and the category key steps straight past them, so they cost you nothing out in the world.
 Inside one, **enemies** is the list worth having: only what is actually trying to kill you —
