@@ -3238,7 +3238,14 @@ function M.targetTick()
         M.lastTarget = nil
         return false
     end
-    local key = tostring(t.entity) .. "|" .. tostring(t.hp)
+    -- Keyed on who the target is, not on which proxy the frame handed back. tostring() of an
+    -- entity is the address of its Lua userdata, and the reader already learnt (see
+    -- visibleScan) that the same underlying thing arrives as fresh userdata with a fresh
+    -- address - so an unchanged target could churn the key and be announced again and again
+    -- while the player pressed nothing. The uuid names the entity itself; the address stays
+    -- only as the fallback for the few worldly things that carry no uuid.
+    local uuid = soft(function() return t.entity.Uuid.EntityUuid end)
+    local key = tostring(uuid or t.entity) .. "|" .. tostring(t.hp)
     if key == M.lastTarget then return false end
     M.lastTarget = key
     if t.name == nil then return false end
