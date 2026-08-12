@@ -1567,14 +1567,24 @@ M.NO_TEXT = NO_TEXT
 --- Inside sub-screens the focus lands on a container or a list row whose own ToString
 --- carries no label - the text sits in children. Announcing only the focused node itself
 --- is why the menu read fine and every panel went silent.
-local function collectText(o, maxNodes, maxDepth)
+---
+--- `onlyChosen` makes a deeper walk safe. A carousel leaves every option it is not showing
+--- in the tree, so reach and noise grow together: raising the budget far enough to find the
+--- ability a "+2 Bonus" picker applies to is also far enough to read all four body types and
+--- all eight voices. With this set, an unselected `ListBoxItem` is not descended into, so
+--- what comes back is the caption and the option in force - which is what the walk was ever
+--- after. Off by default: every existing caller is tuned against the noisy behaviour.
+local function collectText(o, maxNodes, maxDepth, onlyChosen)
     local parts, seen, n = {}, {}, 0
     local function rec(node, depth)
         if node == nil or n >= (maxNodes or 60) or depth > (maxDepth or 6) then return end
         local cls, label = splitToString(realType(node))
         if NO_TEXT[cls] then return end
-        n = n + 1
         local p = props(node)
+        if onlyChosen and p.IsSelected == false and cls:find("ListBoxItem", 1, true) then
+            return
+        end
+        n = n + 1
         for _, s in ipairs(strings(label, p.Text)) do
             if looksLikeText(s) then
                 s = s:gsub("^%s+", ""):gsub("%s+$", "")
@@ -1616,6 +1626,8 @@ M.autoDumps = 0
 --- input - even the Alt+Tab used to leave the game, which is why nothing observed from
 --- outside reflected what the tester actually had on screen. This flag exists precisely
 --- to let both coexist, and the game may clear it, so it is re-asserted periodically.
+--- Removed once on a confounded measurement and restored - a11y-pad's `holdMixedInput`
+--- carries the full account.
 local function holdControllerMode()
     local im = soft(Ext.ClientInput.GetInputManager)
     if im == nil then return end

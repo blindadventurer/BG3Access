@@ -39,6 +39,30 @@ if ($GameDir) {
     Line "script extender" (Test-Path $se) $(if (Test-Path $se) {
         "bin\DWrite.dll, {0:yyyy-MM-dd}" -f (Get-Item $se).LastWriteTime
     } else { "missing - run install.bat, it offers to fetch it" })
+
+    # 0a. the one setting that makes every line below this page a lie.
+    #
+    # Measured 2026-08-09, Patch 8, extender v32: with "EnableLuaDebugger": true the game reads
+    # the paks and lists every module in AvailableMods - and puts none of them in the load
+    # order. modsettings.lsx keeps its entries, nothing is written to a log, and no mod code
+    # runs. A current third-party mod from Nexus, installed and enabled in the same launch,
+    # was dropped the same way, so this is not about this layer. Off, with nothing else
+    # changed: the layer is back in the load order and speaks. Bisected against the console -
+    # CreateConsole on with the debugger off loads fine, so it is the debugger and not the
+    # console, and tools\push-lua.ps1 keeps working.
+    #
+    # Reported either way rather than only when it is on: "the mod does not load" arrives here
+    # as a status page, and a page that goes quiet cannot be told from a page too old to know.
+    $seCfg = Join-Path $GameDir "bin\ScriptExtenderSettings.json"
+    $debugger = $false
+    if (Test-Path $seCfg) {
+        try { $debugger = (Get-Content $seCfg -Raw -Encoding UTF8 |
+                           ConvertFrom-Json).EnableLuaDebugger -eq $true } catch { }
+    }
+    Line "lua debugger" (-not $debugger) $(if ($debugger) {
+        "ON in bin\ScriptExtenderSettings.json - the game loads NO mods with it on. " +
+        "Set EnableLuaDebugger to false and restart the game."
+    } else { "off - mods load" })
 }
 
 # 0b. the pad. Not the layer's doing either, and the one prerequisite that fails while
@@ -103,9 +127,33 @@ if ((Test-Path $pakFile) -and $grafted) {
 #    and again after every save load, so a stale timestamp here means it did not come back.
 if (Test-Path $boot) {
     $b = Get-Content $boot -Raw -Encoding UTF8 | ConvertFrom-Json
-    $age = [int]((Get-Date) - (Get-Item $boot).LastWriteTime).TotalSeconds
-    Line "bootstrap" ($b.state -eq "running") ("state=$($b.state) modules=$($b.modules -join ' ') " +
-        "controllerMode=$($b.controllerMode) SE=v$($b.extender) ${age}s ago")
+    $written = (Get-Item $boot).LastWriteTime
+    $age = [int]((Get-Date) - $written).TotalSeconds
+
+    # "running" is what the LAST launch wrote, and this page used to report it as the state of
+    # the launch in front of you. It is not. The bootstrap runs when the client state is built,
+    # so with the game up and this file older than the game process, the layer did not come up
+    # in this session - and the file still says state=running, from yesterday.
+    #
+    # Measured 2026-08-09: nine OK lines, including this one, through an afternoon in which no
+    # mod was loaded at all. A game started from its own executable rather than from Steam or
+    # GOG loads none - see install.ps1 - and this is what that looks like from outside. It is
+    # also what a mod switched off, a pak the game refused, and an extender that did not attach
+    # look like, so the line names the state and not a single cause.
+    $stale = $false
+    if ($game) {
+        try { $stale = $written -lt $game[0].StartTime } catch { }
+    }
+    if ($stale) {
+        Line "bootstrap" $false ("the game is running and the layer did not come up in it - " +
+            "boot.json is older than the game. Start the game from Steam or GOG rather than " +
+            "from bg3.exe or the Desktop shortcut; a game started that way loads no mods.")
+        Write-Host ("    last run: state=$($b.state) modules=$($b.modules -join ' ') " +
+            "SE=v$($b.extender) ${age}s ago")
+    } else {
+        Line "bootstrap" ($b.state -eq "running") ("state=$($b.state) modules=$($b.modules -join ' ') " +
+            "controllerMode=$($b.controllerMode) SE=v$($b.extender) ${age}s ago")
+    }
     if ($b.error) { Write-Host "    error: $($b.error)" }
     # Which language the layer speaks, and where that came from. The first thing a report from
     # somebody playing in a language nobody here has heard needs to establish.

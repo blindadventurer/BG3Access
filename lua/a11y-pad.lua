@@ -53,6 +53,17 @@ local function str(v)
 end
 M.str = str
 
+--- A property that is really there, or nil - rather than the string "nil" `str` gives for one
+--- that is not. Wanted wherever a value is a symbol to compare against rather than words to
+--- say: `if str(p.Mask) == "Filename"` is true of a box with no mask on a bad day.
+local function opt(v)
+    if v == nil then return nil end
+    local s = str(v)
+    if s == "nil" or s == "" then return nil end
+    return s
+end
+M.opt = opt
+
 --- A number and the thing it counts, said the way the language counts.
 ---
 --- The word is always the English singular; what happens to it belongs to a11y-lang, because
@@ -141,6 +152,32 @@ end
 M.BUTTONS = {}                  -- deliberately empty; see above
 M.REVIEW_BUTTONS = {}
 
+-- What the pad takes, and only where the screen itself asked for it.
+--
+-- `RightStick` carries `UIShowInfo`, and the game wires that to
+-- `ToggleTooltipOnUIElementCommand` against the focused element - "show me the tooltip for
+-- the thing that is selected", which is the same question the details key answers. So on a
+-- screen that asks for it the layer answers instead, out loud.
+--
+-- The condition is `showInfoBound`, not "a screen is up": the same button is
+-- `ShowWorldTooltips` in the world, the highlight of everything interactable nearby, and
+-- §F13 records taking that away as a real loss. Where the screen does not declare
+-- `UIShowInfo`, the press is left alone and the game does whatever it does.
+--
+-- One button and not two, because a second press walks the answer instead of repeating it.
+-- The d-pad is deliberately not taken: on a screen it is the screen's own navigation, and in
+-- the world it is `PrevObject`/`NextObject` and the rest panel - which is the collision that
+-- reverted the first attempt at a pad review mode.
+--
+-- The name is `RightStick` and not `RightStickPress`: that is what this runtime reports, the
+-- same way Delete arrives as DEL (see M.KEYS). `padName` still tests for the long spelling
+-- and so has no word for this button - worth fixing, but not from here.
+M.SCREEN_BUTTONS = { RightStick = "detailsStep" }
+
+-- Whether the screen now up declares `UIShowInfo`. Worked out once per screen by the tick;
+-- never inside the input handler, where the reads it needs are degraded (§9 rule 2).
+M.showInfo = false
+
 M.review = false
 
 -- The left stick is the stop button.
@@ -221,12 +258,27 @@ local function onPad(eventName)
         if eventName == "ControllerButtonInput" then
             M.log[#M.log + 1] = { t = now(), button = name, pressed = down }
             if #M.log > 120 then table.remove(M.log, 1) end
+            -- Which buttons are down right now. `M.held` has been declared and cleared by
+            -- padStart/padStop since the beginning and never once written to; filling it in
+            -- is finishing what was started rather than inventing a mechanism.
+            --
+            -- It exists now because something has to be able to ask "is the player in the
+            -- middle of a press", and the device hold below has to not write while they are.
+            if name ~= "?" then
+                if down == true then M.held[name] = true
+                elseif down == false then M.held[name] = nil end
+            end
         end
+        -- Any pad traffic at all, button or stick, as a tick number. A release is processed by
+        -- the game a frame or two after it arrives here, so "nothing is held" is not the same
+        -- as "the press is finished with".
+        M.padSeenAt = M.ticks
         if M.speakPad and down == true then say(name, true) end
         if name == "?" or down ~= true then return end
 
         local cmd = M.BUTTONS[name]
         if cmd == nil and M.review then cmd = M.REVIEW_BUTTONS[name] end
+        if cmd == nil and M.showInfo then cmd = M.SCREEN_BUTTONS[name] end
         if cmd ~= nil then
             -- Suppression is the one thing that cannot be deferred a frame.
             soft(function() e:PreventAction() end)
@@ -239,8 +291,15 @@ local function onPad(eventName)
         -- The bumpers are how tabs are switched, so a press means the list under the cursor
         -- is about to be a different one, its length has to be counted again, and the tab
         -- itself - the thing the press was for - has to be read and said.
+        --
+        -- And a tab the game settles by moving the cursor for you is still a tab the player
+        -- only asked the name of. `tabTurned` says the last thing they did was turn the page,
+        -- so the row the game parks them on is taken as read rather than read out; the next
+        -- press of their own clears it and the cursor speaks again.
         if name == "LeftShoulder" or name == "RightShoulder" then
-            M.listDirty, M.tabDirty = true, true
+            M.listDirty, M.tabDirty, M.tabTurned = true, true, true
+        else
+            M.tabTurned = nil
         end
 
         if M.unknown[name] == nil and eventName == "ControllerButtonInput" then
@@ -348,9 +407,49 @@ ALT_CMD["quest"] = "fight"
 -- fight it was written for.
 ALT_CMD["range"] = "approach"
 
+-- The keys the layer must hand back while the cursor is inside a text box.
+--
+-- Three of the layer's five are editing keys everywhere else in computing: Home and End move
+-- the caret to the ends of the line and Delete removes the character in front of it. A player
+-- typing a character's name who reaches for Home to fix the first letter would instead be told
+-- the top of the screen, and the box would never see the press - `PreventAction` had already
+-- taken it. There is no way to notice that from inside the game: the layer answers, so the key
+-- is clearly arriving, and the only sign that the box was meant to have it is the name not
+-- changing.
+--
+-- PageUp and PageDown stay with the layer, and that is not an oversight. A Noesis text box does
+-- nothing with either, so nothing is being taken from the box - and re-reading the screen is
+-- exactly what a player wants most while typing into it.
+--
+-- Alt makes no difference here. Alt+Home and Alt+Delete are world commands - walk there, close
+-- on the target - and there is no world to walk in while a name is being typed.
+local EDIT_KEYS = { HOME = true, END = true, DELETE = true, DEL = true }
+
+-- Set by the reader, read here. The input handler cannot ask the tree anything: its reads are
+-- degraded (§9 rule 2) and this one has to be right on the first frame of a keypress. So the
+-- reader decides once a pass whether the cursor is in a field and leaves the answer here.
+M.editing = false
+
 local function onKey(e)
     local k = keyName(e)
     if k == nil then return end
+
+    -- Hold the interface together on the frame it is at risk, not half a second later. This
+    -- runs before the game sees the key, which is the only moment early enough to matter.
+    --
+    -- Removed once, on a measurement that said the flag is never cleared - and put back,
+    -- because the build with it kept the interface through twenty-six device thefts in one
+    -- character creation and the build without it lost the interface to a single arrow key.
+    -- The measurement had two holes: the re-assert counter is zeroed by every hot reload,
+    -- of which that day had dozens, and a fall with the flag true is also what a pad going
+    -- to standby looks like - a different failure wearing the same symptom. This time every
+    -- re-assert is logged the moment it happens.
+    if M.holdMixedInput ~= nil then soft(M.holdMixedInput) end
+    -- A keystroke is the only thing the device hold exists to undo, so it is also the only
+    -- thing that opens the window in which it is allowed to write. Set here and read by the
+    -- reader; nothing is written from inside the input handler, which runs before the game
+    -- has processed the key and so would be putting the device back too early to matter.
+    M.padKeyAt = M.ticks
 
     -- Tracked on both edges, and never suppressed: holding Alt is how BG3 highlights loot.
     if M.ALT_KEYS[k] then
@@ -358,7 +457,33 @@ local function onKey(e)
         return
     end
 
-    if keyPressed(e) ~= true then return end
+    -- While the controller interface is up and the cursor is not in a text box, no keyboard
+    -- key reaches the game at all. There is nothing one could do there: the controller
+    -- screens take no keyboard commands, and the one thing a key press does accomplish is
+    -- tearing the whole interface down - the flap is measured (probe 10.08.2026 evening:
+    -- PlayerDevices[1] runs mouse, then -1, then keyboard within three frames of one arrow
+    -- key) and it is decided before anything reactive can answer. The same probe showed the
+    -- other half: a key the layer suppresses causes no flap at all, which is why the layer's
+    -- own five keys never hurt. Everything reactive was tried first and measured wanting: the
+    -- coexistence flag is never cleared (reasserts stood at zero at the moment of loss), and
+    -- the device hold wrote six times while the interface fell anyway.
+    --
+    -- Inside a text box nothing is suppressed - typing needs the keys, and there the game
+    -- accepts them without moving the interface, with the device hold mopping up the field.
+    -- With the interface down, nothing is suppressed either: the keyboard is then the
+    -- player's only way to drive the mouse-and-keyboard screens the game has put up.
+    --
+    -- `M.editing` follows the reader at 5 Hz, so the first letter typed within a fifth of a
+    -- second of focusing a box can still be eaten. The cost of the other order is worse: a
+    -- suppression that trusted a stale `editing` through a screen change would hand the game
+    -- exactly one interface-tearing key.
+    local mute = (M.controllerUi == true) and not M.editing
+
+    if keyPressed(e) ~= true then
+        if mute then soft(function() e:PreventAction() end) end
+        return
+    end
+    if M.editing and EDIT_KEYS[k] then return end
     local cmd = M.KEYS[k]
     if cmd ~= nil and M.altDown and ALT_CMD[cmd] then cmd = ALT_CMD[cmd] end
     if cmd == nil then
@@ -368,6 +493,7 @@ local function onKey(e)
             M.unknownKeys[k] = true
             _P("[pad] key seen: " .. k)
         end
+        if mute then soft(function() e:PreventAction() end) end
         return
     end
     -- Suppression is the one thing that cannot wait for the next frame (E1).
@@ -925,6 +1051,22 @@ local function perform(cmd)
         if nav ~= nil then nav.step(1) else refreshLines() sayLine(1) end
     elseif cmd == "prev" then
         if nav ~= nil then nav.step(-1) else refreshLines() sayLine(-1) end
+    elseif cmd == "detailsStep" then
+        -- The details key, and then the way through them, on one button.
+        --
+        -- A pad has no PageDown, and a player holding one has no hand free for the keyboard.
+        -- So the second press means "and then?" rather than "say that again": the first reads
+        -- the details and puts them under the cursor, every press after that walks a line.
+        --
+        -- It wraps instead of stopping at the end. Stopping is silence, and silence on a pad
+        -- cannot be told apart from a button that never registered - the one failure mode this
+        -- layer has hit most often.
+        if M.linesFrom == "details" and #M.lines > 0 then
+            if M.cursor >= #M.lines then M.cursor = 0 end
+            sayLine(1)
+        else
+            perform("details")
+        end
     elseif cmd == "probe" then M.probeSelection("chord")
     end
 end
@@ -1437,6 +1579,28 @@ function M.selectionProse(marks)
     return table.concat(parts, " ")
 end
 
+--- One sentence, not eight.
+---
+--- Larian's inline markup does not flatten: `<LSTag Tooltip="CampSupplies">припасов</LSTag>`
+--- becomes an element of its own between the plain runs, so a walk collects the sentence in
+--- pieces -
+---
+---     "У вас достаточно" · "припасов" · ", чтобы восстановить все" · "ОЗ" · "и" · …
+---
+--- and every piece said as its own line is a sentence read like a shopping list. Depth-first
+--- order is already the reading order, so they only have to be glued: a space between two
+--- words, nothing before a comma. That is the whole rule, and it puts the sentence back the
+--- way it was written.
+local function glue(parts)
+    local text = nil
+    for _, s in ipairs(parts) do
+        if text == nil then text = s
+        elseif s:find("^[,%.%!%?%;%:%)]") then text = text .. s
+        else text = text .. " " .. s end
+    end
+    return text
+end
+
 --- The game's own tooltip, when the player has asked for one.
 ---
 --- On the pad that is the Back button - `UIPinTooltip` in the binding table, next to
@@ -1457,6 +1621,54 @@ local function tooltipNode(ws)
 end
 M.tooltipNode = tooltipNode
 
+--- What a pinned tooltip actually says, section by section.
+---
+--- Anchored on the `tooltipContent` presenters and never on the widget root, because the root
+--- cannot be walked down to them: `TTFrame` wraps the body in an `ls.LSNineSliceImage`, and
+--- that class is in `A.NO_TEXT` - a nine-slice is a thirty-Image decorative frame everywhere
+--- else in the game, and skipping it is what stopped every spinner reading as its caption
+--- alone. Here Larian hangs the content *inside* the frame, so the walk returns at the frame
+--- and the whole tooltip goes with it. Read from the root, a full spell tooltip gave up four
+--- strings: "AdornerDecorator", a class name that leaked through as text, and the three button
+--- hints along the bottom. None of the spell.
+---
+--- The nesting is already done by the game. A tooltip that opens another does not replace it
+--- and does not stack a second window: `ChildTooltips` fills with one `Container` per child,
+--- each carrying a `tooltipContent` of its own, all inside the same widget. So there is
+--- nothing to follow and no way back to keep - the children are siblings in tree order, and
+--- reading them in that order is reading the tooltip. Acid Splash comes out as the spell, then
+--- its range, then its saving throw, then what it costs.
+---
+--- One line per section, glued within it. The sections are separate facts and belong under the
+--- review cursor separately; the pieces inside one are a split sentence and belong together.
+local function tooltipLines(node)
+    local out, n, seen = {}, 0, {}
+    local function rec(o, depth)
+        if o == nil or n >= 1500 or depth > 40 then return end
+        -- The visual and logical trees overlap, so one presenter is reached down a dozen
+        -- paths. Without this the walk found the same tooltip 134 times and said it 134
+        -- times; with it, four sections. Every other walk in this file keeps the same set.
+        local id = tostring(o)
+        if seen[id] then return end
+        seen[id] = true
+        n = n + 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        -- The body, and nothing below it: visibleScan takes it from here, and inside the
+        -- presenter the nine-slice is a frame again and skipping it is right.
+        if str(p.Name) == "tooltipContent" then
+            local s = glue(visibleScan(o, 600, 40).texts)
+            if s ~= nil and s ~= "" then out[#out + 1] = s end
+            return
+        end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], depth + 1) end
+    end
+    rec(node, 0)
+    return out
+end
+M.tooltipLines = tooltipLines
+
 --- Everything the game has to say about the choice under the cursor, on demand.
 ---
 --- The settings column whole, and not just the description in it. That is a deliberate
@@ -1470,7 +1682,7 @@ function M.detailsLines()
     local ws = findWidgets()
     local tip = tooltipNode(ws)
     if tip ~= nil then
-        local t = visibleScan(tip, 600, 40).texts
+        local t = tooltipLines(tip)
         if #t > 0 then return t end
     end
 
@@ -2045,24 +2257,9 @@ function M.messageBox(ws)
         end
     end
 
-    -- One sentence, not eight.
-    --
-    -- Larian's inline markup does not flatten: `<LSTag Tooltip="CampSupplies">припасов</LSTag>`
-    -- becomes an element of its own between the plain runs, so the walk above collects the
-    -- question in pieces -
-    --
-    --     "У вас достаточно" · "припасов" · ", чтобы восстановить все" · "ОЗ" · "и" · …
-    --
-    -- and every piece said as its own line is a sentence read like a shopping list. Depth-first
-    -- order is already the reading order, so they only have to be glued: a space between two
-    -- words, nothing before a comma. That is the whole rule, and it puts the sentence back the
-    -- way it was written.
-    local text = nil
-    for _, s in ipairs(body) do
-        if text == nil then text = s
-        elseif s:find("^[,%.%!%?%;%:%)]") then text = text .. s
-        else text = text .. " " .. s end
-    end
+    -- One sentence, not eight: the walk above collects a prompt in pieces wherever Larian's
+    -- inline markup interrupts it, and `glue` puts it back.
+    local text = glue(body)
 
     local lines = {}
     if title ~= nil then lines[#lines + 1] = title end
@@ -3453,6 +3650,33 @@ local ABILITY_RU = {
 M.LEVELUP_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
     CharacterRespec_c = true, CharacterFullRespec_c = true,
+    -- Character creation is the same machine wearing tabs. Thirteen of them are static and
+    -- read fine; the ones that do not are built at runtime, one per selector the character's
+    -- class and race grant, out of three strips - subTabsSpellsList, subTabsPassivesList and
+    -- subTabsEquipmentList. A Wizard raises two spell selectors, a Warlock a different set,
+    -- which is why the tabs between the class and the spellbook change with the character and
+    -- why a bumper pressed there landed on nothing at all.
+    --
+    -- They could not have been read as tabs. The whole of the tab item is
+    --
+    --     <DataTemplate x:Key="gameplayTabSpellSelectorTemplate" DataType="ls:VMSpellSelector">
+    --       <Image x:Name="dot" Style="{StaticResource tabDotStyle}">
+    --
+    -- one picture and not a word, so tabItems drops it; and selecting one sets
+    -- gameplayTabs.SelectedIndex to -1, so the strip reports nothing selected either. That is
+    -- the level-up sequence's behaviour exactly, and the answer is the same one: the trigger
+    -- that empties the strip also hands the selector to gameplaySubPanel as its DataContext,
+    -- so levelUpStep finds a VMSpellSelector where it always looks and names the step off its
+    -- own record.
+    --
+    -- Which is also why nothing here needs a fallback to gameplayPanel. On the static tabs the
+    -- sub-panel is genuinely empty and levelUpStep returns nil, quietly and correctly; it has
+    -- something to say on exactly the tabs that had nothing.
+    --
+    -- Read out of Public/Game/GUI/Library/CCLib_c.xaml in Game.pak, where the panels of this
+    -- screen actually live - CharacterCreation_c.xaml is the shell and names almost none of
+    -- them, which is why walking the live tree found lists the page file has never heard of.
+    CharacterCreation_c = true, CharacterCreation = true,
 }
 
 M.spellByName = nil     -- loca handle of a spell's name -> its stats id
@@ -3731,6 +3955,101 @@ local function recordLine(rec, short)
 end
 M.recordLine = recordLine
 
+--- What the next point on an ability costs.
+---
+--- The prices rise, and nothing on the screen says so. A score starts at 8 and each step to
+--- 13 costs one point; 14 and 15 cost two each, and 15 is the cap - which is why the pot is
+--- 27 and why a recommended spread of 15/14/13/12/10/8 spends exactly 27 (9+7+5+4+2+0).
+--- Confirmed twice over: against every class preset in
+--- `Public/Shared/CharacterCreationPresets/AbilityDistributionPresets.lsx`, and against
+--- `TotalAbilityPoints`, which the model reports as 27.
+---
+--- Taken from `BaseValue`, never `Value`: `Value` includes the bonus assigned by the pickers
+--- at the top of the tab, and a Strength showing 17 is a 15 that was bought and a 2 that was
+--- given. Priced off the total it would look past the cap and say nothing.
+---
+--- Not read from the model, because it is not in the model - the engine spends the points
+--- itself and exposes only `CanIncrease`. So this is the rulebook written down, and it is
+--- wrong the moment a mod rewrites the rulebook. It says nothing at the cap, which is the
+--- case that would mislead rather than merely misinform.
+local POINT_CAP, POINT_STEEP = 15, 13
+local function pointPrice(base)
+    if base == nil or base >= POINT_CAP then return nil end
+    return (base >= POINT_STEEP) and 2 or 1
+end
+
+--- Is this screen spending a pool of ability points at all?
+---
+--- Creation and respec are, and report the size of the pot in `TotalAbilityPoints`. A
+--- level-up is not: its ability increases arrive with a feat, two or three points at a time,
+--- from no pot and at no price. So the price is a fact about the screen as much as about the
+--- row, and saying it where there is no pot would be inventing a rule the game is not
+--- applying. Asked of the screen rather than assumed from the record, because the record for
+--- an ability looks the same on all three.
+local function abilityPool(node)
+    local rec = dataOf(node)
+    if type(rec) ~= "table" then return nil end
+    local total = tonumber(str(rec.TotalAbilityPoints))
+    if total ~= nil and total > 0 then return total end
+    return nil
+end
+
+--- What a character-creation row carries that its own text does not say.
+---
+--- Both point-spending tabs read as a name and a number - "Stärke, 17" on the abilities,
+--- "Athletisch, +5" among the skills - and both drop the one thing the player is there to
+--- decide. Two skills read "Akrobatik, +1" and "Athletisch, +5" and sound like the same kind
+--- of row; measured, one is `IsProficient` and the other is not `Enabled` at all, so pressing
+--- on it does nothing and nothing says why.
+---
+--- Only the facts, never the name. The caller has already taken the name and the value out of
+--- the widget tree, where the game has translated them; this record spells the same ability
+--- `Strength` and the same skill `Athletics` whatever the screen language is, so a name taken
+--- from here would speak English over a German screen.
+local function rowFacts(rec, pool)
+    if type(rec) ~= "table" then return nil end
+    local out = {}
+
+    -- A skill row is checked first because it also carries an `Ability` - the one the skill
+    -- rolls against - and would otherwise be read as an ability score.
+    if rec.Skill ~= nil then
+        if rec.IsProficient == true then out[#out + 1] = T"trained"
+        elseif rec.IsProficient == false then out[#out + 1] = T"not trained" end
+        if rec.IsExpert == true then out[#out + 1] = T"expertise" end
+        -- Not "unavailable": the row is not broken, it is simply not this tab's to give. The
+        -- skills a class grants cannot be changed from the racial tab and the other way round.
+        if rec.Enabled == false then out[#out + 1] = T"cannot be chosen here" end
+
+    -- An ability row. `Value` is the total and `BaseValue` is what the points bought; the
+    -- difference is the bonus assigned by the pickers at the top of the same tab, and it is
+    -- the only thing that explains a 17 when the points themselves stop at 15. It arrives in
+    -- `Improvement` - `RaceBonus` is present too and is measured at 0 even when a bonus is
+    -- applied, so it is the wrong field to read.
+    elseif ABILITY_RU[str(rec.Ability)] ~= nil and rec.BaseValue ~= nil then
+        local mod = tonumber(str(rec.Modifier))
+        if mod ~= nil then
+            out[#out + 1] = T"modifier " .. (mod >= 0 and "+" or "") .. tostring(mod)
+        end
+        local imp = tonumber(str(rec.Improvement))
+        if imp ~= nil and imp > 0 then
+            out[#out + 1] = T"including a bonus of +" .. tostring(math.floor(imp + 0.5))
+        end
+        if rec.IsPrimary == true then out[#out + 1] = T"primary ability" end
+        -- What the next point costs, which is the one thing about this screen a player cannot
+        -- work out by listening. Nothing states it and nothing in the model carries it: the
+        -- engine enforces it through CanIncrease alone. Only where there is a pot to spend
+        -- from - see `abilityPool`.
+        if pool ~= nil then
+            local price = pointPrice(tonumber(str(rec.BaseValue)))
+            if price ~= nil then out[#out + 1] = T"price " .. price end
+        end
+    end
+
+    if #out == 0 then return nil end
+    return table.concat(out, ", ")
+end
+M.rowFacts = rowFacts
+
 --- What the focused row of a level-up screen is, name and place in its list.
 ---
 --- Returned as two values: the line to say, and a key that changes whenever the cursor moves.
@@ -3802,7 +4121,13 @@ function M.levelUpStep(widgetNode)
     local rec = dataOf(sub)
     if type(rec) ~= "table" then return nil end
 
-    local title = loca(str(rec.Title))
+    -- `opt`, not `str`. A step with no `Title` - the origin tab is one - gave `str(nil)`, which
+    -- is the four-letter string "nil", and nothing below rejects it: it is not empty and it
+    -- does not start with a loca handle, so it went through as the name of the step and the
+    -- screen announced itself as "Character creation. nil. Herkunft, 1 of 13". Caught in the
+    -- speech log 10.08.2026; it had been said on every arrival at the screen.
+    local raw = opt(rec.Title)
+    local title = (raw ~= nil) and loca(raw) or nil
     if type(title) ~= "string" or title == "" or title:find("^h%x") then title = nil end
     local parts = {}
     if title ~= nil then parts[#parts + 1] = title end
@@ -3829,6 +4154,91 @@ end
 M.lvlStepKey = nil
 M.lvlStepWait = 0
 M.lvlDone = nil
+M.ccReady = nil
+
+-- Every screen built on the character view model, all of which spend one budget or another.
+M.BUDGET_SCREENS = {
+    CharacterCreation_c = true, CharacterCreation = true,
+    CharacterLevelUp_c = true, CharacterLevelUp = true,
+    CharacterRespec_c = true, CharacterFullRespec_c = true,
+}
+
+--- The budgets a screen is spending, as they stand.
+---
+--- Built at call time and never cached: `T` resolves against the language in force, and a
+--- table of sentences built once at load speaks whatever language it was built in for the
+--- rest of the session - the mistake the level index already made.
+local function budgetLines(rec)
+    if type(rec) ~= "table" then return nil end
+    local out = {}
+
+    -- What is left, not what is spent. Both were on the screen and the spent form was tried
+    -- first; it inverts. Lowering a score frees a point, and "26 of 27" going to "25 of 27"
+    -- sounds like losing one at the moment you have just got one back. What a player is
+    -- deciding with is how much is left to spend, so that is the number said.
+    local used  = tonumber(str(rec.UsedAbilityPoints))
+    local total = tonumber(str(rec.TotalAbilityPoints))
+    if used ~= nil and total ~= nil and total > 0 then
+        out[#out + 1] = { key = "ability",
+                          line = T"Ability points available, " .. (total - used) ..
+                                 T" of " .. total }
+    end
+
+    if type(rec.AllSkills) == "userdata" then
+        local all = soft(function() return rec.AllSkills:GetAllProperties() end)
+        if type(all) == "table" then
+            for _, g in ipairs({ { "ClassProficientSkills", T"Class skills" },
+                                 { "RaceProficientSkills",  T"Race skills" },
+                                 { "ExpertiseSkills",       T"Expertise" } }) do
+                local o = all[g[1]]
+                if type(o) == "userdata" then
+                    local p = soft(function() return o:GetAllProperties() end)
+                    if type(p) == "table" then
+                        local max = tonumber(str(p.MaxSelectedSkillCount)) or 0
+                        local sel = tonumber(str(p.SelectedSkillCount)) or 0
+                        if max > 0 then
+                            out[#out + 1] = { key = g[1],
+                                              line = g[2] .. ", " .. sel .. T" of " .. max }
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #out == 0 then return nil end
+    return out
+end
+
+--- Say a budget the moment it moves.
+---
+--- Neither point-spending tab announces one. The abilities carry "27/27" and the skills
+--- "2/2", both on a panel above the rows and neither focusable, so the cursor never visits
+--- them and the player spends a pot whose size was never stated. This is also the only way
+--- the rising price is audible: the points cost one each to 13 and two after it, so pressing
+--- right on a 13 moves the number by two, and hearing that is hearing the rule.
+---
+--- Change only. The first pass on a screen records where the numbers stand without speaking,
+--- because announcing every budget the moment a tab opens would talk over the tab's own name.
+function M.budgetTick(widget)
+    if widget == nil or not M.BUDGET_SCREENS[str(widget.name)] then
+        M.budgetSeen = nil
+        return false
+    end
+    local lines = budgetLines(dataOf(widget.node))
+    if lines == nil then M.budgetSeen = nil return false end
+
+    local was, said = M.budgetSeen, false
+    M.budgetSeen = {}
+    for _, b in ipairs(lines) do
+        M.budgetSeen[b.key] = b.line
+        if was ~= nil and was[b.key] ~= nil and was[b.key] ~= b.line then
+            pend(b.line)
+            said = true
+        end
+    end
+    return said
+end
 
 --- Watch the sequence move. Speaks the new step, behind whatever is being said.
 ---
@@ -3838,7 +4248,7 @@ M.lvlDone = nil
 --- announced by the ordinary reader in the meantime.
 function M.levelUpTick(widget)
     if widget == nil or not M.LEVELUP_SCREENS[str(widget.name)] then
-        M.lvlStepKey, M.lvlStepWait, M.lvlDone = nil, 0, nil
+        M.lvlStepKey, M.lvlStepWait, M.lvlDone, M.ccReady = nil, 0, nil, nil
         return false
     end
     -- Except the first pass on the screen, which is the one the player is waiting on.
@@ -3862,6 +4272,27 @@ function M.levelUpTick(widget)
                 return true
             end
         end
+        -- The same moment on character creation, which has no `IsLevelUpComplete` at all -
+        -- its gate is `IsCharacterCompleteExceptName`, and it is the property that decides
+        -- whether Y does anything. Nothing announces it: the game turns a heading from red to
+        -- white and enables a button, so without this the only way to find out is to press Y
+        -- and listen for whether the screen changed.
+        if vm.IsCharacterCompleteExceptName ~= nil then
+            local ready = (vm.IsCharacterCompleteExceptName == true)
+            if ready ~= M.ccReady then
+                local was = M.ccReady
+                M.ccReady = ready
+                if was ~= nil then
+                    -- Both ways round. Going backwards matters as much: undoing a choice is
+                    -- how a player finds out they had finished, and hearing nothing when the
+                    -- way forward closes again is how they press Y at a dead button.
+                    pend(ready and T"Everything is chosen. Y goes on to the name"
+                               or T"The choices are not finished")
+                    M.lvlStepKey = "<ccready>"
+                    return true
+                end
+            end
+        end
     end
 
     local line, key = M.levelUpStep(widget.node)
@@ -3875,6 +4306,338 @@ function M.levelUpTick(widget)
     -- The step changed under the cursor, so whatever the cursor is on has to be said again
     -- even if it happens to read the same as the last step's first row.
     M.lastFocus = nil
+    -- And said at all. Turning a tab suppresses the row the game parks the cursor on, because
+    -- on a tab that names itself that row is one utterance too many. A step is the opposite
+    -- case: it names the panel and not what is under the cursor, so the row is the other half
+    -- of the answer and belongs in the same breath - "Hochelf-Zaubertrick, chosen 1 of 1" and
+    -- then the cantrip the cursor is actually on, rather than a name and silence.
+    M.tabTurned = nil
+    return true
+end
+
+-- What a carousel has chosen, asked of the list instead of the walk --------------------
+--
+-- Every appearance setting is a `ListBox` whose whole template is one focusable
+-- `ContentControl base`, a title, and a row of dashes - one dash per option, drawn by an
+-- `ItemContainerStyle` that renders no text at all. So the option *names* reach a text walk
+-- only as the `ToString` labels of the containers, all of which are in the tree at once, and
+-- which one a budgeted walk reaches first is luck. Reading them that way gave a different
+-- voice every pass; pruning to the selected one gave, on some rows, no value at all.
+--
+-- Both of those are the same mistake: asking the drawing what the model already knows. The
+-- list carries `SelectedIndex` and `SelectedItem`, and `base` is declared inside
+-- `<ListBox.Template>`, so its `TemplatedParent` *is* that list. One property read reaches the
+-- selection, and the answer cannot be unstable because nothing about it depends on traversal.
+--
+-- Returns nil where there is no list behind the node, which is most rows, and the walk that
+-- has always read them carries on doing so.
+M.chosenSeen = {}
+
+function M.chosenOption(node)
+    local p = props(node)
+    local list = p.TemplatedParent
+    if type(list) ~= "userdata" then return nil end
+    local lp = props(list)
+    if lp.SelectedIndex == nil and lp.SelectedItem == nil then return nil end
+
+    local idx = tonumber(str(lp.SelectedIndex))
+
+    -- The records the list was given, in order, deduplicated by identity because `A.kids`
+    -- hands back the visual children and then the logical ones without merging them.
+    local records = {}
+    do
+        local ch, cn = A.kids(list)
+        local seen = {}
+        for i = 1, cn do
+            local id = tostring(ch[i])
+            if not seen[id] then
+                seen[id] = true
+                if isRecord(props(ch[i])) then records[#records + 1] = ch[i] end
+            end
+        end
+    end
+    local count = (#records > 0) and #records or nil
+
+    local label = nil
+    local item = lp.SelectedItem
+
+    -- `SelectedItem` is only there for a list whose options are declared as containers in the
+    -- markup - the body type, the identity, "Eigener". Where the options come from a binding,
+    -- as the voices and the heads do, `GetAllProperties` does not hand the property over at
+    -- all and this reads nil. Measured 10.08.2026: `voices` answered `SelectedIndex = 1`,
+    -- `SelectedItem = nil` and eight records.
+    --
+    -- So the index is what to trust, and the record it points at is the option. Position into
+    -- the list's own children, which is the same relationship `rowAt` already relies on: an
+    -- ItemsControl generates its rows in the order of the records it was given.
+    if type(item) ~= "userdata" and idx ~= nil and idx >= 0 then
+        item = records[idx + 1]
+    end
+
+    if type(item) == "userdata" then
+        -- The record's own ToString tail first: that is where a bound item puts its caption,
+        -- and it is the same string the containers were handing back at random.
+        local _, tail = A.splitToString(A.realType(item))
+        if tail ~= nil then
+            local s = loca(tail)
+            if A.looksLikeText(s) then label = s end
+        end
+        if label == nil then
+            local ip = soft(function() return item:GetAllProperties() end)
+            if type(ip) == "table" then
+                for _, k in ipairs({ "Text", "Label", "DisplayName", "Caption", "Name" }) do
+                    if type(ip[k]) == "string" then
+                        local s = loca(ip[k])
+                        if A.looksLikeText(s) then label = s break end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Written to disk once per distinct row, and to disk rather than to the console for the
+    -- reason §E7 gives: the extender console renders non-Latin text as question marks and a
+    -- busy screen pushes a line out of the buffer faster than it can be read. A file is the
+    -- channel that works, and this file is what says which of the four ways of naming an
+    -- option a given carousel actually answers to.
+    local key = str(lp.Name) .. "|" .. str(p.Name)
+    if M.chosenSeen[key] == nil then
+        local rec = {
+            list = str(lp.Name), listClass = str(A.realType(list)),
+            focusName = str(p.Name),
+            selectedIndex = str(lp.SelectedIndex),
+            itemType = type(item),
+            itemClass = (type(item) == "userdata") and str(A.realType(item)) or "-",
+            label = tostring(label), count = tostring(count),
+            walkChosen = table.concat(A.collectText(node, 400, 12, true), " | "),
+            walkPlain = table.concat(A.collectText(node, 60, 8), " | "),
+            kids = tostring(select(2, A.kids(list))),
+        }
+        if type(item) == "userdata" then
+            local ip = soft(function() return item:GetAllProperties() end)
+            local fields = {}
+            if type(ip) == "table" then
+                for k, v in pairs(ip) do
+                    local t = type(v)
+                    if t == "string" or t == "number" or t == "boolean" then
+                        fields[tostring(k)] = str(v) .. ((t == "string" and loca(v) ~= v)
+                                                         and ("  -> " .. tostring(loca(v))) or "")
+                    else
+                        fields[tostring(k)] = "<" .. t .. ">"
+                    end
+                end
+            else
+                fields["<no properties>"] = "GetAllProperties answered " .. type(ip)
+            end
+            rec.item = fields
+        end
+        M.chosenSeen[key] = rec
+        A.write("carousel_log", M.chosenSeen)
+    end
+    return label, idx, count
+end
+
+-- Pages that swap inside one widget -----------------------------------------------------
+--
+-- Character creation is not one screen. It is three, and they take turns inside a single
+-- `CharacterCreation_c`: `gamePlayPage` for the tabs, `namingPage` for the name, `daisyPage`
+-- for the companion. The screen flips their `Visibility` and nothing else changes - same
+-- widget, same name, same node - so the reader's "the screen changed" branch never fires and
+-- two of the three arrived in total silence. That is the whole of "the name character screen
+-- does nothing yet": not an unreadable page, an unnoticed one.
+--
+-- The page is not worked out from the tree. The same triggers that flip the visibilities also
+-- invoke `SetCharacterCreationStep`, and the result sits on the screen's own view model as
+-- `CharacterCreationStep` - one property read, already made by `budgetTick` on the same pass,
+-- and a symbol rather than a caption, so it reads the same in all fifteen languages.
+--
+--   Origin      pick a ready-made hero or your own
+--   Class       the class column
+--   Appearance  the appearance column
+--   Naming      the box this was written for
+--   Companion   the tressym, and the last page before the game starts
+--   Finish
+--
+-- Two of those hold a Noesis focus and are read by the ordinary reader as the cursor moves.
+-- The other two hold none at all - the naming page has one control on it and the player has
+-- to press A to reach it - and a page with no cursor can only be read whole. Which is which
+-- is a fact about the page, so it is written down as a page and not guessed from a count.
+M.CC_WHOLE_PAGE = { Naming = true, Companion = true, Finish = true }
+
+M.ccStep = nil
+
+--- What can be pressed here, from the game's own bindings, wherever they hang.
+---
+--- `savePrompts`, `modPrompts` and the message-box reader each find their strip by the name
+--- of the container it lives in - `ButtonPrompts`, `BottomButtonsPanel`, `ActionsList` - which
+--- is right on those screens and useless on a page that has no such container. The naming
+--- page's buttons sit in an unnamed StackPanel and in the middle of the column, so the thing
+--- to search for is the property that makes a button a prompt at all: `BoundEvent`, the input
+--- event the game itself binds it to, which doubles as the name of the pad button.
+--- The budget is `M.NAMED_CAP`, and it is not generous by accident.
+---
+--- At 2000 the naming page came back with two of its four prompts: A and Y were found, and
+--- "hide summary" and "back" were not, because the summary panel is declared before the
+--- bottom button strip and is most of the page's nodes. Caught by reading the speech log
+--- against the page text on 10.08.2026 - the two missing captions were in the text and absent
+--- from the actions, which is the only way a truncated walk ever shows itself.
+---
+--- A prompt list that is quietly short is worse than none: it reads as the complete set of
+--- things that can be done here, so the player stops looking. Hence the counter is reported
+--- rather than swallowed.
+function M.boundPrompts(node, cap)
+    local out, seen, budget = {}, {}, { n = cap or M.NAMED_CAP }
+    local function rec(o, depth)
+        if o == nil or depth > 24 then return end
+        if budget.n <= 0 then budget.hit = true return end
+        budget.n = budget.n - 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        if p.BoundEvent ~= nil and p.IsEnabled ~= false then
+            local text = A.collectText(o, 40, 6)[1]
+            if text ~= nil and A.looksLikeText(text) and not seen[text] then
+                seen[text] = true
+                local button = PROMPT_BUTTON[str(p.BoundEvent)]
+                out[#out + 1] = button and (button .. " — " .. text) or text
+            end
+        end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], depth + 1) end
+    end
+    rec(node, 0)
+    if budget.hit then
+        _P("[pad] boundPrompts ran out at " .. (cap or M.NAMED_CAP) ..
+           " nodes on " .. str(props(node).Name) .. " - the list below is INCOMPLETE")
+    end
+    return out
+end
+
+--- A page of character creation that keeps no cursor, as lines for the review cursor.
+---
+--- The visible text in order and then what the buttons do. `visibleScan` prunes anything
+--- `IsVisible == false`, and the pages that are not up are exactly that, so this comes back
+--- with the page in front of the player and nothing from the other two.
+local function ccPageLines(widget)
+    local info = visibleScan(widget.node, M.nodeCap, 80)
+    local lines = M.linesOf({ name = widget.name, node = widget.node, texts = info.texts })
+    local prompts = M.boundPrompts(widget.node)
+    if #prompts > 0 then lines[#lines + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    return lines
+end
+
+--- The one sentence worth hearing on arriving at such a page.
+---
+--- Not the page. The first build of this spoke every line of it, and on the naming page that
+--- is fifty-two: the question, the name, and then the entire character summary - class, every
+--- ability score, every proficiency, every skill - before the two words that say what to
+--- press. Measured in the speech log 10.08.2026. That is the wall this project's own reading
+--- rules exist to prevent, and it was self-inflicted.
+---
+--- What a page like this is actually asking is answered by three things: what it wants, what
+--- is in the box, and what the buttons do. The rest stays under PageUp and PageDown, where a
+--- listener can reach it at their own pace, which is the whole point of the review cursor.
+local function ccPageLine(widget, lines)
+    local parts = {}
+    local box = soft(function() return M.findField(widget.node) end)
+
+    if box ~= nil then
+        local f = soft(function() return M.fieldFacts(box) end)
+        if f ~= nil then
+            local label = soft(function()
+                return M.fieldLabel(widget.node, f.name, box, f.trimmed, str(widget.name))
+            end)
+            if label ~= nil then parts[#parts + 1] = label end
+            for _, s in ipairs(M.fieldValue(f, box)) do parts[#parts + 1] = s end
+        end
+        -- The one blocker that belongs on a page with a name box on it. The rest - which
+        -- selectors are unfinished - belong to the page the choices are made on, and the
+        -- player has already passed it.
+        local vm = dataOf(widget.node)
+        local val = type(vm) == "table" and type(vm.Validity) == "userdata"
+                    and soft(function() return vm.Validity:GetAllProperties() end) or nil
+        if type(val) == "table" and val.Name == false then
+            parts[#parts + 1] = T"The name is not accepted"
+        end
+    elseif lines ~= nil and #lines > 0 then
+        -- No box: say the page's own first words and how much there is, the way every other
+        -- screen that keeps no focus is announced.
+        parts[#parts + 1] = lines[1]
+        parts[#parts + 1] = M.plural(#lines, "line")
+    end
+
+    local prompts = M.boundPrompts(widget.node)
+    if #prompts > 0 then parts[#parts + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    if #parts == 0 then return nil end
+    return table.concat(parts, ", ")
+end
+
+--- Notice the page turning, and read the new one.
+---
+--- Handed the widget list rather than the focused widget, and that is the whole reason this
+--- works. Two of the three pages hold no Noesis focus, so on those the reader never gets as
+--- far as naming a widget - and turning from a page that has a focus to one that has none
+--- changes nothing in the widget set either, so the "settled tree" shortcut returns before
+--- anything is looked at. A page turn is invisible from both of the reader's usual vantage
+--- points; it is visible from the model, and the model is reachable from the widget alone.
+function M.ccStepTick(ws)
+    local widget = nil
+    for i = #ws, 1, -1 do
+        local w = ws[i]
+        if w.visible ~= false and M.LEVELUP_SCREENS[str(w.name)] then widget = w break end
+    end
+    -- Recorded whether or not there is anything to say, because the reader needs it for a
+    -- different question: whose the review keys are. See where it is read.
+    M.ccUp = (widget ~= nil)
+    if widget == nil then
+        M.ccStep = nil
+        return false
+    end
+    local vm = dataOf(widget.node)
+    if type(vm) ~= "table" then return false end
+    local step = opt(vm.CharacterCreationStep)
+    if step == nil or step == M.ccStep then return false end
+    local first = (M.ccStep == nil)
+    M.ccStep = step
+    -- The first pass on the screen records where it already is and says nothing. Arriving at
+    -- character creation announces itself, and the step would talk over its own screen.
+    if first then return false end
+
+    -- The page under the cursor is a different page now, so whatever the cursor is on has to
+    -- be said again even where it happens to read the same, and the review keys have to be
+    -- looking at the new page rather than the one before it.
+    M.lastFocus, M.saidCaption, M.lastProse, M.lastSection = nil, nil, nil, nil
+    -- The page is a different form with different captions, and both of these are keyed by
+    -- the screen - which has not changed and will not, because the pages share one widget.
+    M.formOrder, M.formSaidTyping, M.fieldLabels = nil, nil, nil
+
+    -- Only the pages that get read whole pay for the scan.
+    --
+    -- The step also changes every time a tab is turned - `Origin`, `Class` and `Appearance`
+    -- each invoke `SetCharacterCreationStep` when their panel loads - and on those there is
+    -- nothing to say, because the tab strip and the focused row already say it. Building the
+    -- lines there anyway cost a `visibleScan`, a 4000-node `levelUpLines` and a 2000-node
+    -- prompt walk on every bumper press, to produce a list that `refreshLines` rebuilds from
+    -- scratch on the next PageUp regardless.
+    if not M.CC_WHOLE_PAGE[step] then
+        _P("[pad] character creation step -> " .. step)
+        return false
+    end
+
+    local lines = ccPageLines(widget)
+    M.lines, M.cursor, M.linesFrom = lines, 0, "screen"
+    _P("[pad] character creation step -> " .. step .. " (" .. #lines .. " lines)")
+
+    local line = ccPageLine(widget, lines)
+    if line == nil then return false end
+    pend(line)
+    if not M.hintGiven then
+        M.hintGiven = true
+        pend(T"Review with PageUp and PageDown")
+    end
+    -- Said here rather than left for the caller. The pages this fires on are the ones that
+    -- hold no focus, and the reader's no-focus path returns on a settled tree without ever
+    -- reaching a flush - which is exactly the path a page turn arrives on.
+    flush()
     return true
 end
 
@@ -3931,6 +4694,13 @@ end
 -- The lists a level-up panel is made of, and what to call each of them. The panel labels its
 -- own sections in text ("Выбрано", "Доступно"), but those are separate nodes several levels
 -- from the list they belong to, so a list read on its own would arrive unlabelled.
+--
+-- Taken from the markup rather than from what a session happened to show, because a list only
+-- appears when something grants it and a table built by walking into screens is a table of
+-- whatever was played. Every ItemsControl in `Mods/MainUI/GUI/Pages/CharacterLevelUp_c.xaml`
+-- is here now; the three `subclassProgression*` were the ones missing, and they belong to a
+-- subclass that grants on level - Circle of the Land, Battle Master - so the list nobody had
+-- seen was the one a second subclass feature draws itself from.
 local LEVELUP_LISTS = {
     chosenSpells = T"Chosen", availableSpells = T"Available",
     availableSpellsByLevel = T"Available", classPassiveActions = T"Actions",
@@ -3938,6 +4708,8 @@ local LEVELUP_LISTS = {
     classProgressionActions = T"Actions", classProgressionCantrips = T"Cantrips",
     classProgressionSpells = T"Spells", subclassPassiveActions = T"Actions",
     subclassPassiveCantrips = T"Cantrips", subclassPassiveSpells = T"Spells",
+    subclassProgressionActions = T"Actions", subclassProgressionCantrips = T"Cantrips",
+    subclassProgressionSpells = T"Spells",
     featureSpells = T"Features", subRaceFeatureSpells = T"Features",
 }
 
@@ -4065,7 +4837,109 @@ function M.levelUpTodo(widgetNode)
     if rec.IsLevelUpComplete == true then out[#out + 1] = T"Every choice is made"
     elseif rec.IsLevelUpComplete == false then out[#out + 1] = T"The choices are not finished" end
 
+    for _, line in ipairs(M.ccBlockers(rec)) do out[#out + 1] = line end
+
     if #out == 0 then return nil end
+    return out
+end
+
+-- Why the button will not let you past ---------------------------------------------------
+--
+-- Character creation gates the whole flow on one property. `gotoNamingButton` - Y on the
+-- gameplay page, the way to the name and to the rest of the game - carries
+-- `IsEnabled="{Binding IsCharacterCompleteExceptName}"`, so with one choice unmade the press
+-- does *nothing at all*. Not a refusal, not a sound, nothing. The game does say why: it turns
+-- a tab heading red and shows `MissingRequirementsMainError`, a red exclamation mark beside
+-- one line of text. Both of those are invisible here, so the whole of the experience is a
+-- button that has stopped working, and there is no way from inside the game to tell that from
+-- the layer having gone quiet - which is this project's most-repeated failure.
+--
+-- The answer is on the model as `Validity`, and it needed measuring rather than reading,
+-- because two of its fields are traps. Taken from a live capture of the screen
+-- (`logs/focus-2026-08-09-2248`, 09.08.2026), the tree is:
+--
+--   Validity.Overall                       false while anything below is unsatisfied
+--   Validity.Name                          whether what is typed is accepted
+--   Validity.SameOriginSelectedByMultiplePlayers
+--   Validity.ClassSelectors.*              one set per source of choices
+--   Validity.RacialSelectors.*             the same names again
+--
+-- and each selector set carries `AbilitySelectors`, `AbilityBonusSelectors`,
+-- `SkillProficiencySelectors`, `SkillExpertiseSelectors`, `SpellSelectors`,
+-- `PassiveSelectors`, `EquipmentSelectors` - plus `AbilityBonusSelectorFirst` and
+-- `AbilityBonusSelectorSecond`.
+--
+-- **Those last two are not blockers and must not be read as ones.** In every sample of that
+-- capture both are `false` on both sets, including samples where `AbilityBonusSelectors` next
+-- to them is `true` and the character is complete. Reporting every false field would therefore
+-- announce two permanent phantom requirements that no amount of play can satisfy, on every
+-- character, forever. They are skipped, and this paragraph is why - so that the next reader
+-- who sees two obviously-relevant booleans being ignored does not put them back.
+--
+-- `SkillProficiencySelectors` is the one observed changing from false to true across the
+-- capture as the player made choices, which is what confirms the aggregates are the real
+-- flags.
+local CC_SELECTORS = {
+    { "AbilitySelectors", T"ability scores" },
+    { "AbilityBonusSelectors", T"ability bonuses" },
+    { "SkillProficiencySelectors", T"skills" },
+    { "SkillExpertiseSelectors", T"expertise" },
+    { "SpellSelectors", T"spells" },
+    { "PassiveSelectors", T"features" },
+    { "EquipmentSelectors", T"equipment" },
+}
+
+--- What is still unchosen, and whether that is what is stopping the screen.
+---
+--- Returns lines rather than one sentence, because the caller decides: the summary key reads
+--- them all, and the completion watcher speaks only the verdict.
+function M.ccBlockers(rec)
+    local out = {}
+    if type(rec) ~= "table" then return out end
+    local done = rec.IsCharacterCompleteExceptName
+    if done == nil then return out end
+
+    -- The game's own sentence about the appearance, where it has one. Said verbatim and
+    -- first: it is the only blocker that names a specific thing rather than a category.
+    local appearance = opt(rec.AppearanceValidationError)
+    if appearance ~= nil then out[#out + 1] = appearance end
+
+    local val = type(rec.Validity) == "userdata"
+                and soft(function() return rec.Validity:GetAllProperties() end) or nil
+    if type(val) == "table" then
+        local missing = {}
+        for _, set in ipairs({ { "ClassSelectors", T"Class" },
+                               { "RacialSelectors", T"Race" } }) do
+            local o = val[set[1]]
+            local p = type(o) == "userdata"
+                      and soft(function() return o:GetAllProperties() end) or nil
+            if type(p) == "table" then
+                for _, s in ipairs(CC_SELECTORS) do
+                    if p[s[1]] == false then missing[#missing + 1] = set[2] .. " " .. s[2] end
+                end
+            end
+        end
+        if #missing > 0 then
+            out[#out + 1] = T"Still to choose: " .. table.concat(missing, ", ")
+        end
+        if val.SameOriginSelectedByMultiplePlayers == false then
+            out[#out + 1] = T"Another player has taken this origin"
+        end
+        -- Only once the rest is settled. Before the name page is reached the name is empty
+        -- and invalid by definition, and saying so at every step is noise about a box the
+        -- player cannot even reach yet.
+        if done == true and val.Name == false then
+            out[#out + 1] = T"The name is not accepted"
+        end
+    end
+
+    if done == true then
+        out[#out + 1] = T"Everything is chosen. Y goes on to the name"
+    elseif #out == 0 then
+        -- Incomplete, and `Validity` said nothing about why. Better than silence: the player
+        -- still needs to know the button is not going to work.
+        out[#out + 1] = T"The choices are not finished"
+    end
     return out
 end
 
@@ -4231,6 +5105,15 @@ M.RECORD_SCREENS = {
     CharacterLevelUp_c = true, CharacterLevelUp = true,
     CharacterRespec_c = true, CharacterFullRespec_c = true,
     CharacterPanel_c = true, CharacterPanel = true,
+    -- Character creation picks the first spells a character will ever have, and it picked them
+    -- in silence. It builds that page out of the same controls a level-up does: the focus lands
+    -- on `spellButton` inside an `ItemsControl chosenSpells`, which is the ancestry `rowAt` was
+    -- written against, one screen earlier in the game than anybody thought to look.
+    --
+    -- The rest of the screen is untouched, and not by care taken here - every other tab focuses
+    -- a control named `base` that says its own value, so `text` is never nil on them and the
+    -- record reader is never reached. Only the spell grid ever asks.
+    CharacterCreation_c = true, CharacterCreation = true,
 }
 
 local RARITY_RU = {
@@ -4528,6 +5411,49 @@ end
 local HINT_BUTTON = {
     UIAccept = "A", UICancel = "B", UICreate = "X", ContextMenu = "X", UIMessageBoxY = "Y",
 }
+
+--- Does this screen ask for `UIShowInfo` itself?
+---
+--- The game declares where the button belongs, so the layer follows the declaration instead
+--- of keeping a list of screens. A screen that wants it puts a button on the strip with
+--- `BoundEvent="UIShowInfo"` and `Command="ls:UIWidget.ToggleTooltipOnUIElementCommand"`,
+--- pointed at the focused element - character creation does it twice in `CCLib_c.xaml`, and
+--- twenty XAML files do it altogether. That is the game saying "here, this button means tell
+--- me about the selected thing", which is the same question the details key answers.
+---
+--- Where the screen does not ask for it, the button is left alone and does whatever the game
+--- does with it. Out in the world that is `ShowWorldTooltips`, the highlight of everything
+--- interactable nearby, and §F13 records taking that away as a real loss.
+---
+--- Names are not matched: the button is `ToggleTooltips` in character creation, `TooltipBtn`
+--- on one screen, `SplitScreenDetailsBtn` on another. Only the event is stable.
+---
+--- Run once per screen, not per press. Inside an input handler the property reads this needs
+--- are degraded and every node looks like it carries nothing (§9 rule 2), so the answer is
+--- worked out on the tick that notices the screen and remembered until the screen changes.
+--- Running out of budget answers "no", which leaves the button with the game - the safe way
+--- round for a guess.
+local function showInfoBound(node)
+    local found, budget, seen = false, 4000, {}
+    local function rec(o, d)
+        if o == nil or found or budget <= 0 or d > 14 then return end
+        -- The visual and logical trees overlap, so without this the same branch is walked
+        -- over and over and the budget is gone long before the button strip. Character
+        -- creation is 2147 nodes and hides `ToggleTooltips` at depth 9.
+        local id = tostring(o)
+        if seen[id] then return end
+        seen[id] = true
+        budget = budget - 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        if str(p.BoundEvent) == "UIShowInfo" then found = true return end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], d + 1) end
+    end
+    rec(node, 0)
+    return found
+end
+M.showInfoBound = showInfoBound
 
 --- The visible hints, as "button — what it does".
 ---
@@ -6259,17 +7185,103 @@ local function inputKind(cls)
     return nil
 end
 
---- The words beside a field, from the node named after it.
-local function fieldLabel(widgetNode, name)
-    if type(name) ~= "string" then return nil end
-    local base = name:match("^(.+)Edit$") or name:match("^(.+)Input$") or name:match("^(.+)Field$")
-    if base == nil then return nil end
-    local n = M.namedNode(widgetNode, base, 12, 2000, true)
-    if n == nil then return nil end
-    local t = A.collectText(n, 20, 6)[1]
-    if t ~= nil and A.looksLikeText(t) then return t end
+--- The words above a field, taken from where a sighted player reads them.
+---
+--- The name rule below covers the forms Larian built as forms and nothing else. Every other
+--- box in the game is a box with a caption over it and no relationship between the two beyond
+--- the layout: `characterName` on the naming page of character creation sits under a
+--- `CharacterNameHeader`, `SaveName` under `SubtitleContainer`, and neither name can be
+--- derived from the other.
+---
+--- What they do have in common is the arrangement, and it is the same arrangement in every
+--- language, because it is not words: the caption is the nearest thing *before* the field in
+--- reading order. So this climbs from the field, and at each level looks back through the
+--- siblings the field's branch was reached from, nearest first, taking the first that says
+--- anything. On the naming page the first level is a Grid holding a backing rectangle and the
+--- box; the second is the StackPanel, where the sibling before is the header.
+---
+--- Six levels and no more. A caption is close by definition, and past that the walk starts
+--- finding the previous *section* of the screen and lending its title to a field it has
+--- nothing to do with - which is worse than saying nothing, because the player cannot tell.
+local function labelBefore(widgetNode, node, own)
+    if not pathTo(widgetNode, node) then return nil end
+    local chain = M.focusPath
+    for i = #chain - 1, math.max(1, #chain - 6), -1 do
+        local parent, kid = chain[i], chain[i + 1]
+        local ch, cn = A.kids(parent)
+        local idx = nil
+        for j = 1, cn do
+            if tostring(ch[j]) == tostring(kid) then idx = j break end
+        end
+        if idx ~= nil then
+            for j = idx - 1, 1, -1 do
+                local t = A.collectText(ch[j], 40, 6)[1]
+                -- Not the field's own content read back as its caption, which is what a box
+                -- whose value has been copied into a heading beside it would otherwise give.
+                if t ~= nil and A.looksLikeText(t) and t ~= own then return t end
+            end
+        end
+    end
     return nil
 end
+
+-- Found once per field and kept until the screen changes. Both routes below are walks - the
+-- named one up to 2000 nodes, the positional one a `pathTo` - and the caller runs on every
+-- pass of the reader while the cursor sits in the box, which is the whole time the player is
+-- typing. A caption does not move while a screen is up.
+M.fieldLabels = nil
+
+--- The words beside a field: by name where the screen was built that way, by position
+--- otherwise.
+local function fieldLabel(widgetNode, name, node, own, screen)
+    if M.fieldLabels == nil or M.fieldLabels.screen ~= screen then
+        M.fieldLabels = { screen = screen, at = {} }
+    end
+    local hit = M.fieldLabels.at[name]
+    -- `false` is "looked and there is nothing", which has to be remembered as firmly as a
+    -- caption or the expensive walk runs again on every pass for exactly the fields that
+    -- cost the most to fail at.
+    if hit ~= nil then
+        if hit == false then return nil end
+        return hit
+    end
+
+    local found = nil
+    if type(name) == "string" then
+        -- Two naming conventions, both Larian's. A form field is `<Caption>Edit` and its
+        -- caption element is `<Caption>`; a captioned box is `<thing>` with a
+        -- `<Thing>Header` beside it - `characterName` and `CharacterNameHeader` on the naming
+        -- page, which is camelCase for the control and PascalCase for the heading. Neither
+        -- can be derived from the other without knowing both, so both are tried.
+        local pascal = name:sub(1, 1):upper() .. name:sub(2)
+        -- Appended one at a time and never as a constructor with holes in it: three of these
+        -- are `match` results and `match` returns nil, and `ipairs` over a table whose first
+        -- entry is nil stops immediately. That is §E5 rule 1, written down after it silenced
+        -- every field in the game once already.
+        local names = {}
+        local function want(s) if s ~= nil then names[#names + 1] = s end end
+        want(name:match("^(.+)Edit$"))
+        want(name:match("^(.+)Input$"))
+        want(name:match("^(.+)Field$"))
+        want(name .. "Header")
+        want(pascal .. "Header")
+        want(name .. "Title")
+        want(pascal .. "Title")
+        for _, candidate in ipairs(names) do
+            local n = M.namedNode(widgetNode, candidate, 14, 3000, true)
+            if n ~= nil then
+                local t = A.collectText(n, 20, 6)[1]
+                if t ~= nil and A.looksLikeText(t) and t ~= own then found = t break end
+            end
+        end
+    end
+    if found == nil and node ~= nil then found = labelBefore(widgetNode, node, own) end
+    M.fieldLabels.at[name] = found or false
+    return found
+end
+-- Reachable from the character-creation reader, which is declared earlier in the file and
+-- has to name a box nothing is focused on.
+M.fieldLabel = fieldLabel
 
 -- The fields of the open form, in the order they are walked, so a player knows how far down
 -- the column they are. Counted once per screen: a form does not grow.
@@ -6321,44 +7333,154 @@ M.formFields = formFields
 
 M.formSaidTyping = nil
 
+-- What the box will accept, where the game has said so.
+--
+-- `Mask` is Larian's own restriction on a field and it is set on exactly the boxes where
+-- getting it wrong wastes a whole attempt: the save name refuses the characters a filename
+-- cannot hold, the sign-up address wants an address, the split-stack box wants a number.
+-- Hearing that before typing is the difference between one attempt and three.
+local FIELD_MASK = {
+    Filename = T"file name", Email = T"email address", Integer = T"number",
+}
+
+--- The placeholder a box shows while it is empty, which is the game's own words for what it
+--- wants put in it.
+---
+--- Bound as `noesis:Text.Placeholder`, an attached property, and an attached property is not
+--- reliably a key in `GetAllProperties`. So the value is taken and, when it is not there, the
+--- template's own `Placeholder` element is asked instead - which is where it is drawn, and is
+--- therefore true whichever way the binding is exposed.
+local function fieldHint(node, p)
+    p = p or props(node)
+    local direct = opt(p["Text.Placeholder"]) or opt(p.Placeholder)
+    if direct ~= nil then return direct end
+    local n = M.namedNode(node, "Placeholder", 6, 200, false)
+    if n == nil then return nil end
+    local t = A.collectText(n, 20, 6)[1]
+    if t ~= nil and A.looksLikeText(t) then return t end
+    return nil
+end
+
+--- What is actually in the box, which is not on the box.
+---
+--- `ls.LSTextBox` does not hand back `Text`. Not "returns empty" - the key is absent from
+--- `GetAllProperties` altogether, and asking for it by name answers nil as well. Measured
+--- 10.08.2026 on the naming page with seven characters typed into it: every other property of
+--- the control was there, including `MaxLength`, `CaretIndex`, `SelectionStart` and
+--- `SelectedText`, and `Text` was not among them. The echo was reading `p.Text`, getting nil,
+--- calling it "" and diffing "" against "" forever, which is why typing was silent.
+---
+--- The content is in the control's subtree, where the template renders it, and that is where
+--- the review cursor has been reading it from all along - which is why PageUp could say the
+--- name back while the field reader thought the box was empty. Two readers, two answers, and
+--- the one that was wrong was the one being spoken.
+---
+--- Pruned to what is visible, because an empty box shows its placeholder and a walk that does
+--- not prune would hand back the placeholder as the content - so the box would report the
+--- words "enter a name" as the name. The placeholder is compared against as well, for the
+--- templates that draw it without hiding it.
+local function fieldText(node, p)
+    local t = p.Text
+    if type(t) == "string" then return t end
+    local parts = visibleScan(node, 200, 4).texts
+    local s = parts[1]
+    if type(s) ~= "string" then return "" end
+    local hint = fieldHint(node, p)
+    if hint ~= nil and s == hint then return "" end
+    return s
+end
+
+--- Everything a text field is and holds, or nil when the node is not one.
+---
+--- The one place any of this is read. `fieldLine` says it when the cursor arrives, `editTick`
+--- watches it while the player types, and the naming page reads it without a cursor on it at
+--- all - three callers that would otherwise each grow their own idea of what a box is.
+function M.fieldFacts(node, p)
+    if node == nil then return nil end
+    p = p or props(node)
+    local cls = select(1, A.splitToString(A.realType(node)))
+    local kind = inputKind(cls)
+    if kind == nil then return nil end
+    local text = (kind == "text" or kind == "password") and fieldText(node, p) or ""
+    local max = tonumber(str(p.MaxLength))
+    if max ~= nil and max <= 0 then max = nil end
+    return {
+        node = node, kind = kind, name = str(p.Name),
+        text = text,
+        trimmed = (text:gsub("^%s+", ""):gsub("%s+$", "")),
+        empty = (text:gsub("%s", "") == ""),
+        enabled = (p.IsEnabled ~= false),
+        readOnly = (p.IsReadOnly == true),
+        focused = (p.IsFocused == true),
+        maxLength = max,
+        mask = opt(p.Mask),
+        checked = p.IsChecked,
+        -- The caret, which this control does expose - and which decides whether a name can be
+        -- corrected or only retyped. `CaretIndex` counts from zero.
+        caret = tonumber(str(p.CaretIndex)),
+        selLen = tonumber(str(p.SelectionLength)),
+        -- Larian's own verdict on what has been typed, on the boxes that have a `Mask`.
+        valid = p.InputIsValid,
+    }
+end
+
+--- What a field is holding, said the way a listener needs it.
+---
+--- Split out of `fieldLine` because it is the half that is true wherever the box is: with the
+--- cursor in it, with the cursor merely near it, and on a page that never focuses it at all.
+function M.fieldValue(f, node)
+    local parts = {}
+    if f.kind == "password" then
+        -- Whether, never what. A screen reader speaks aloud, often into a room.
+        parts[#parts + 1] = T"password box"
+        parts[#parts + 1] = f.empty and T"empty" or T"filled in"
+        return parts
+    end
+    if f.kind == "check" or f.kind == "radio" then
+        parts[#parts + 1] = T"checkbox"
+        parts[#parts + 1] = (f.checked == true) and T"on" or T"off"
+        return parts
+    end
+
+    parts[#parts + 1] = T"text box"
+    if f.empty then
+        -- What the box is asking for, when it is empty and the game has said. Better than
+        -- "empty" alone, which answers a question nobody asked.
+        local hint = (node ~= nil) and fieldHint(node, nil) or nil
+        parts[#parts + 1] = (hint ~= nil) and (T"empty, " .. hint) or T"empty"
+    else
+        parts[#parts + 1] = f.trimmed
+    end
+    -- A box that cannot be typed into at all. The origin characters are the case: their name
+    -- is fixed, and a player pressing A at it and hearing nothing has no way to know whether
+    -- the game refused or the layer went quiet.
+    if not f.enabled or f.readOnly then parts[#parts + 1] = T"cannot be changed" end
+    return parts
+end
+
 --- One field of a form, or nil when the focus is not on one.
 function M.fieldLine(widgetNode, focused, fp, screen)
     fp = fp or props(focused)
-    local cls = select(1, A.splitToString(A.realType(focused)))
-    local kind = inputKind(cls)
-    if kind == nil then return nil end
+    local f = M.fieldFacts(focused, fp)
+    if f == nil then return nil end
 
-    local name = str(fp.Name)
     local parts = {}
 
     -- A checkbox carries its own words; an edit box has none and takes them from its label.
     local label = nil
-    if kind == "check" or kind == "radio" then
+    if f.kind == "check" or f.kind == "radio" then
         label = A.collectText(focused, 20, 6)[1]
     else
-        label = fieldLabel(widgetNode, name)
+        label = fieldLabel(widgetNode, f.name, focused, f.trimmed, screen)
     end
     if label ~= nil and A.looksLikeText(label) then parts[#parts + 1] = label end
 
-    if kind == "text" then
-        parts[#parts + 1] = T"text box"
-        local v = fp.Text
-        if type(v) == "string" then v = v:gsub("^%s+", ""):gsub("%s+$", "") else v = "" end
-        parts[#parts + 1] = (v ~= "") and v or T"empty"
-    elseif kind == "password" then
-        parts[#parts + 1] = T"password box"
-        -- Whether, never what.
-        local v = fp.Text
-        parts[#parts + 1] = (type(v) == "string" and v ~= "") and T"filled in" or T"empty"
-    else
-        parts[#parts + 1] = T"checkbox"
-        parts[#parts + 1] = (fp.IsChecked == true) and T"on" or T"off"
-    end
+    for _, s in ipairs(M.fieldValue(f, focused)) do parts[#parts + 1] = s end
 
     local names = formFields(widgetNode, screen)
     if #names > 1 then
         for i = 1, #names do
-            if names[i] == name then
+            if names[i] == f.name then
                 parts[#parts + 1] = i .. T" of " .. #names
                 break
             end
@@ -6368,12 +7490,265 @@ function M.fieldLine(widgetNode, focused, fp, screen)
     -- Said once per screen. On a form the game takes typed characters straight into the field,
     -- and a player who has been told for hours that the keyboard belongs to the layer has no
     -- reason to assume it.
-    if (kind == "text" or kind == "password") and M.formSaidTyping ~= screen then
+    if (f.kind == "text" or f.kind == "password") and M.formSaidTyping ~= screen
+       and f.enabled and not f.readOnly then
         M.formSaidTyping = screen
-        parts[#parts + 1] = T"type with the keyboard"
+        local how = T"type with the keyboard"
+        if f.mask ~= nil and FIELD_MASK[f.mask] ~= nil then
+            how = how .. ", " .. FIELD_MASK[f.mask]
+        end
+        if f.maxLength ~= nil then
+            how = how .. ", " .. M.plural(f.maxLength, "character") .. T" at most"
+        end
+        parts[#parts + 1] = how
     end
 
     return table.concat(parts, ", ")
+end
+
+-- Hearing what you typed --------------------------------------------------------------
+--
+-- A field is the one control in this game whose value changes while the cursor stands still,
+-- one character at a time, and the whole of using it is hearing each one land. The reader
+-- polls at 5 Hz and follows the *focus*; neither is enough here, so typing gets its own pass.
+--
+-- **The echo is a diff, not a keystroke.** Reading the key that was pressed would be the
+-- obvious route - `Ext.Events.KeyInput` is already subscribed - and it is wrong on this
+-- machine and most others: the event carries an SDL scancode, and a scancode is a position on
+-- the keyboard rather than a letter. On the German layout the player is testing with, the key
+-- SDL calls `Z` types a y, `Y` types a z, and the whole right-hand side of the alphabet row
+-- types characters SDL has no name for at all. What actually went in is what the box now says
+-- it holds, so the echo compares the text against the text of the last pass and speaks the
+-- difference. That is layout-proof, dead-key-proof and paste-proof, and it costs one property
+-- read per pass.
+--
+-- The difference is taken from both ends. Comparing only the front handles typing and
+-- backspacing at the end of a line, and says the whole name again for an edit in the middle -
+-- which is what the first build did, and it makes fixing a typo unbearable. Trimming the
+-- common head *and* the common tail names exactly the characters that changed, wherever in
+-- the string they were, and does it without a caret - which is fortunate, because whether this
+-- binding exposes one is not yet known (`probes/probe-input.lua` is the measurement).
+
+M.edit = nil                -- { key, text } for the field the cursor is in
+M.EDIT_EVERY = 3            -- ticks between echo passes: 20 Hz, well ahead of any typist
+
+--- Back off to the start of a UTF-8 character, so a diff never splits one in half.
+---
+--- Not a nicety. Every language this layer speaks has characters outside ASCII, the German
+--- test keyboard puts three of them on the home row, and half of a two-byte character handed
+--- to the speech bridge is not a quiet failure - it is a broken file write.
+local function utf8Back(s, i)
+    while i > 0 do
+        local b = s:byte(i + 1)
+        if b == nil or b < 0x80 or b >= 0xC0 then return i end
+        i = i - 1
+    end
+    return 0
+end
+
+--- What changed between two states of a field, as a sentence.
+function M.editEcho(was, now)
+    if now == "" then return T"empty" end
+
+    local head, n = 0, math.min(#was, #now)
+    while head < n and was:byte(head + 1) == now:byte(head + 1) do head = head + 1 end
+    head = utf8Back(now, head)
+
+    local tail, m = 0, math.min(#was, #now) - head
+    while tail < m and was:byte(#was - tail) == now:byte(#now - tail) do tail = tail + 1 end
+    -- The tail is counted from the end, so the boundary to respect is the one in front of it.
+    while tail > 0 do
+        local b = now:byte(#now - tail + 1)
+        if b == nil or b < 0x80 or b >= 0xC0 then break end
+        tail = tail - 1
+    end
+
+    local added = now:sub(head + 1, #now - tail)
+    local gone  = was:sub(head + 1, #was - tail)
+
+    if gone == "" and added ~= "" then return added end
+    if added == "" and gone ~= "" then return T"deleted " .. gone end
+    -- Both, which is a replacement - a selection typed over, or a paste. Neither half alone
+    -- is the truth, so the field is read as it now stands.
+    return now
+end
+
+--- Where the caret has landed, said the way a screen reader says it.
+---
+--- The character in front of the caret, because that is the one every editing key is about:
+--- Backspace removes what is behind it, Delete removes this one, and a typed letter goes
+--- before it. At the end of the line there is no such character, and "end" is a better answer
+--- than silence - silence is indistinguishable from a key that never arrived, which is the
+--- failure this layer meets more than any other.
+---
+--- Counted in characters and not in bytes. `CaretIndex` is a character offset, and on a
+--- keyboard with umlauts on the home row a byte offset would name the wrong letter within
+--- three keystrokes.
+function M.caretEcho(text, caret, was)
+    if type(text) ~= "string" or text == "" then return T"empty" end
+    local n = tonumber(soft(function() return utf8.len(text) end))
+    if n == nil then return text end
+    if caret >= n then return T"end" end
+    if caret <= 0 and was ~= nil and was > caret then
+        -- Arriving at the very front is worth saying as well as reading the first character:
+        -- "start, f" answers "have I gone as far as I can" in the same breath.
+        local first = soft(function()
+            return text:sub(utf8.offset(text, 1), (utf8.offset(text, 2) or 0) - 1)
+        end)
+        return (first ~= nil) and (T"start" .. ", " .. first) or T"start"
+    end
+    local ch = soft(function()
+        local from = utf8.offset(text, caret + 1)
+        local to = utf8.offset(text, caret + 2)
+        if from == nil then return nil end
+        return text:sub(from, (to ~= nil) and (to - 1) or #text)
+    end)
+    if ch == nil or ch == "" then return T"end" end
+    if ch == " " then return T"space" end
+    return ch
+end
+
+--- The field the cursor is in, cheaply, or nil.
+---
+--- Deliberately not the reader's own pass: this runs four times as often, so it pays for
+--- `findWidgets` (about fifteen nodes) and two property reads and nothing else. Re-found
+--- every time rather than kept, because a node handle does not survive to the next tick
+--- (§9 rule 1).
+--- The pad button pressed most recently, from the log the button handler already keeps.
+local function lastButton()
+    for i = #M.log, 1, -1 do
+        local e = M.log[i]
+        if e.pressed == true then return e.button end
+    end
+    return nil
+end
+
+local function focusedField()
+    local ws = findWidgets()
+    for i = #ws, 1, -1 do
+        local w = ws[i]
+        if w.visible ~= false then
+            local node = widgetFocus(w.node)
+            if node ~= nil then
+                local p = props(node)
+                local f = M.fieldFacts(node, p)
+                if f == nil then return nil end
+                return f, w, p
+            end
+        end
+    end
+
+    -- The other way a box is engaged, because the focus mark is not a promise. Measured
+    -- 10.08.2026, twice in one evening on code that did not change between: one session set
+    -- `IsFocused` on the naming box the moment A engaged it, and the reader followed the
+    -- typing; the next session set it on nothing, ever, while the box took every letter all
+    -- the same. Which of the two a session will be is decided somewhere in the game and
+    -- nothing observable from here says where.
+    --
+    -- So on the pages known to hold one box and no cursor, the box is found by what it is
+    -- (`findField`) rather than by a mark it may not carry, and "engaged" is read from the
+    -- pad instead: A is the button that enters the box on these pages and B the one that
+    -- leaves it, so the last button pressed says which side of that door the player is on.
+    if M.ccStep ~= nil and M.CC_WHOLE_PAGE[M.ccStep] and lastButton() == "A" then
+        for i = #ws, 1, -1 do
+            local w = ws[i]
+            if w.visible ~= false and M.LEVELUP_SCREENS[str(w.name)] then
+                local node = M.findField(w.node)
+                if node ~= nil then
+                    local p = props(node)
+                    local f = M.fieldFacts(node, p)
+                    if f ~= nil then return f, w, p end
+                end
+                break
+            end
+        end
+    end
+    return nil
+end
+
+--- The first text field on a page, whether or not anything is focused on it.
+---
+--- `fieldLine` answers "what is the cursor on"; this answers "is there a box here at all",
+--- which is the question a page with no cursor raises. The naming page is the case it was
+--- written for - one box that nothing can focus until A is pressed - and the save-name dialog
+--- and the generic input message box are built the same way.
+---
+--- Visible branches only, and the budget is small on purpose: a field the player is meant to
+--- type into is never buried, and the pages this runs on are hundreds of nodes, not thousands.
+function M.findField(node, cap, maxDepth)
+    local found, budget = nil, tonumber(cap) or 800
+    local function rec(o, d)
+        if o == nil or found ~= nil or budget <= 0 or d > (maxDepth or 20) then return end
+        budget = budget - 1
+        local p = props(o)
+        if p.IsVisible == false then return end
+        local cls = select(1, A.splitToString(A.realType(o)))
+        if A.NO_TEXT[cls] then return end
+        local kind = inputKind(cls)
+        if kind == "text" or kind == "password" then found = o return end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], d + 1) end
+    end
+    rec(node, 0)
+    return found
+end
+
+--- Is this a box that will take typing? The one test, so that the key handler and the echo
+--- can never disagree about whose the keyboard is.
+function M.isTyping(f)
+    return f ~= nil and (f.kind == "text" or f.kind == "password")
+           and f.enabled and not f.readOnly
+end
+
+--- Say what has just been typed. Runs between the reader's passes.
+function M.editTick()
+    local f, w = focusedField()
+    if not M.isTyping(f) then
+        M.editing = false
+        M.edit = nil
+        return false
+    end
+    M.editing = true
+
+    local key = str(w.name) .. "/" .. f.name
+    local st = M.edit
+    if st == nil or st.key ~= key then
+        -- Arriving in a field is the reader's announcement to make, not this one's: it has the
+        -- label and the position and this has neither. Take the state as read and stay quiet.
+        M.edit = { key = key, text = f.text }
+        -- Unless no announcement is coming. A box that holds no focus mark (the fallback in
+        -- `focusedField`) is a box the reader's own pass will never land on, so the player
+        -- who just pressed A would hear nothing at all - and silence after a press is the
+        -- one failure this layer never accepts. Said from here, in the field's own words.
+        if f.focused ~= true and f.kind == "text" then
+            say(table.concat(M.fieldValue(f, f.node), ", "), true)
+        end
+        return false
+    end
+    if f.text ~= st.text then
+        local was = st.text
+        st.text = f.text
+        st.caret = f.caret
+        -- A password echoes nothing at all. Not the characters, not their count: a count is a
+        -- length, and a length said out loud in a room is worth having.
+        if f.kind ~= "text" then return false end
+        -- Interrupting, and that is the point. A typist ahead of the voice wants the last
+        -- character, not a queue of every one before it read out in order.
+        say(M.editEcho(was, f.text), true)
+        return true
+    end
+
+    -- The text stood still and the caret moved: an arrow key, or Home, or End. What a screen
+    -- reader says here is the character the caret has landed in front of, which is the one
+    -- about to be deleted by Backspace and the one a replacement would go before.
+    if f.caret ~= nil and st.caret ~= nil and f.caret ~= st.caret and f.kind == "text" then
+        local was = st.caret
+        st.caret = f.caret
+        say(M.caretEcho(f.text, f.caret, was), true)
+        return true
+    end
+    st.caret = f.caret
+    return false
 end
 
 -- Keeping the input scheme ---------------------------------------------------------
@@ -6774,6 +8149,10 @@ M.UI_ALARM = 40
 M.uiEverUp = false
 M.uiAlarmed = false
 
+--- Every interface loss this boot and, once seeded from disk, the boots before it - the list
+--- behind `A11y/inputmode.json`. Built lazily on the first fall; nil until then.
+M.lossLog = nil
+
 --- Is there a screen on the tree that the layer can read?
 ---
 --- Cheap on purpose - the widget list straight off ContentRoot, about fifteen nodes, none of
@@ -6792,20 +8171,198 @@ local function controllerUiUp()
     return false
 end
 
---- The one thing still asserted: without this flag any keypress - including the Alt+Tab used
---- to leave the game - tears the controller interface down and takes the layer's eyes with
---- it. The layer's own commands are on the keyboard, so it matters here more than anywhere.
---- The game clears the flag on its own, hence the re-assert.
+--- Keep `ControllerAllowKeyboardMouseInput` true, and say so every time that took a write.
+---
+--- The flag Larian named for keyboard-and-controller coexistence. Whether the game clears it
+--- is the open question this instrumentation exists to answer: the counter below resets with
+--- every reload, so only the log line is trustworthy across a session of hot pushes. What is
+--- no longer open is whether the assert belongs here at all - the 13:00 build of 10.08.2026
+--- held it on every keypress and survived character creation; the 14:36 build dropped it and
+--- fell to the first arrow key with the device hold watching. Asserted from the key hook
+--- (before the game processes the key) and from `watchMode` (for drift between keys).
+M.mixedReasserts = 0
+
 local function holdMixedInput()
     local im = soft(Ext.ClientInput.GetInputManager)
     if im == nil then return end
     if soft(function() return im.ControllerAllowKeyboardMouseInput end) ~= true then
+        M.mixedReasserts = M.mixedReasserts + 1
+        _P("[pad] re-asserted ControllerAllowKeyboardMouseInput (" ..
+           M.mixedReasserts .. " since reload, tick " .. tostring(M.ticks) .. ")")
         soft(function() im.ControllerAllowKeyboardMouseInput = true end)
     end
+end
+-- Reachable from the key handler, which is declared long before this point in the file and
+-- is the one place that has to be able to run it.
+M.holdMixedInput = holdMixedInput
+
+-- Holding the pad as the device the player is driving with -----------------------------
+--
+-- The real shape of the problem, found by dumping the input manager on 10.08.2026:
+--
+--     PerDeviceData   DeviceId 0  ControllerMapping 0   InputPlayerIndex -1    keyboard
+--                     DeviceId 1  ControllerMapping 1   InputPlayerIndex -1    mouse
+--                     DeviceId 3  ControllerMapping 2   InputPlayerIndex  0    the pad
+--     PlayerDevices   { 0, -1, -1, -1 }
+--
+-- "Auto" is not a setting the game consults. It is that integer: `PlayerDevices[1]` is which
+-- device player one is currently driving with, and it read **0** - the keyboard - at a moment
+-- when the interface was in mouse mode. Every keystroke rewrites it, the interface follows,
+-- and the `_c` widgets are torn down and rebuilt with whatever the player was doing inside
+-- them. That is the whole mechanism, and none of the three things tried before this went near
+-- it: `GlobalSwitches.ControllerMode` is read-only, the options combo moves the widget and not
+-- the setting, and `ControllerAllowKeyboardMouseInput` turns out not to govern it at all.
+--
+-- The field **is writable and it holds**: measured, 0 to 3, and still 3 a second later. What
+-- is not known is whether the game reads it or only writes it - the write was made with the
+-- game window in the background, where the game processes no input and repaints nothing, so
+-- it proves the write and nothing about the effect. That is the experiment this switch exists
+-- to run, and it has to be run by somebody sitting at the game.
+--
+-- **On, and under test.** Without it every text field in the game is unusable: a keystroke
+-- moves the interface, the widgets are rebuilt, and the letter goes nowhere. With it, typing
+-- a character's name works. What is not yet settled is whether it also disturbs the pad -
+-- a single d-pad press on the voice carousel was seen shuffling through the options and
+-- playing their samples, which means the game was genuinely switching, and this is the only
+-- thing the layer does that writes into the input manager.
+--
+-- The layer's own keys survive either way, because they come from the extender's raw hook
+-- rather than from the game's binding table, so it can always be switched off:
+--
+--     Pad.holdPad(false)   -- give the game its device back
+--     Pad.holdPad(true)    -- take it again
+--     Pad.holdPad()        -- what is it doing
+M.padHold = true
+M.padWrites = 0
+M.padDeviceId = nil
+
+--- The devices, sorted into the pad and the ones that steal it from us.
+---
+--- `ControllerMapping` is the kind: 0 keyboard, 1 mouse, 2 gamepad, measured off
+--- `PerDeviceData` on this machine. `InputPlayerIndex >= 0` means the game has actually given
+--- the device to somebody rather than leaving the slot open, which is how a pad that is
+--- plugged in is told from one of the ten empty entries the array always carries.
+---
+--- Re-scanned rather than cached forever. A pad can be unplugged mid-session - it is the
+--- thing that goes wrong most often with this layer - and a cached device id would then have
+--- the reader writing a dead number into the input manager sixty times a second. Twelve
+--- entries every five seconds is nothing.
+M.PAD_RESCAN = 300
+
+local function padDevices(im)
+    M.padScanAt = (M.padScanAt or 0) + 1
+    if M.padKinds ~= nil and M.padScanAt % M.PAD_RESCAN ~= 0 then
+        return M.padDeviceId, M.padKinds
+    end
+    local pad, kinds = nil, {}
+    soft(function()
+        local pd = im.PerDeviceData
+        for i = 1, #pd do
+            local d = pd[i]
+            local id = tonumber(str(d.DeviceId))
+            local map = tonumber(str(d.ControllerMapping))
+            local who = tonumber(str(d.InputPlayerIndex))
+            if id ~= nil and id ~= 65535 and map ~= nil then
+                kinds[id] = map
+                if map == 2 and who ~= nil and who >= 0 and pad == nil then pad = id end
+            end
+        end
+    end)
+    M.padDeviceId, M.padKinds = pad, kinds
+    return pad, kinds
+end
+
+--- Put the pad back as player one's device, when a keyboard or a mouse has taken it.
+---
+--- Deliberately narrow, and each of the three refusals below is a case where writing would be
+--- inventing a state rather than restoring one.
+-- How long after a keystroke the device may be put back, and how long after any pad traffic
+-- it may not be. Half a second either way at 60 fps: the interface flips within a frame or two
+-- of the keystroke that caused it, so the window only has to be long enough to catch that, and
+-- the quiet period only long enough for the game to finish with a release.
+M.PAD_WINDOW = 30
+M.PAD_QUIET = 30
+
+local function holdPadDevice()
+    if not M.padHold then return end
+
+    -- Never while the pad is in use, and this is the whole of the bug it was written for.
+    --
+    -- Pressing d-pad right once on the voice carousel set it shuffling through every voice
+    -- and playing their samples - the game genuinely switching, not the reader misreading.
+    -- `ls:LSRepeatButton` is what that carousel is built from and it fires *while held*, so
+    -- what went missing was the release. `PlayerDevices[1]` is which device player one is
+    -- driving with, and the game routes an input event through it; rewriting it between the
+    -- press and the release is asking the game to look for the end of a press somewhere the
+    -- press never started. Everything else was fine because nothing else in this interface
+    -- cares whether a button is still down.
+    --
+    -- So: not while anything is held, and not for half a second after the last pad event of
+    -- any kind, because the release is processed a frame or two after it arrives here.
+    if next(M.held) ~= nil then return end
+    if M.padSeenAt ~= nil and (M.ticks - M.padSeenAt) < M.PAD_QUIET then return end
+
+    -- And only in the window a keystroke opens. A keystroke is the only thing this undoes, so
+    -- outside that window there is nothing to undo and no reason to be writing at all - which
+    -- also means the pad is never touched during ordinary play.
+    if M.padKeyAt == nil or (M.ticks - M.padKeyAt) > M.PAD_WINDOW then return end
+
+    local im = soft(Ext.ClientInput.GetInputManager)
+    if im == nil then return end
+    local pad, kinds = padDevices(im)
+    -- No pad plugged in is not a failure to report on every frame; it is the ordinary state
+    -- of a machine with no pad, and the layer already says so through `controllerUiUp`.
+    if pad == nil then return end
+
+    -- Somebody else is playing on this machine. Split-screen gives player two a device of
+    -- their own, and a reader that reaches into the input manager on a shared game had better
+    -- confine itself to the seat it belongs to - especially since the second seat is the one
+    -- likely to be holding the pad we would be claiming.
+    local other = tonumber(str(soft(function() return im.PlayerDevices[2] end)))
+    if other ~= nil and other >= 0 then return end
+
+    local now = tonumber(str(soft(function() return im.PlayerDevices[1] end)))
+    if now == nil or now == pad then return end
+
+    -- Only take it back from a keyboard or a mouse, which is the whole of what this is for.
+    -- Measured 10.08.2026: the field also spends time at -1, and it did so while the layer
+    -- was holding it, three thousand writes in. -1 is not the keyboard having stolen the
+    -- interface; it is the game saying player one has no device at all, which it means at the
+    -- main menu and through a load. Overwriting that is asserting something nobody asked for,
+    -- and it was the layer writing sixty times a second into a field the game had deliberately
+    -- cleared. What this fixes is a keystroke moving the interface, so a keystroke - or a
+    -- mouse - is the only thing it takes it back from.
+    local kind = kinds ~= nil and kinds[now] or nil
+    if kind ~= 0 and kind ~= 1 then return end
+
+    M.padWrites = M.padWrites + 1
+    soft(function() im.PlayerDevices[1] = pad end)
+end
+M.holdPadDevice = holdPadDevice
+
+--- Turn the experiment on or off, and say what it has done.
+function M.holdPad(on)
+    if on ~= nil then
+        M.padHold = (on == true)
+        M.padDeviceId, M.padKinds, M.padScanAt = nil, nil, nil
+        if not M.padHold then
+            -- Not put back to the keyboard on the way out. The player is about to touch
+            -- something, and whatever they touch is the honest answer to which device they
+            -- are driving with - which is exactly what this was overriding.
+            _P("[pad] pad hold off after " .. M.padWrites .. " writes")
+        else
+            local im = soft(Ext.ClientInput.GetInputManager)
+            _P("[pad] pad hold on, pad device = " ..
+               tostring(im ~= nil and padDevices(im) or nil))
+        end
+    end
+    say(M.padHold and T"Holding the controller" or T"Not holding the controller")
+    return M.padHold, M.padWrites, M.padDeviceId
 end
 
 local function watchMode()
     holdMixedInput()
+    holdPadDevice()
 
     local up = controllerUiUp()
     if up == nil then return end
@@ -6819,7 +8376,7 @@ local function watchMode()
         if not M.uiEverUp and not M.uiAlarmed and M.uiMisses >= M.UI_ALARM then
             M.uiAlarmed = true
             _P("[pad] controller interface never came up")
-            say(T"The controller interface is not on. In the game's options the input mode has to be Controller", false)
+            say(T"The controller interface is not on. Plug in a controller and press a button on it; the input mode can stay on Auto", false)
         end
         if M.uiMisses < M.UI_GRACE then return end
     end
@@ -6840,10 +8397,51 @@ local function watchMode()
     end
 
     if not up then
-        _P("[pad] no controller screens (ControllerMode " .. tostring(M.lastMode) .. ")")
+        -- Everything known about the moment it went, written where it can be read from
+        -- outside. The spoken line says the interface is gone and nothing about why; the
+        -- record answers "why" for whoever reads it later. Two different falls wear this
+        -- symptom and the record has to tell them apart, because conflating them is exactly
+        -- how the flag assert got deleted once: a keystroke fall (flag and device work to
+        -- prevent it; hold state, writes and reasserts are the diagnosis) and a pad that has
+        -- vanished - gone to standby, unplugged - where there is nothing to prevent and
+        -- `padPresent` false is the whole story.
+        local im = soft(Ext.ClientInput.GetInputManager)
+        local flag = im ~= nil
+                     and soft(function() return im.ControllerAllowKeyboardMouseInput end) or nil
+        local pad = im ~= nil and padDevices(im) or nil
+        _P("[pad] no controller screens (ControllerMode " .. tostring(M.lastMode) ..
+           ", allowKbm " .. tostring(flag) .. ", hold " .. tostring(M.padHold) ..
+           ", writes " .. tostring(M.padWrites) .. ", reasserts " .. tostring(M.mixedReasserts) ..
+           ", pad " .. tostring(pad) .. ")")
+        -- Appended, never overwritten. An evening of play is several boots and several falls,
+        -- and a file that keeps only the last one answers for the last flap while the session
+        -- it was written to diagnose goes unrecorded - which is what happened on 10.08: five
+        -- falls, one record. On the first fall of a boot the list is seeded from what earlier
+        -- boots left on disk, so one file carries the whole story. The old single-record shape
+        -- parses as a table with no [1] and seeds an empty list, which retires it quietly.
+        if M.lossLog == nil then
+            local old = soft(Ext.Json.Parse, soft(Ext.IO.LoadFile, A.DIR .. "inputmode.json") or "")
+            M.lossLog = (type(old) == "table" and old[1] ~= nil) and old or {}
+        end
+        M.lossLog[#M.lossLog + 1] = { at = now(), controllerMode = tostring(M.lastMode),
+                                      allowKeyboardMouse = tostring(flag),
+                                      padHold = M.padHold == true, padWrites = M.padWrites,
+                                      reasserts = M.mixedReasserts, padPresent = pad ~= nil,
+                                      everUp = M.uiEverUp == true }
+        A.write("inputmode", M.lossLog)
         say(T"Controller interface off", false)
     else
         _P("[pad] controller screens up (ControllerMode " .. tostring(M.lastMode) .. ")")
+        -- The record of the fall gains its other half: how long the interface stayed down.
+        -- `at` and `backAt` are the same monotonic clock, so a reader subtracts; a fall with
+        -- no `backAt` is one the session ended inside, which is its own finding.
+        if M.lossLog ~= nil then
+            local last = M.lossLog[#M.lossLog]
+            if last ~= nil and last.backAt == nil then
+                last.backAt = now()
+                A.write("inputmode", M.lossLog)
+            end
+        end
         say(T"Controller interface", false)
     end
 end
@@ -6857,6 +8455,42 @@ local function readerTick()
     drain()
     M.ticks = M.ticks + 1
     if M.ticks % 30 == 0 then watchMode() end
+
+    -- Every frame, and it has to be every frame.
+    --
+    -- Measured 10.08.2026: the game had taken `PlayerDevices[1]` back twenty-six times in one
+    -- character creation, and the layer had put it back all twenty-six - but only from the key
+    -- handler, which runs *before* the game processes the key, and from `watchMode`, which runs
+    -- twice a second. So the order was: we write the pad, the game processes the letter and
+    -- writes the keyboard, and the field stays wrong for up to half a second. Half a second is
+    -- ample: the interface tears itself down, rebuilds as mouse-and-keyboard, and the player
+    -- hears "Controller interface off" and lands back on the tab page with the letter they
+    -- typed gone. The speech log has it twice over, two seconds apart each time.
+    --
+    -- One array read per frame, and a write only when it differs.
+    if M.padHold then soft(M.holdPadDevice) end
+
+    -- Typing gets its own pass, ahead of the gate below and four times as often.
+    --
+    -- The reader runs at 5 Hz and that is the right rate for a cursor: a press moves it once
+    -- and the answer can afford a fifth of a second. Typing is not like that. Characters
+    -- arrive faster than five a second from anyone who can touch-type, and at 5 Hz they arrive
+    -- in clumps - "nad", "ar" - which is not a name being spelled back, it is noise.
+    --
+    -- Gated on `M.editing`, which the pass below sets, so this costs one boolean test on every
+    -- frame the player is not inside a box - which is all but a handful of frames in a
+    -- playthrough. Entering a box is noticed at the reader's own rate; leaving one is noticed
+    -- here, which is the way round that matters, because leaving is what hands the keyboard
+    -- back to the layer.
+    if M.editing and M.ticks % M.EDIT_EVERY == 0 then soft(M.editTick)
+    -- Entering a box is normally noticed by the reader's pass on the focused node, which a
+    -- session that grants no focus mark never has. On the one-box pages the echo pass itself
+    -- checks for engagement at the reader's own rate - cheap, because `focusedField` only
+    -- reaches its fallback walk there - and flips `M.editing` on, after which the fast pass
+    -- above carries the typing.
+    elseif not M.editing and M.ccStep ~= nil and M.CC_WHOLE_PAGE[M.ccStep]
+           and M.ticks % M.period == 0 then soft(M.editTick) end
+
     if M.ticks % M.period ~= 0 then return end
 
     -- A conversation takes precedence over everything else on screen, and it is read on its
@@ -6935,7 +8569,7 @@ local function readerTick()
     if tip == nil then
         M.lastTip = nil
     else
-        local joined = table.concat(visibleScan(tip, 600, 40).texts, ". ")
+        local joined = table.concat(tooltipLines(tip), ". ")
         if joined ~= "" and joined ~= M.lastTip then
             M.lastTip = joined
             _P("[pad] tooltip: " .. joined)
@@ -7062,6 +8696,18 @@ local function readerTick()
         end
     end
 
+    -- Character creation turns whole pages inside one widget, and neither of the reader's two
+    -- ways of noticing a change can see it: the widget set does not change, so the tree below
+    -- is settled and the pass returns early, and two of the three pages hold no focus, so
+    -- there is no focused widget to notice one on either. Asked here, ahead of both - and
+    -- ahead of `M.screenUp` being cleared for recalculation, because returning past that
+    -- point would hand the keyboard to the world scanner for a pass, on exactly the pass
+    -- where the player has just been told a new page is up.
+    if soft(function() return M.ccStepTick(ws) end) then
+        throttle(micros() - t0)
+        return
+    end
+
     local widget, focused = nil, nil
     for i = #ws, 1, -1 do
         local w = ws[i]
@@ -7090,6 +8736,16 @@ local function readerTick()
             break
         end
     end
+
+    -- Character creation keeps the review keys whether or not anything on it holds a focus,
+    -- and this line is the whole of a bug the speech log caught on 10.08.2026: standing on
+    -- the naming page, PageDown answered "Attrappe, companion, 2 m, 3 of 7". The keys had gone
+    -- to the world scanner, because `screenUp` is set from the *focused* widget and that page
+    -- focuses nothing - while character creation is a screen inside a running session, so
+    -- `nav.me()` answers and `navMode` hands the keyboard to the world. Unlike the panels
+    -- above, the widget is not cleared: on the pages that do hold a focus the ordinary reader
+    -- is still the right one, and only the claim on the keys is being made here.
+    if M.ccUp then M.screenUp = true end
 
     -- Which screens exist and which are up. Cheap, and it is what says whether anything has
     -- happened at all - without it, a screen that keeps no focus would be scanned in full on
@@ -7135,6 +8791,8 @@ local function readerTick()
             if M.blank == 5 and M.lastScreen ~= "<none>" then
                 M.lastScreen, M.lastFocus = "<none>", nil
                 M.lines, M.cursor, M.linesFrom = {}, 0, "screen"
+                -- Nothing to ask about, so the button goes back to the game.
+                M.showInfo = false
                 _P("[pad] no readable screen")
                 say(T"This screen cannot be read")
             end
@@ -7156,6 +8814,7 @@ local function readerTick()
         if a.name ~= M.lastScreen then
             M.lastScreen, M.lastFocus = a.name, nil
             M.lines, M.cursor, M.linesFrom = M.linesOf(a), 0, "screen"
+            M.showInfo = showInfoBound(a.node)
             M.chainMisses = M.chainMisses + 1
             _P("[pad] screen -> " .. tostring(a.name) .. " (" .. a.nodes .. " nodes, " ..
                #a.texts .. " strings, no focus, " .. math.floor(M.cost / 1000) .. " ms)")
@@ -7193,8 +8852,10 @@ local function readerTick()
         -- that happens to claim focus is a handful. Measured once per screen - it is the
         -- expensive scan above - and reused until the screen changes.
         M.screenBig = (#info.texts >= 8)
+        M.showInfo = showInfoBound(widget.node)
         _P("[pad] screen -> " .. tostring(widget.name) .. " (" .. info.nodes ..
-           " nodes, " .. #info.texts .. " strings)")
+           " nodes, " .. #info.texts .. " strings, showInfo=" ..
+           tostring(M.showInfo) .. ")")
         pend(screenTitle({ name = widget.name, node = widget.node, texts = info.texts }))
         dumpStructure(widget)
     end
@@ -7251,6 +8912,28 @@ local function readerTick()
     local field = soft(function()
         return M.fieldLine(widget.node, focused, fp, str(widget.name))
     end)
+    -- Whether the keyboard belongs to the box this moment, decided here because this is the
+    -- pass that already knows what the cursor is on. Two things read it: the fast echo pass at
+    -- the top of the tick, and the key handler, which has to hand Home, End and Delete back to
+    -- a box that is being typed into and cannot ask the tree anything to find that out.
+    do
+        local f = soft(function() return M.fieldFacts(focused, fp) end)
+        local typing = M.isTyping(f)
+        if typing and not M.editing then
+            -- Seed the echo with what is already in the box, so arriving in a field with a
+            -- name in it does not read the name twice - once as the field and once as a
+            -- change that never happened.
+            M.edit = { key = str(widget.name) .. "/" .. f.name, text = f.text }
+            -- And throw away what was learnt about this field's caption while nothing was
+            -- focused on it. `labelBefore` finds the row by walking the branches that claim
+            -- keyboard focus, and before the box is focused none of them do - so the walk
+            -- falls back to an unpruned search that the naming page is too big for, fails,
+            -- and the failure is cached. That is why the box announced itself as "text box,
+            -- empty" with no caption even after the caption became findable.
+            M.fieldLabels = nil
+        end
+        M.editing = typing
+    end
     if field ~= nil then
         text = field
     elseif alt ~= nil then
@@ -7317,12 +9000,74 @@ local function readerTick()
         -- Raising it to 200/10 - measured - turns "Идентифицирует себя как, Мужчина" into
         -- that plus Женщина and Иное, and "Голос" into all eight. Lowering the reach is what
         -- leaves the ability-bonus pickers on the Способности tab reading "Бонус +1" without
-        -- the ability they apply to: their name sits deeper than this. That one wants a
-        -- collector that skips unselected ListBoxItems, the way readRow already does, rather
-        -- than a bigger number - see the notes for the next session.
-        local own = A.collectText(focused, 60, 8)
-        if #own == 2 then
+        -- the ability they apply to: their name sits deeper than this.
+        -- A carousel names its own selection, and is asked before any walk is attempted.
+        --
+        -- This is the third answer to the same row. The first read whatever option the walk
+        -- reached first and said a different voice every pass; the second pruned to the
+        -- selected container and, on the rows whose containers are drawn as bare dashes,
+        -- pruned the value away with them - stable and silent, which is not better. Neither
+        -- was going to work, because both were reading the *drawing* for something only the
+        -- model holds. `chosenOption` asks the list.
+        --
+        -- Additive: where there is no list behind the node it answers nil and the walk below
+        -- runs exactly as it did.
+        local chosen, cidx, ccount = M.chosenOption(focused)
+        if chosen ~= nil then
+            local head = A.collectText(focused, 400, 12, true)[1]
+            if head ~= nil and head ~= chosen then
+                text = head .. ", " .. chosen
+            else
+                text = chosen
+            end
+            -- The position as well, because a carousel gives no other sense of how far along
+            -- it is and "Stimme 4" alone does not say whether there are five or fifty.
+            if cidx ~= nil and ccount ~= nil and ccount > 1 then
+                text = text .. ", " .. (cidx + 1) .. T" of " .. ccount
+            end
+            dedup = text
+        end
+
+        -- The chosen-only walk leads, and this order is the fix for a row that used to read a
+        -- different value every pass.
+        --
+        -- The voice carousel is the case. Its options are not drawn as text at all - the
+        -- template renders one dash per voice as a pagination indicator - so the names reach
+        -- the reader only as the `ToString` labels of the eight `ListBoxItem`s, and all eight
+        -- are in the tree at once. A 60-node walk therefore returned the caption plus
+        -- *whichever option it happened to reach first*, and which one that was moved between
+        -- passes as the list realised its containers. Standing still on the row, the reader
+        -- said "Stimme, Stimme 4", "Stimme, Stimme 7", "Stimme, Stimme 3" - three a second, in
+        -- no order, none of them necessarily the voice actually selected. Caught in the speech
+        -- log 10.08.2026; the same thing was happening on the identity carousel beside it.
+        --
+        -- `onlyChosen` does not descend into a `ListBoxItem` whose `IsSelected` is false, and
+        -- the paginated carousels key their own dash off exactly that property, so what comes
+        -- back is the caption and the option in force. Deterministic, which is the whole
+        -- point: a value that changes while nothing is being pressed is not a reading, it is
+        -- noise that sounds like one.
+        --
+        -- The comment two paragraphs down already said `onlyChosen` was what made a deep walk
+        -- safe. It was only ever reached as a retry for rows that came back with one string,
+        -- so the rows that came back with two - the broken ones - never got it.
+        local own = (text == nil) and A.collectText(focused, 400, 12, true) or {}
+
+        -- And the plain walk as the fallback, for a row where pruning the unselected costs
+        -- the answer rather than finding it: a deeper reach can drag in a neighbour, and a
+        -- row that reads as a clean pair at 60 nodes is a row that was already right.
+        if text == nil and #own ~= 2 then
+            local plain = A.collectText(focused, 60, 8)
+            if #plain == 2 then own = plain end
+        end
+
+        if text == nil and #own == 2 then
             text = table.concat(own, ", ")
+            -- The name and the value come from the tree because the game has already
+            -- translated them there; the record carries the same ability as `Strength` and
+            -- the same skill as `Athletics`, which would speak English on a German screen.
+            -- So the record is asked only for the facts that have no text of their own.
+            local facts = M.rowFacts(dataBehind(focused), abilityPool(widget.node))
+            if facts ~= nil then text = text .. ", " .. facts end
             dedup = text
         end
     end
@@ -7383,16 +9128,29 @@ local function readerTick()
     if text == nil and M.RECORD_SCREENS[str(widget.name)] then
         local line, key, section = M.levelUpFocus(widget.node, focused)
         if line ~= nil then
-            text = line
             -- Two empty slots read the same and are not the same slot, so the key carries
             -- the position where the wording does not.
             dedup = key
-            -- Crossing from a bag onto the body, or from one party member's bag to another,
-            -- is invisible in the rows: a breastplate reads the same in either place. Said
-            -- once on the crossing, ahead of the row it landed on.
-            if section ~= nil and section ~= M.lastSection then
-                M.lastSection = section
-                pend(section)
+            -- Turning a tab clears lastFocus, so that the new column names itself even when it
+            -- happens to read like the old one. On character creation that had a second effect
+            -- nobody wanted: several of its tabs carry the spells a choice already granted, the
+            -- game settles the cursor onto one of them a beat after the tab arrives, and a
+            -- bumper press came out as the tab and then a spell - two answers to a question
+            -- that was only "where am I now". The row is taken as read here and said the moment
+            -- the player moves onto it themselves.
+            if not M.tabTurned then
+                text = line
+                -- Crossing from a bag onto the body, or from one party member's bag to another,
+                -- is invisible in the rows: a breastplate reads the same in either place. Said
+                -- once on the crossing, ahead of the row it landed on.
+                if section ~= nil and section ~= M.lastSection then
+                    M.lastSection = section
+                    pend(section)
+                end
+            else
+                -- Silent, but not unnoticed: the section is where the cursor now is, and
+                -- letting it go stale would announce the crossing on the next move instead.
+                M.lastSection = section or M.lastSection
             end
         end
     end
@@ -7450,6 +9208,12 @@ local function readerTick()
             say(prose, false)
         end
     end
+    -- A budget moves on a panel the cursor never visits, so it has to be noticed rather than
+    -- focused. Queued last, and that ordering is the whole point: the row that changed is the
+    -- answer to "what did I just do", and the pot is the answer to "what have I got left".
+    -- Said the other way round - which is how it was first built - the number arrives before
+    -- the thing it is about and the player has to hold it until the row catches up.
+    soft(function() return M.budgetTick(widget) end)
     -- No click of our own: in controller mode the game moves the focus itself and plays its
     -- own move and select sounds (§С4). Ours would double them.
     flush()
