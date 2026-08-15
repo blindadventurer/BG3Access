@@ -817,6 +817,11 @@ M.SCREEN_TITLES = {
     CharacterLevelUp = T"Level up",
     CharacterRespec_c = T"Respec",
     CharacterFullRespec_c = T"Full respec",
+    -- The examine sheet has no title text either, and its first string is the first hint in
+    -- the strip along the bottom - so opening it on an object announced «Scrollen», which is
+    -- the name of a button and not of a screen.
+    Examine_c = T"Examine",
+    ExamineSurfaces_c = T"Examine",
     -- The loot panel's first string is the weight readout ("49,1"), which as a title says
     -- nothing about what has just opened in front of the player.
     Container_c = T"Container",
@@ -2260,6 +2265,170 @@ function M.contextTick(ws)
     return true
 end
 
+-- The examine sheet ---------------------------------------------------------------------
+--
+-- The game's own answer to "what is this thing": name, race, health, armour class, abilities,
+-- resistances, features, statuses - a linear sheet, every row of it focusable, which the
+-- player walks with the d-pad like any other screen.
+--
+-- So the layer does not read it: the ordinary reader already does, and it follows the game's
+-- own focus down the sheet. A first attempt gave the sheet a reader of its own, which took
+-- the pass whole and announced what a full-widget scan found - the button hints along the
+-- bottom, the close button, the model toggle - and it read *worse* than the general path it
+-- was standing in front of. That is the lesson worth keeping: a screen the game navigates
+-- properly needs the reader to blend in, not to take over.
+--
+-- What is left here is only what the general path cannot know:
+--   * the sheet's content, so PageUp and PageDown walk hp and resistances rather than the
+--     hints (see M.linesOf);
+--   * what a resistance row means, which is drawn as an icon and exists as words only on
+--     the record behind the row.
+M.EXAMINE_WIDGETS = { Examine_c = true, ExamineSurfaces_c = true }
+
+-- The parts of the sheet that are not the sheet: the controller hint strip along the bottom
+-- and the buttons in it. Named rather than guessed at by position - Larian give them names.
+M.EXAMINE_CHROME = {
+    ControllerHints = true, ToggleModelButton = true, MoreInfoPrompt = true,
+    ToggleTooltips = true,
+}
+
+--- What a resistance row hides behind its text. The damage type is the row's only string;
+--- whether the thing is resistant, immune or vulnerable - and whether that holds against
+--- all of it or splits between magical and non-magical damage - is drawn as an icon, and
+--- the words for it exist only in the row's record: Full, NonMagical and Magical, each
+--- None, Resistant, Immune or Vulnerable (the values the game's own triggers test for).
+--- A value this map has never heard is spoken raw rather than dropped.
+local function resistanceWords(rec)
+    local function word(v)
+        if v == "Resistant" then return T"resistant" end
+        if v == "Immune" then return T"immune" end
+        if v == "Vulnerable" then return T"vulnerable" end
+        -- A state this map has never heard is still a state, and its name said plainly is
+        -- better than dropping it. A bare number is not a name in any language: measured on
+        -- 15.08.2026 a chest's bludgeoning row carried `Full = 255` in all three fields - the
+        -- byte the engine leaves where it has no value - and the row was spoken as «Wucht,
+        -- 255, 255 to non-magical, 255 to magical». So it goes to the log rather than to the
+        -- player: still found, never silently spoken away. (`DamageType = 14` arrives the same
+        -- way, and matters less, because the type is drawn as text and read from the row.)
+        if tonumber(v) ~= nil then
+            _P("[pad] resistance state has no name: " .. tostring(v))
+            return nil
+        end
+        return tostring(v)
+    end
+    local full = tostring(rec.Full or "None")
+    local nm = tostring(rec.NonMagical or "None")
+    local mg = tostring(rec.Magical or "None")
+    -- The halves only say something where they differ from the whole. In every row measured
+    -- they do not: twenty-two resistance rows across a chest and a mind flayer carried Full,
+    -- NonMagical and Magical identical, so the split that exists to tell «resistant to
+    -- non-magical bludgeoning» from plain resistance said the same fact three times -
+    -- «Stich, resistant, resistant to non-magical, resistant to magical». Kept rather than
+    -- removed, because the day a row does split is the day it carries the most.
+    if full ~= "None" then
+        if nm == full then nm = "None" end
+        if mg == full then mg = "None" end
+    end
+    local parts = {}
+    local function add(v, suffix)
+        if v == "None" then return end
+        local w = word(v)
+        if w == nil then return end
+        parts[#parts + 1] = (suffix ~= nil) and (w .. " " .. suffix) or w
+    end
+    add(full, nil)
+    add(nm, T"to non-magical")
+    add(mg, T"to magical")
+    if #parts == 0 then return nil end
+    return table.concat(parts, ", ")
+end
+
+--- What a row of the sheet says beyond its own words, or nil where it says enough.
+---
+--- Only the resistances need this, and they need it badly: the row's single string is the
+--- damage type, and whether the creature resists it, is immune to it or takes more from it
+--- is an icon. The record behind the row is a `VMResistance` and carries the words.
+---
+--- Called from the ordinary reader on the examine screens only, so it costs nothing anywhere
+--- else. `M.dataBehind` through `M`: it is declared further down the file.
+function M.examineExtra(focused)
+    local rec = soft(function() return M.dataBehind(focused) end)
+    if rec == nil or rec.DamageTypeValue == nil then return nil end
+    return resistanceWords(rec)
+end
+
+--- What the sheet says about the thing itself: its name, its quality, its description.
+---
+--- The half of an examine sheet that no walk in this file could reach, and the reason a pod
+--- read as one word and then silence. The stats - hit points, the resistance rows - are
+--- ordinary focusable widgets and the reader already follows the game down them. The rest of
+--- the sheet is an `ItemTooltip`, and a tooltip in this engine hangs its body *inside* an
+--- `ls.LSNineSliceImage`. That class is in `A.NO_TEXT` because everywhere else in the game it
+--- is a thirty-Image decorative frame, so every walk turns back at it and comes home with the
+--- hint strip along the bottom. Measured on 15.08.2026: a scan of the whole screen returned
+--- four strings - «Scrollen», «Mehr Details», «Tooltips (ein)», «Schließen» - on a chest and
+--- on a pod alike, and `screenTitle` fell back to the first of them, which is how a player
+--- pressing down on an object came to be told «Scrollen».
+---
+--- `tooltipLines` is the one walk here that does not turn back, because it anchors on the
+--- `tooltipContent` presenters rather than descending from the root. It is what the pinned
+--- tooltip already uses, and pointed at the sheet it answers the same way: «Knorpelige Truhe.
+--- Robust. Der fleischartige Deckel dieses elastischen Behälters scheint zu erbeben, wenn er
+--- berührt wird.»
+---
+--- A pod really does hold only its name, and that is an answer too - it is what a sighted
+--- player gets from the same screen.
+function M.examineTooltip(node, rows)
+    local lines = soft(function() return M.tooltipLines(node, rows) end)
+    if type(lines) ~= "table" or #lines == 0 then return nil end
+    return table.concat(lines, ". ")
+end
+
+--- The sheet's own content, for the review cursor: everything the panel says, without the
+--- hint strip along the bottom.
+---
+--- The whole widget is the wrong list and this is what the first attempt got wrong. A plain
+--- scan of `Examine_c` opens with the model toggle, the tooltip toggle and the close button
+--- - the three things on the sheet a player never wanted read - and buries the health, the
+--- resistances and the size somewhere after them. So the walk starts at the panel and turns
+--- back at the chrome.
+---
+--- The caps are above the reader's usual ones on purpose: the rows sit deep under templates,
+--- and a walk that turns back early hands over a sheet with no resistances on it and calls
+--- that the answer.
+---
+--- The item block leads, because it is what the player opened the sheet to find out and the
+--- stats are the qualification on it. Unglued - one line per row rather than the sentence the
+--- reader speaks - for the reason `tooltipLines` gives: a cursor that steps over the name, the
+--- quality and the description in one go is a cursor with one position.
+function M.examineLines(node)
+    local panel = M.namedNode(node, "Panel", 8, 1200, true) or node
+    local out, n, seen = {}, 0, {}
+    soft(function() M.examineTooltip(node, out) end)
+    local function rec(o, depth)
+        if o == nil or depth > 40 or n >= 2400 or #out >= 80 then return end
+        local id = tostring(o)
+        if seen[id] then return end
+        seen[id] = true
+        local p = props(o)
+        if p.IsVisible == false then return end
+        if M.EXAMINE_CHROME[str(p.Name)] then return end
+        n = n + 1
+        local cls, label = A.splitToString(A.realType(o))
+        if A.NO_TEXT[cls] then return end
+        for _, s in ipairs(A.strings(p.Text, label)) do
+            if A.looksLikeText(s) then
+                s = s:gsub("^%s+", ""):gsub("%s+$", "")
+                if out[#out] ~= s then out[#out + 1] = s end
+            end
+        end
+        local ch, cn = A.kids(o)
+        for i = 1, cn do rec(ch[i], depth + 1) end
+    end
+    rec(panel, 0)
+    return out
+end
+
 -- The camp panel ---------------------------------------------------------------------
 --
 -- The screen a player meets when they use the bedroll, and the one that stopped a tester dead:
@@ -2822,6 +2991,13 @@ function M.linesOf(a)
     -- gives the headings and the character sheet and not one of the choices.
     if a.node ~= nil and M.LEVELUP_SCREENS ~= nil and M.LEVELUP_SCREENS[str(a.name)] then
         local lines = soft(function() return M.levelUpLines(a.node) end)
+        if lines ~= nil and #lines > 0 then return lines end
+    end
+    -- The examine sheet, where the ordinary capture is not empty but is in the wrong order:
+    -- it opens with the hint strip and the close button and reaches the health somewhere
+    -- after them. See M.examineLines.
+    if a.node ~= nil and M.EXAMINE_WIDGETS[str(a.name)] then
+        local lines = soft(function() return M.examineLines(a.node) end)
         if lines ~= nil and #lines > 0 then return lines end
     end
     -- And the character panel, for the same reason again: its grid of items is 1422 records
@@ -9271,6 +9447,19 @@ local function readerTick()
     -- is still the right one, and only the claim on the keys is being made here.
     if M.ccUp then M.screenUp = true end
 
+    -- The examine sheet claims the review keys the moment it is up, and for the same reason
+    -- as character creation: it is a screen inside a running session, so `nav.me()` answers
+    -- and without this PageUp and PageDown walk the field outside while the player is reading
+    -- what a thing is. Only the claim is made here - the focus is left alone, because the
+    -- ordinary reader following the game down the sheet is exactly what should happen.
+    for i = #ws, 1, -1 do
+        local w = ws[i]
+        if w.visible ~= false and M.EXAMINE_WIDGETS[str(w.name)] then
+            M.screenUp = true
+            break
+        end
+    end
+
     -- Which screens exist and which are up. Cheap, and it is what says whether anything has
     -- happened at all - without it, a screen that keeps no focus would be scanned in full on
     -- every single tick, which is the cost that took the reader down to 1 Hz.
@@ -9721,6 +9910,22 @@ local function readerTick()
     if text == nil then
         focusChain(widget.node)
         text = focusText(focused)
+    end
+    -- On the examine sheet a row can be a damage type whose whole meaning - resistant,
+    -- immune, vulnerable, and to which half of the damage - is drawn as an icon beside it.
+    -- Added to what the row says rather than replacing it: the type itself is already there
+    -- and already in the player's language.
+    if text ~= nil and M.EXAMINE_WIDGETS[str(widget.name)] then
+        local more = soft(function() return M.examineExtra(focused) end)
+        if more ~= nil then text = text .. ", " .. more end
+    -- And where the sheet gives the focus nothing to say at all. On an item the game parks the
+    -- cursor on the `ItemTooltip` and leaves it there - six presses of down moved it not once -
+    -- and that control carries no text at any budget, so following the focus is following
+    -- nothing. What the player asked for is in the tooltip block behind it (see
+    -- M.examineTooltip), and this is the one screen where reading it unprompted is right:
+    -- there is no row coming afterwards to say it instead.
+    elseif text == nil and M.EXAMINE_WIDGETS[str(widget.name)] then
+        text = soft(function() return M.examineTooltip(widget.node) end)
     end
     local key = str(fp.Name) .. "|" .. tostring(dedup or text)
     if key ~= M.lastFocus then
