@@ -1539,6 +1539,11 @@ local function looksLikeText(s)
     -- spinner is a control whose ToString is "[ForceUpdate]", with the text a level below,
     -- so without this every option reads as "[ForceUpdate], <the actual value>".
     if s:find("^%[") and s:find("%]$") then return false end
+    -- The content of a control that has none. A tab strip's placeholder answers
+    -- `ls.LSListBoxItem: nil`, and with the class stripped off it (see splitToString) what is
+    -- left is the word - which is how «Character creation. nil. Herkunft, 1 of 13» reached a
+    -- player nine times over in the speech log. It is not a caption in any language.
+    if s == "nil" or s == "null" then return false end
     -- An unresolved localisation handle: "h403a278dg5a07g4880g8cbfg8f7a32371774". The game
     -- leaves them in the tree beside the resolved string, and the options screen read one out
     -- loud in the middle of a sentence. Thirty-odd characters of hex is never something a
@@ -1671,7 +1676,13 @@ function M.describe(o)
         for i = 1, math.min(#parts, 4) do take[i] = parts[i] end
         return table.concat(take, ", "), cls
     end
-    if type(p.Name) == "string" and p.Name ~= "" then return p.Name, cls end
+    -- The Name is a last resort and a good one where Larian named the thing after what it is
+    -- - ContinueButton, CloseBtn - but it is an internal id and not all of them are words. It
+    -- goes through the same test as any other candidate, which is the step this line was
+    -- missing: `AdornerDecorator` is a Noesis class, it is in LAYOUT_WORDS precisely so it is
+    -- never heard, and it was announced eighteen times anyway because the check above stops at
+    -- the label and this line never made it.
+    if looksLikeText(p.Name) then return p.Name, cls end
     return nil, cls
 end
 
