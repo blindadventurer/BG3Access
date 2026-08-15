@@ -3170,6 +3170,43 @@ end
 --     .field_8_TurnOrder                   its place in the cycle, from 0
 --   GetPickingHelper(1).SelectableObjects  the whole cycle
 
+--- The list the d-pad menu itself is drawn from.
+---
+--- Not the picking helper's `SelectableObjects`, which is everything selectable in range and
+--- was measured at fifteen entries where the menu showed one. `TargetInfo_c` - the bar the
+--- cycler sits in - binds `CurrentPlayer.UIData.InteractableObjects`, and `ActiveSearch_c`
+--- lists the same collection; each item carries `EntityUUID`, `Name`, `IsFocused`. That is
+--- the menu's own answer to "what is in reach", already filtered by the engine.
+---
+--- Nothing is asked for by a guessed name: every step checks `GetAllProperties` first, since
+--- a miss on `GetProperty` throws and costs 150x (§E5).
+local function step(o, name)
+    if type(o) ~= "userdata" then return nil end
+    local p = A.props(o)
+    if p[name] == nil then return nil end
+    local live = soft(function() return o:GetProperty(name) end)
+    if type(live) == "userdata" then return live end
+    return nil
+end
+
+function M.interactCycle()
+    local pad = _G.Pad
+    if pad == nil then return nil, 0 end
+    local ws = pad.findWidgets()
+    for i = #ws, 1, -1 do
+        local w = ws[i]
+        local dc = A.props(w.node).DataContext
+        local player = step(dc, "CurrentPlayer")
+        local ui = player ~= nil and step(player, "UIData") or nil
+        local list = ui ~= nil and step(ui, "InteractableObjects") or nil
+        if list ~= nil then
+            local n = tonumber(soft(function() return #list end)) or 0
+            if n > 0 then return list, n end
+        end
+    end
+    return nil, 0
+end
+
 function M.target()
     local ph = soft(Ext.ClientUI.GetPickingHelper, 1)
     if ph == nil then return nil end
@@ -3181,6 +3218,37 @@ function M.target()
     local out = { entity = e, name = nameOf(e) }
     out.index = tonumber(soft(function() return sel.field_8_TurnOrder end))
     out.total = tonumber(soft(function() return #ph.SelectableObjects end))
+
+    -- Out of combat the selection carries no field_8_TurnOrder: stepping through the
+    -- interactables nearby, the game numbers nothing. But "which of how many" is exactly
+    -- what a player pressing left and right cannot otherwise learn - including, with one
+    -- thing standing there, that there is only the one.
+    --
+    -- Numbered against the d-pad menu's own list, not the picking helper's.
+    -- `SelectableObjects` is everything selectable in range - measured, fifteen entries
+    -- against the menu's one - and counting the cycle by it said "1 of 15" over a single
+    -- capsule. The list the menu is drawn from is `CurrentPlayer.UIData.InteractableObjects`
+    -- on TargetInfo_c's model, and each of its items carries `EntityUUID`, which is the
+    -- match. Found nothing to match - the list gone, the uuid missing - means no number
+    -- rather than a wrong one.
+    if out.index == nil then
+        local list, n = M.interactCycle()
+        if list ~= nil and n > 0 then
+            out.total = n
+            local myU = tostring(soft(function() return e.Uuid.EntityUuid end) or ""):lower()
+            for i = 1, n do
+                local it = soft(function() return list[i] end)
+                if it ~= nil then
+                    local ip = A.props(it)
+                    local u = tostring(ip.EntityUUID or ""):lower()
+                    if myU ~= "" and u == myU then
+                        out.index = i - 1
+                        break
+                    end
+                end
+            end
+        end
+    end
     out.hp, out.max = healthOf(e)
     out.party = soft(function() return e.PartyMember end) ~= nil
 
@@ -3216,7 +3284,9 @@ local function targetPhrase(t)
     -- that turns anyone, so "на десять" is a word and a half of listening that changes nothing
     -- the player can do. The distance is what decides whether a target is reachable.
     if t.dist then bits[#bits + 1] = string.format(T"%.0f m", t.dist) end
-    if t.index ~= nil and t.total ~= nil and t.total > 1 then
+    -- Said for a cycle of one as well: "1 of 1" is how a player learns there is nothing
+    -- else in reach without stepping the pad into silence to find out.
+    if t.index ~= nil and t.total ~= nil and t.total > 0 then
         bits[#bits + 1] = (t.index + 1) .. T" of " .. t.total
     end
     return table.concat(bits, ", ")
@@ -3251,6 +3321,14 @@ function M.targetTick()
     if t.name == nil then return false end
     say(targetPhrase(t))
     return true
+end
+
+--- Forget the last announcement, so the next pass speaks even an unchanged target.
+--- For the pass after a cycle press: with one thing in reach the cycle lands where it
+--- stood, targetTick sees nothing new, and the press was answered with silence - which a
+--- listener cannot tell from a dead key. The press deserves the same answer again.
+function M.targetNudge()
+    M.lastTarget = nil
 end
 
 function M.targetSay()

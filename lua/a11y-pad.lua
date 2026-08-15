@@ -105,6 +105,7 @@ M.speakPad = false      -- learning mode: name every button as it is pressed
 M.unknown = {}
 M.queue = {}
 M.held = {}
+M.cycleNudge = nil
 
 local function describeEvent(e)
     local rec = {}
@@ -292,6 +293,14 @@ local function onPad(eventName)
             if name ~= "?" then
                 if down == true then M.held[name] = true
                 elseif down == false then M.held[name] = nil end
+            end
+            -- The cycle keys, remembered for the reader's next pass. A press that lands
+            -- the cycle where it already stood changes nothing targetTick can see, so it
+            -- was answered with silence. Only remembered here - the guard on who owns the
+            -- d-pad this moment lives in the reader, because inside an input handler the
+            -- reads it would need are degraded (§9 rule 2).
+            if down == true and (name == "DPadLeft" or name == "DPadRight") then
+                M.cycleNudge = M.ticks
             end
         end
         -- Any pad traffic at all, button or stick, as a tick number. A release is processed by
@@ -9006,6 +9015,18 @@ local function readerTick()
         -- The world list, kept true as the player walks through it rather than as of the last
         -- key they pressed. Silent: it rebuilds, it never speaks.
         if M.ticks % 15 == 0 then soft(function() nav.scanTick() end) end
+        -- A cycle press that landed where it stood still deserves its answer (see onPad).
+        -- Honoured only while the world owns the d-pad - on a context menu, a wheel, an
+        -- examine sheet or a box the same keys are the screen's navigation - and only
+        -- fresh, so a press remembered from under a screen does not speak after it closes.
+        if M.cycleNudge ~= nil then
+            local fresh = (M.ticks - M.cycleNudge) <= 2 * M.period
+            M.cycleNudge = nil
+            if fresh and not M.ctxOpen and M.modalKey == nil
+               and M.radialKey == nil and M.lastTip == nil then
+                soft(function() nav.targetNudge() end)
+            end
+        end
         local saidTarget = soft(function() return nav.targetTick() end)
         -- What the game writes under the world cursor, for the same reason: the player is
         -- aiming in order to hear where the aim landed, and the game has already worked out
