@@ -148,10 +148,32 @@ end
 local ITEM_TYPES = { "LSButton", "LSMenuButton", "LSListBoxItem", "LSCheckBox",
                      "LSComboBox", "LSRadioButton", "LSSlider" }
 
+-- Declared here and filled in further down, where the reason for every entry in it is
+-- written. `splitToString` needs to tell a class name from a caption, and the table that
+-- already knows is the one `looksLikeText` uses.
+local LAYOUT_WORDS
+
 --- ToString() gives "ls.LSButton: Продолжить" — class and label in one call (E4).
+---
+--- Nested, sometimes, and one level of stripping is not enough. A resistance row on the
+--- examine sheet answers `ContentControl: ContentControl: Stich` - the row's content is
+--- another control whose content is the string - so the label came back as
+--- «ContentControl: Stich». Measured on 15.08.2026: it was spoken («ContentControl: Stich,
+--- resistant») and it went into the review cursor beside the clean «Stich», which is why a
+--- chest with six resistances handed over fourteen lines.
+---
+--- So the strip repeats while what is left still opens with a class name. A caption that
+--- happens to carry a colon is not one - «Trefferpunkte: 50» keeps its head - because the
+--- test is the class table and the `ls.` prefix, not the punctuation.
 local function splitToString(s)
     local cls, label = s:match("^([%w%.%_]+):%s*(.*)$")
     if cls == nil then return s, nil end
+    while label ~= nil and label ~= "" do
+        local head, rest = label:match("^([%w%.%_]+):%s*(.*)$")
+        if head == nil then break end
+        if not ((LAYOUT_WORDS and LAYOUT_WORDS[head]) or head:find("^ls%.")) then break end
+        label = rest
+    end
     if label == "" then label = nil end
     return cls, label
 end
@@ -1488,7 +1510,7 @@ M.undescribed = 0
 -- whatever it holds, not text: a focused panel reads as "ContentControl: Grid". Taking
 -- that as a label makes the layer announce layout structure instead of the screen, so
 -- these tokens are never treated as text.
-local LAYOUT_WORDS = {
+LAYOUT_WORDS = {
     Grid = true, Border = true, StackPanel = true, Canvas = true, Panel = true,
     DockPanel = true, WrapPanel = true, UniformGrid = true, Viewbox = true,
     ContentPresenter = true, ContentControl = true, ItemsPresenter = true,
