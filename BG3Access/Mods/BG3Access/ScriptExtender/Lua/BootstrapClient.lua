@@ -107,6 +107,10 @@ end
 local function report(state, extra)
     local out = {
         state = state,
+        speech = soft(function()
+            local state, backend, err, pending = Ext.Speech.GetStatus()
+            return { state = state, backend = backend, error = err, pending = pending }
+        end),
         modules = extra and extra.modules or nil,
         error = extra and extra.error or nil,
         -- Which language the layer decided on, and what the game said. The first question a
@@ -167,11 +171,24 @@ local function loadAll()
     return true
 end
 
+local speechWatch, speechTicks, speechLast
 local function stopLayer()
+    if speechWatch then
+        soft(function() Ext.Events.Tick:Unsubscribe(speechWatch) end)
+        speechWatch = nil
+    end
     if G.Pad ~= nil and G.Pad.stop ~= nil then pcall(G.Pad.stop) end
+    if Ext.Speech then soft(Ext.Speech.Stop) end
 end
 
 local function startLayer()
+    if not Ext.Speech or not Ext.Speech.Speak then
+        local err = "Native speech is unavailable: install the BG3Access SE build."
+        Ext.Utils.PrintError("[a11y] " .. err)
+        report("speech-missing", { modules = sources, error = err })
+        return false
+    end
+    Ext.Speech.Refresh()
     if G.Pad == nil or G.Pad.start == nil then return false end
     local ok, err = pcall(G.Pad.start)
     if not ok then
@@ -181,6 +198,21 @@ local function startLayer()
     end
     P("layer running")
     report("running", { modules = sources })
+    if not speechWatch then
+        speechTicks, speechLast = 0, nil
+        speechWatch = Ext.Events.Tick:Subscribe(function()
+            speechTicks = speechTicks + 1
+            if speechTicks % 60 ~= 0 then return end
+            local state, backend, err = Ext.Speech.GetStatus()
+            local signature = state .. "|" .. backend .. "|" .. err
+            if signature ~= speechLast then
+                speechLast = signature
+                if state == "error" then Ext.Utils.PrintError("[a11y] speech: " .. err)
+                else P("speech %s (%s)", state, backend) end
+                report("running", { modules = sources })
+            end
+        end)
+    end
     -- Said out loud on purpose: after a save load the client state is rebuilt and everything
     -- here runs again, and hearing one short line is how the player knows the layer survived.
     --
@@ -226,6 +258,12 @@ G.A11yBoot = {
     start = startLayer,
     stop  = stopLayer,
     globals = G,
+    speechStatus = function()
+        local state, backend, err, pending = Ext.Speech.GetStatus()
+        P("speech %s, backend %s, pending %d, error %s", state, backend, pending, err)
+        report("running", { modules = sources })
+        return state, backend, err, pending
+    end,
 
     -- The dev-only modules (a11y-mouse, a11y-model) are not part of the layer and are loaded
     -- on demand. They take their dependencies out of `_G`, which inside a mod is this table

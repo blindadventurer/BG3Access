@@ -1,0 +1,24 @@
+cmake_minimum_required(VERSION 3.24)
+project(BG3AccessSpeechTests LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+get_filename_component(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(CLIENT "${ROOT}/external/bg3se/BG3Extender/Extender/Client")
+add_executable(speech-tests speech-tests.cpp "${CLIENT}/Speech.cpp")
+target_include_directories(speech-tests PRIVATE "${CLIENT}"
+    "${ROOT}/external/prism/include" "${ROOT}/build/native/prism/generated/include")
+target_link_libraries(speech-tests PRIVATE ole32)
+enable_testing()
+add_test(NAME speech-missing-library COMMAND speech-tests missing)
+set_tests_properties(speech-missing-library PROPERTIES TIMEOUT 15)
+
+# Compile the same Lua dialect used by SE for parser and adapter checks.
+file(GLOB LUA_SOURCES "${ROOT}/external/bg3se/External/lua/src/*.c")
+list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac|ltests)\\.c$")
+set_source_files_properties(${LUA_SOURCES} PROPERTIES LANGUAGE CXX)
+add_executable(lua-check ${LUA_SOURCES} lua-host.cpp)
+target_include_directories(lua-check PRIVATE "${ROOT}/external/bg3se/External/lua/src")
+target_compile_definitions(lua-check PRIVATE LUA_USE_WINDOWS)
+add_test(NAME speech-lua-adapter COMMAND lua-check
+    "${ROOT}/tests/speech-adapter.lua" "${ROOT}")
+set_tests_properties(speech-lua-adapter PROPERTIES TIMEOUT 15)

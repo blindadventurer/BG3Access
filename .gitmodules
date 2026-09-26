@@ -1,0 +1,7 @@
+[submodule "bg3se"]
+	path = external/bg3se
+	url = https://github.com/Norbyte/bg3se.git
+	branch = main
+[submodule "prism"]
+	path = external/prism
+	url = https://github.com/ethindp/prism.git

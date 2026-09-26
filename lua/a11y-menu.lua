@@ -4,8 +4,7 @@
 -- Script Extender folder and runs one console line:
 --     A11y = load(Ext.IO.LoadFile("A11y/a11y-menu.lua"))()
 --
--- Speech leaves through the file bridge measured in probe E6 (0.49 ms median write)
--- and is voiced by tools/speak.ps1 via prism.dll -> NVDA.
+-- Speech is queued through our SE fork's Ext.Speech API and voiced by native Prism.
 --
 -- Rules carried over from the §9 experiments:
 --   * never GetProperty() a guessed name — a miss throws and logs, 150x the cost (E5)
@@ -68,16 +67,22 @@ function M.write(name, data)
     _P("[a11y] wrote " .. name .. ".json")
 end
 
--- speech bridge ---------------------------------------------------------------
+-- native speech ---------------------------------------------------------------
 
 M.seq = 0
 
---- Hand one utterance to the companion. interrupt=false queues behind current speech.
+--- Queue an utterance in native Prism. interrupt=false preserves queued speech.
 function M.say(text, interrupt)
     if type(text) ~= "string" or text == "" then return nil end
+    if not Ext.Speech or not Ext.Speech.Speak then
+        if not M.speechMissing then
+            M.speechMissing = true
+            Ext.Utils.PrintError("[a11y] Native speech is unavailable: install the BG3Access SE build.")
+        end
+        return nil
+    end
+    if soft(Ext.Speech.Speak, text, interrupt ~= false) ~= true then return nil end
     M.seq = M.seq + 1
-    local flag = (interrupt == false) and "0" or "1"
-    soft(Ext.IO.SaveFile, M.DIR .. "speech.txt", M.seq .. "|" .. flag .. "|" .. text)
     return M.seq
 end
 

@@ -1,12 +1,31 @@
 # BG3Access
 
-A screen-reader accessibility layer for **Baldur's Gate 3**, built as Script Extender
-Lua: it constructs its own navigable tree over the game's live UI and world state and
-speaks it through NVDA/JAWS, instead of trying to make the game's Noesis UI accessible.
+A screen-reader accessibility layer for **Baldur's Gate 3**, using a Script Extender
+fork and Lua readers for the game's live UI and gameplay state. Native Prism speech
+runs inside the game through the client-only `Ext.Speech` API.
 
-The architecture it implements is written down separately in
-[graph-a11y-spec.md](graph-a11y-spec.md) — engine-neutral, and derived from two shipped
-mods (Pathfinder: WotR, Rogue Trader).
+## Native development build
+
+This working tree requires our custom SE runtime. With Just installed:
+
+```powershell
+just setup    # first build: submodules and native dependencies
+just build    # SE, Prism, and the Lua pak
+just test
+just install  # rebuild and install; close BG3 first
+just status
+```
+
+Run `just` to list all recipes. Paths can be set in an ignored `.env` (see
+[env.example](env.example)); BG3 is detected automatically and Divine defaults to
+`~/.local/bin/lslib/Tools/Divine.exe`.
+
+Close BG3 before installing. The native installer uses the existing SE `DWrite.dll`
+loader, selects our local runtime, and retires the legacy speech autostart. A fresh
+game without a user profile uses `Data\Mods\GustavX\ScriptExtender`; a normal profile
+can use the enabled `.pak`. See [native development](docs/native-development.md) for
+the API, checks, and rollback. The release instructions below describe older public
+builds that still use the PowerShell companion.
 
 ## Playing it
 
@@ -40,6 +59,8 @@ The rest of this file is about the source.
 | `BG3AccessDiag/` | A separate diagnostic mod (client/server probes) |
 | `probes/` | Console probes run by hand during investigation |
 | `tools/` | PowerShell: build, package, install, hot-reload, console I/O, speech |
+| `external/bg3se/` | Script Extender submodule: upstream development baseline for our fork |
+| `external/prism/` | Prism source submodule, pinned to a release tag |
 | `install.bat`, `uninstall.bat`, `status.bat` | What a player runs — wrappers over `tools/install.ps1` and friends |
 | `PLAYING.md` | The player's guide: requirements, keys, troubleshooting |
 | `bg3-host-port-research.md` | How the five host ports map onto BG3's engine |
@@ -146,6 +167,21 @@ pass `-ExecutionPolicy Bypass`.
 
 ## Development loop
 
+### Native development dependencies
+
+The selected architecture is an SE fork supporting UI and gameplay accessibility, with
+native speech and additional engine bindings. The source dependencies are Git submodules:
+
+```powershell
+git submodule update --init -- external/bg3se external/prism
+```
+
+SE follows upstream `main` (upstream has no `master` branch). Prism is pinned to `v0.18.2`.
+Both exact commits are recorded by this repository. See
+[Native development setup](docs/native-development.md) for the dependency layout and scope.
+
+### Existing Lua development loop
+
 ```powershell
 powershell -File tools\push-lua.ps1                    # push every module + reload
 powershell -File tools\push-lua.ps1 -Name a11y-pad     # push one
@@ -158,10 +194,15 @@ re-read it — no repack, no restart.
 
 Nothing here needs it, and it is written down because getting it wrong takes the layer with it.
 
-Native BG3 plugins are DLLs injected into the game process. The usual loader for them,
-kassent's Native Mod Loader, is a `DWrite.dll` proxy — and so is the Script Extender this layer
-depends on. Two of those in `bin\` is the known conflict: one of them does not load, and the
-workarounds all end with the extender half-broken.
+Native BG3 plugins are DLLs loaded into the game process. BG3's
+[Native Mod Loader](https://www.nexusmods.com/baldursgate3/mods/944) uses a `bink2w64.dll`
+proxy and loads plugins from `bin\NativeMods\`. Script Extender uses `DWrite.dll`.
+These loaders use different proxy filenames and can coexist; individual plugin compatibility
+still needs testing. The previous claim here that both require `DWrite.dll` was incorrect.
+
+See [Native speech investigation](docs/native-speech-investigation.md) for the reference
+checkouts and the standalone bridge option that was investigated before selecting an SE
+fork. The following dated observations concern an earlier deployment using a different loader.
 
 [Yet Another BG3 Native Mod Loader](https://github.com/MolotovCherry/Yet-Another-BG3-Mod-Loader)
 does not proxy anything — it injects from outside — so it and the extender coexist. Measured on
@@ -213,8 +254,8 @@ solved one — see Install: Patch 8 does take them, this layer ships as one, and
   Only `build-mod.ps1 -Pak` needs it. Use this build, not the one bundled with Vortex:
   the Vortex one writes an LSPK v16 package and BG3 reads v18, failing silently.
 
-`tools/prism.dll` (the speech bridge that talks to NVDA/JAWS) *is* tracked, since
-`tools\speak.ps1` will not run without it.
+`tools/prism.dll` and `tools/speak.ps1` belong to the legacy companion. Native builds
+use `build/native/prism/prism.dll`, compiled from `external/prism` v0.18.2.
 
 ## License
 

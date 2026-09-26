@@ -165,7 +165,25 @@ if (Test-Path $boot) {
     Line "bootstrap" $false "no boot.json - the client bootstrap never ran"
 }
 
-# 4. speech companion
+# Native installations use the worker status reported by the client bootstrap.
+$nativeConfig = if ($GameDir) { Join-Path $GameDir 'bin\ScriptExtenderUpdaterConfig.json' } else { $null }
+$native = $false
+if ($nativeConfig -and (Test-Path $nativeConfig)) {
+    try { $native = (Get-Content $nativeConfig -Raw | ConvertFrom-Json).DebugLoadSE -eq $true } catch { }
+}
+if ($native) {
+    $nativeFiles = (Test-Path (Join-Path $GameDir 'bin\BG3ScriptExtender.dll')) -and
+                   (Test-Path (Join-Path $GameDir 'bin\prism.dll'))
+    Line "native speech files" $nativeFiles "BG3ScriptExtender.dll and prism.dll in bin"
+    if ($b -and $b.speech -and -not $stale -and $game) {
+        Line "native speech" ($b.speech.state -eq 'ready') ("state=$($b.speech.state) backend=$($b.speech.backend) error=$($b.speech.error)")
+    } else {
+        Write-Host 'Native speech: no current game report yet. The PowerShell speech companion is not required.'
+    }
+    return
+}
+
+# 4. legacy speech companion
 # Matched on the shape of a launcher's command line, not on the two words appearing anywhere in
 # it - see install-speech-service.ps1, where the same expression decides whether to start one.
 # A status page that says "running" because it found itself is worse than no status page.

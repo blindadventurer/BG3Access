@@ -1,0 +1,74 @@
+# BG3Access — native SE / Prism and Lua mod development.
+set windows-shell := ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
+set dotenv-load
+
+# Override in .env or per invocation: just game_path="D:/.../Baldurs Gate 3" install
+# Empty game_path lets tools/find-game.ps1 locate the Steam or GOG installation.
+game_path := env_var_or_default("BG3_DIR", "")
+divine_path := env_var_or_default("BG3ACCESS_DIVINE", env_var("USERPROFILE") / ".local/bin/lslib/Tools/Divine.exe")
+install_mode := "Auto"
+export BG3_DIR := game_path
+export BG3ACCESS_DIVINE := divine_path
+export BG3ACCESS_INSTALL_MODE := install_mode
+
+_default:
+    @just --list --unsorted
+
+# Initialize submodules and build SE dependencies plus Prism (first build).
+setup:
+    git submodule update --init -- external/bg3se external/prism
+    @& ./tools/build-native.ps1 -SetupOnly
+
+# Build the custom SE runtime, Prism, and the Lua pak without installing.
+build: build-native pak
+
+# Rebuild SE and Prism using prepared dependencies.
+build-native: _prepared
+    @& ./tools/build-native.ps1 -SkipSetup
+
+# Package Lua into dist/BG3Access.pak (LSLib required).
+pak:
+    @& ./tools/build-mod.ps1 -Pak -NoGraft -Divine $env:BG3ACCESS_DIVINE
+
+# Configure the native speech and Lua adapter test build.
+configure: _prepared
+    @$ErrorActionPreference = 'Stop'; . ./tools/native-env.ps1; cmake -S tests/native -B build/native/tests -G Ninja -DCMAKE_BUILD_TYPE=Release; exit $LASTEXITCODE
+
+# Build and run the speech tests; no game or screen reader required.
+test: configure
+    @$ErrorActionPreference = 'Stop'; . ./tools/native-env.ps1; cmake --build build/native/tests --parallel 4; exit $LASTEXITCODE
+    ctest --test-dir build/native/tests --output-on-failure
+
+# Check Prism backend selection and shutdown without sending an utterance.
+smoke: test
+    @$ErrorActionPreference = 'Stop'; \
+      New-Item -ItemType Directory -Force build/native/backend-check | Out-Null; \
+      Copy-Item -LiteralPath build/native/tests/speech-tests.exe -Destination build/native/backend-check/speech-tests.exe -Force; \
+      Copy-Item -LiteralPath build/native/prism/prism.dll -Destination build/native/backend-check/prism.dll -Force; \
+      & ./build/native/backend-check/speech-tests.exe backend; exit $LASTEXITCODE
+
+# Build and install native speech and Lua; requires BG3 to be closed.
+install: _closed build
+    @& ./tools/install-native.ps1 -Mode $env:BG3ACCESS_INSTALL_MODE
+
+# Report the installed runtime, mod, controller, and bootstrap state.
+status:
+    @& ./tools/mod-status.ps1
+
+# Copy all Lua modules and reload the layer in a running game.
+push:
+    @& ./tools/push-lua.ps1
+
+# Show the most recent client bootstrap report, including native speech status.
+boot:
+    @$path = Join-Path $env:LOCALAPPDATA "Larian Studios\Baldur's Gate 3\Script Extender\A11y\boot.json"; \
+      if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path } else { Write-Host 'No bootstrap report yet.' }
+
+[private]
+_prepared:
+    @foreach ($path in @('external/bg3se/External/protobuf-build/Release/protobuf-with-deps.lib', 'external/bg3se/External/lua/src/lua.h', 'build/native/prism/generated/include/prism_version.h', 'build/native/prism/prism.dll')) { \
+      if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path. Run 'just setup' first." } }
+
+[private]
+_closed:
+    @if (Get-Process bg3, bg3_dx11 -ErrorAction SilentlyContinue) { throw 'Close BG3 before installing.' }

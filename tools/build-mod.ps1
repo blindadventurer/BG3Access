@@ -101,8 +101,6 @@ if ($Pak) {
         Write-Error "divine.exe not found - pass -Divine <path> (it ships with LSLib, Vortex and the BG3 Modder's Multitool)"
     }
 
-    New-Item -ItemType Directory -Force $modsDir | Out-Null
-
     # Pack one module tree and refuse to ship anything the game is known to ignore.
     #
     # Two silent invisibilities are checked here, because both cost this project weeks and
@@ -175,6 +173,7 @@ if ($Pak) {
 # freshly built pak to install, and installing a stale one is how a fixed bug comes back.
 if ($InstallPak) {
     if (-not $Pak) { Write-Error "-InstallPak needs -Pak: nothing was built to install" }
+    New-Item -ItemType Directory -Force $modsDir | Out-Null
     & (Join-Path $PSScriptRoot "graft-mod.ps1") -GameDir $GameDir -Uninstall
     Copy-Item $pakPath (Join-Path $modsDir "BG3Access.pak") -Force
     Write-Host "installed -> $(Join-Path $modsDir 'BG3Access.pak')  (graft removed)"
