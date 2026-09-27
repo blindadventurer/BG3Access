@@ -30,11 +30,11 @@ build-native: _prepared
 pak:
     @& ./tools/build-mod.ps1 -Pak -NoGraft -Divine $env:BG3ACCESS_DIVINE
 
-# Configure the native speech and Lua adapter test build.
+# Configure the native speech, Lua adapter, and graph kernel tests.
 configure: _prepared
     @$ErrorActionPreference = 'Stop'; . ./tools/native-env.ps1; cmake -S tests/native -B build/native/tests -G Ninja -DCMAKE_BUILD_TYPE=Release; exit $LASTEXITCODE
 
-# Build and run the speech tests; no game or screen reader required.
+# Build and run the tests; no game or screen reader required.
 test: configure
     @$ErrorActionPreference = 'Stop'; . ./tools/native-env.ps1; cmake --build build/native/tests --parallel 4; exit $LASTEXITCODE
     ctest --test-dir build/native/tests --output-on-failure
@@ -47,9 +47,18 @@ smoke: test
       Copy-Item -LiteralPath build/native/prism/prism.dll -Destination build/native/backend-check/prism.dll -Force; \
       & ./build/native/backend-check/speech-tests.exe backend; exit $LASTEXITCODE
 
-# Build and install native speech and Lua; requires BG3 to be closed.
+# Build and install native speech, the bootstrap, and loose Lua; close BG3 first.
 install: _closed build
     @& ./tools/install-native.ps1 -Mode $env:BG3ACCESS_INSTALL_MODE
+
+# Launch the Steam installation with Larian Launcher skipped.
+run:
+    @$ErrorActionPreference = 'Stop'; \
+      $steam = (Get-Process steam -ErrorAction SilentlyContinue | Select-Object -First 1).Path; \
+      if (-not $steam) { $steam = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -Name SteamExe -ErrorAction SilentlyContinue).SteamExe }; \
+      if (-not $steam) { $steam = Join-Path ${env:ProgramFiles(x86)} 'Steam\steam.exe' }; \
+      if (-not (Test-Path -LiteralPath $steam -PathType Leaf)) { throw 'Steam was not found. Start Steam and try again.' }; \
+      Start-Process -FilePath $steam -ArgumentList @('-applaunch', '1086940', '--skip-launcher')
 
 # Report the installed runtime, mod, controller, and bootstrap state.
 status:

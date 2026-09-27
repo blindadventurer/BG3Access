@@ -4,6 +4,13 @@ A screen-reader accessibility layer for **Baldur's Gate 3**, using a Script Exte
 fork and Lua readers for the game's live UI and gameplay state. Native Prism speech
 runs inside the game through the client-only `Ext.Speech` API.
 
+The next milestone uses a [Lua graph core with a native SE host](docs/graph-kernel.md)
+for keyboard accessibility, starting with the main menu and settings. The first
+host/navigator integration builds and passes offline tests. Sounds and tab
+navigation are confirmed working in DX11, along with scrolling beyond the initial
+rows and resolved Video values. The Keyboard identity fix passes a read-only live
+snapshot; navigation and activation await user testing. Complete settings coverage remains unfinished.
+
 ## Native development build
 
 This working tree requires our custom SE runtime. With Just installed:
@@ -26,6 +33,11 @@ game without a user profile uses `Data\Mods\GustavX\ScriptExtender`; a normal pr
 can use the enabled `.pak`. See [native development](docs/native-development.md) for
 the API, checks, and rollback. The release instructions below describe older public
 builds that still use the PowerShell companion.
+
+Installation always copies all Lua modules as loose files to
+`%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Script Extender\A11y`.
+The bootstrap loads these first. Use `just push` to update Lua and reload the layer
+while the game is running; native DLL or bootstrap changes require a restart.
 
 ## Playing it
 

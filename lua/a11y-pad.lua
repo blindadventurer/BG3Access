@@ -456,6 +456,7 @@ local EDIT_KEYS = { HOME = true, END = true, DELETE = true, DEL = true }
 M.editing = false
 
 local function onKey(e)
+    if _G.GraphUI and _G.GraphUI.owns() then return end
     local k = keyName(e)
     if k == nil then return end
 
@@ -8901,6 +8902,17 @@ end
 --- and the text only changes when the screen does - so it is gathered once on arrival and
 --- reused, while the tick itself walks the widget list and one focus chain.
 local function readerTick()
+    if _G.GraphUI and _G.GraphUI.owns() then
+        M.queue, M.pending = {}, {}
+        M.graphOwned = true
+        return
+    elseif M.graphOwned then
+        -- A screen owned by the graph must not leave stale speech suppression or
+        -- pending legacy actions behind when control returns to this reader.
+        M.graphOwned = nil
+        M.lastSaid, M.lastScreen, M.lastFocus, M.modalKey = nil, nil, nil, nil
+        M.pending = {}
+    end
     drain()
     M.ticks = M.ticks + 1
     if M.ticks % 30 == 0 then watchMode() end

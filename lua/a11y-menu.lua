@@ -70,6 +70,16 @@ end
 -- native speech ---------------------------------------------------------------
 
 M.seq = 0
+M.speechRequests = 0
+
+local function logSpeech(text, interrupt, accepted, err)
+    M.speechRequests = M.speechRequests + 1
+    local escaped = text:gsub("\\", "\\\\"):gsub("\r", "\\r"):gsub("\n", "\\n"):gsub('"', '\\"')
+    local time = soft(Ext.Utils.MonotonicTime) or 0
+    soft(Ext.Utils.Print, string.format('[speech] t=%s request=%d accepted=%s interrupt=%s text="%s"%s',
+        tostring(time), M.speechRequests, tostring(accepted), tostring(interrupt), escaped,
+        err and (" error=" .. tostring(err):gsub("[\r\n]", " ")) or ""))
+end
 
 --- Queue an utterance in native Prism. interrupt=false preserves queued speech.
 function M.say(text, interrupt)
@@ -79,9 +89,13 @@ function M.say(text, interrupt)
             M.speechMissing = true
             Ext.Utils.PrintError("[a11y] Native speech is unavailable: install the BG3Access SE build.")
         end
+        logSpeech(text, interrupt ~= false, false, "native speech unavailable")
         return nil
     end
-    if soft(Ext.Speech.Speak, text, interrupt ~= false) ~= true then return nil end
+    local result = try(Ext.Speech.Speak, text, interrupt ~= false)
+    local accepted = result.ok and result.value == true
+    logSpeech(text, interrupt ~= false, accepted, result.error)
+    if not accepted then return nil end
     M.seq = M.seq + 1
     return M.seq
 end

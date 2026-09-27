@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(BG3AccessSpeechTests LANGUAGES C CXX)
+project(BG3AccessTests LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 get_filename_component(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -22,3 +22,15 @@ target_compile_definitions(lua-check PRIVATE LUA_USE_WINDOWS)
 add_test(NAME speech-lua-adapter COMMAND lua-check
     "${ROOT}/tests/speech-adapter.lua" "${ROOT}")
 set_tests_properties(speech-lua-adapter PROPERTIES TIMEOUT 15)
+
+add_test(NAME graph-kernel COMMAND lua-check
+    "${ROOT}/tests/graph-kernel.lua" "${ROOT}")
+set_tests_properties(graph-kernel PROPERTIES TIMEOUT 15)
+
+add_executable(graph-input-tests graph-input-tests.cpp)
+target_include_directories(graph-input-tests PRIVATE "${CLIENT}")
+add_test(NAME graph-input COMMAND graph-input-tests)
+set_tests_properties(graph-input PROPERTIES TIMEOUT 15)
+
+add_test(NAME graph-ui COMMAND lua-check "${ROOT}/tests/graph-ui.lua" "${ROOT}")
+set_tests_properties(graph-ui PROPERTIES TIMEOUT 15)

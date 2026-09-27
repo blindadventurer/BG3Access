@@ -35,6 +35,9 @@ local ORDER = {
     { name = "a11y-menu",      global = "A11y"      },
     { name = "a11y-nav",       global = "Nav"       },
     { name = "a11y-pad",       global = "Pad"       },
+    { name = "a11y-graph",     global = "GraphCore" },
+    { name = "a11y-graph-host", global = "GraphHost" },
+    { name = "a11y-graph-nav", global = "GraphUI"   },
 }
 
 local ENV = _ENV
@@ -107,6 +110,7 @@ end
 local function report(state, extra)
     local out = {
         state = state,
+        graph = G.GraphUI and G.GraphUI.status(),
         speech = soft(function()
             local state, backend, err, pending = Ext.Speech.GetStatus()
             return { state = state, backend = backend, error = err, pending = pending }
@@ -173,6 +177,7 @@ end
 
 local speechWatch, speechTicks, speechLast
 local function stopLayer()
+    if G.GraphUI then soft(G.GraphUI.stop) end
     if speechWatch then
         soft(function() Ext.Events.Tick:Unsubscribe(speechWatch) end)
         speechWatch = nil
@@ -189,6 +194,10 @@ local function startLayer()
         return false
     end
     Ext.Speech.Refresh()
+    if G.GraphUI then
+        local graphOk, graphError = pcall(G.GraphUI.start)
+        if not graphOk then Ext.Utils.PrintError("[a11y] graph start: " .. tostring(graphError)) end
+    end
     if G.Pad == nil or G.Pad.start == nil then return false end
     local ok, err = pcall(G.Pad.start)
     if not ok then
@@ -263,6 +272,11 @@ G.A11yBoot = {
         P("speech %s, backend %s, pending %d, error %s", state, backend, pending, err)
         report("running", { modules = sources })
         return state, backend, err, pending
+    end,
+    graphStatus = function()
+        local status = G.GraphUI and G.GraphUI.status() or { active = false }
+        P("graph %s", Ext.Json.Stringify(status))
+        return status
     end,
 
     -- The dev-only modules (a11y-mouse, a11y-model) are not part of the layer and are loaded

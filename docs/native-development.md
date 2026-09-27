@@ -3,13 +3,15 @@
 The selected architecture is a maintained Script Extender fork, covering gameplay
 accessibility, graph UI, input, and speech. Native speech is the first integration.
 
-## Next milestone: native graph UI
+## Next milestone: graph UI with a native host
 
-Build the graph UI in C++ inside our SE fork, starting with full main-menu and
-settings coverage and keyboard operation. This is the next implementation step;
-the current Lua readers do not satisfy this milestone.
+Use a Lua graph core and screen recipes, with native services in our SE fork for
+input interception, safe game access, and Prism speech. This decision replaces the
+earlier proposal to put the core and every screen adapter in C++. Start with full
+main-menu and settings coverage and keyboard operation; the current Lua readers
+do not satisfy this milestone.
 
-- A native graph owns focus, navigation, control state, and speech descriptions.
+- The graph owns focus, navigation, control state, and speech descriptions.
 - Main-menu and settings controls expose the game's localized text and actual state.
 - Keyboard activation invokes the corresponding game action. Settings coverage
   includes tabs, toggles, sliders, choices, scrolling, and confirmation dialogs.
@@ -19,6 +21,16 @@ the current Lua readers do not satisfy this milestone.
   cancelling changes, and returning to the main menu.
 
 Gameplay accessibility remains part of the wider SE-fork architecture.
+
+The engine-independent X4 Lua kernel and its conformance suite have been ported to
+`lua/a11y-graph.lua` and `tests/graph-kernel.lua`. The module returns its API without
+writing globals. The bootstrap now loads the graph host and navigator, which use
+the new native `Ext.Graph` API. The first main-menu/settings integration builds
+and passes offline tests. Sounds and tab navigation are now confirmed in DX11.
+Corrections for virtualized settings rows and key-binding labels await a live test. Unmodeled screens,
+text editing, binding capture, and controller input return to the existing reader.
+See [Graph architecture and preparation](graph-kernel.md) for the division of
+responsibilities, provenance, and first integration milestone.
 
 ## Source dependencies
 
@@ -45,7 +57,7 @@ optional `.env` paths (see `env.example`), and a recipe list when running `just`
 | `just setup` | Initialize submodules and build native dependencies and Prism |
 | `just build` | Build SE, Prism, and the Lua pak |
 | `just build-native` / `just pak` | Build only the native side or package only Lua |
-| `just test` | Configure, build, and run the native speech and Lua adapter tests |
+| `just test` | Configure, build, and run speech, Lua adapter, graph kernel, input, and UI tests |
 | `just smoke` | Run tests, then initialize and release a real speech backend without speech |
 | `just install` | Rebuild and install; refuses while BG3 is running |
 | `just status` / `just boot` | Inspect installation status or the latest bootstrap report |
@@ -125,8 +137,15 @@ backup. DeveloperMode and CreateConsole are enabled in SE settings.
 With a Public profile it installs and enables the pak. Without one it uses the existing
 GustavX graft, which can load on the first launch. An existing BG3Access graft keeps
 that mode. `-Mode Pak` switches an owned graft to the pak. Unknown graft contents or
-duplicate loading routes are rejected. Existing loose Lua overrides are updated so
-stale copies cannot restore the file transport.
+duplicate loading routes are rejected.
+
+Every installation creates and updates the complete loose Lua set in
+`%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Script Extender\A11y`. These are the
+active module files, preferred by the bootstrap over the pak/graft fallback, and
+each copy is hash-verified. This includes fresh installs: console reload cannot
+load missing modules from the fallback with `Ext.Require` outside mod startup.
+Use `just push` to copy Lua changes and reload the running layer. Full installation
+still requires closing BG3 because it also replaces the native DLLs and bootstrap.
 
 Only BG3Access's legacy speech task, startup entry, and companion processes are retired.
 The game and NVDA are not launched or stopped. Old companion files are retained.
@@ -151,6 +170,11 @@ missing-library diagnostics, shutdown, and the Lua adapter. The test interpreter
 SE's Lua dialect with inert string-cache/debugger hooks. To check the real backend,
 copy speech-tests.exe and the freshly built prism.dll into a separate directory and
 run `speech-tests.exe backend`. It initializes and releases the backend without speech.
+
+The graph tests include X4's 95 kernel checks, host-boundary enforcement, the
+production native input queue, and 38 simulated UI/navigation checks. All five
+suites passed on 2026-09-26. The SE Game Release build passed with zero errors and
+one reported warning. These checks do not validate graph navigation in BG3.
 
 On 2026-09-26 the x64 Game Release build, tests, LSPK v18 packaging, and standalone NVDA
 backend selection passed. These checks do not confirm game startup, heard speech,

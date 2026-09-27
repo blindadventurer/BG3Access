@@ -77,12 +77,13 @@ if ($Mode -eq 'Pak') {
     }
 }
 
-# Existing development overrides take precedence over packed/grafted files.
+# Install every Lua module as a loose file, including on a fresh installation.
+# The bootstrap prefers these over its packaged/grafted fallback. Console reload
+# cannot use Ext.Require for that fallback, so it needs the complete loose set.
 $loose = Join-Path $appData 'Script Extender\A11y'
-if (Test-Path -LiteralPath $loose) {
-    Get-ChildItem -LiteralPath (Join-Path $root 'lua') -Filter '*.lua' | ForEach-Object {
-        if (Test-Path -LiteralPath (Join-Path $loose $_.Name)) { Copy-Verified $_.FullName (Join-Path $loose $_.Name) }
-    }
+New-Item -ItemType Directory -Force $loose | Out-Null
+Get-ChildItem -LiteralPath (Join-Path $root 'lua') -Filter '*.lua' | ForEach-Object {
+    Copy-Verified $_.FullName (Join-Path $loose $_.Name)
 }
 
 # Retire only this mod's legacy autostart entries; retain old files for rollback.
@@ -100,4 +101,4 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'"
         @($legacyRoots | Where-Object { $command -like ('*' + $_ + '*') }).Count -gt 0
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
-Write-Host "Installed native speech and BG3Access ($Mode). Start BG3 normally; no speech companion is needed."
+Write-Host "Installed native speech and BG3Access ($Mode bootstrap, loose Lua). Start BG3 normally; use 'just push' for Lua updates and reloads."
