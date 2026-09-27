@@ -25,8 +25,9 @@ tabs. The user confirmed sounds and tab navigation working on 2026-09-27; later
 DX11 logs confirm scrolling beyond the initially realized rows and resolved Video
 values. Keyboard identity corrections below pass a read-only live snapshot; full
 keyboard navigation and activation still need a live test. The graph takes eligible main-menu/settings screens while
-keyboard mode is active; the existing reader serves other screens and controller
-input. Full settings coverage remains an unfinished milestone.
+keyboard mode is active. The retained gameplay readers serve explicitly supported
+screens and world events; the generic UI fallback is removed. Full settings
+coverage remains an unfinished milestone.
 
 ## Why this split
 
@@ -296,6 +297,39 @@ restored the layer; file hashes match the workspace. The runtime logs confirm
 `GraphHost:loose`, Keyboard attachment with 196 entries / 97 options / 15 realized
 rows, and the NVDA backend ready. Full Keyboard navigation and binding activation
 still require user confirmation.
+
+## Passive startup speech and gameplay reader scope (2026-09-27)
+
+`lua/a11y-startup.lua` reads only the loading tips and splash prompt. It subscribes
+to client updates and native speech, creates no graph nodes, and never claims
+keys, changes focus, clicks, or dismisses the screen. LoadingScreen is named `root`
+in XAML and identified by `ContextName="LoadingScreen"`. Its `LoadingHints` list
+uses `VisibileHintIndex` (the game's spelling) and each TextBlock's `Tag` to choose
+the displayed tip. Read rendered text to retain translated substitutions, ignore
+progress/debug text, and avoid reading both hints during a crossfade. Short
+settling and duplicate suppression avoid repeated or partially assembled speech.
+
+`SplashScreen.xaml` supplies the localized prompt in `splashContent`. Keyboard
+mode binds `AnyKey`; mouse-down also closes it. Controller mode uses `UIAccept`.
+Each path runs `CloseSplashAnim`, plays `UI_HUD_MainMenu_CloseSpashScreen`, and
+invokes `CustomEvent("OpenMainMenu")` when the animation completes. The game's
+`SkipSplashScreen` option bypasses the prompt. The graph yields to both startup
+widgets, including when MainMenu already exists underneath.
+
+The retained Pad module now allows automatic reading and review keys only for
+its explicit gameplay/model screens or the recognized world HUD. It no longer
+uses arbitrary text counts or focus to select an unknown screen. Unsupported UI
+is silent and keeps its keys; it also blocks queued world actions behind it.
+Dialogue, inventory, combat and navigation handlers remain. Stick cancellation
+of an already ordered walk still works with an unsupported overlay open. The
+automatic controller-device forcing and broad keyboard suppression are removed.
+Shared speech markup cleanup now lives in A11y rather than depending on Pad.
+
+Offline checks cover selected tips, crossfades, prompt changes, no native actions
+or input capture, cancellation on screen exit, graph startup handoff, silent
+unknown UI, and retained gameplay dispatch. Actual startup speech and gameplay
+transitions need user testing; the UI sequence above is from extracted game
+assets, not a newly observed launch.
 
 ## Kernel and host contract
 

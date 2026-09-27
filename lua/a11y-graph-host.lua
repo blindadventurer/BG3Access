@@ -83,6 +83,11 @@ local function current()
     local all = widgets()
     local candidate
     for _, widget in ipairs(all) do
+        -- These screens own their own native input path, including AnyKey on
+        -- the splash. A still-visible menu underneath must not claim it.
+        if widget.name == "LoadingScreen" or widget.name == "SplashScreen" then
+            return nil, "startup screen: " .. widget.name
+        end
         if MENUS[widget.name] or SETTINGS[widget.name] then candidate = widget end
     end
     if not candidate then return nil, "no supported screen" end
@@ -377,7 +382,7 @@ function H.unsubscribe(id) Ext.Events.Tick:Unsubscribe(id) end
 function H.time() return Ext.Utils.MonotonicTime() end
 function H.translate(word) return _G.Lang and _G.Lang.t(word) or word end
 function H.speak(line, interrupt)
-    local clean = _G.Pad and _G.Pad.unmarkup
+    local clean = _G.A11y and _G.A11y.unmarkup
     line = clean and clean(line) or line
     if line and line ~= "" then return _G.A11y.say(line, interrupt) end
 end

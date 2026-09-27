@@ -1,0 +1,152 @@
+-- Passive announcements from LoadingScreen.xaml and SplashScreen.xaml.
+-- No graph nodes, focus changes, commands, or input subscriptions.
+local M = {}
+
+local function read(object, name)
+    if not object then return nil end
+    local found, value = Ext.Graph.Read(object, name)
+    if found then return value end
+end
+
+local function visible(object)
+    local visibility = read(object, "Visibility")
+    return read(object, "IsVisible") ~= false and read(object, "Opacity") ~= 0
+        and visibility ~= "Collapsed" and visibility ~= "Hidden"
+end
+
+local function walk(root, visit, limit, depthLimit)
+    local seen, count = {}, 0
+    local function visitNode(object, depth)
+        if not object or seen[tostring(object)] then return end
+        if count >= limit or depth > depthLimit then error("Startup UI scan limit exceeded") end
+        seen[tostring(object)] = true
+        count = count + 1
+        if not visible(object) or visit(object) then return end
+        for _, child in ipairs(Ext.Graph.Children(object)) do visitNode(child, depth + 1) end
+    end
+    visitNode(root, 0)
+end
+
+local function rendered(object)
+    local value = read(object, "Text")
+    if type(value) ~= "string" or value:match("^ResStr_") or value:match("^ls::") then return nil end
+    if value:match("^h%x%x%x%x%x%x%x%xg") then return nil end
+    return _G.A11y.unmarkup(value)
+end
+
+local function findNamed(root, name)
+    local found
+    walk(root, function(object)
+        if found then return true end
+        if read(object, "Name") == name then found = object; return true end
+    end, 1024, 32)
+    return found
+end
+
+function M.snapshot()
+    if not Ext.Graph then return nil, "absent" end
+    local root = Ext.Graph.GetRoot()
+    if not root then return nil, "absent" end
+    local loading, splash
+    walk(root, function(object)
+        if tostring(object.Type or ""):match("UIWidget$") then
+            local name = read(object, "ContextName")
+            if type(name) ~= "string" or name == "" then name = read(object, "Name") end
+            if name == "LoadingScreen" then loading = object
+            elseif name == "SplashScreen" then splash = object end
+            return true
+        end
+    end, 256, 16)
+
+    -- The loading overlay wins if the underlying splash has already been built.
+    local widget = loading or splash
+    if not widget then return nil, "absent" end
+    local model = read(widget, "DataContext")
+    if loading then
+        local hints = findNamed(widget, "LoadingHints")
+        if not hints then return nil end
+        -- The misspelling is the actual DCLoadingScreen property used by XAML.
+        local selected = read(model, "VisibileHintIndex")
+        local candidates = {}
+        walk(hints, function(object)
+            if tostring(object.Type or "") == "TextBlock" then
+                if selected == nil or read(object, "Tag") == selected then
+                    local value = rendered(object)
+                    if value then candidates[#candidates + 1] = value end
+                end
+                return true
+            end
+        end, 1024, 32)
+        -- During a crossfade, never guess between two visible tips if the
+        -- authoritative index is temporarily unavailable.
+        if #candidates ~= 1 then return nil end
+        return { screen = "LoadingScreen", context = tostring(widget),
+            text = candidates[1], index = selected }
+    end
+
+    if read(read(model, "Data"), "SkipSplashScreen") == true then return nil end
+    local content = findNamed(widget, "splashContent")
+    if not content then return nil end
+    local prompt
+    walk(content, function(object)
+        if prompt then return true end
+        if tostring(object.Type or "") == "TextBlock" then prompt = rendered(object); return true end
+    end, 160, 20)
+    if prompt then return { screen = "SplashScreen", context = tostring(widget), text = prompt } end
+end
+
+function M.new(host)
+    local reader = { lastScan = -math.huge }
+    function reader.tick()
+        local now = host.time()
+        if now - reader.lastScan < 100 then return end
+        reader.lastScan = now
+        local ok, snapshot, reason = pcall(host.snapshot)
+        if not ok then
+            reader.pending = nil
+            if reader.error ~= tostring(snapshot) then host.log(tostring(snapshot)) end
+            reader.error = tostring(snapshot)
+            return
+        end
+        reader.error = nil
+        if not snapshot then
+            reader.pending = nil
+            if reason == "absent" then reader.spoken = nil end
+            return
+        end
+        local key = snapshot.context .. "/" .. snapshot.screen .. "/" .. snapshot.text
+        if key == reader.spoken then reader.pending = nil; return end
+        if reader.pending ~= key then
+            reader.pending, reader.since = key, now
+            return
+        end
+        -- Give generated inline runs and the fade-in a moment to settle. A
+        -- screen that closes before this point must never speak afterward.
+        if now - reader.since < 200 then return end
+        if host.speak(snapshot.text, true) then
+            reader.spoken, reader.pending = key, nil
+            host.trace("screen=" .. snapshot.screen .. " hint=" .. tostring(snapshot.index))
+        end
+    end
+    return reader
+end
+
+local reader, subscription
+function M.start()
+    if subscription then return true end
+    if not Ext.Graph then return false end
+    reader = M.new({
+        snapshot = M.snapshot,
+        time = Ext.Utils.MonotonicTime,
+        speak = function(text, interrupt) return _G.A11y.say(text, interrupt) end,
+        log = function(message) Ext.Utils.PrintError("[startup] " .. message) end,
+        trace = function(message) Ext.Utils.Print("[startup] " .. message) end,
+    })
+    subscription = Ext.Events.Tick:Subscribe(reader.tick)
+    return subscription ~= nil
+end
+function M.stop()
+    if subscription then Ext.Events.Tick:Unsubscribe(subscription) end
+    subscription, reader = nil, nil
+end
+return M

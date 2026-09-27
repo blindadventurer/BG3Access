@@ -35,6 +35,7 @@ local ORDER = {
     { name = "a11y-menu",      global = "A11y"      },
     { name = "a11y-nav",       global = "Nav"       },
     { name = "a11y-pad",       global = "Pad"       },
+    { name = "a11y-startup",   global = "StartupReader" },
     { name = "a11y-graph",     global = "GraphCore" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
@@ -178,6 +179,7 @@ end
 local speechWatch, speechTicks, speechLast
 local function stopLayer()
     if G.GraphUI then soft(G.GraphUI.stop) end
+    if G.StartupReader then soft(G.StartupReader.stop) end
     if speechWatch then
         soft(function() Ext.Events.Tick:Unsubscribe(speechWatch) end)
         speechWatch = nil
@@ -194,6 +196,12 @@ local function startLayer()
         return false
     end
     Ext.Speech.Refresh()
+    if G.StartupReader then
+        local ok, result = pcall(G.StartupReader.start)
+        if not ok or result ~= true then
+            Ext.Utils.PrintError("[a11y] startup reader start: " .. tostring(result))
+        end
+    end
     if G.GraphUI then
         local graphOk, graphError = pcall(G.GraphUI.start)
         if not graphOk then Ext.Utils.PrintError("[a11y] graph start: " .. tostring(graphError)) end

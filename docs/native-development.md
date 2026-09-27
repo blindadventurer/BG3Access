@@ -27,8 +27,10 @@ The engine-independent X4 Lua kernel and its conformance suite have been ported 
 writing globals. The bootstrap now loads the graph host and navigator, which use
 the new native `Ext.Graph` API. The first main-menu/settings integration builds
 and passes offline tests. Sounds and tab navigation are now confirmed in DX11.
-Corrections for virtualized settings rows and key-binding labels await a live test. Unmodeled screens,
-text editing, binding capture, and controller input return to the existing reader.
+The graph yields text editing, binding capture, and unsupported screens to the
+game. The generic UI fallback is removed; retained gameplay readers run only in
+their explicit screen/world contexts. Loading tips and the splash prompt use a
+passive reader that leaves the game's input and closing action intact.
 See [Graph architecture and preparation](graph-kernel.md) for the division of
 responsibilities, provenance, and first integration milestone.
 

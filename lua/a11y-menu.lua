@@ -69,6 +69,15 @@ end
 
 -- native speech ---------------------------------------------------------------
 
+-- Shared by graph and passive readers; keep spoken text independent of Pad.
+function M.unmarkup(s)
+    if type(s) ~= "string" then return nil end
+    s = s:gsub("<[Bb][Rr]%s*/?>", ". "):gsub("<[^<>]->", "")
+    s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    s = s:gsub("%.%.%.", "…"):gsub("%.%s*%.", ".")
+    if s ~= "" then return s end
+end
+
 M.seq = 0
 M.speechRequests = 0
 

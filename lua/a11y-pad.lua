@@ -1,34 +1,9 @@
--- The controller side of the layer: pad input, and reading the screen that is actually up.
+-- Gameplay readers and helpers retained during the graph migration.
+-- Automatic UI reading is restricted to explicit gameplay/model screens and the
+-- recognized world HUD. Unknown screens do not get generic scans or review keys.
+-- The graph handles menus/settings; a11y-startup handles loading tips and splash.
 --
--- Two things force this to exist. The game drops out of controller mode on any keyboard
--- input, Alt+Tab included, so every observation made from outside showed the mouse-mode UI
--- rather than what the tester had on screen (§С4). And the layer's own commands cannot live
--- on the keyboard for the same reason: pressing a key to ask "where am I" would rebuild the
--- interface underneath the question. The pad carries both the game's navigation and ours.
---
--- What a screen is, established by comparing tree outlines with and without a sub-screen up:
--- ls.UIWidget nodes sitting under ContentRoot, one per screen, each with a Name and an
--- IsVisible saying whether it is on display. Opening Load sets MainMenu invisible and adds
--- LoadGame. That is the whole reason the layer used to go quiet on sub-screens - the menu
--- stays in the tree underneath with its own IsFocused still set, and a walk from the root
--- reached that stale focus and the menu's text long before the screen actually on display.
---
--- What a pad run then showed:
---   * in controller mode the screens are a different set of widgets, suffixed _c
---     (MainMenu_c 162 nodes, LoadGame_c 214, Options_c 1087, LobbyBrowser_c 115);
---   * MainMenu_c carries a real Noesis focus and reads perfectly;
---   * Options_c and LoadGame_c carry none at all - the highlight there is not Noesis focus,
---     so a focus watcher can only ever be silent on them;
---   * and the reader cost 50-58 ms per tick against a 16 ms frame, which is what preceded
---     the game falling over. Two full tree walks at 10 Hz, plus SE logging three
---     "Don't know how to fetch property ls.LSButton:TapTime" lines for every button on
---     every GetAllProperties call - 2040 of them in one session.
---
--- So: one scan, of one widget, rate-limited and self-throttling; a review cursor over the
--- text for screens that mark no focus; and every command on a pad chord.
---
---     Pad = load(Ext.IO.LoadFile("A11y/a11y-pad.lua"))()
---     Pad.start()
+-- The module name remains Pad for the existing navigation and diagnostic helpers.
 
 local A = _G.A11y
 if A == nil then
@@ -105,6 +80,7 @@ M.speakPad = false      -- learning mode: name every button as it is pressed
 M.unknown = {}
 M.queue = {}
 M.held = {}
+M.readerInput = false
 
 local function describeEvent(e)
     local rec = {}
@@ -280,6 +256,7 @@ local function onPad(eventName)
             soft(function() onAxis(e) end)
             return
         end
+        if not M.readerInput or (_G.GraphUI and _G.GraphUI.owns()) then return end
         if eventName == "ControllerButtonInput" then
             M.log[#M.log + 1] = { t = now(), button = name, pressed = down }
             if #M.log > 120 then table.remove(M.log, 1) end
@@ -457,25 +434,9 @@ M.editing = false
 
 local function onKey(e)
     if _G.GraphUI and _G.GraphUI.owns() then return end
+    if not M.readerInput then return end
     local k = keyName(e)
     if k == nil then return end
-
-    -- Hold the interface together on the frame it is at risk, not half a second later. This
-    -- runs before the game sees the key, which is the only moment early enough to matter.
-    --
-    -- Removed once, on a measurement that said the flag is never cleared - and put back,
-    -- because the build with it kept the interface through twenty-six device thefts in one
-    -- character creation and the build without it lost the interface to a single arrow key.
-    -- The measurement had two holes: the re-assert counter is zeroed by every hot reload,
-    -- of which that day had dozens, and a fall with the flag true is also what a pad going
-    -- to standby looks like - a different failure wearing the same symptom. This time every
-    -- re-assert is logged the moment it happens.
-    if M.holdMixedInput ~= nil then soft(M.holdMixedInput) end
-    -- A keystroke is the only thing the device hold exists to undo, so it is also the only
-    -- thing that opens the window in which it is allowed to write. Set here and read by the
-    -- reader; nothing is written from inside the input handler, which runs before the game
-    -- has processed the key and so would be putting the device back too early to matter.
-    M.padKeyAt = M.ticks
 
     -- Tracked on both edges, and never suppressed: holding Alt is how BG3 highlights loot.
     if M.ALT_KEYS[k] then
@@ -483,32 +444,7 @@ local function onKey(e)
         return
     end
 
-    -- While the controller interface is up and the cursor is not in a text box, no keyboard
-    -- key reaches the game at all. There is nothing one could do there: the controller
-    -- screens take no keyboard commands, and the one thing a key press does accomplish is
-    -- tearing the whole interface down - the flap is measured (probe 10.08.2026 evening:
-    -- PlayerDevices[1] runs mouse, then -1, then keyboard within three frames of one arrow
-    -- key) and it is decided before anything reactive can answer. The same probe showed the
-    -- other half: a key the layer suppresses causes no flap at all, which is why the layer's
-    -- own five keys never hurt. Everything reactive was tried first and measured wanting: the
-    -- coexistence flag is never cleared (reasserts stood at zero at the moment of loss), and
-    -- the device hold wrote six times while the interface fell anyway.
-    --
-    -- Inside a text box nothing is suppressed - typing needs the keys, and there the game
-    -- accepts them without moving the interface, with the device hold mopping up the field.
-    -- With the interface down, nothing is suppressed either: the keyboard is then the
-    -- player's only way to drive the mouse-and-keyboard screens the game has put up.
-    --
-    -- `M.editing` follows the reader at 5 Hz, so the first letter typed within a fifth of a
-    -- second of focusing a box can still be eaten. The cost of the other order is worse: a
-    -- suppression that trusted a stale `editing` through a screen change would hand the game
-    -- exactly one interface-tearing key.
-    local mute = (M.controllerUi == true) and not M.editing
-
-    if keyPressed(e) ~= true then
-        if mute then soft(function() e:PreventAction() end) end
-        return
-    end
+    if keyPressed(e) ~= true then return end
     if M.editing and EDIT_KEYS[k] then return end
     local cmd = M.KEYS[k]
     if cmd ~= nil and M.altDown and ALT_CMD[cmd] then cmd = ALT_CMD[cmd] end
@@ -519,7 +455,6 @@ local function onKey(e)
             M.unknownKeys[k] = true
             _P("[pad] key seen: " .. k)
         end
-        if mute then soft(function() e:PreventAction() end) end
         return
     end
     -- Suppression is the one thing that cannot wait for the next frame (E1).
@@ -622,7 +557,11 @@ local function findWidgets(maxDepth)
         local cls = select(1, A.splitToString(A.realType(o)))
         if cls:find("UIWidget", 1, true) then
             local p = props(o)
-            out[#out + 1] = { node = o, name = str(p.Name), visible = p.IsVisible,
+            -- Dedicated gameplay adapters use template names such as
+            -- Container_c. ContextName only fills unnamed/generic roots.
+            local name = opt(p.Name)
+            if name == nil or name == "root" then name = opt(p.ContextName) or name end
+            out[#out + 1] = { node = o, name = name or "", visible = p.IsVisible,
                               order = #out + 1, depth = depth }
             return
         end
@@ -633,6 +572,44 @@ local function findWidgets(maxDepth)
     return out, n
 end
 M.findWidgets = findWidgets
+
+-- Only screens with an existing dedicated gameplay/model reader may use the
+-- legacy review/focus helpers. Unknown widgets never qualify by text count.
+M.READER_SCREENS = {
+    Dialogue = true, Dialogue_c = true, ActiveRoll = true, ModalTutorial_c = true,
+    MakeCamp = true, MakeCamp_c = true, LoadGame = true, LoadGame_c = true,
+    SaveGame = true, SaveGame_c = true,
+}
+M.HUD_WIDGETS = {
+    ContentRoot = true, Overlay = true, Overlay_c = true, AlwaysOnTopOverlay = true,
+    CombatantsOverlay = true, CombatLog = true, CombatLog_c = true,
+    CursorPointer = true, CursorText = true, CursorText_c = true, HudIndicator = true,
+    HotBar = true, Minimap = true, Minimap_c = true, PartyPanel = true,
+    PlayerPortraits = true, PlayerPortraits_c = true, PlayerPortraitsActive_c = true,
+    WorldContextMenu = true, WorldTooltips = true,
+    PinnedTooltips = true, PinnedTooltips_c = true,
+    Notification = true, Notification_c = true, ModDownloadingWidget = true,
+    MouseCursor = true, Cursor = true,
+}
+function M.supportsScreen(name)
+    for _, group in ipairs({ M.READER_SCREENS, M.MODAL_NAMES, M.PANEL_NAMES,
+        M.RECORD_SCREENS, M.JOURNAL_WIDGETS, M.BOOK_WIDGETS, M.RADIAL_WIDGETS, M.MOD_SCREENS }) do
+        if group[name] then return true end
+    end
+    return false
+end
+function M.readerScope(ws)
+    local screen, visible = false, false
+    for _, w in ipairs(ws) do
+        if w.visible ~= false then
+            visible = true
+            if M.supportsScreen(w.name) then screen = true
+            elseif not M.HUD_WIDGETS[w.name] then return nil end
+        end
+    end
+    if screen then return "screen" end
+    if visible and _G.Nav and soft(function() return _G.Nav.me() end) ~= nil then return "world" end
+end
 
 --- Read one screen: its visible text in order, and the element it has focused.
 ---
@@ -704,7 +681,7 @@ end
 --- that, the topmost widget with real content does.
 function M.active(textCap, nodeCap, wantThin)
     local ws = findWidgets()
-    if #ws == 0 then return nil end
+    if M.readerScope(ws) ~= "screen" then return nil end
 
     -- A confirmation box is the screen for as long as it is up. It holds no focus of its own
     -- while the screen underneath keeps one, so without this every question about "the
@@ -741,7 +718,7 @@ function M.active(textCap, nodeCap, wantThin)
     local fallback, thin = nil, nil
     for i = #ws, 1, -1 do
         local w = ws[i]
-        if w.visible ~= false then
+        if w.visible ~= false and M.supportsScreen(w.name) then
             local info = visibleScan(w.node, nodeCap or M.nodeCap, textCap or 40)
             local rec = { name = w.name, node = w.node, texts = info.texts,
                           focus = info.focus, nodes = info.nodes, capped = info.capped,
@@ -2858,24 +2835,8 @@ local function dataOf(node)
 end
 M.dataOf = dataOf
 
---- Larian's inline markup, taken out of a sentence meant to be heard.
----
---- `<LSTag Tooltip="AbilityCheck">проверку</LSTag>` has to keep the word and lose the tag;
---- `<br>` is a paragraph break and becomes a full stop, because a screen reader run at speed
---- will otherwise weld the last word of one sentence to the first of the next.
-local function unmarkup(s)
-    if type(s) ~= "string" then return nil end
-    s = s:gsub("<[Bb][Rr]%s*/?>", ". ")
-    s = s:gsub("<[^<>]->", "")
-    s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-    -- An ellipsis is one mark and not two full stops, and it has to become one *before* the
-    -- doubled-stop cleanup below or that rule eats it: a letter that reads «наша любовь еще
-    -- совсем юна… станешь ли ты укорять меня» came out as «юна.. станешь».
-    s = s:gsub("%.%.%.", "…")
-    s = s:gsub("%.%s*%.", ".")
-    if s == "" then return nil end
-    return s
-end
+-- Shared speech cleanup; gameplay and graph readers use the same formatting.
+local unmarkup = A.unmarkup
 M.unmarkup = unmarkup
 
 --- A dice roll, read from the model rather than from the dice.
@@ -8902,34 +8863,24 @@ end
 --- and the text only changes when the screen does - so it is gathered once on arrival and
 --- reused, while the tick itself walks the widget list and one focus chain.
 local function readerTick()
-    if _G.GraphUI and _G.GraphUI.owns() then
-        M.queue, M.pending = {}, {}
-        M.graphOwned = true
+    local ws = findWidgets()
+    local scope = not (_G.GraphUI and _G.GraphUI.owns()) and M.readerScope(ws) or nil
+    M.readerInput = scope ~= nil
+    M.screenUp = scope == "screen"
+    if not scope then
+        -- Discard queued review/navigation work on a screen transition. A stick
+        -- cancellation of an already ordered walk remains available everywhere.
+        for _, cmd in ipairs(M.queue) do
+            if cmd == "stopWalk" then soft(perform, cmd) end
+        end
+        M.queue, M.pending, M.lines = {}, {}, {}
+        M.lastScreen, M.lastFocus, M.lastSaid, M.lastTip = nil, nil, nil, nil
+        M.tipWait, M.modalKey, M.edit, M.altDown = nil, nil, nil, false
+        M.showInfo, M.editing = false, false
         return
-    elseif M.graphOwned then
-        -- A screen owned by the graph must not leave stale speech suppression or
-        -- pending legacy actions behind when control returns to this reader.
-        M.graphOwned = nil
-        M.lastSaid, M.lastScreen, M.lastFocus, M.modalKey = nil, nil, nil, nil
-        M.pending = {}
     end
     drain()
     M.ticks = M.ticks + 1
-    if M.ticks % 30 == 0 then watchMode() end
-
-    -- Every frame, and it has to be every frame.
-    --
-    -- Measured 10.08.2026: the game had taken `PlayerDevices[1]` back twenty-six times in one
-    -- character creation, and the layer had put it back all twenty-six - but only from the key
-    -- handler, which runs *before* the game processes the key, and from `watchMode`, which runs
-    -- twice a second. So the order was: we write the pad, the game processes the letter and
-    -- writes the keyboard, and the field stays wrong for up to half a second. Half a second is
-    -- ample: the interface tears itself down, rebuilds as mouse-and-keyboard, and the player
-    -- hears "Controller interface off" and lands back on the tab page with the letter they
-    -- typed gone. The speech log has it twice over, two seconds apart each time.
-    --
-    -- One array read per frame, and a write only when it differs.
-    if M.padHold then soft(M.holdPadDevice) end
 
     -- Typing gets its own pass, ahead of the gate below and four times as often.
     --
@@ -9019,8 +8970,6 @@ local function readerTick()
             soft(function() nav.questTick() end)
         end
     end
-
-    local ws = findWidgets()
 
     -- A raised tooltip takes the whole pass. It is the one thing on screen the player asked
     -- for by name - Back on the pad - and answering it a beat later, behind a row readout,
@@ -9197,17 +9146,14 @@ local function readerTick()
     local widget, focused = nil, nil
     for i = #ws, 1, -1 do
         local w = ws[i]
-        if w.visible ~= false then
+        if w.visible ~= false and M.supportsScreen(w.name) then
             local f = widgetFocus(w.node)
             if f ~= nil then widget, focused = w, f break end
         end
     end
-    -- Whether a screen is up at all, which is what decides whose the keyboard commands are
-    -- this moment (see navMode). Cleared here and confirmed below, after the size of the
-    -- focused widget is known: "something reports focus" is not the same claim as "a screen
-    -- is open", and getting that wrong the other way would take the world scanner away from
-    -- a player standing in a field.
-    M.screenUp = false
+    -- Explicit screen identity, rather than focus or text count, determines
+    -- whether the world-navigation shortcuts are available.
+    M.screenUp = scope == "screen"
 
     -- A panel the player opened owns the pass, and owns it before anything is asked about
     -- focus. Two things had to be true at once for looting to be silent, and this fixes both:
@@ -9243,9 +9189,6 @@ local function readerTick()
     local settled = (sig == M.lastWidgetSig)
     M.lastWidgetSig = sig
 
-    -- Only when the set of widgets changed, which is exactly when a card, a roll or a panel has
-    -- appeared. On a settled tree this costs nothing at all.
-    if not settled then soft(function() M.widgetWatch(ws) end) end
 
     if widget == nil then
         -- A save screen is read whether or not anything on it holds a focus: its cursor is
@@ -9264,26 +9207,12 @@ local function readerTick()
             end
         end
 
-        -- Nothing focused anywhere: name the screen by its content instead, the only way to
-        -- read one that keeps no focus at all (Options_c, LoadGame_c). Once.
+        -- A supported gameplay/model screen may have no focus. Review only that
+        -- explicit screen; M.active never falls back to unknown widgets.
         if settled then throttle(micros() - t0) return end
         local a = M.active(40)
         throttle(micros() - t0)
-        if a == nil then
-            -- Transitions pass through a moment where only the badges are up. Waiting a beat
-            -- before calling a screen unreadable keeps that from being announced every time
-            -- one screen replaces another.
-            M.blank = (M.blank or 0) + 1
-            if M.blank == 5 and M.lastScreen ~= "<none>" then
-                M.lastScreen, M.lastFocus = "<none>", nil
-                M.lines, M.cursor, M.linesFrom = {}, 0, "screen"
-                -- Nothing to ask about, so the button goes back to the game.
-                M.showInfo = false
-                _P("[pad] no readable screen")
-                say(T"This screen cannot be read")
-            end
-            return
-        end
+        if a == nil then return end
         M.blank = 0
 
         -- In a session nothing is focused, so every HUD widget that changes looks like a
@@ -9345,7 +9274,7 @@ local function readerTick()
         pend(screenTitle({ name = widget.name, node = widget.node, texts = info.texts }))
         dumpStructure(widget)
     end
-    M.screenUp = (M.screenBig == true)
+    M.screenUp = scope == "screen"
 
     -- Levelling up is a sequence, not a set of tabs: finishing one selection puts the next in
     -- front of the player with no key pressed. Checked before the focus is read, so the step
@@ -9748,7 +9677,7 @@ function M.readerStart(quiet)
     M.readerId = id
     _G.A11Y_READER = id
     M.lastScreen, M.lastFocus, M.ticks, M.period = nil, nil, 0, 12
-    _P("[pad] reader running (" .. tostring(id) .. ")")
+    _P("[pad] gameplay readers running (" .. tostring(id) .. ")")
     -- Silent on the ordinary path. The bootstrap says "Доступность включена" a tick later and
     -- means the same thing; two lines at startup only meant the first was cut off by the
     -- second, and both landed on the loading screen's tip. Started by hand from the console it

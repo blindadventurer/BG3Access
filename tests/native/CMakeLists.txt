@@ -34,3 +34,9 @@ set_tests_properties(graph-input PROPERTIES TIMEOUT 15)
 
 add_test(NAME graph-ui COMMAND lua-check "${ROOT}/tests/graph-ui.lua" "${ROOT}")
 set_tests_properties(graph-ui PROPERTIES TIMEOUT 15)
+
+add_test(NAME startup-reader COMMAND lua-check "${ROOT}/tests/startup-reader.lua" "${ROOT}")
+set_tests_properties(startup-reader PROPERTIES TIMEOUT 15)
+
+add_test(NAME gameplay-reader COMMAND lua-check "${ROOT}/tests/gameplay-reader.lua" "${ROOT}")
+set_tests_properties(gameplay-reader PROPERTIES TIMEOUT 15)

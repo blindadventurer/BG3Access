@@ -39,6 +39,11 @@ Installation always copies all Lua modules as loose files to
 The bootstrap loads these first. Use `just push` to update Lua and reload the layer
 while the game is running; native DLL or bootstrap changes require a restart.
 
+Loading tips and the splash-screen key prompt have a passive speech reader.
+The game handles the key that opens Main Menu. Generic controller UI reading is
+removed; existing dialogue, inventory, combat, and navigation helpers remain
+restricted to their supported screens and gameplay contexts.
+
 ## Playing it
 
 Download
