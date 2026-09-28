@@ -130,6 +130,7 @@ local function step(key, shift)
     end
     tick = tick + 100
     n.tick()
+    if n.pendingAttach then tick = tick + 300; n.tick() end
 end
 
 n.start(); step()
@@ -606,6 +607,101 @@ check(table.concat(traces, "\n"):find("reason=keybinding capture", 1, true) ~= n
     "trace records actions and exact detach reasons")
 n.stop()
 check(not n.active and not published, "stop releases input")
+
+-- Real MainMenu.xaml introduces the primary buttons every 100 ms, after the
+-- account panel. Exercise raw ticks so the settling interval is not skipped.
+mode = "menu"
+local account = node("ls.LSButton", { Name = "LarianAccountBtn", Content = "Larian account" })
+local loginText = node("TextBlock", { Name = "LogInTxt", Text = "Connect with friends" })
+local createText = node("TextBlock", { Name = "CreateAccountTxt", Text = "Create an account" })
+local version = node("TextBlock", { Name = "VersionString", Text = "v4.1.1" })
+local legal = node("TextBlock", { Name = "LegalLine", Text = "Copyright" })
+local feedback = node("TextBlock", { Name = "UserFeedback", Text = "Feedback notice" })
+local primary = node("Control", { Name = "MainButtons", Opacity = 0 }, { newGame })
+local warning = node("Grid", { Name = "SettingsHaveUnofficialModWarning", Visibility = "Hidden" })
+main = node("ls.UIWidget", { Name = "MainMenu", IsVisible = true },
+    { loginText, account, createText, version, legal, feedback, primary, warning })
+local menuReader = Navigator.new(Host, K)
+local function pulse(key, shift)
+    if key then queue[#queue + 1] = { context = published.context, key = key, shift = shift } end
+    tick = tick + 100
+    menuReader.tick()
+end
+local speechBeforeMenu, focusBeforeMenu = #spoken, focusCalls
+menuReader.start()
+for _ = 1, 12 do pulse() end
+check(not menuReader.active and not published and #spoken == speechBeforeMenu and focusCalls == focusBeforeMenu,
+    "account and footer appearing first do not acquire input, speech or focus")
+primary.props.Opacity = 1
+pulse()
+check(menuReader.pendingAttach and not menuReader.active, "primary menu waits for the staggered reveal")
+primary.children = { newGame, options }; pulse()
+local quit = node("ls.LSButton", { Name = "QuitGameButton", Content = "Quit" })
+primary.children = { newGame, options, quit }; pulse()
+pulse(); pulse()
+check(not menuReader.active and #spoken == speechBeforeMenu, "each revealed button extends the settling interval")
+pulse()
+check(menuReader.active and menuReader.status().focus == "button/NewGameButton" and focused == newGame,
+    "settled menu begins at the first primary action despite account-first tree order")
+check(#spoken == speechBeforeMenu + 1, "opening animation produces a single complete menu announcement")
+check(table.concat(menuReader.graph:stopsOf(), ",") == "menu,account,information",
+    "main actions, account and footer have separate Tab groups")
+pulse("END")
+check(menuReader.status().focus == "button/QuitGameButton", "menu arrows and End exclude account and footer")
+pulse("TAB")
+check(menuReader.status().focus == "button/LarianAccountBtn", "account button is first in its own Tab group")
+pulse("DOWN")
+check(menuReader.status().focus == "text/LogInTxt" and spoken[#spoken]:find("Connect with friends",1,true),
+    "account explanation is readable after the account button")
+local actionsBeforeInfo = calls
+pulse("RETURN")
+check(calls == actionsBeforeInfo, "Enter on account explanation cannot activate a stale native button")
+pulse("DOWN")
+check(menuReader.status().focus == "text/CreateAccountTxt", "account creation explanation is included")
+pulse("TAB")
+check(menuReader.status().focus == "text/VersionString" and spoken[#spoken]:find("Информация",1,true),
+    "footer group announces its purpose and actual game version")
+pulse("DOWN"); check(menuReader.status().focus == "text/LegalLine", "legal notice is readable")
+pulse("DOWN"); check(menuReader.status().focus == "text/UserFeedback", "visible feedback notice is readable")
+feedback.props.Visibility = "Collapsed"; pulse()
+local infoSnapshot = Host.snapshot()
+local keys = {}; for _, e in ipairs(infoSnapshot.entries) do keys[e.key] = e end
+check(not keys["text/UserFeedback"] and not keys["button/NewGameButton"].value,
+    "hidden footer text and hidden warning icons stay silent")
+local savedTranslate = Ext.Loca.GetTranslatedString
+Ext.Loca.GetTranslatedString = function(s)
+    if s == "h61df9aeag7c90g43cbgaac8g1c3d458ebcee" then return "Unofficial mods" end
+    return savedTranslate(s)
+end
+warning.props.Visibility = "Visible"; pulse()
+local warned = Host.snapshot()
+check(warned.entries[1].value == "Unofficial mods", "visible New Game warning uses its authored localized meaning")
+local continue = node("ls.LSButton", { Name = "ContinueButton", Content = "Continue" })
+local savePreview = node("Grid", { Name = "CurrentGameInfo", Visibility = "Visible" }, {
+    node("TextBlock", { Text = "Protagonist" }), node("TextBlock", { Text = "Tav" }),
+    node("TextBlock", { Text = "Difficulty" }), node("TextBlock", { Text = "Honour" }),
+    node("TextBlock", { Text = "Location" }), node("TextBlock", { Text = "Lower City" }),
+    node("TextBlock", { Text = "Time played" }), node("TextBlock", { Text = "20 h" }) })
+primary.children = { continue, newGame, options, quit, savePreview }
+local withSave = Host.snapshot()
+local savePage = Host.tooltip(withSave.context, "button/ContinueButton")
+check(savePage and #savePage.lines == 8, "Continue exposes all rendered save-preview labels and values on Space")
+savePreview.props.Visibility = "Collapsed"
+check(Host.tooltip(withSave.context, "button/ContinueButton") == nil, "hidden save previews are not exposed")
+account.props.Visibility = "Collapsed"; loginText.props.Visibility = "Collapsed"; createText.props.Visibility = "Collapsed"
+main.children[#main.children+1] = node("ls.LSButton", { Name = "AccountManagementBtn" }, {
+    node("TextBlock", { Name = "accountStateLabel", Text = "Signed in" }),
+    node("TextBlock", { Name = "accountName", Text = "Player name" }) })
+local signedIn = Host.snapshot(); local accountEntries = {}
+for _, e in ipairs(signedIn.entries) do if e.stop == "account" then accountEntries[#accountEntries+1] = e end end
+check(#accountEntries == 1 and accountEntries[1].key == "button/AccountManagementBtn"
+    and accountEntries[1].label == "Signed in, Player name", "signed-in account exposes the current status and visible username once")
+menuReader.stop()
+local withSaveReader = Navigator.new(Host,K); withSaveReader.start()
+tick=tick+100; withSaveReader.tick(); tick=tick+300; withSaveReader.tick()
+check(withSaveReader.status().focus == "button/ContinueButton", "fresh menu with a save starts on Continue")
+withSaveReader.stop()
+Ext.Loca.GetTranslatedString = savedTranslate
 check(#errors == 0, table.concat(errors, "\n"))
 assert(loadfile(root .. "/BG3Access/Mods/BG3Access/ScriptExtender/Lua/BootstrapClient.lua"))
 assert(loadfile(root .. "/lua/a11y-pad.lua"))

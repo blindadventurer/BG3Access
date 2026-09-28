@@ -344,8 +344,10 @@ still require user confirmation.
 to client updates and native speech, creates no graph nodes, and never claims
 keys, changes focus, clicks, or dismisses the screen. LoadingScreen is named `root`
 in XAML and identified by `ContextName="LoadingScreen"`. Its `LoadingHints` list
-uses `VisibileHintIndex` (the game's spelling) and each TextBlock's `Tag` to choose
-the displayed tip. Read rendered text to retain translated substitutions, ignore
+uses `VisibileHintIndex` (the game's spelling). The reader matches the selected
+`LoadingHints[index + 1]` data object to the rendered TextBlock's `DataContext`.
+The original Tag comparison was replaced after live testing (see below).
+Read rendered text to retain translated substitutions, ignore
 progress/debug text, and avoid reading both hints during a crossfade. Short
 settling and duplicate suppression avoid repeated or partially assembled speech.
 
@@ -367,9 +369,56 @@ Shared speech markup cleanup now lives in A11y rather than depending on Pad.
 
 Offline checks cover selected tips, crossfades, prompt changes, no native actions
 or input capture, cancellation on screen exit, graph startup handoff, silent
-unknown UI, and retained gameplay dispatch. Actual startup speech and gameplay
-transitions need user testing; the UI sequence above is from extracted game
-assets, not a newly observed launch.
+unknown UI, and retained gameplay dispatch. These initial checks were offline;
+the startup follow-up below records live evidence. Retained gameplay transitions
+still need user testing.
+
+## Startup tip and Main Menu verification (2026-09-28)
+
+A captured DX11 launch showed the Russian loading tip about moving objects at
+52 percent, while the old reader produced no tip speech. The new diagnostic
+reported `selected=1 visibleTags=1624340840 matchingText=0`. SE's boxed numeric
+conversion returns an address-derived value for this Tag. The startup reader now
+uses the selected collection item's identity; it still reads only a visible
+TextBlock's rendered text, ignores outgoing hints, and waits on missing or
+invalid selection data. The native DLL is unchanged. Skip reasons are logged
+only when they change.
+
+After installing that correction, `Extender Runtime 2026-09-28 13-34-15.log`
+recorded an accepted speech request for the Russian Detect Thoughts tip and
+`[startup] screen=LoadingScreen hint=1`. The 16:34:20 window capture shows the
+same text at 93 percent. Earlier capture frames contain the outgoing tip;
+selection follows the new tip's data object during the transition. The user
+confirmed hearing this tip through NVDA on that launch.
+
+MainMenu.xaml reveals primary buttons 100 ms apart. The account panel was
+previously the only visible action at attachment, so stable focus stayed on it
+while the main buttons appeared. The adapter now requires a primary menu action,
+and the navigator waits for the entry set to stay unchanged for 250 ms before
+initial attachment. It chooses the first enabled main action on a fresh visit
+and preserves remembered focus on returns. This does not delay already active
+menu updates or settings navigation.
+
+The menu has three Tab stops: main actions, account, and information. The account
+button precedes its explanatory text; the signed-in variant retains the rendered
+account state and username. Visible footer text becomes read-only graph entries.
+Visible mod-warning icons add their authored localized meaning to the relevant
+action. Space on Continue reads the visible CurrentGameInfo preview, including
+protagonist, difficulty, location, and play time; hidden previews stay silent.
+
+The live signed-out menu audit found seven main actions, the Larian account
+button, LogInTxt, CreateAccountTxt, LegalLine, and VersionString. UserFeedback was
+empty. These correspond to the adapter's twelve entries. The legal text includes
+SE's appended runtime version. The live log confirmed initial focus and speech
+on NewGameButton (`Новая игра, 1 из 7`), without the former count-update burst on
+the account button. Signed-in, no-save/save, warning, and preview variations are
+covered according to authored UI visibility; save preview and signed-in account
+content have offline coverage rather than a live test in this session.
+
+All eight test suites pass, including 136 graph host/navigation checks and 24
+startup-reader checks. The Lua package builds, and the four changed Lua modules
+were copied with matching hashes to both loose installation locations while the
+game was closed. No native rebuild was needed.
 
 ## Kernel and host contract
 

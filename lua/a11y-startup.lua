@@ -64,13 +64,24 @@ function M.snapshot()
     local model = read(widget, "DataContext")
     if loading then
         local hints = findNamed(widget, "LoadingHints")
-        if not hints then return nil end
+        if not hints then return nil, "LoadingScreen: LoadingHints not visible" end
         -- The misspelling is the actual DCLoadingScreen property used by XAML.
         local selected = read(model, "VisibileHintIndex")
-        local candidates = {}
+        local items = read(model, "LoadingHints")
+        local selectedItem
+        if items and type(selected) == "number" and selected >= 0 and selected % 1 == 0 then
+            if selected < #items then selectedItem = items[selected + 1] end
+        end
+        local candidates, tags = {}, {}
         walk(hints, function(object)
             if tostring(object.Type or "") == "TextBlock" then
-                if selected == nil or read(object, "Tag") == selected then
+                local tag = read(object, "Tag")
+                tags[#tags + 1] = tostring(tag)
+                -- The SE boxed-number conversion currently exposes an address
+                -- as Tag (live: selected=1, Tag=1624340840). Match the rendered
+                -- hint's data object to the selected collection item instead.
+                local matches = selectedItem and tostring(read(object, "DataContext")) == tostring(selectedItem)
+                if matches or (not items and (selected == nil or tag == selected)) then
                     local value = rendered(object)
                     if value then candidates[#candidates + 1] = value end
                 end
@@ -79,7 +90,9 @@ function M.snapshot()
         end, 1024, 32)
         -- During a crossfade, never guess between two visible tips if the
         -- authoritative index is temporarily unavailable.
-        if #candidates ~= 1 then return nil end
+        if #candidates ~= 1 then return nil, "LoadingScreen: selected=" .. tostring(selected)
+            .. " item=" .. tostring(selectedItem) .. " visibleTags=" .. table.concat(tags, ",")
+            .. " matchingText=" .. #candidates end
         return { screen = "LoadingScreen", context = tostring(widget),
             text = candidates[1], index = selected }
     end
@@ -112,8 +125,11 @@ function M.new(host)
         if not snapshot then
             reader.pending = nil
             if reason == "absent" then reader.spoken = nil end
+            if reason and reason ~= "absent" and reason ~= reader.skipReason then host.trace("skip " .. reason) end
+            reader.skipReason = reason
             return
         end
+        reader.skipReason = nil
         local key = snapshot.context .. "/" .. snapshot.screen .. "/" .. snapshot.text
         if key == reader.spoken then reader.pending = nil; return end
         if reader.pending ~= key then

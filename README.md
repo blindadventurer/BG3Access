@@ -44,6 +44,11 @@ The game handles the key that opens Main Menu. Generic controller UI reading is
 removed; existing dialogue, inventory, combat, and navigation helpers remain
 restricted to their supported screens and gameplay contexts.
 
+Main Menu starts on the first available main action after its opening animation.
+Tab cycles between main actions, the Larian account panel (button first), and
+information such as the game version and legal notice. Arrows read within each
+group. Space on Continue reads its visible save preview.
+
 ## Playing it
 
 Download

@@ -98,4 +98,26 @@ check(screen == nil and reason == "startup screen: SplashScreen", "menu graph yi
 canvas.children = { main, loading }
 screen, reason = Host.snapshot()
 check(screen == nil and reason == "startup screen: LoadingScreen", "menu graph yields to the loading overlay")
+-- Live SE returns a bogus boxed numeric Tag. The selected model item is still
+-- authoritative, including while the outgoing and incoming tips overlap.
+local item1, item2 = node("ls.LoadingHint"), node("ls.LoadingHint")
+model.props.LoadingHints = { item1, item2 }
+model.props.VisibileHintIndex = 1
+hint1.props.DataContext, hint2.props.DataContext = item1, item2
+hint1.props.Tag, hint2.props.Tag = 1624340840, 1624340940
+hint1.props.Opacity, hint2.props.Opacity = 1, 1
+hint1.props.Text, hint2.props.Text = "Outgoing hint", "Selected hint"
+canvas.children = { loading }
+check(Startup.snapshot().text == "Selected hint", "model identity selects the real tip despite corrupt boxed tags")
+hint2.props.Opacity = 0
+check(Startup.snapshot() == nil, "outgoing tip is not guessed when the selected model has not faded in")
+hint2.props.Opacity = 1
+model.props.VisibileHintIndex = -1
+check(Startup.snapshot() == nil, "no selected hint never speaks an old rendered item")
+model.props.VisibileHintIndex = 1
+model.props.LoadingHints = { item1 }
+check(Startup.snapshot() == nil, "out-of-range index waits for the matching collection")
+model.props.LoadingHints = { item1, item2 }
+hint2.props.Text = "ResStr_1234"
+check(Startup.snapshot() == nil, "model selection still requires rendered localized text")
 print(string.format("%d startup reader checks passed", checks))

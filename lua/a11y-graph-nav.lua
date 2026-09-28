@@ -42,6 +42,11 @@ function M.new(host, K, T)
         local line = K.compose(n.graph.render, from, key)
         if title and line then line = title .. ". " .. line end
         local entry = entryFor(key)
+        local previous = from and entryFor(from)
+        if not title and entry and previous and entry.stop ~= previous.stop then
+            local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
+            if group and line and group ~= entry.label then line = group .. ". " .. line end
+        end
         if entry and (entry.role == "ComboBox" or entry.role == "Slider") then
             trace("value screen=" .. n.snapshot.key .. " key=" .. key .. " source=" .. tostring(entry.valueSource)
                 .. " value=" .. tostring(entry.value))
@@ -103,12 +108,14 @@ function M.new(host, K, T)
         n.active, n.snapshot, n.graph, n.lastKey, n.lastText = false, nil, nil, nil, nil
         n.waitingFocus = nil
         n.waitingTooltip = nil
+        n.pendingAttach = nil
         n.reader.clear()
         n.reason = reason
     end
 
     local function attach(snapshot)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
+        local fresh = changed and not n.states[snapshot.key]
         local oldKey = n.lastKey
         if changed then
             host.release()
@@ -124,6 +131,7 @@ function M.new(host, K, T)
         n.snapshot = snapshot
         n.context = snapshot.context .. "/" .. n.serial
         if not n.graph:rerender() or not n.graph:current() then detach("empty graph"); return end
+        if fresh and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
         if n.pendingFocus then
             n.graph:focus(n.pendingFocus)
             n.pendingFocus = nil
@@ -236,6 +244,20 @@ function M.new(host, K, T)
                 local snapshot, reason = host.snapshot()
                 n.lastScan = now
                 if not snapshot then detach(reason); return end
+                if snapshot.attachDelay and (not n.snapshot or n.snapshot.context ~= snapshot.context) then
+                    local keys = {}
+                    for _, entry in ipairs(snapshot.entries) do keys[#keys + 1] = entry.key end
+                    local signature = snapshot.context .. "|" .. table.concat(keys, "|")
+                    if not n.pendingAttach or n.pendingAttach.signature ~= signature then
+                        n.pendingAttach = { signature = signature, since = now }
+                    end
+                    if now - n.pendingAttach.since < snapshot.attachDelay then
+                        n.active = false
+                        host.release()
+                        return
+                    end
+                end
+                n.pendingAttach = nil
                 attach(snapshot)
             end
             if not n.active then return end

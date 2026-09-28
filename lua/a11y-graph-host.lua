@@ -7,6 +7,19 @@ local SETTINGS = {
     Options_c = true,
 }
 local MENUS = { MainMenu = true, MainMenu_c = true }
+local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
+local MENU_TEXT = {
+    LogInTxt = "account", CreateAccountTxt = "account",
+    LegalLine = "information", VersionString = "information", UserFeedback = "information",
+}
+local MENU_PRIMARY = {
+    ContinueButton = true, NewGameButton = true, OpenProfileSelectButton = true,
+    NewGameButton_NoProfile = true,
+}
+local MENU_WARNINGS = {
+    SettingsHaveUnofficialModWarning = "button/NewGameButton",
+    SavegameHasUnofficialModWarning = "button/ContinueButton",
+}
 local TABS = {
     gameplayButton = true, keybindingButton = true, controllerButton = true,
     videoButton = true, audioButton = true, interfaceButton = true,
@@ -139,6 +152,7 @@ local function inspect(widget)
     local snapshot = { key = name .. "/" .. tab, context = scope, settings = settings,
         entries = {}, title = nil, back = nil }
     local bindings, rows, order, buttons, editing = {}, {}, {}, {}, false
+    local menuText, menuWarnings, hasPrimary = {}, {}, false
     local byModel, optionsList, realized = {}, nil, 0
     local options = settings and read(model, "Options") or nil
     local controllerTemplate = tostring(read(root, "Name") or ""):match("_c$") ~= nil
@@ -244,6 +258,21 @@ local function inspect(widget)
             editing = true
         end
         local id = read(object, "Name")
+        if not settings then
+            -- Explicit MainMenu.xaml surfaces; decorative art and hidden
+            -- panels never become a generic text-reader fallback.
+            if MENU_WARNINGS[id] then menuWarnings[MENU_WARNINGS[id]] = true end
+            if id == "CurrentGameInfo" then return true end -- Continue's hover preview
+            if MENU_TEXT[id] then
+                local value = text(read(object, "Text"))
+                if value then
+                    local key = "text/" .. id
+                    menuText[#menuText + 1] = { key = key, label = value, stop = MENU_TEXT[id] }
+                    bindings[key] = { passive = true, control = object }
+                end
+                return true
+            end
+        end
         local isRow = settings and kind:find("ListBoxItem", 1, true)
         local dc = isRow and read(object, "DataContext") or nil
         local itemType = dc and read(dc, "ListItemType") or nil
@@ -273,11 +302,13 @@ local function inspect(widget)
             if title then
                 local key = "button/" .. id
                 if not bindings[key] then
-                    local stop = settings and (TABS[id] and "tabs" or "actions") or "menu"
+                    local stop = settings and (TABS[id] and "tabs" or "actions")
+                        or (ACCOUNT_BUTTONS[id] and "account" or "menu")
                     local enabled = read(object, "IsEnabled") ~= false
                     buttons[#buttons + 1] = { key = key, label = title, stop = stop,
                         enabled = enabled, selected = TABS[id] and not enabled or nil, role = "Button" }
                     bindings[key] = { control = object }
+                    if not settings and MENU_PRIMARY[id] then hasPrimary = true end
                     if parameter == "CloseWidget" then snapshot.back = key end
                     if TABS[id] and not enabled then snapshot.title = title end
                 end
@@ -309,8 +340,26 @@ local function inspect(widget)
         if not row.omit then add(row) end
     end
     for _, button in ipairs(buttons) do
-        if button.stop ~= "tabs" then add(button) end
         button.activate = button.key ~= "button/RestoreToDefaultButton" -- controller hold action, not a tap
+        if menuWarnings[button.key] then
+            -- This is the authored tooltip of the visible warning icon.
+            button.value = text("h61df9aeag7c90g43cbgaac8g1c3d458ebcee")
+        end
+        if button.stop ~= "tabs" and button.stop ~= "account" then
+            add(button)
+            if not settings and not snapshot.initialKey and button.enabled then snapshot.initialKey = button.key end
+        end
+    end
+    for _, button in ipairs(buttons) do if button.stop == "account" then add(button) end end
+    for _, entry in ipairs(menuText) do if entry.stop == "account" then add(entry) end end
+    for _, entry in ipairs(menuText) do if entry.stop == "information" then add(entry) end end
+    if not settings then
+        if not hasPrimary then return nil, "main menu opening" end
+        -- The game's main buttons appear 100 ms apart. Wait for their entry
+        -- set to settle before taking input or choosing initial focus.
+        snapshot.attachDelay = 250
+        snapshot.stopTitles = { account = text("hc019bff0g8d60g4131gb9dag0c716bfaf7f6") or H.translate("Larian account"),
+            information = H.translate("Information"), menu = H.translate("Main menu") }
     end
     if #snapshot.entries == 0 then return nil, "empty screen: " .. name end
     return snapshot, bindings
@@ -352,6 +401,10 @@ function H.tooltip(context, key, target)
                 preview = object
                 return true
             end
+        end, 6000, 64)
+    elseif key == "button/ContinueButton" then
+        walk(widget.object, function(object)
+            if read(object, "Name") == "CurrentGameInfo" then preview = object; return true end
         end, 6000, 64)
     end
     local origin = target and target.originKind == "control" and binding.control or preview
@@ -410,6 +463,15 @@ function H.perform(context, key, action, direction, large)
     if not snapshot or snapshot.context ~= context then return false end
     local binding = bindings[key]
     if not binding then return false end
+    if binding.passive then
+        if action ~= "focus" then return false end
+        local previous = direction and bindings[direction]
+        -- Text need not accept native keyboard focus. Still leave the previous
+        -- button's hover, so its save preview closes when the graph moves away.
+        api().FocusControl(binding.control, nil, binding.control,
+            previous and (previous.hover or previous.control or previous.container))
+        return true
+    end
     if binding.model and not binding.container then
         if not binding.list or not api().ScrollItemIntoView(binding.list, binding.model) then return false end
         return false, "pending" -- resolve new containers on the next client update

@@ -20,6 +20,8 @@ M.BUILD = "ru 2026-08-07"
 
 M.s = {
     ["Main menu"] = "Главное меню",
+    ["Larian account"] = "Учетная запись Larian",
+    ["Information"] = "Информация",
     ["heading"] = "заголовок",
     ["selected"] = "выбрано",
     ["unbound"] = "не назначено",
