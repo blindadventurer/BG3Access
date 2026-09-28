@@ -1,5 +1,7 @@
 local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
+Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
+TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 local Navigator = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local ru = assert(loadfile(root .. "/lua/a11y-ru.lua"))()
@@ -149,6 +151,118 @@ check(spoken[#spoken]:find("выключено", 1, true) ~= nil, "actual settin
 step("RETURN"); step()
 check(setting.props.Value == true and changes == 1, "toggle invokes its handler once")
 check(spoken[#spoken]:find("включено", 1, true) ~= nil, "changed setting is read back")
+
+-- Tooltip pages own navigation without activating/adjusting their parent.
+setting.props.Description = "First paragraph.<br>Second paragraph."
+local beforeTipCalls, beforeTipWrites = calls, writes
+local originalContext = published.context
+step("SPACE")
+check(n.status().tooltipDepth == 1 and spoken[#spoken]:find("First paragraph.", 1, true),
+    "Space opens the setting's game-authored description")
+check(published.context ~= originalContext, "opening details invalidates queued parent input")
+step("DOWN")
+check(n.status().tooltipFocus == "line/2" and spoken[#spoken]:find("Second paragraph.", 1, true),
+    "arrows read tooltip paragraphs")
+step("RETURN"); step("RIGHT"); step("TAB")
+check(calls == beforeTipCalls and writes == beforeTipWrites and n.status().focus == "option/Tutorials",
+    "tooltip navigation never changes the setting underneath")
+step("SPACE")
+check(n.status().tooltipDepth == 1 and spoken[#spoken] == ru.s["No tooltip"], "plain line reports no nested tooltip")
+step("ESCAPE")
+check(n.status().tooltipDepth == 0 and mode == "settings" and n.status().focus == "option/Tutorials",
+    "Escape restores the parent control without closing settings")
+setting.props.Description = nil
+step("SPACE")
+check(n.status().tooltipDepth == 0 and spoken[#spoken] == ru.s["No tooltip"], "empty tooltip never takes ownership")
+
+-- A previous setting's preview must never be used for the current row.
+local otherSetting = node("ls.VMSetting", { Description = "Wrong description" })
+local previewText = node("TextBlock", { Text = "Wrong description" })
+local preview = node("StackPanel", { Name = "Preview", DataContext = otherSetting }, { previewText })
+settings.children[#settings.children + 1] = preview
+step("SPACE")
+check(n.status().tooltipDepth == 0, "mismatched preview is ignored")
+setting.props.Description = "Current description"
+step("SPACE")
+check(n.status().tooltipDepth == 1 and spoken[#spoken]:find("Current description", 1, true),
+    "the focused model supplies its own description when the preview is stale")
+step("ESCAPE")
+preview.props.DataContext = setting
+previewText.props.Text = "Rendered description with 42 points."
+setting.props.Description = "Unresolved [1] points."
+step("SPACE")
+check(spoken[#spoken]:find("Rendered description with 42 points.", 1, true),
+    "evaluated preview wins over unresolved model arguments")
+mode = "modal"; step()
+check(not n.active and n.status().tooltipDepth == 0, "a game modal closes the reader and releases its keys")
+mode = "settings"; step()
+settings.children[#settings.children] = nil
+setting.props.Description = nil
+
+-- Delayed formatter output is retried only for the same focused setting.
+setting.props.Description = "ResStr_unresolved"
+step("SPACE")
+check(n.waitingTooltip and n.status().tooltipDepth == 0, "unresolved description waits for the game formatter")
+step("TAB")
+check(not n.waitingTooltip and n.status().tooltipDepth == 0, "moving focus cancels delayed tooltip speech")
+step("TAB"); step("SPACE")
+settings.children[#settings.children + 1] = preview
+step()
+check(n.status().tooltipDepth == 1 and spoken[#spoken]:find("Rendered description", 1, true),
+    "a matching preview arriving later completes the original request")
+step("ESCAPE")
+settings.children[#settings.children] = nil
+step("SPACE")
+for _ = 1, 11 do step() end
+check(not n.waitingTooltip and n.status().tooltipDepth == 0 and spoken[#spoken] == ru.s["No tooltip"],
+    "unresolved content times out without speaking handles or placeholders")
+
+setting.props.Description = "Readable even when disabled"
+setting.props.Enabled, toggle.props.IsEnabled = false, false
+step("SPACE")
+check(n.status().tooltipDepth == 1 and spoken[#spoken]:find("Readable even when disabled", 1, true),
+    "disabled controls retain their authored explanation")
+windowFocused = false; step()
+check(not n.active and not published and n.status().tooltipDepth == 0, "focus loss discards the entire tooltip stack")
+windowFocused = true; step()
+check(n.active and n.status().tooltipDepth == 0, "refocusing the game cannot resurrect stale tooltip pages")
+setting.props.Enabled, toggle.props.IsEnabled = true, true
+setting.props.Description = nil
+
+setting.props.ComboItems = { node("ls.VMEnumData", { Name = "A", Description = "A explanation" }),
+    node("ls.VMEnumData", { Name = "B", Description = "B explanation" }) }
+setting.props.Description = "Choose an option"
+setting.props.ShowComboItemsDescriptions = false
+local tipPage = Host.tooltip(n.snapshot.context, n.status().focus)
+check(#tipPage.lines == 1, "hidden per-choice explanations are not disclosed")
+setting.props.ShowComboItemsDescriptions = true
+tipPage = Host.tooltip(n.snapshot.context, n.status().focus)
+check(#tipPage.lines == 5 and tipPage.lines[5].text == "B explanation",
+    "authored per-choice explanations follow the main description in game order")
+setting.props.ComboItems, setting.props.ShowComboItemsDescriptions, setting.props.Description = nil, nil, nil
+
+-- Materialized inline tooltip references use the same reader and restore the
+-- parent paragraph. The opener re-resolves the current UI through checked paths.
+local childBody = node("TextBlock", { Text = "Current child explanation." })
+local childTip = node("ls.LSTooltip", { Content = "Current child explanation." }, { childBody })
+local inline = node("ls.LSSpan", { Text = "Linked term", TagTooltip = "Term", ToolTip = childTip })
+previewText.props.Text, previewText.props.Inlines = "A Linked term in the description.", { inline }
+settings.children[#settings.children + 1] = preview
+step("SPACE")
+check(n.status().tooltipDepth == 1, "rendered setting description opens as a page")
+step("SPACE")
+check(n.status().tooltipDepth == 2 and spoken[#spoken]:find("Current child explanation.", 1, true),
+    "inline tooltip resolves through the host into a nested page")
+step("ESCAPE")
+check(n.status().tooltipDepth == 1 and n.status().tooltipFocus == "line/1",
+    "nested Back restores the originating description line")
+inline.props.TagTooltip = "RecycledTerm"
+step("RETURN")
+check(n.status().tooltipDepth == 1 and spoken[#spoken] == ru.s["No tooltip"],
+    "a recycled native inline cannot resolve a previous reference")
+step("ESCAPE")
+settings.children[#settings.children] = nil
+
 step("ESCAPE"); step()
 check(mode == "menu" and n.status().focus == "button/OptionsButton", "return restores menu focus")
 

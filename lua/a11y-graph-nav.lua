@@ -2,8 +2,10 @@
 local M = {}
 local BASE_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "TAB", "HOME", "END", "RETURN", "KP_ENTER", "SPACE" }
 
-function M.new(host, K)
+function M.new(host, K, T)
+    T = T or _G.Tooltips
     local n = { active = false, states = {}, serial = 0, lastScan = -math.huge }
+    local openTooltip
     local function trace(message) if host.trace then host.trace(message) end end
     K.hooks.positionText = function(i, count) return i .. host.translate(" of ") .. count end
     K.hooks.expandedStateText = function(expanded) return host.translate(expanded and "expanded" or "collapsed") end
@@ -25,7 +27,7 @@ function M.new(host, K)
             if roles[entry.role] then parts[#parts + 1] = K.part(host.translate(roles[entry.role]), "role") end
             if entry.selected then parts[#parts + 1] = K.part(host.translate("selected"), "selected") end
             if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("unavailable"), "enabled") end
-            b:add(entry.key, { announcements = parts })
+            b:add(entry.key, { announcements = parts, onTooltip = function() openTooltip(entry.key) end })
         end
         return b:build()
     end
@@ -47,6 +49,35 @@ function M.new(host, K)
         if line then host.speak(line, true) end
         n.lastKey = key
         n.lastText = K.leafText(n.graph:current())
+    end
+
+    n.reader = T.reader(K, {
+        translate = host.translate, speak = host.speak, log = host.log,
+        open = function(target) return host.tooltip(n.tooltipContext, n.tooltipKey, target) end,
+    })
+    local function renewContext()
+        host.release()
+        n.serial = n.serial + 1
+        n.context = n.snapshot.context .. "/" .. n.serial
+    end
+    openTooltip = function(key, deadline)
+        local page, reason
+        if n.waitingFocus then reason = "pending"
+        else
+            local ok
+            ok, page, reason = pcall(host.tooltip, n.snapshot.context, key)
+            if not ok then host.log(page); page, reason = nil, nil end
+        end
+        if reason == "pending" and (not deadline or host.time() < deadline) then
+            n.waitingTooltip = { key = key, context = n.snapshot.context, deadline = deadline or host.time() + 1000,
+                requestedAt = host.time() }
+            return
+        end
+        n.waitingTooltip = nil
+        if page then
+            n.tooltipContext, n.tooltipKey = n.snapshot.context, key
+            if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key) end
+        else host.speak(host.translate("No tooltip"), true) end
     end
 
     local function focusAndAnnounce(from, title, deadline)
@@ -71,6 +102,8 @@ function M.new(host, K)
         host.release()
         n.active, n.snapshot, n.graph, n.lastKey, n.lastText = false, nil, nil, nil, nil
         n.waitingFocus = nil
+        n.waitingTooltip = nil
+        n.reader.clear()
         n.reason = reason
     end
 
@@ -80,6 +113,8 @@ function M.new(host, K)
         if changed then
             host.release()
             n.waitingFocus = nil
+            n.waitingTooltip = nil
+            n.reader.clear()
             n.serial = n.serial + 1
             n.state = n.states[snapshot.key] or K.newState()
             n.states[snapshot.key] = n.state
@@ -97,6 +132,14 @@ function M.new(host, K)
         n.reason = nil
         local key = n.state.curKey.key
         local currentText = K.leafText(n.graph:current())
+        if n.reader.depth() > 0 then
+            if key == n.tooltipKey then
+                n.lastKey, n.lastText = key, currentText
+                return -- the reader owns speech; the parent is only validated
+            end
+            n.reader.clear()
+            renewContext()
+        end
         if changed then
             trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
@@ -120,11 +163,20 @@ function M.new(host, K)
         if not n.active then return end
         local keys = {}
         for _, key in ipairs(BASE_KEYS) do keys[#keys + 1] = key end
-        if n.snapshot.back then keys[#keys + 1] = "ESCAPE" end
+        if n.snapshot.back or n.reader.depth() > 0 then keys[#keys + 1] = "ESCAPE" end
         if not host.publish(n.context, keys) then detach("input policy unavailable") end
     end
 
     local function operate(key, shift)
+        if n.reader.depth() > 0 then
+            local depth = n.reader.depth()
+            n.reader.key(key)
+            if n.reader.depth() ~= depth then
+                renewContext()
+                if n.reader.depth() == 0 then announce(nil) end
+            end
+            return false
+        end
         local before = n.state.curKey.key
         local entry = entryFor(before)
         if not entry then return end
@@ -150,9 +202,10 @@ function M.new(host, K)
         elseif key == "ESCAPE" and n.snapshot.back then
             before, action = n.snapshot.back, "activate"
         elseif key == "SPACE" then
-            host.speak(K.composeFull(n.graph.render, before), true)
+            n.graph:tooltip()
         end
         if action then
+            n.waitingTooltip = nil
             -- Consume the rest of this burst before entering a handler that can
             -- replace the UI. The next tick resolves fresh controls and state.
             host.release()
@@ -169,6 +222,7 @@ function M.new(host, K)
             return true
         end
         if n.state.curKey.key ~= before then
+            n.waitingTooltip = nil
             focusAndAnnounce(before)
         end
         return false
@@ -187,6 +241,11 @@ function M.new(host, K)
             if not n.active then return end
             if key and context == n.context then
                 if operate(tostring(key), shift) then return end
+            end
+            local pending = n.waitingTooltip
+            if pending then
+                if pending.context ~= n.snapshot.context or pending.key ~= n.state.curKey.key then n.waitingTooltip = nil
+                elseif now > pending.requestedAt then openTooltip(pending.key, pending.deadline) end
             end
             publish()
         end)
@@ -208,7 +267,8 @@ function M.new(host, K)
     end
     function n.status()
         return { active = n.active, screen = n.snapshot and n.snapshot.key,
-            focus = n.state and n.state.curKey and n.state.curKey.key, error = n.lastError, reason = n.reason }
+            focus = n.state and n.state.curKey and n.state.curKey.key, error = n.lastError, reason = n.reason,
+            tooltipDepth = n.reader.depth(), tooltipFocus = n.reader.focus() }
     end
     return n
 end

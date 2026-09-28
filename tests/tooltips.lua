@@ -1,0 +1,135 @@
+local root = assert(arg[1])
+local T = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
+local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
+local Source = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+local count = 0
+local function check(ok, why) count = count + 1; assert(ok, why) end
+local refA = { id = "a", label = "Armour Class", target = "a" }
+local refB = { id = "b", label = "Concentration", target = "b" }
+local refC = { id = "c", label = "Saving Throws", target = "c" }
+local page = T.page("Ability", {
+    { text = "First paragraph." },
+    { text = "Armour Class and Concentration.<br>Last paragraph.", refs = { refA, refB, refA } },
+}, { refA, refC, refC })
+check(#page.lines == 3 and #page.lines[2].refs == 2 and #page.refs == 1,
+    "references stay on their paragraph; duplicates are not repeated at the bottom")
+check(T.page("Empty", {}) == nil and T.page("Empty", { { text = "<b></b>" } }) == nil,
+    "empty markup cannot create an unclosable page")
+check(T.clean("<b>Русский</b> &amp; English<br/>next") == "Русский & English\nnext",
+    "formatting keeps Unicode words, punctuation and paragraph boundaries")
+check(#T.page("Values", { { text = "10" }, { text = "10" } }).lines == 2,
+    "equal values in different rows remain distinct")
+check(#T.page("Orphans", { { text = "One.\nTwo.", refs = { refA } } }).refs == 1,
+    "a reference without a matching paragraph stays reachable")
+local sentences = T.page("Unbroken", { { text = "First sentence. Armour Class is next! Last sentence?", refs = { refA } } })
+check(#sentences.lines == 3 and #sentences.lines[2].refs == 1,
+    "one unbroken paragraph splits into sentences while its link stays on the correct sentence")
+check(#T.page("Structured", { { text = "You. Serve me.\nAnother paragraph." } }).lines == 2,
+    "authored paragraph boundaries take precedence over sentence punctuation")
+
+local said, opened, pages = {}, {}, {}
+pages.a = T.page("Armour Class", { { text = "Nested Saving Throws", refs = { refC } } })
+pages.b = T.page("Concentration", { { text = "Maintain focus." } })
+pages.c = T.page("Saving Throws", { { text = "Final explanation." } })
+local reader = T.reader(K, {
+    translate = function(s) return s end,
+    speak = function(s) said[#said + 1] = s end,
+    open = function(target) opened[#opened + 1] = target; return pages[target] end,
+})
+check(reader.push(page) and reader.depth() == 1 and reader.focus() == "line/1", "reader starts at first paragraph")
+reader.key("DOWN"); reader.key("SPACE")
+check(reader.depth() == 2 and reader.focus() == "ref/1" and #opened == 0,
+    "multiple links open a chooser without eagerly resolving their targets")
+reader.key("RETURN")
+check(reader.depth() == 3 and opened[1] == "a", "Enter resolves only the selected reference")
+reader.key("SPACE")
+check(reader.depth() == 4 and opened[2] == "c", "a child page's own references can be followed recursively")
+reader.key("ESCAPE"); reader.key("ESCAPE"); reader.key("ESCAPE")
+check(reader.depth() == 1 and reader.focus() == "line/2", "Back restores the exact originating paragraph")
+local before = #said
+reader.key("F1"); reader.key("LEFT"); reader.key("RIGHT"); reader.key("TAB")
+check(#said == before and reader.focus() == "line/2", "unassigned reader keys have no side effects")
+reader.key("END"); reader.key("RETURN")
+check(reader.depth() == 2 and opened[#opened] == "c", "unattached references remain accessible at the end")
+reader.key("SPACE")
+check(said[#said] == "No tooltip" and reader.depth() == 2, "a plain line answers without opening an empty child")
+reader.key("ESCAPE"); reader.key("HOME"); reader.key("SPACE")
+check(said[#said] == "No tooltip", "a plain parent paragraph reports no tooltip")
+reader.key("ESCAPE")
+check(reader.depth() == 0 and not reader.key("ESCAPE"), "last Back releases the tooltip reader")
+check(not reader.push(nil) and reader.depth() == 0, "unavailable source does not capture navigation")
+
+-- A cycle is navigable, with a bounded stack instead of eager recursion.
+pages.a = T.page("Cycle", { { text = "Armour Class", refs = { refA } } })
+reader.push(pages.a)
+for _ = 1, 40 do reader.key("SPACE") end
+check(reader.depth() == 32 and said[#said] == "Tooltip depth limit reached", "cyclic game references are bounded")
+reader.clear()
+check(reader.depth() == 0, "clearing on a game context change releases every child")
+
+-- The Noesis source keeps the complete TextBlock once, while mining its inline
+-- tree separately for links. Visual/logical duplicates must not repeat speech.
+local serial = 0
+local function object(props, children)
+    serial = serial + 1
+    local id = "object:" .. serial
+    return setmetatable({ props = props or {}, children = children or {} }, { __tostring = function() return id end })
+end
+local function text(v) return type(v) == "string" and v ~= "" and v or nil end
+local source = Source.new({
+    read = function(o, p) return o.props[p] end,
+    text = text,
+    children = function(o)
+        local out, seen = {}, {}
+        for _, child in ipairs(o.children) do
+            if not seen[child] then seen[child] = true; out[#out + 1] = child end
+        end
+        return out
+    end,
+    visible = function(o) return o.props.IsVisible ~= false and o.props.Visibility ~= "Collapsed" end,
+}, T)
+local grand = object({ Text = "Saving Throws", TagTooltip = "SavingThrow",
+    ToolTip = object({ Content = "Make a saving throw." }) })
+local tipText = object({ Text = "Uses Saving Throws.", Inlines = { grand } })
+local tip = object({ Content = "Uses Saving Throws." }, { tipText })
+local span = object({ Text = "Armour Class", TagTooltip = "ArmourClass", ToolTip = tip })
+local block = object({ Text = "Armour Class protects you.", Inlines = { span } }, { span })
+local hidden = object({ Text = "Hidden information", Visibility = "Collapsed" })
+local title = object({ Text = "Setting" })
+local uiRoot = object({}, { title, block, block, hidden })
+local captured = source.capture(uiRoot, "Setting")
+check(#captured.lines == 1 and captured.lines[1].text == "Armour Class protects you.",
+    "title, hidden branches, repeated nodes and split inline copies are omitted")
+check(#captured.lines[1].refs == 1, "inline links survive taking the complete parent text")
+local target = captured.lines[1].refs[1].target
+local child = source.follow(uiRoot, target)
+check(child and #child.lines[1].refs == 1, "following a rendered child preserves its own links")
+local grandchild = source.follow(uiRoot, child.lines[1].refs[1].target)
+check(grandchild and grandchild.lines[1].text == "Make a saving throw.", "nested checked paths resolve from the original UI root")
+span.props.Visibility = "Collapsed"
+check(source.follow(uiRoot, target) == nil, "a reference hidden after opening the page is no longer followable")
+span.props.Visibility = nil
+span.props.TagTooltip = "DifferentTerm"
+check(source.follow(uiRoot, target) == nil, "recycled inline with a different term cannot open stale details")
+span.props.TagTooltip = "ArmourClass"
+tip.props.Inline = grand
+check(source.follow(uiRoot, target) == nil, "a shared tooltip owned by another inline is rejected")
+tip.props.Inline = span
+tip.props.Content = object({ Description = "Unrendered contextual card" })
+tip.props.IsOpen = false
+check(source.follow(uiRoot, target) == nil, "unopened contextual tooltip is not scraped as if it had current content")
+tip.props.IsOpen = true
+check(source.follow(uiRoot, target) ~= nil, "rendered contextual tooltip requires its matching owner and open state")
+uiRoot.children[2] = object({ Text = "Armour Class protects you.", Inlines = { span } })
+check(source.follow(uiRoot, target) == nil, "recreated parent nodes invalidate old paths")
+
+-- A failed resolver still leaves Back available on the same page.
+local failed = T.reader(K, {
+    translate = function(s) return s end, speak = function(s) said[#said + 1] = s end,
+    open = function() error("stale native property") end,
+})
+failed.push(pages.a); failed.key("SPACE")
+check(failed.depth() == 1 and said[#said] == "No tooltip", "resolver failure leaves the parent reader usable")
+failed.key("ESCAPE")
+check(failed.depth() == 0, "resolver failure cannot trap keyboard focus")
+print(string.format("%d tooltip page, history and Noesis-source checks passed", count))

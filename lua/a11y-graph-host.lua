@@ -327,6 +327,82 @@ function H.snapshot()
     return snapshot
 end
 
+-- Resolve both the owner and its explanation afresh on every Space/follow.
+-- In particular, a disabled or virtualized row must never borrow the previous
+-- row's preview. Model descriptions are the exact bindings in OptionTemplates;
+-- unresolved LocaString parameters must wait for the matching rendered panel.
+function H.tooltip(context, key, target)
+    local widget = current()
+    if not widget then return nil end
+    local snapshot, bindings = inspect(widget)
+    if not snapshot or snapshot.context ~= context then return nil end
+    local binding = bindings[key]
+    if not binding then return nil end
+    local title
+    for _, entry in ipairs(snapshot.entries) do if entry.key == key then title = entry.label; break end end
+    if not title then return nil end
+    local pages = _G.Tooltips
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, pages)
+    local preview
+    if binding.model then
+        walk(widget.object, function(object)
+            local name = read(object, "Name")
+            if (name == "Preview" or name == "PreviewHolder")
+                and tostring(read(object, "DataContext")) == tostring(binding.model) then
+                preview = object
+                return true
+            end
+        end, 6000, 64)
+    end
+    local origin = target and target.originKind == "control" and binding.control or preview
+    local originKind = target and target.originKind or "preview"
+    local page
+    if target then
+        if not origin or tostring(origin) ~= target.origin or tostring(binding.model) ~= target.model then return nil end
+        page = source.follow(origin, target)
+    elseif preview then page = source.capture(preview, title) end
+    if not target and not page and binding.model then
+        local blocks = {}
+        local function description(model)
+            local value = text(read(model, "Description"))
+            -- [1] etc. are arguments filled by the game's formatter, not text
+            -- we can correctly reconstruct by translating the handle alone.
+            return value and not value:find("%[%d+%]") and value or nil
+        end
+        local raw = read(binding.model, "Description")
+        local desc = description(binding.model)
+        if desc then blocks[#blocks + 1] = { text = desc } end
+        if read(binding.model, "ShowComboItemsDescriptions") == true then
+            local items = read(binding.model, "ComboItems")
+            if items then
+                if #items > 2048 then error("Tooltip choices limit exceeded") end
+                for i = 1, #items do
+                    local name, detail = text(read(items[i], "Name")), description(items[i])
+                    if name then blocks[#blocks + 1] = { text = name } end
+                    if detail then blocks[#blocks + 1] = { text = detail } end
+                end
+            end
+        end
+        page = pages.page(title, blocks)
+        if not page and raw and raw ~= "" then return nil, "pending" end
+    end
+    if not target and not page and binding.control then
+        origin, originKind = binding.control, "control"
+        page = source.control(origin, title)
+    end
+    if page and origin then
+        local function stamp(refs)
+            for _, ref in ipairs(refs) do
+                ref.target.origin, ref.target.originKind = tostring(origin), originKind
+                ref.target.model = tostring(binding.model)
+            end
+        end
+        for _, line in ipairs(page.lines) do stamp(line.refs) end
+        stamp(page.refs)
+    end
+    return page
+end
+
 function H.perform(context, key, action, direction, large)
     local widget = current()
     if not widget then return false end

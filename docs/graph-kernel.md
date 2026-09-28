@@ -121,7 +121,7 @@ No game assets are included in the source change.
 | Home / End | First / last entry in the group |
 | Enter / keypad Enter | Activate the current button or checkbox |
 | Escape | Invoke the screen's actual close command when one is available |
-| Space | Repeat the focused entry with its context |
+| Space | Open the focused entry's tooltip reader |
 
 Ctrl/Alt/system shortcuts and ordinary text keys pass through. Focused text fields
 and the actual key-binding capture overlay yield all graph ownership. The
@@ -131,10 +131,50 @@ overlays also release it. The legacy reader's queued navigation/speech and focus
 suppression are reset at the handover. `Mods.BG3Access.A11yBoot.graphStatus()`
 reports the attached screen, focused graph ID, and latest adapter error.
 
+### Tooltip pages
+
+`a11y-tooltips.lua` supplies game-independent pages, lines with attached references,
+and a graph reader. The interaction follows RTAccess's `TooltipPage`, `TooltipRef`,
+`TooltipChooser`, and `TooltipScreen`: Space opens the first paragraph, Up/Down and
+Home/End review the page, and Space or Enter follows references on the current line.
+One reference opens directly; several open a chooser. Escape returns one level,
+restoring the originating line, and then the original game control. Unattached
+references remain at the end. Ordinary reading adds no spoken link suffix. There
+are no F1 or Shift+Space actions.
+
+Reader pages own navigation without invoking controls beneath them. Every push/pop
+retires queued input from the previous scope. A changed game screen, modal, editing
+capture, controller handoff, or focus loss discards the reader. Empty content says
+"No tooltip" without opening a page. A 32-page limit bounds cyclic references.
+
+`a11y-tooltip-source.lua` reads evaluated text and inline references through the
+existing native host. It takes a complete TextBlock once and separately mines its
+inlines; it skips hidden branches and overlapping tree paths. References contain
+checked paths, object identities, and term identities, with no retained Noesis
+objects. Each follow resolves the current source again. Shared tooltip content is
+rejected when it belongs to another inline.
+
+The current graph adapter supplies settings descriptions and authored control
+tooltips. Settings prefer `Preview`/`PreviewHolder` with the focused row's exact
+DataContext. The fallback reads that setting's own localized Description and
+conditionally displayed ComboItems descriptions. Unresolved formatter arguments
+wait up to one second for the matching preview; moving focus cancels the request.
+Disabled settings remain readable and never borrow a previous setting's preview.
+
+The source can follow authored string tooltip content and an already rendered
+contextual card associated with the correct owner. It does not yet request creation
+of an unmaterialized gameplay tooltip, resolve raw-only LSTag references whose
+inline tree does not exist, or attach the graph to gameplay/pinned-tooltip screens.
+Those integrations require their game-owned activation path and live validation.
+Tests simulate recursive references, choice visibility, stale owners, delayed
+content, context changes, and input isolation; they do not prove in-game tooltip
+behavior. No native ABI changes are required by this implementation.
+
 ### Checks and remaining work
 
-`just test` passes five suites: speech service, speech Lua adapter, graph kernel,
-native input, and graph UI. The UI suite has 92 checks using simulated Noesis
+`just test` passes eight suites: speech service, speech Lua adapter, graph kernel,
+native input, graph UI, tooltips, startup reader, and gameplay reader. The tooltip
+suite has 32 checks; the UI suite has 116 checks using simulated Noesis
 objects: menu/settings entry and return, a checkbox, sliders, choices, group
 navigation, rebuilt roots, disabled controls, transient read failures, modal and
 editing handoff, controller handoff, stale activation, unnamed tab roots,

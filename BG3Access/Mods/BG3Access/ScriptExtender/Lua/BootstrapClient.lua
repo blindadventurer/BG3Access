@@ -37,6 +37,8 @@ local ORDER = {
     { name = "a11y-pad",       global = "Pad"       },
     { name = "a11y-startup",   global = "StartupReader" },
     { name = "a11y-graph",     global = "GraphCore" },
+    { name = "a11y-tooltips",  global = "Tooltips"  },
+    { name = "a11y-tooltip-source", global = "TooltipSource" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
 }
