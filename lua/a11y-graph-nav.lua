@@ -7,9 +7,18 @@ function M.new(host, K, T)
     local n = { active = false, states = {}, serial = 0, lastScan = -math.huge }
     local openTooltip
     local function trace(message) if host.trace then host.trace(message) end end
+    local function clearTooltips()
+        if not host.clearTooltips then return end
+        local ok, err = pcall(host.clearTooltips)
+        if not ok then host.log(err) end
+    end
     K.hooks.positionText = function(i, count) return i .. host.translate(" of ") .. count end
     K.hooks.expandedStateText = function(expanded) return host.translate(expanded and "expanded" or "collapsed") end
     local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading" }
+    local function spokenValue(value)
+        if type(value) == "boolean" then return host.translate(value and "on" or "off") end
+        return value ~= nil and tostring(value) or host.translate("empty")
+    end
 
     local function makeRender()
         local snapshot = n.snapshot
@@ -20,14 +29,16 @@ function M.new(host, K, T)
             if stop ~= entry.stop then stop = entry.stop; b:beginStop(stop) end
             local parts = { K.part(entry.label, "label") }
             if entry.value ~= nil then
-                local value = entry.value
-                if type(value) == "boolean" then value = host.translate(value and "on" or "off") end
-                parts[#parts + 1] = K.part(tostring(value), "value")
+                parts[#parts + 1] = K.part(spokenValue(entry.value), "value")
             end
-            if roles[entry.role] then parts[#parts + 1] = K.part(host.translate(roles[entry.role]), "role") end
+            if entry.speechRole ~= false and roles[entry.role] then
+                parts[#parts + 1] = K.part(host.translate(roles[entry.role]), "role")
+            end
             if entry.selected then parts[#parts + 1] = K.part(host.translate("selected"), "selected") end
             if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("unavailable"), "enabled") end
-            b:add(entry.key, { announcements = parts, onTooltip = function() openTooltip(entry.key) end })
+            if entry.reason then parts[#parts + 1] = K.part(entry.reason, "reason") end
+            b:add(entry.key, { announcements = parts, speaksOwnPosition = entry.speechPosition == false,
+                onTooltip = function() openTooltip(entry.key) end })
         end
         return b:build()
     end
@@ -35,29 +46,32 @@ function M.new(host, K, T)
     local function entryFor(key)
         for _, entry in ipairs(n.snapshot.entries) do if entry.key == key then return entry end end
     end
+    local function traceValue(entry)
+        if entry and (entry.role == "ComboBox" or entry.role == "Slider") then
+            trace("value screen=" .. n.snapshot.key .. " key=" .. entry.key .. " source=" .. tostring(entry.valueSource)
+                .. " value=" .. tostring(entry.value))
+        end
+    end
 
     local function announce(from, title)
         local key = n.state.curKey and n.state.curKey.key
         if not key then return end
         local line = K.compose(n.graph.render, from, key)
-        if title and line then line = title .. ". " .. line end
         local entry = entryFor(key)
+        if title and line and (not entry or title ~= entry.label) then line = title .. ". " .. line end
         local previous = from and entryFor(from)
         if not title and entry and previous and entry.stop ~= previous.stop then
             local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
             if group and line and group ~= entry.label then line = group .. ". " .. line end
         end
-        if entry and (entry.role == "ComboBox" or entry.role == "Slider") then
-            trace("value screen=" .. n.snapshot.key .. " key=" .. key .. " source=" .. tostring(entry.valueSource)
-                .. " value=" .. tostring(entry.value))
-        end
+        traceValue(entry)
         if line then host.speak(line, true) end
         n.lastKey = key
         n.lastText = K.leafText(n.graph:current())
     end
 
     n.reader = T.reader(K, {
-        translate = host.translate, speak = host.speak, log = host.log,
+        translate = host.translate, speak = host.speak, log = host.log, time = host.time,
         open = function(target) return host.tooltip(n.tooltipContext, n.tooltipKey, target) end,
     })
     local function renewContext()
@@ -104,6 +118,7 @@ function M.new(host, K, T)
         if n.active or reason ~= n.reason then
             trace("detach screen=" .. tostring(n.snapshot and n.snapshot.key) .. " reason=" .. reason)
         end
+        clearTooltips()
         host.release()
         n.active, n.snapshot, n.graph, n.lastKey, n.lastText = false, nil, nil, nil, nil
         n.waitingFocus = nil
@@ -117,7 +132,9 @@ function M.new(host, K, T)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
         local fresh = changed and not n.states[snapshot.key]
         local oldKey = n.lastKey
+        local oldEntry = n.snapshot and oldKey and entryFor(oldKey)
         if changed then
+            clearTooltips()
             host.release()
             n.waitingFocus = nil
             n.waitingTooltip = nil
@@ -162,6 +179,23 @@ function M.new(host, K, T)
                 host.speak(host.translate("unavailable"), true)
                 n.lastKey, n.lastText = key, currentText
             else focusAndAnnounce(pending.from, pending.title, pending.deadline) end
+        elseif oldKey == key and n.lastText ~= currentText and oldEntry
+            and oldEntry.label == entryFor(key).label and oldEntry.role == entryFor(key).role then
+            -- Staying on one control is state feedback, not a fresh landing.
+            -- Compare semantic fields so surrounding labels/roles/positions do
+            -- not repeat on each adjustment or native value update.
+            local current, parts = entryFor(key), {}
+            if oldEntry.value ~= current.value then parts[#parts + 1] = spokenValue(current.value) end
+            if (oldEntry.selected == true) ~= (current.selected == true) then
+                parts[#parts + 1] = host.translate(current.selected and "selected" or "not selected")
+            end
+            if (oldEntry.enabled ~= false) ~= (current.enabled ~= false) then
+                parts[#parts + 1] = host.translate(current.enabled == false and "unavailable" or "available")
+            end
+            if oldEntry.reason ~= current.reason and current.reason then parts[#parts + 1] = current.reason end
+            if #parts > 0 then host.speak(table.concat(parts, ", "), true) end
+            traceValue(current)
+            n.lastKey, n.lastText = key, currentText
         elseif oldKey ~= key or n.lastText ~= currentText then
             announce(oldKey)
         end
@@ -170,7 +204,14 @@ function M.new(host, K, T)
     local function publish()
         if not n.active then return end
         local keys = {}
-        for _, key in ipairs(BASE_KEYS) do keys[#keys + 1] = key end
+        local entry = entryFor(n.state.curKey.key)
+        -- Some screens bind UILeft/UIRight to game-owned controls with their
+        -- own pressed events and sounds. Let the real keys reach those handlers;
+        -- the next snapshot reads and announces the resulting selection.
+        local nativeAdjust = n.reader.depth() == 0 and entry and entry.nativeAdjust and entry.enabled ~= false
+        for _, key in ipairs(BASE_KEYS) do
+            if not (nativeAdjust and (key == "LEFT" or key == "RIGHT")) then keys[#keys + 1] = key end
+        end
         if n.snapshot.back or n.reader.depth() > 0 then keys[#keys + 1] = "ESCAPE" end
         if not host.publish(n.context, keys) then detach("input policy unavailable") end
     end
@@ -181,7 +222,10 @@ function M.new(host, K, T)
             n.reader.key(key)
             if n.reader.depth() ~= depth then
                 renewContext()
-                if n.reader.depth() == 0 then announce(nil) end
+                if n.reader.depth() == 0 then
+                    clearTooltips()
+                    announce(nil)
+                end
             end
             return false
         end
@@ -192,6 +236,7 @@ function M.new(host, K, T)
         if key == "UP" or key == "DOWN" then
             n.graph:move(key == "UP" and "up" or "down")
         elseif key == "LEFT" or key == "RIGHT" then
+            if entry.nativeAdjust then return false end -- discard any formerly captured arrow
             direction = key == "LEFT" and -1 or 1
             if entry.adjust and entry.enabled ~= false then action = "adjust"
             else n.graph:move(direction == -1 and "left" or "right") end
@@ -230,6 +275,7 @@ function M.new(host, K, T)
             return true
         end
         if n.state.curKey.key ~= before then
+            clearTooltips()
             n.waitingTooltip = nil
             focusAndAnnounce(before)
         end
@@ -244,14 +290,21 @@ function M.new(host, K, T)
                 local snapshot, reason = host.snapshot()
                 n.lastScan = now
                 if not snapshot then detach(reason); return end
-                if snapshot.attachDelay and (not n.snapshot or n.snapshot.context ~= snapshot.context) then
+                local attachDelay = snapshot.attachDelay
+                -- A dismissed confirmation can expose the old parent for a
+                -- few frames before loading replaces it. Settle that parent
+                -- before announcing it or claiming its input again.
+                if n.snapshot and n.snapshot.modal and not snapshot.modal then
+                    attachDelay = math.max(attachDelay or 0, 250)
+                end
+                if attachDelay and (not n.snapshot or n.snapshot.context ~= snapshot.context) then
                     local keys = {}
                     for _, entry in ipairs(snapshot.entries) do keys[#keys + 1] = entry.key end
                     local signature = snapshot.context .. "|" .. table.concat(keys, "|")
                     if not n.pendingAttach or n.pendingAttach.signature ~= signature then
                         n.pendingAttach = { signature = signature, since = now }
                     end
-                    if now - n.pendingAttach.since < snapshot.attachDelay then
+                    if now - n.pendingAttach.since < attachDelay then
                         n.active = false
                         host.release()
                         return
@@ -269,6 +322,9 @@ function M.new(host, K, T)
                 if pending.context ~= n.snapshot.context or pending.key ~= n.state.curKey.key then n.waitingTooltip = nil
                 elseif now > pending.requestedAt then openTooltip(pending.key, pending.deadline) end
             end
+            local depth = n.reader.depth()
+            n.reader.tick()
+            if n.reader.depth() ~= depth then renewContext() end
             publish()
         end)
         if not ok then

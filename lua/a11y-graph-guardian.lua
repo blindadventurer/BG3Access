@@ -1,0 +1,254 @@
+-- Keyboard guardian editor, from CCLib_k.xaml's appearancePageTemplate.
+-- All controls and models are resolved afresh within inspect().
+local M = {}
+local COLLECTIONS = {
+    SelectableHeadsListBox = "SelectableHeads", SelectableTopOfHeadListBox = "SelectableTopOfHead",
+    SelectableChinsListBox = "SelectableChin", SelectableJawsListBox = "SelectableJaw",
+    SelectableScarsListBox = "SelectableScars", SelectableTattoosListBox = "SelectableTattoos",
+    SelectableMakeupListBox = "SelectableMakeup", SelectableHairListBox = "SelectableHair",
+    SelectableBeardsListBox = "SelectableBeards", SelectableHornsListBox = "SelectableHorns",
+    SelectableTailsListBox = "SelectableTail", eyecolourListBox = "SelectableEyeColours",
+    SelectableTattooColorsListBox = "SelectableTattooColours", SelectableMakeupColorsListBox = "SelectableMakeupColours",
+    SelectableLipTintColorsListBox = "SelectableLipsMakeupColours", SelectableHairColorsListBox = "SelectableHairColours",
+    SelectableHairHighlightColorsListBox = "SelectableHighlightColours", SelectableHairGreyingColorsListBox = "SelectableGrayingColours",
+    SelectableBeardColorsListBox = "SelectableHairColours", SelectableHornColorsListBox = "SelectableHornColours",
+    SelectableHornTipColorsListBox = "SelectableHornTipColours",
+}
+local BODY = { femaleBtn = "Female", maleBtn = "Male", femaleStrongBtn = "FemaleStrong", maleStrongBtn = "MaleStrong" }
+local ACTIONS = { randomNew = true, randomPrev = true, randomNext = true,
+    nextBodyType = true, avatarGameplay = true, ventureForth = true, ExitCC = true,
+    HearVoice = true }
+local ACTION_LABELS = {
+    randomPrev = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467", randomNext = "hfbb465c0g5acbg4bf1g9fbagcaf67a9dc6c6",
+    ExitCC = "hb8f17a12gded0g4ed7g8897gfa821f15093c",
+}
+
+function M.new(host)
+    local read, walk, class, text = host.read, host.walk, host.class, host.text
+    local function display(v)
+        if type(v) == "string" then return text(v) end
+        if type(v) == "userdata" or type(v) == "table" then return text(read(v, "Str")) end
+    end
+    local function modelName(dc)
+        return display(read(dc, "Name")) or display(read(dc, "DisplayName")) or display(read(dc, "Text"))
+    end
+    local function words(root, name)
+        local out = {}
+        walk(root, function(o)
+            if o ~= root and (class(o):find("Button", 1, true) or class(o) == "ListBox") then return true end
+            if class(o) == "TextBlock" then
+                local s = host.renderedText(o)
+                if s and (not name or read(o, "Name") == name) then out[#out + 1] = s end
+                return true
+            end
+        end, 2048, 40)
+        return out
+    end
+    local function inspect(widget)
+        local root, model = widget.object, read(widget.object, "DataContext")
+        if widget.name ~= "CharacterCreation" or tostring(read(model, "CharacterCreationStep")) ~= "Companion" then
+            return nil, "guardian editor not active"
+        end
+        local page, panel, tabList, header, popup, popupConfirm
+        local externalActions = {}
+        walk(root, function(o)
+            local id = read(o, "Name")
+            if id == "gamePlayPage" or id == "Summary" or id == "namingPage" or id == "readyInfoPage" then return true end
+            if id == "appearancePage" then page = o end
+            if id == "appearancePanel" then panel = o; return true end
+            if id == "appearanceTabs" then tabList = o; return true end
+            if id == "companionHeader" then header = words(o)[1]; return true end
+            if ACTIONS[id] or BODY[id] then externalActions[#externalActions + 1] = o; return true end
+        end, 12000, 64)
+        if not page or not panel or not tabList then return nil, "guardian editor opening" end
+        local tabs, controls, info, actions, bindings = {}, {}, {}, {}, {}
+        local choiceModels, siblingLabels = {}, {}
+        local activeTab, activeLabel, initial, unsupported = "", nil, nil, nil
+        local function add(destination, key, label, binding, fields)
+            if not label then unsupported = "guardian label not ready: " .. key; return end
+            if bindings[key] then error("Duplicate guardian identity: " .. key) end
+            local entry = fields or {}; entry.key, entry.label = key, label
+            entry.stop = destination == tabs and "tabs" or destination == actions and "actions"
+                or destination == info and "description" or "choices"
+            if destination == info then entry.speechPosition = false end
+            if entry.enabled == nil then entry.enabled = read(binding.control, "IsEnabled") ~= false end
+            destination[#destination + 1], bindings[key] = entry, binding
+            if entry.selected and destination == controls and not initial then initial = key end
+        end
+        walk(tabList, function(o)
+            if class(o) ~= "ListBoxItem" then return end
+            local id, label = read(o, "Name"), words(o, "label")[1] or words(o)[1]
+            if not id then unsupported = "guardian tab identity missing"; return true end
+            local selected = read(o, "IsSelected") == true
+            if selected then activeTab, activeLabel = id, label end
+            add(tabs, "tab/" .. id, label, { control = o, selection = true }, { selected = selected, activate = true })
+            return true
+        end, 2048, 40)
+        if activeTab == "" then return nil, "guardian section opening" end
+        -- Color pickers are panels inside this widget, not separate UIWidgets.
+        -- Their authored Confirm toggles identify the active modal boundary.
+        local confirmLabel = text("h5ec59419gbcbag4572gbf24g259ad7f261f2")
+        walk(panel, function(o, _, parent)
+            if class(o) == "ls.LSToggleButton" and words(o)[1] == confirmLabel and confirmLabel then
+                popup, popupConfirm = parent, o
+                return true
+            end
+        end, 8000, 64)
+        if popup then tabs = {} end
+        local scanRoot, heading, listNumber, fieldNumber = popup or panel, activeLabel, 0, 0
+        local function scanList(list)
+            listNumber = listNumber + 1
+            local id = read(list, "Name") or ("list" .. listNumber)
+            local previous, nextButton, realized, isOptions = nil, nil, {}, false
+            walk(list, function(o)
+                local name = read(o, "Name")
+                if name == "leftBtn" or name == "PreviousComboItem" then previous = o; return true end
+                if name == "rightBtn" or name == "NextComboItem" then nextButton = o; return true end
+                if class(o) == "ListBoxItem" then
+                    local dc = read(o, "DataContext")
+                    if read(dc, "ListItemType") then isOptions = true end
+                    realized[#realized + 1] = { control = o, model = dc }
+                    return true
+                end
+            end, 6000, 48)
+            if isOptions then return false end -- nested real sliders/toggles are handled below
+            if popup and not read(list, "Name") and #realized == 0 and not read(list, "SelectedItem") then return true end
+            if previous and nextButton then
+                add(controls, "field/" .. id, heading, { control = list,
+                    adjustButtons = { previous, nextButton } },
+                    { value = words(list, "cTxt")[1] or modelName(read(list, "SelectedItem")), adjust = true })
+                return true
+            end
+            local property = COLLECTIONS[id]
+            if not property and not read(list, "Name") then
+                property = not popup and (activeTab == "raceTab" and "SelectableRaces"
+                    or activeTab == "subRaceTab" and "SelectableSubRaces")
+                    or (activeTab == "generalTab" and "SelectableSkinColours"
+                    or activeTab == "eyesTab" and "SelectableEyeColours")
+            end
+            local collection = property and read(model, property)
+            local count = collection and #collection or #realized
+            if count > 1024 then error("Guardian choice limit exceeded") end
+            local byModel = {}
+            for _, item in ipairs(realized) do byModel[tostring(item.model)] = item.control end
+            for i = 1, count do
+                local dc = collection and collection[i] or realized[i].model
+                local control = collection and byModel[tostring(dc)] or realized[i].control
+                local label = control and words(control, "label")[1]
+                label = label or modelName(dc) or (control and words(control)[1])
+                local identity
+                for _, propertyName in ipairs({ "Guid", "Id", "UUID", "Name" }) do
+                    local candidate = read(dc, propertyName)
+                    if (type(candidate) == "string" and candidate ~= "") or type(candidate) == "number" then
+                        identity = candidate; break
+                    end
+                end
+                identity = identity or i
+                local key = "choice/" .. id .. "/" .. tostring(identity)
+                if bindings[key] then key = key .. "/" .. i end
+                choiceModels[#choiceModels + 1] = tostring(dc)
+                add(controls, key, label, { control = control, container = control, list = list, model = dc,
+                    selection = true, tooltipControl = control }, { activate = true, ready = control ~= nil,
+                    enabled = read(list, "IsEnabled") ~= false and read(control, "IsEnabled") ~= false,
+                    selected = control and read(control, "IsSelected") == true })
+            end
+            return true
+        end
+        walk(scanRoot, function(o, _, parent)
+            local kind, id = class(o), read(o, "Name")
+            if kind:match("ScrollBar$") then return true end -- FocusControl scrolls the actual fields into view
+            if kind:find("TextBox", 1, true) then unsupported = "guardian text entry"; return true end
+            if id == "IdentityContainer" then
+                local previous, nextButton
+                walk(o, function(child)
+                    if read(child, "Name") == "PrevIdentity" then previous = child end
+                    if read(child, "Name") == "NextIdentity" then nextButton = child end
+                end, 256, 24)
+                if previous and nextButton then
+                    add(controls, "field/identity", heading, { control = o, adjustButtons = { previous, nextButton } },
+                        { value = words(o, "IdentityTxt")[1], adjust = true })
+                else unsupported = "guardian identity controls opening" end
+                return true
+            end
+            if kind == "ListBox" then return scanList(o) end
+            if kind == "ContentControl" then
+                local title = words(o)[1]
+                if title then heading = title; return true end
+            end
+            if kind == "TextBlock" then
+                local line = host.renderedText(o)
+                if line and not siblingLabels[tostring(parent)] then
+                    heading = line
+                    if activeTab == "raceTab" or activeTab == "subRaceTab" then
+                        add(info, "text/" .. (#info + 1), line, { passive = true, control = o, document = true })
+                    end
+                end
+                return true
+            end
+            if kind == "Slider" then
+                fieldNumber = fieldNumber + 1
+                local dc = read(o, "DataContext")
+                add(controls, "slider/" .. (read(parent, "Name") or fieldNumber), display(read(dc, "Text")) or heading,
+                    { control = o, slider = true }, { value = words(o)[1] or read(o, "Value"), adjust = true, role = "Slider" })
+                return true
+            end
+            if kind:find("Button", 1, true) then
+                if o == popupConfirm then
+                    add(actions, "button/confirm", words(o)[1], { control = o }, { activate = true }); return true
+                end
+                if ACTIONS[id] or BODY[id] then externalActions[#externalActions + 1] = o; return true end
+                if id and id:match("^swatch") then
+                    add(controls, "field/" .. id, heading, { control = o },
+                        { value = words(o)[1] or modelName(read(o, "DataContext")), activate = true }); return true
+                end
+                if id == "heteroChromiaToggle" or id == "ColorOptionTickBoxToggleButton" then
+                    local dc = read(o, "DataContext")
+                    local value = id == "heteroChromiaToggle" and read(model, "HeterochromiaEnabled")
+                    if id == "ColorOptionTickBoxToggleButton" then value = read(dc, "Value") end
+                    local label = words(o)[1] or display(read(dc, "Text"))
+                    if id == "heteroChromiaToggle" then
+                        label = words(parent)[1] or text("h6f4a0631g9994g44ffg9468gaec6c6a62838")
+                        siblingLabels[tostring(parent)] = true
+                    end
+                    fieldNumber = fieldNumber + 1
+                    add(controls, "toggle/" .. id .. "/" .. fieldNumber, label or heading,
+                        { control = o, tooltipControl = id == "heteroChromiaToggle" and parent or o },
+                        { value = value, role = "TickBox", activate = true }); return true
+                end
+                -- A new authored input must not silently disappear from coverage.
+                unsupported = "unmapped guardian button: " .. kind .. "/" .. tostring(id); return true
+            end
+        end, 12000, 64)
+        if not popup then
+            for _, o in ipairs(externalActions) do
+                local id = read(o, "Name")
+                local label = words(o)[1] or text(ACTION_LABELS[id])
+                local key = "button/" .. id
+                if not bindings[key] then
+                    if BODY[id] then
+                        label = (text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("Body type")) .. " " .. (label or "")
+                    end
+                    add(actions, key, label, { control = o }, { activate = true,
+                        selected = BODY[id] and tostring(read(model, "BodyTypeAndShape")) == BODY[id] or nil })
+                end
+            end
+        end
+        if unsupported then return nil, unsupported end
+        if #controls == 0 and #actions == 0 then return nil, "guardian controls opening" end
+        local pageKey = "Guardian/" .. activeTab .. (popup and "/picker" or "")
+        local snapshot = { key = pageKey, context = pageKey .. ":" .. tostring(root) .. ":" .. tostring(model)
+            .. ":" .. tostring(read(model, "SelectedRace")) .. ":" .. tostring(read(model, "BodyTypeAndShape"))
+            .. ":" .. tostring(popup) .. ":" .. table.concat(choiceModels, "|"), entries = {},
+            title = popup and heading or header or host.translate("Guardian"),
+            modal = popup ~= nil, initialKey = initial or (controls[1] and controls[1].key) or (tabs[1] and tabs[1].key),
+            back = popup and "button/confirm" or (bindings["button/avatarGameplay"] and "button/avatarGameplay" or nil),
+            stopTitles = { tabs = host.translate("Sections"), choices = activeLabel or host.translate("Choices"),
+                description = host.translate("Description"), actions = host.translate("Actions") } }
+        for _, group in ipairs({ tabs, controls, info, actions }) do
+            for _, entry in ipairs(group) do snapshot.entries[#snapshot.entries + 1] = entry end
+        end
+        return snapshot, bindings
+    end
+    return { inspect = inspect }
+end
+return M

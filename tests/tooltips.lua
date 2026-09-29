@@ -102,6 +102,17 @@ check(#captured.lines == 1 and captured.lines[1].text == "Armour Class protects 
     "title, hidden branches, repeated nodes and split inline copies are omitted")
 check(#captured.lines[1].refs == 1, "inline links survive taking the complete parent text")
 local target = captured.lines[1].refs[1].target
+block.props.Text = "[ForceUpdate]"
+local suffix = object({ Text = " protects you." })
+block.props.Inlines = { span, suffix }
+captured = source.capture(uiRoot, "Setting")
+check(captured.lines[1].text == "Armour Class protects you." and #captured.lines[1].refs == 1,
+    "formatted sentinel uses the actual runs while retaining the inline link")
+block.props.Inlines = { span, object({ Inlines = { object({ Text = " protects" }), object({ Text = " you." }) } }) }
+check(source.capture(uiRoot, "Setting").lines[1].text == "Armour Class protects you.",
+    "nested formatted spans preserve authored spacing")
+block.props.Text = "Armour Class protects you."
+block.props.Inlines = { span }
 local child = source.follow(uiRoot, target)
 check(child and #child.lines[1].refs == 1, "following a rendered child preserves its own links")
 local grandchild = source.follow(uiRoot, child.lines[1].refs[1].target)
@@ -132,4 +143,31 @@ failed.push(pages.a); failed.key("SPACE")
 check(failed.depth() == 1 and said[#said] == "No tooltip", "resolver failure leaves the parent reader usable")
 failed.key("ESCAPE")
 check(failed.depth() == 0, "resolver failure cannot trap keyboard focus")
+
+local clock, ready, attempts = 0, false, 0
+local delayed = T.reader(K, {
+    translate = function(s) return s end, speak = function(s) said[#said + 1] = s end,
+    time = function() return clock end,
+    open = function()
+        attempts = attempts + 1
+        if not ready then return nil, "pending" end
+        return T.page("Loaded", { { text = "Rendered by the game." } })
+    end,
+})
+delayed.push(pages.a)
+before = #said
+delayed.key("SPACE")
+check(delayed.depth() == 1 and #said == before, "pending child does not announce No tooltip before layout")
+delayed.tick()
+check(attempts == 1, "pending native card retries are rate limited")
+clock = 100; ready = true; delayed.tick()
+check(delayed.depth() == 2 and said[#said] == "Loaded. Rendered by the game.", "child opens after a later native update")
+delayed.key("ESCAPE"); ready = false; delayed.key("SPACE"); delayed.key("ESCAPE")
+clock = 200; ready = true; delayed.tick()
+check(delayed.depth() == 0, "Escape cancels delayed child without reopening the reader")
+delayed.push(pages.a); ready = false; delayed.key("SPACE")
+clock = 1200; delayed.tick()
+check(delayed.depth() == 1 and said[#said] == "No tooltip", "unavailable native card times out with Back still usable")
+delayed.key("SPACE"); delayed.clear(); clock = 1400; ready = true; delayed.tick()
+check(delayed.depth() == 0, "context cleanup cancels a delayed nested tooltip")
 print(string.format("%d tooltip page, history and Noesis-source checks passed", count))

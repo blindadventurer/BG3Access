@@ -14,6 +14,9 @@ local function check(ok, message)
 end
 local sequence = 0
 local function node(kind, properties, children)
+    if kind == "ls.LSButton" and properties and properties.Content and not children then
+        children = { node("TextBlock", { Text = properties.Content }) }
+    end
     sequence = sequence + 1
     local id = sequence
     local object = { Type = kind, props = properties or {}, children = children or {} }
@@ -151,7 +154,10 @@ check(n.status().focus == "option/Tutorials", "setting uses stable semantic ID")
 check(spoken[#spoken]:find("выключено", 1, true) ~= nil, "actual setting state announced")
 step("RETURN"); step()
 check(setting.props.Value == true and changes == 1, "toggle invokes its handler once")
-check(spoken[#spoken]:find("включено", 1, true) ~= nil, "changed setting is read back")
+check(spoken[#spoken] == "включено", "changed toggle speaks only its new state")
+local unchangedSpeech = #spoken
+step()
+check(#spoken == unchangedSpeech, "state feedback is not repeated by the next snapshot")
 
 -- Tooltip pages own navigation without activating/adjusting their parent.
 setting.props.Description = "First paragraph.<br>Second paragraph."

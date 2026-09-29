@@ -7,6 +7,8 @@ local SETTINGS = {
     Options_c = true,
 }
 local MENUS = { MainMenu = true, MainMenu_c = true }
+local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
+local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true }
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
     LogInTxt = "account", CreateAccountTxt = "account",
@@ -30,13 +32,28 @@ local PASSIVE = {
     ModDownloadingWidget = true, MouseCursor = true, Cursor = true,
 }
 local function api() return Ext.Graph end
+-- Memoize only during one inspection. Never reuse UI reads across actions or
+-- ticks: Noesis can recycle the same control for another model.
+local inspectionCache
 local function read(object, name)
     if object == nil then return nil end
+    local kind = tostring(object.Type or "")
+    -- These reflected types are unsupported by Graph.Read. Labels are rendered
+    -- in the visual tree; MessageBox toggles have a readable model binding.
+    if name == "Content" and (kind == "ls.LSButton" or kind == "ls.LSToggleButton") then return nil end
+    local cached = inspectionCache and inspectionCache.properties[object]
+    if cached and cached[name] then return cached[name][1] end
     local found, value = api().Read(object, name)
-    if found then return value end
+    if not found then value = nil end
+    if inspectionCache then
+        cached = cached or {}; inspectionCache.properties[object] = cached
+        cached[name] = { value }
+    end
+    return value
 end
 local function text(value)
     if type(value) ~= "string" or value == "" then return nil end
+    if value:match("^%s*%[ForceUpdate%]%s*$") then return nil end
     -- Runtime localization handles need their arguments to produce display text.
     if value:match("^ResStr_") or value:match("^ls::") then return nil end
     if value:match("^h%x%x%x%x%x%x%x%xg") then
@@ -52,8 +69,12 @@ local function visible(object)
     local visibility = read(object, "Visibility")
     return visibility ~= "Collapsed" and visibility ~= "Hidden"
 end
+local function renderedText(object)
+    return _G.TooltipSource.renderedText({ read = read, text = text, visible = visible }, object)
+end
 local function class(object) return tostring(object.Type or "") end
 local function children(object)
+    if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
     for _, child in ipairs(api().Children(object)) do
         if child and not seen[tostring(child)] then
@@ -61,6 +82,7 @@ local function children(object)
             out[#out + 1] = child
         end
     end
+    if inspectionCache then inspectionCache.children[object] = out end
     return out
 end
 local function walk(root, visit, cap, maxDepth)
@@ -94,21 +116,29 @@ end
 
 local function current()
     local all = widgets()
-    local candidate
+    local candidate, priority = nil, 0
+    local function rank(widget)
+        if widget.name == "MessageBox" then return 4 end
+        if widget.name == "DMSettingsMoreInfo" then return 3 end
+        if widget.name == "DMSettings" then return 2 end
+        if CHARACTER[widget.name] then return 2 end
+        if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
+        return 0
+    end
     for _, widget in ipairs(all) do
         -- These screens own their own native input path, including AnyKey on
         -- the splash. A still-visible menu underneath must not claim it.
         if widget.name == "LoadingScreen" or widget.name == "SplashScreen" then
             return nil, "startup screen: " .. widget.name
         end
-        if MENUS[widget.name] or SETTINGS[widget.name] then candidate = widget end
+        local weight = rank(widget)
+        if weight > 0 and weight >= priority then candidate, priority = widget, weight end
     end
     if not candidate then return nil, "no supported screen" end
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
-        if widget ~= candidate and not MENUS[widget.name] and not SETTINGS[widget.name]
-            and not PASSIVE[widget.name] then
+        if widget ~= candidate and rank(widget) == 0 and not PASSIVE[widget.name] then
             local interactive = false
             walk(widget.object, function(object)
                 if interactive then return true end
@@ -125,7 +155,7 @@ local function current()
 end
 
 local function label(object)
-    local direct = text(read(object, "Tag")) or text(read(object, "Content")) or text(read(object, "Text"))
+    local direct = text(read(object, "Tag")) or text(read(object, "Content")) or renderedText(object)
     if direct then return direct end
     local content = read(object, "Content")
     if content and type(content) ~= "string" and type(content) ~= "number" and type(content) ~= "boolean" then
@@ -134,13 +164,31 @@ local function label(object)
     end
     local words, seen = {}, {}
     walk(object, function(child)
-        local word = text(read(child, "Text"))
+        local word = renderedText(child)
         if word and not seen[word] then seen[word] = true; words[#words + 1] = word end
+        if word then return true end -- the complete TextBlock includes its Runs
     end, 160, 20)
     return #words > 0 and table.concat(words, ", ") or nil
 end
 
-local function inspect(widget)
+local newGameAdapter, characterAdapter
+local function inspectUncached(widget)
+    if CHARACTER[widget.name] then
+        if not characterAdapter then
+            if not _G.CharacterGraph then return nil, "character creation adapter unavailable" end
+            characterAdapter = _G.CharacterGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
+                class = class, translate = function(word) return H.translate(word) end })
+        end
+        return characterAdapter.inspect(widget)
+    end
+    if NEW_GAME[widget.name] or widget.name == "MessageBox" then
+        if not newGameAdapter then
+            if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
+            newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
+                class = class, label = label, translate = function(word) return H.translate(word) end })
+        end
+        return newGameAdapter.inspect(widget)
+    end
     local root, name = widget.object, widget.name
     local settings = SETTINGS[name] == true
     local model = read(root, "DataContext")
@@ -365,6 +413,14 @@ local function inspect(widget)
     return snapshot, bindings
 end
 
+local function inspect(widget)
+    inspectionCache = { properties = {}, children = {} }
+    local ok, snapshot, bindings = pcall(inspectUncached, widget)
+    inspectionCache = nil
+    if not ok then error(snapshot) end
+    return snapshot, bindings
+end
+
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
     if not api().IsKeyboardMode() then return nil, "controller input" end
@@ -380,6 +436,62 @@ end
 -- In particular, a disabled or virtualized row must never borrow the previous
 -- row's preview. Model descriptions are the exact bindings in OptionTemplates;
 -- unresolved LocaString parameters must wait for the matching rendered panel.
+local openedTooltips = {}
+local function setTooltipProperty(tip, property, value)
+    if api().SetControlValue(tip, property, value) then return true end
+    -- Larian's Inline can be a reflected property rather than a DP.
+    return pcall(function() tip:SetProperty(property, value) end)
+end
+local function openNativeTooltip(object, tip)
+    local inline = class(object):find("Run", 1, true) or class(object):find("Span", 1, true)
+        or class(object):find("Inline", 1, true)
+    local property = inline and "Inline" or "PlacementTarget"
+    local found = api().Read(tip, property)
+    if not found then return false end
+    if not inline and read(tip, "Inline") then
+        api().SetControlValue(tip, "IsOpen", false)
+        if not setTooltipProperty(tip, "Inline", nil) then return false end
+    end
+    local owner = read(tip, property)
+    if tostring(owner) ~= tostring(object) then
+        if read(tip, "IsOpen") == true then api().SetControlValue(tip, "IsOpen", false) end
+        if not setTooltipProperty(tip, property, object) then return false end
+    end
+    if tostring(read(tip, property)) ~= tostring(object) then return false end
+    return api().SetControlValue(tip, "IsOpen", true)
+end
+local function tooltipOrigin(binding, kind, preview)
+    if kind == "document" then return binding.control end
+    if kind == "control" then return binding.tooltipControl or binding.control end
+    return preview
+end
+function H.clearTooltips()
+    local sessions = openedTooltips
+    openedTooltips = {}
+    if #sessions == 0 then return end
+    local widget = current()
+    if not widget then return end
+    local snapshot, bindings = inspect(widget)
+    if not snapshot then return end
+    for i = #sessions, 1, -1 do
+        local item = sessions[i]
+        local binding = bindings[item.key]
+        if binding and snapshot.context == item.context then
+            local origin = tooltipOrigin(binding, item.kind)
+            if item.kind == "preview" then
+                walk(widget.object, function(object)
+                    if tostring(object) == item.origin then origin = object; return true end
+                end, 6000, 64)
+            end
+            if origin and tostring(origin) == item.origin then
+                -- Label resolution must match the source that issued the path.
+                local closer = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
+                    label = binding.tooltipLabel, closeTooltip = function(tip) api().SetControlValue(tip, "IsOpen", false) end }, _G.Tooltips)
+                closer.close(origin, item.target, item.tip)
+            end
+        end
+    end
+end
 function H.tooltip(context, key, target)
     local widget = current()
     if not widget then return nil end
@@ -391,12 +503,26 @@ function H.tooltip(context, key, target)
     for _, entry in ipairs(snapshot.entries) do if entry.key == key then title = entry.label; break end end
     if not title then return nil end
     local pages = _G.Tooltips
-    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, pages)
+    if binding.description and not target
+        and not (binding.tooltipControl and read(binding.tooltipControl, "ToolTip")) then
+        return pages.page(title, { { text = binding.description } })
+    end
+    local origin, originKind
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
+        label = binding.tooltipLabel, openTooltip = openNativeTooltip,
+        opened = function(path, tip)
+            for i = #openedTooltips, 1, -1 do
+                if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end
+            end
+            if #openedTooltips >= 64 then return end
+            openedTooltips[#openedTooltips + 1] = { context = context, key = key, kind = originKind,
+                origin = tostring(origin), target = path, tip = tip }
+        end }, pages)
     local preview
     if binding.model then
         walk(widget.object, function(object)
             local name = read(object, "Name")
-            if (name == "Preview" or name == "PreviewHolder")
+            if (name == "Preview" or name == "PreviewHolder" or name == "SelectedItemDescription")
                 and tostring(read(object, "DataContext")) == tostring(binding.model) then
                 preview = object
                 return true
@@ -407,14 +533,18 @@ function H.tooltip(context, key, target)
             if read(object, "Name") == "CurrentGameInfo" then preview = object; return true end
         end, 6000, 64)
     end
-    local origin = target and target.originKind == "control" and binding.control or preview
-    local originKind = target and target.originKind or "preview"
-    local page
+    originKind = target and target.originKind or (binding.document and "document" or "preview")
+    origin = tooltipOrigin(binding, originKind, preview)
+    local page, reason
     if target then
         if not origin or tostring(origin) ~= target.origin or tostring(binding.model) ~= target.model then return nil end
-        page = source.follow(origin, target)
+        page, reason = source.follow(origin, target)
+    elseif binding.document then page = source.capture(origin, H.translate("Description"), nil, true)
+    elseif binding.tooltipControl and read(binding.tooltipControl, "ToolTip") then
+        origin, originKind = binding.tooltipControl, "control"
+        page, reason = source.control(origin, title)
     elseif preview then page = source.capture(preview, title) end
-    if not target and not page and binding.model then
+    if not target and not page and not reason and binding.model then
         local blocks = {}
         local function description(model)
             local value = text(read(model, "Description"))
@@ -439,9 +569,9 @@ function H.tooltip(context, key, target)
         page = pages.page(title, blocks)
         if not page and raw and raw ~= "" then return nil, "pending" end
     end
-    if not target and not page and binding.control then
-        origin, originKind = binding.control, "control"
-        page = source.control(origin, title)
+    if not target and not page and not reason and binding.control then
+        origin, originKind = binding.tooltipControl or binding.control, "control"
+        page, reason = source.control(origin, title)
     end
     if page and origin then
         local function stamp(refs)
@@ -453,7 +583,7 @@ function H.tooltip(context, key, target)
         for _, line in ipairs(page.lines) do stamp(line.refs) end
         stamp(page.refs)
     end
-    return page
+    return page, reason
 end
 
 function H.perform(context, key, action, direction, large)
@@ -482,6 +612,14 @@ function H.perform(context, key, action, direction, large)
         -- dispatches the game's hover event on the actual template/control.
         if binding.keybinding and not control then return false, "pending" end
         local previous = direction and bindings[direction]
+        if binding.selection then
+            -- Native focus on a selector can commit it. Only request its hover;
+            -- selection belongs to Enter, through the real dependency property.
+            if binding.list then api().ScrollItemIntoView(binding.list, binding.model) end
+            api().FocusControl(widget.object, nil, binding.hover or control,
+                previous and (previous.hover or previous.control or previous.container))
+            return true
+        end
         return api().FocusControl(control or binding.container, binding.container,
             binding.hover or control or binding.container,
             previous and (previous.hover or previous.control or previous.container))
@@ -489,11 +627,16 @@ function H.perform(context, key, action, direction, large)
     if not control or read(control, "IsEnabled") == false
         or (binding.model and read(binding.model, "Enabled") == false) then return false end
     if action == "activate" then
+        if binding.selection then return api().SetControlValue(control, "IsSelected", true) end
         if binding.tab then return api().SelectTab(binding.owner, control, binding.tab) end
         return api().Activate(control)
     end
-    if action == "adjust" and binding.model then
-        local kind = tostring(read(binding.model, "ListItemType"))
+    if action == "adjust" and binding.adjustButtons then
+        local button = binding.adjustButtons[direction < 0 and 1 or 2]
+        return button and read(button, "IsEnabled") ~= false and api().Activate(button) or false
+    end
+    if action == "adjust" and (binding.model or binding.slider) then
+        local kind = binding.slider and "Slider" or tostring(read(binding.model, "ListItemType"))
         if kind == "Slider" then
             local value, minimum, maximum = read(control, "Value"), read(control, "Minimum"), read(control, "Maximum")
             local step = read(control, large and "LargeChange" or "SmallChange")
@@ -502,7 +645,7 @@ function H.perform(context, key, action, direction, large)
             local nextValue = math.max(minimum, math.min(maximum, value + direction * step))
             return nextValue ~= value and api().SetControlValue(control, "Value", nextValue)
         elseif kind == "ComboBox" then
-            local index, items = read(control, "SelectedIndex"), read(binding.model, "ComboItems")
+            local index, items = read(control, "SelectedIndex"), binding.choiceItems or read(binding.model, "ComboItems")
             if type(index) ~= "number" or not items then return false end
             local nextIndex = index + direction
             if nextIndex < 0 or nextIndex >= #items then return false end

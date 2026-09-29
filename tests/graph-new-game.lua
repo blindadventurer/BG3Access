@@ -1,0 +1,655 @@
+local root = assert(arg[1])
+local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
+Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
+TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+NewGameGraph = assert(loadfile(root .. "/lua/a11y-graph-new-game.lua"))()
+CharacterGraph = assert(loadfile(root .. "/lua/a11y-graph-character.lua"))()
+GuardianGraph = assert(loadfile(root .. "/lua/a11y-graph-guardian.lua"))()
+local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
+local Navigator = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
+local checks, serial = 0, 0
+local function check(ok, message) checks = checks + 1; assert(ok, message) end
+local function node(kind, props, children)
+    if kind == "ls.LSButton" and props and props.Content and not children then
+        children = { node("TextBlock", { Text = props.Content }) }
+    end
+    serial = serial + 1
+    local id = serial
+    return setmetatable({ Type = kind, props = props or {}, children = children or {} },
+        { __tostring = function() return kind .. ":" .. id end })
+end
+local function button(name, label, fn, extra)
+    local props = extra or {}; props.Name, props.Content = name, label
+    local object = node("ls.LSButton", props); object.click = fn
+    return object
+end
+local function str(s) return node("ls.LocaString", { Str = s }) end
+local easy = node("ls.VMPreset", { Title = str("Explorer"), Description = str("Story focused.") })
+local honour = node("ls.VMPreset", { Title = str("Honour"), Description = str("A single save.") })
+local custom = node("ls.VMPreset", { Title = str("Custom"), Description = str("Choose your rules.") })
+local model = node("ls.DCDMSettings", { Presets = { easy, honour, custom }, IsInCustomMode = false })
+local itemsWrapper = setmetatable(node("ls.Collection", { Count = 3 }), {
+    __len = function() error("ItemsSource is a BaseComponent, not an indexed collection") end,
+    __index = function(_, key) if type(key) == "number" then error("BaseComponent has no numeric indexing") end end,
+})
+local presetList = node("ListBox", { Name = "PresetList", ItemsSource = itemsWrapper, SelectedIndex = 0 })
+local main = node("ls.UIWidget", { Name = "MainMenu" }, { button("NewGameButton", "New game") })
+local dm = node("ls.UIWidget", { Name = "DMSettings", DataContext = model })
+local info = node("ls.UIWidget", { Name = "DMSettingsMoreInfo" })
+local canvas = node("Canvas", {}, { main, dm })
+local writes, clicks, focusContainer, focused, now = 0, 0, nil, nil, 0
+local spoken, queue, published, errors = {}, {}, nil, {}
+Ext = { Graph = {}, Loca = { GetTranslatedString = function(s) return s end } }
+function Ext.Graph.GetRoot() return canvas end
+local propertyReads = {}
+function Ext.Graph.Read(o, p)
+    assert(o.props, "only current UI objects")
+    assert(not (o.Type == "ls.LSButton" and p == "Content"), "native LocaString Content is unreadable")
+    assert(not (o.Type == "ls.LSToggleButton" and p == "IsChecked"), "native Nullable Bool is unreadable")
+    propertyReads[o] = propertyReads[o] or {}
+    propertyReads[o][p] = (propertyReads[o][p] or 0) + 1
+    return o.props[p] ~= nil, o.props[p]
+end
+function Ext.Graph.Children(o) return o.children end
+function Ext.Graph.IsAvailable() return true end
+function Ext.Graph.IsKeyboardMode() return true end
+function Ext.Graph.CanOwnInput() return true end
+function Ext.Graph.FocusControl(control, container)
+    focused, focusContainer = control, container
+    if container then container.props.IsSelected = true end
+    return true
+end
+function Ext.Graph.Activate(control)
+    clicks = clicks + 1
+    assert(control.props.IsEnabled ~= false, "disabled native control must not activate")
+    if control.click then control.click() end
+    return true
+end
+function Ext.Graph.SetControlValue(control, property, value)
+    writes = writes + 1
+    control.props[property] = value
+    if property == "IsSelected" and control.onSelected then control.onSelected() end
+    local dc = control.props.DataContext
+    if dc and property == "SelectedIndex" then
+        dc.props.SelectedValue = dc.props.Options[value + 1]
+        control.props.Text = dc.props.SelectedValue.props.Name
+    elseif dc and property == "Value" then dc.props.Value = value end
+    return true
+end
+function Host.time() return now end
+function Host.speak(line) spoken[#spoken + 1] = line end
+function Host.translate(s) return s end
+function Host.log(s) errors[#errors + 1] = s end
+function Host.trace() end
+function Host.publish(context, keys) published = { context = context, keys = keys }; return true end
+function Host.release() published = nil; queue = {} end
+function Host.poll() local e = table.remove(queue, 1); if e then return e.context, e.key, e.shift end end
+function Host.subscribe() return 1 end
+function Host.unsubscribe() end
+local confirm = button("ConfirmBtn", "Start", function() model.props.IsInCustomMode = true end)
+local cancel = button("CancelBtn", "Back", function() model.props.IsInCustomMode = false end)
+local more = button("MoreInfoButton", "More information", function() canvas.children = { info, dm, main } end)
+local close = button("CancelBtn", "Close", function() canvas.children = { main, dm } end,
+    { CommandParameter = "CloseWidget" })
+info.children = { node("TextBlock", { Text = "Honour rules" }), node("TextBlock", { Text = "Death ends the run." }), close }
+dm.children = { node("Control", { Name = "TitleText", Tag = "Choose difficulty" }), presetList, more, confirm, cancel }
+local function entry(snapshot, key)
+    for _, e in ipairs(snapshot.entries) do if e.key == key then return e end end
+end
+local snapshot = assert(Host.snapshot())
+check(snapshot.key == "DMSettings/presets", "difficulty takes priority over Main Menu")
+check(entry(snapshot, "preset").value == "Explorer", "preset uses game localized Title.Str")
+check(entry(snapshot, "preset/description").label == "Story focused.", "description is independently readable")
+check(entry(snapshot, "preset/description").stop == "description", "description has its own Tab zone")
+local crossplay = node("ls.LSToggleButton", { Name = "CrossplayBtn", DataContext = model }, {
+    node("TextBlock", { Text = "Crossplay" }) })
+dm.children[#dm.children + 1] = crossplay; model.props.Crossplay = false
+check(entry(Host.snapshot(), "button/CrossplayBtn").value == false, "crossplay reads its authored binding without Nullable Bool")
+model.props.Crossplay = true
+check(entry(Host.snapshot(), "button/CrossplayBtn").value == true, "crossplay state refreshes from the model")
+dm.children[#dm.children] = nil
+local page = Host.tooltip(snapshot.context, "preset")
+check(page and page.lines[1].text == "Story focused.", "Space opens selected preset description")
+check(Host.perform(snapshot.context, "preset", "focus"), "preset can be focused")
+check(focused == presetList and focusContainer == nil and writes == 0, "browsing does not select a list container")
+check(not Host.perform(snapshot.context, "preset", "adjust", -1)
+    and not Host.perform(snapshot.context, "preset", "adjust", 1) and writes == 0,
+    "graph cannot replace native preset key handling with a property write")
+presetList.props.SelectedIndex = 1 -- selection reported after the game handles its real key
+snapshot = Host.snapshot()
+check(entry(snapshot, "preset").value == "Honour", "new selected value is read back")
+check(Host.perform(snapshot.context, "button/MoreInfoButton", "activate"), "Honour information invokes real button")
+local modalSnapshot = Host.snapshot()
+check(modalSnapshot.key:find("DMSettingsMoreInfo", 1, true) == 1, "modal wins regardless of widget traversal order")
+check(not Host.perform(snapshot.context, "button/ConfirmBtn", "activate"), "parent context cannot start a game behind a modal")
+check(#modalSnapshot.entries == 3 and modalSnapshot.back == "button/1", "modal exposes text and its real close action")
+check(Host.perform(modalSnapshot.context, modalSnapshot.back, "activate"), "modal closes through the game button")
+confirm.props.IsEnabled = false
+local beforeClicks = clicks
+check(not Host.perform(snapshot.context, "button/ConfirmBtn", "activate") and clicks == beforeClicks,
+    "disabled confirmation never reaches the native click handler")
+confirm.props.IsEnabled = true
+
+local choices = { node("ls.Option", { Name = "Balanced" }), node("ls.Option", { Name = "Tactician" }) }
+local choiceModel = node("ls.Setting", { Text = "Enemy aggression", ListItemType = "ComboBox",
+    Options = choices, SelectedValue = choices[1] })
+local toggleModel = node("ls.Setting", { Text = "Single save", ListItemType = "TickBox", Value = false })
+local sliderModel = node("ls.Setting", { Text = "Camp cost", ListItemType = "Slider", Value = 2 })
+local choiceControl = node("ls.LSComboBox", { DataContext = choiceModel, Text = "Balanced", SelectedIndex = 0 })
+local toggleControl = node("ls.LSToggleButton", { DataContext = toggleModel, IsChecked = false })
+toggleControl.click = function() toggleModel.props.Value = not toggleModel.props.Value end
+local sliderControl = node("Slider", { DataContext = sliderModel, Value = 2, Minimum = 1, Maximum = 5,
+    SmallChange = 1, LargeChange = 3 })
+local choiceRow = node("ListBoxItem", { DataContext = choiceModel }, { choiceControl })
+local toggleRow = node("ListBoxItem", { DataContext = toggleModel }, { toggleControl })
+local sliderRow = node("ListBoxItem", { DataContext = sliderModel }, { sliderControl })
+local optionsList = node("ListBox", { Name = "Options" }, { choiceRow, toggleRow, sliderRow })
+model.props.CustomSettings = { choiceModel, toggleModel, sliderModel }
+local preview = node("StackPanel", { Name = "SelectedItemDescription", DataContext = choiceModel }, {
+    node("TextBlock", { Text = "Enemy tactics and aggression." }) })
+dm.children[#dm.children + 1] = optionsList
+dm.children[#dm.children + 1] = preview
+model.props.IsInCustomMode = true
+snapshot = Host.snapshot()
+local choiceKey, toggleKey, sliderKey = "option/ComboBox/Enemy aggression", "option/TickBox/Single save", "option/Slider/Camp cost"
+check(snapshot.key == "DMSettings/custom" and not entry(snapshot, "preset"), "custom page has its own navigation state")
+check(entry(snapshot, toggleKey).value == false, "unchecked custom setting stays false")
+check(Host.perform(snapshot.context, choiceKey, "adjust", 1), "custom choice uses Options collection")
+check(choiceModel.props.SelectedValue == choices[2] and entry(Host.snapshot(), choiceKey).value == "Tactician",
+    "custom choice reports SelectedValue and rendered Text")
+check(Host.perform(snapshot.context, toggleKey, "activate") and toggleModel.props.Value,
+    "toggle follows native click instead of writing model")
+check(Host.perform(snapshot.context, sliderKey, "adjust", 1, true) and sliderModel.props.Value == 5,
+    "large slider step clamps to actual maximum")
+check(not Host.perform(snapshot.context, sliderKey, "adjust", 1), "slider upper bound is respected")
+check(Host.perform(snapshot.context, sliderKey, "adjust", -1) and sliderModel.props.Value == 4,
+    "small slider adjustment uses the real control step")
+choiceControl.props.IsEnabled = false
+check(entry(Host.snapshot(), choiceKey).enabled == false and not Host.perform(snapshot.context, choiceKey, "adjust", -1),
+    "disabled custom choice remains readable but cannot change")
+choiceControl.props.IsEnabled = true
+page = Host.tooltip(snapshot.context, choiceKey)
+check(page and page.lines[1].text == "Enemy tactics and aggression.", "custom choice reads only matching preview")
+optionsList.children = { toggleRow, sliderRow }
+local scrolled = 0
+function Ext.Graph.ScrollItemIntoView(list, item)
+    assert(list == optionsList and item == choiceModel)
+    scrolled = scrolled + 1; optionsList.children = { choiceRow, toggleRow, sliderRow }; return true
+end
+check(not entry(Host.snapshot(), choiceKey).ready, "unrealized custom option remains in graph")
+local ok, reason = Host.perform(snapshot.context, choiceKey, "focus")
+check(not ok and reason == "pending" and scrolled == 1, "unrealized custom option requests native realization")
+check(Host.perform(snapshot.context, choiceKey, "focus"), "realized option resolves fresh and focuses")
+
+-- Existing navigator provides per-page cursor restoration and discards queued
+-- actions when the topmost snapshot changes, including modal replacement.
+model.props.IsInCustomMode = false
+local nav = Navigator.new(Host, K); nav.start()
+local function step(key, shift)
+    if key then assert(published); queue[#queue + 1] = { context = published.context, key = key, shift = shift } end
+    now = now + 100; nav.tick()
+end
+local function owns(key)
+    for _, k in ipairs(published.keys) do if k == key then return true end end
+    return false
+end
+step()
+check(not owns("LEFT") and not owns("RIGHT") and owns("TAB") and owns("RETURN"),
+    "only horizontal preset keys pass to the game's original handlers")
+local beforeWrites, beforeNativeClicks = writes, clicks
+presetList.props.SelectedIndex = 0; step()
+check(spoken[#spoken] == "Explorer" and writes == beforeWrites and clicks == beforeNativeClicks,
+    "native selection changes are announced without a second action")
+step("RIGHT") -- a formerly captured key must not become a second adjustment
+check(presetList.props.SelectedIndex == 0 and writes == beforeWrites, "stale captured preset arrow has no side effect")
+step("SPACE")
+check(nav.status().tooltipDepth == 1 and owns("LEFT") and owns("RIGHT"),
+    "tooltip reader captures arrows even when opened from native-adjust selector")
+step("ESCAPE")
+check(nav.status().tooltipDepth == 0 and not owns("LEFT"), "closing tooltip restores native preset input")
+step("TAB")
+check(nav.status().focus == "preset/description" and owns("LEFT") and owns("RIGHT"),
+    "first Tab lands in description and prevents difficulty changes from that zone")
+check(spoken[#spoken]:find("Description. Story focused.", 1, true), "description zone is named on entry")
+step("TAB", true)
+check(nav.status().focus == "preset" and not owns("LEFT"), "Shift Tab returns to native difficulty selector")
+check(spoken[#spoken] == "Difficulty, Explorer", "returning to difficulty speaks its short label and value without list role")
+step("TAB"); step("TAB")
+check(nav.status().focus == "button/MoreInfoButton", "Tab moves to difficulty actions")
+step("RETURN"); step()
+check(nav.status().screen:find("DMSettingsMoreInfo", 1, true) == 1, "navigator attaches to information modal")
+step("ESCAPE"); step()
+check(not published, "dismissed modal waits for the parent to settle")
+now = now + 250; nav.tick()
+check(nav.status().focus == "button/MoreInfoButton", "closing modal restores its invoking control")
+step("DOWN"); step("RETURN"); step()
+check(nav.status().screen == "DMSettings/custom", "confirm transition attaches custom page")
+check(owns("LEFT") and owns("RIGHT"), "custom settings keep graph-owned horizontal adjustments")
+step("ESCAPE"); step()
+check(nav.status().screen == "DMSettings/presets" and nav.status().focus == "button/ConfirmBtn",
+    "custom Back restores preset-page cursor")
+nav.stop()
+
+local msgModel = node("ls.DCMessageBox", { Context = "ConfirmNewGame" })
+local accept = button("Btn", "Yes", nil, { BoundEvent = "UIAccept" })
+local reject = button("Btn", "No", nil, { BoundEvent = "UICancel" })
+local message = node("ls.UIWidget", { Name = "Dialog_box", ContextName = "MessageBox", DataContext = msgModel }, {
+    node("TextBlock", { Text = "Confirm" }), node("TextBlock", { Text = "Start with these rules?" }), accept, reject })
+local formattedMessage = message.children[2]
+formattedMessage.props.Text = "[ForceUpdate]"
+formattedMessage.props.Inlines = { node("Run", { Text = "Start with " }),
+    node("Span", { Inlines = { node("Run", { Text = "these rules?" }) } }) }
+canvas.children = { dm, message }
+snapshot = Host.snapshot()
+check(snapshot.back == "button/2" and #snapshot.entries == 4, "repeated message-box button names have distinct actions")
+check(entry(snapshot, "text/2").label == "Start with these rules?", "popup reads formatted runs instead of ForceUpdate sentinel")
+local tutorialModel = node("ls.DCMessageBox", { CheckBoxLabelProperty = "Enable tutorials", CheckBoxValueProperty = true })
+local tutorialCheck = node("ls.LSToggleButton", { Name = "CheckBox", DataContext = tutorialModel })
+tutorialCheck.click = function() tutorialModel.props.CheckBoxValueProperty = not tutorialModel.props.CheckBoxValueProperty end
+local tutorialRow = node("StackPanel", {}, { tutorialCheck, node("TextBlock", { Text = "Enable tutorials" }) })
+message.children[#message.children + 1] = tutorialRow
+local tutorialSnapshot = Host.snapshot()
+local tutorialKey = "button/3"
+check(entry(tutorialSnapshot, tutorialKey).role == "TickBox" and entry(tutorialSnapshot, tutorialKey).value == true
+    and not entry(tutorialSnapshot, "text/3"), "icon-only tutorial checkbox uses its sibling label binding and real value once")
+check(Host.perform(tutorialSnapshot.context, tutorialKey, "activate")
+    and entry(Host.snapshot(), tutorialKey).value == false, "tutorial checkbox clicks its native control and reports off")
+tutorialCheck.props.IsEnabled = false
+check(not Host.perform(tutorialSnapshot.context, tutorialKey, "activate"), "disabled tutorial checkbox cannot toggle")
+message.children[#message.children] = nil
+check(Host.perform(snapshot.context, "button/2", "activate"), "cancel action is independently invokable")
+message.children[2].props.Text = "A different question"
+check(not Host.perform(snapshot.context, "button/1", "activate"), "changed dialog body rejects stale queued confirmation")
+message.children[#message.children + 1] = node("ls.LSTextBox", { Name = "Input" })
+check(Host.snapshot() == nil, "text-entry dialog yields until editing integration is implemented")
+canvas.children = { dm, node("ls.UIWidget", { Name = "UnknownModal" }, { button("Go", "Go") }) }
+check(Host.snapshot() == nil, "unknown interactive overlay still blocks new game actions")
+canvas.children = { dm, node("ls.UIWidget", { Name = "LoadingScreen" }) }
+check(Host.snapshot() == nil, "loading yields to passive reader")
+canvas.children = { dm }; dm.props.Name, dm.props.ContextName = "DMSettings_c", "DMSettings"
+check(Host.snapshot() == nil, "controller template is not driven as keyboard controls")
+dm.props.Name = "DMSettings"
+dm.children = { presetList, button("StartGameButton", "Start game"), button("CancelButton", "Back") }
+check(Host.snapshot() == nil, "actual shared-root controller layout is identified by its authored controls")
+
+-- Character creation uses selection controls, not settings containers. Browsing
+-- must not call the native focus helper with a selectable container or target.
+local customOrigin = node("ls.VMSelectableOrigin", { Id = "custom", Name = "Custom", IsCustom = true })
+local storyOrigin = node("ls.VMSelectableOrigin", { Id = "story", Name = "Story hero", IsCustom = false })
+local lockedOrigin = node("ls.VMSelectableOrigin", { Id = "locked", Name = "Taken hero", IsCustom = false,
+    Enabled = false, DisableReason = "Another player chose this origin" })
+local ccModel = node("ls.DCCharacterCreation", { CharacterCreationStep = "Origin",
+    SelectableOrigins = { customOrigin, storyOrigin, lockedOrigin }, SelectedOrigin = customOrigin })
+local function ccChoice(dc, selected)
+    return node("ListBoxItem", { DataContext = dc, IsSelected = selected, IsEnabled = dc.props.Enabled ~= false }, {
+        node("StackPanel", { Name = "base" }, { node("TextBlock", { Text = dc.props.Name }) }) })
+end
+local customItem, storyItem, lockedItem = ccChoice(customOrigin, true), ccChoice(storyOrigin, false), ccChoice(lockedOrigin, false)
+local originList = node("ListBox", { Name = "customOrigins" }, { customItem })
+local storyList = node("ListBox", { Name = "presetOrigins" }, { storyItem, lockedItem })
+storyItem.onSelected = function()
+    customItem.props.IsSelected = false; ccModel.props.SelectedOrigin = storyOrigin
+end
+local function ccTab(id, label, selected)
+    return node("ListBoxItem", { Name = id, Tag = "internal_not_a_label", IsSelected = selected }, {
+        node("TextBlock", { Name = "label", Text = label }), node("TextBlock", { Name = "selection", Text = "" }) })
+end
+local originTab, raceTab, abilityTab = ccTab("originTab", "Origin", true), ccTab("raceTab", "Race", false), ccTab("abilityTab", "Abilities", false)
+local tabList = node("ListBox", { Name = "gameplayTabs" }, { originTab, raceTab, abilityTab })
+local originPanel = node("StackPanel", { Name = "originPanel" }, {
+    originList, storyList, node("TextBlock", { Text = "Choose a hero or create your own." }),
+    node("TextBlock", { Text = "Hidden text", IsVisible = false }) })
+local ccBack = button("ExitCC", "Leave creation")
+local ccContinue = button("GameplayProceedButton", "Continue", nil, { IsEnabled = false })
+local gameplay = node("Control", { Name = "gamePlayPage" }, { tabList, originPanel, ccContinue, ccBack })
+local cc = node("ls.UIWidget", { Name = "CharacterCreation", DataContext = ccModel }, { gameplay })
+canvas.children = { cc }
+snapshot = assert(Host.snapshot())
+local customId, storyId, lockedId = "choice/customOrigins/custom", "choice/presetOrigins/story", "choice/presetOrigins/locked"
+check(snapshot.initialKey == customId and entry(snapshot, customId).selected, "creation starts on selected origin")
+check(entry(snapshot, "tab/originTab").label == "Origin", "tab reads rendered caption, never internal Tag")
+check(entry(snapshot, "text/originPanel/1").label == "Choose a hero or create your own."
+    and not entry(snapshot, "text/originPanel/2"), "description excludes choice captions and hidden text")
+check(not entry(snapshot, lockedId).enabled and entry(snapshot, lockedId).reason == "Another player chose this origin",
+    "locked origin exposes its real disabled reason")
+function Ext.Graph.ScrollItemIntoView() return true end
+local realFocus = Ext.Graph.FocusControl
+function Ext.Graph.FocusControl(control, container, ...)
+    if control.Type == "ListBoxItem" then control.props.IsSelected = true end
+    return realFocus(control, container, ...)
+end
+check(Host.perform(snapshot.context, storyId, "focus") and focused == cc and focusContainer == nil
+    and not storyItem.props.IsSelected and ccModel.props.SelectedOrigin == customOrigin,
+    "browsing a character choice does not commit it or focus its selectable container")
+check(Host.perform(snapshot.context, storyId, "activate") and ccModel.props.SelectedOrigin == storyOrigin,
+    "Enter selects through the live IsSelected dependency property")
+check(not Host.perform(snapshot.context, lockedId, "activate"), "locked origin cannot be selected")
+check(not Host.perform(snapshot.context, "button/GameplayProceedButton", "activate"), "incomplete character cannot continue")
+local ccReader = Navigator.new(Host, K); ccReader.start()
+local function ccStep(key)
+    if key then assert(published); queue[#queue + 1] = { context = published.context, key = key } end
+    now = now + 100; ccReader.tick()
+end
+ccStep()
+check(ccReader.status().focus == storyId, "creation navigator lands on actual selected origin")
+ccStep("TAB")
+check(ccReader.status().focus == "text/originPanel/1", "creation descriptions have a separate Tab zone")
+ccStep("TAB")
+check(ccReader.status().focus == "button/GameplayProceedButton", "disabled Continue remains reachable for explanation")
+ccReader.stop()
+local elf = node("ls.VMSelectable", { Id = "elf", Name = "Elf" })
+ccModel.props.SelectableRaces = { elf }
+local elfItem = ccChoice(elf, true)
+local raceList = node("ListBox", { Name = "raceListBox" }, { elfItem })
+local racePanel = node("StackPanel", { Name = "racePanel" }, { raceList, node("TextBlock", { Text = "Elven traits." }) })
+racePanel.props.IsVisible = false
+gameplay.children[#gameplay.children + 1] = racePanel
+raceTab.onSelected = function()
+    originTab.props.IsSelected = false; originPanel.props.IsVisible = false; racePanel.props.IsVisible = true
+end
+snapshot = Host.snapshot()
+check(Host.perform(snapshot.context, "tab/raceTab", "focus") and not raceTab.props.IsSelected,
+    "browsing a section does not open it")
+check(Host.perform(snapshot.context, "tab/raceTab", "activate"), "section selection uses real IsSelected path")
+local raceSnapshot = assert(Host.snapshot())
+check(raceSnapshot.key ~= snapshot.key and entry(raceSnapshot, "choice/raceListBox/elf")
+    and not entry(raceSnapshot, customId), "section transition replaces old choices and context")
+check(not Host.perform(snapshot.context, storyId, "activate"), "old origin action is rejected after a tab transition")
+raceList.children = {}
+function Ext.Graph.ScrollItemIntoView(list, dc)
+    assert(list == raceList and dc == elf); raceList.children = { elfItem }; return true
+end
+ok, reason = Host.perform(raceSnapshot.context, "choice/raceListBox/elf", "focus")
+check(not ok and reason == "pending", "unrealized character choice uses bounded native realization")
+check(Host.perform(raceSnapshot.context, "choice/raceListBox/elf", "focus"), "realized choice is re-resolved on next operation")
+canvas.children = { cc, message }; message.children[#message.children] = nil
+check(Host.snapshot().key:find("MessageBox", 1, true) == 1, "character creation confirmation takes priority over parent")
+canvas.children = { cc }
+ccModel.props.CharacterCreationStep = "Naming"
+check(Host.snapshot() == nil, "name-entry stage yields rather than claiming an unfinished editor")
+ccModel.props.CharacterCreationStep = "Origin"
+racePanel.props.IsVisible = false; raceTab.props.IsSelected = false; abilityTab.props.IsSelected = true
+check(entry(Host.snapshot(), "pending-section") ~= nil, "unfinished section keeps tabs accessible and states its limitation")
+
+-- Character documents keep inline links, including a card which Noesis must
+-- materialize after the request. Every link is resolved from fresh UI objects.
+local managedTip = node("ls.LSTooltip", { Inline = false, IsOpen = false, Content = node("ls.TooltipData") })
+local term = node("ls.LSSpan", { Text = "Saving Throws", TagTooltip = "SavingThrow", ToolTip = managedTip })
+local richText = node("TextBlock", { Text = "Wisdom helps Saving Throws.", Inlines = { term } })
+local abilityTip = node("ls.LSTooltip", { PlacementTarget = false, IsOpen = false, Content = node("ls.VMAbility") })
+local abilityName = node("Control", { Name = "AbilityName", ToolTip = abilityTip }, {
+    node("TextBlock", { Text = "Wisdom" }) })
+local proficiency = node("StackPanel", { Name = "ProficiencyBonus", ToolTip = "Add this bonus to proficient rolls." }, {
+    node("TextBlock", { Text = "Proficiency bonus" }), node("TextBlock", { Text = "+2" }) })
+local spell = node("ls.VMSpell", { Name = "Fire Bolt" })
+local spellIcon = node("Grid", { Name = "base", DataContext = spell, ToolTip = "Deal fire damage." }, {
+    node("TextBlock", { Text = "I" }) })
+local spellButton = button("SelectAvailableSpell", nil)
+spellButton.children = { spellIcon }
+local abilityPanel = node("Grid", { Name = "abilityPanel" }, { richText, abilityName, proficiency, spellButton })
+gameplay.children[#gameplay.children + 1] = abilityPanel
+local function entryLabel(s, label)
+    for _, e in ipairs(s.entries) do if e.label == label then return e end end
+end
+snapshot = assert(Host.snapshot())
+local richEntry = assert(entryLabel(snapshot, "Wisdom helps Saving Throws."))
+page = assert(Host.tooltip(snapshot.context, richEntry.key))
+check(#page.lines[1].refs == 1, "character description retains its inline tooltip link")
+local termTarget = page.lines[1].refs[1].target
+local pendingPage, pendingReason = Host.tooltip(snapshot.context, richEntry.key, termTarget)
+check(not pendingPage and pendingReason == "pending" and managedTip.props.Inline == term and managedTip.props.IsOpen,
+    "following an unopened inline card requests its real owner and waits for rendering")
+managedTip.children = { node("TextBlock", { Text = "Resist an effect." }) }
+page = assert(Host.tooltip(snapshot.context, richEntry.key, termTarget))
+check(page.lines[1].text == "Resist an effect.", "requested inline tooltip reads the game's rendered card")
+Host.clearTooltips()
+check(managedTip.props.IsOpen == false, "closing reader closes only the tooltip it opened")
+local abilityEntry = assert(entryLabel(snapshot, "Wisdom"))
+pendingPage, pendingReason = Host.tooltip(snapshot.context, abilityEntry.key)
+check(not pendingPage and pendingReason == "pending" and abilityTip.props.PlacementTarget == abilityName,
+    "ability tooltip is requested from its visible control")
+abilityTip.children = { node("TextBlock", { Text = "Awareness and intuition." }) }
+page = assert(Host.tooltip(snapshot.context, abilityEntry.key))
+check(page.lines[1].text == "Awareness and intuition.", "ability card reads after native layout")
+Host.clearTooltips()
+check(not abilityTip.props.IsOpen, "ability popup closes with its reader")
+local profEntry = assert(entryLabel(snapshot, "Proficiency bonus"))
+check(profEntry.value == "+2", "tooltip owner keeps the visible proficiency value with its label")
+check(Host.tooltip(snapshot.context, profEntry.key).lines[1].text == "Add this bonus to proficient rolls.",
+    "proficiency tooltip is reachable in description zone")
+local spellEntry = assert(entryLabel(snapshot, "Fire Bolt"))
+local oldClicks = clicks
+check(Host.perform(snapshot.context, spellEntry.key, "focus") and not Host.perform(snapshot.context, spellEntry.key, "activate")
+    and clicks == oldClicks, "browsing a spell explanation does not select or cast it")
+check(Host.tooltip(snapshot.context, spellEntry.key).lines[1].text == "Deal fire damage.",
+    "icon-only spell tooltip uses the visible spell's name, not its level number")
+local hiddenTip = node("Control", { IsVisible = false, ToolTip = "Secret", DataContext = node("ls.VMSpell", { Name = "Hidden spell" }) })
+abilityPanel.children[#abilityPanel.children + 1] = hiddenTip
+check(not entryLabel(Host.snapshot(), "Hidden spell"), "hidden tooltip owners are excluded")
+local featureIcon = node("Grid", { DataContext = node("ls.VMFeatureBoost", { Name = "Darkvision" }), ToolTip = "See in the dark." })
+local details = node("ContentPresenter", { Name = "DetailsSection" }, { featureIcon })
+local summary = node("Control", { Name = "Summary" }, { node("StackPanel", { ToolTip = "Your initiative bonus." }, {
+    node("TextBlock", { Text = "Initiative" }) }) })
+gameplay.children[#gameplay.children + 1] = details
+cc.children[#cc.children + 1] = summary
+local detailsSnapshot = Host.snapshot()
+local featureEntry = assert(entryLabel(detailsSnapshot, "Darkvision"))
+check(Host.tooltip(detailsSnapshot.context, featureEntry.key).lines[1].text == "See in the dark.",
+    "class details include icon-only feature tooltips")
+local summaryEntry = assert(entryLabel(detailsSnapshot, "Initiative"))
+check(Host.tooltip(detailsSnapshot.context, summaryEntry.key).lines[1].text == "Your initiative bonus.",
+    "visible character summary tooltips remain reachable")
+local countWisdom = 0
+for _, e in ipairs(detailsSnapshot.entries) do if e.label == "Wisdom" then countWisdom = countWisdom + 1 end end
+check(countWisdom == 1, "tooltip owner and its caption do not become duplicate description entries")
+richText.props.Inlines = { node("ls.LSSpan", { Text = "Saving Throws", TagTooltip = "SavingThrow", ToolTip = managedTip }) }
+check(not Host.tooltip(snapshot.context, richEntry.key, termTarget), "rebuilt description rejects the old inline reference")
+
+-- The main tab's visible selector lists are real ListBoxItems. Reading their
+-- feature/spell subpages must not require mouse navigation or auto-selection.
+local subItem = node("ListBoxItem", { DataContext = node("ls.VMSpellSelector", { Id = "cantrips" }), IsSelected = false }, {
+    node("TextBlock", { Name = "label", Text = "Cantrips" }), node("TextBlock", { Name = "selection", Text = "1/2" }) })
+local subList = node("ListBox", { Name = "subTabsSpellsList" }, { subItem })
+abilityTab.children[#abilityTab.children + 1] = subList
+local subPanel = node("ContentControl", { Name = "gameplaySubPanel", Tag = "ability" }, {
+    node("TextBlock", { Text = "Choose cantrips." }), spellButton })
+subPanel.props.IsVisible = false
+gameplay.children[#gameplay.children + 1] = subPanel
+subItem.onSelected = function()
+    abilityTab.props.IsSelected = false; abilityPanel.props.IsVisible = false; subPanel.props.IsVisible = true
+end
+snapshot = Host.snapshot()
+local subKey = "subtab/abilityTab/subTabsSpellsList/cantrips"
+check(entry(snapshot, subKey).value == "1/2", "spell subtab exposes the game selection count")
+check(Host.perform(snapshot.context, subKey, "focus") and not subItem.props.IsSelected,
+    "browsing a nested tab does not select it")
+check(Host.perform(snapshot.context, subKey, "activate"), "Enter opens the native spell subtab")
+local subSnapshot = assert(Host.snapshot())
+check(subSnapshot.context ~= snapshot.context and entryLabel(subSnapshot, "Choose cantrips.")
+    and entryLabel(subSnapshot, "Fire Bolt"), "subtab context exposes its text and spell tooltip owners")
+check(not Host.tooltip(snapshot.context, richEntry.key, termTarget), "subtab change rejects tooltip from previous section")
+
+-- An action's authored tooltip is independent of its visible button caption.
+ccBack.props.ToolTip = "Return to the main menu."
+check(Host.tooltip(subSnapshot.context, "button/ExitCC").lines[1].text == "Return to the main menu.",
+    "character action buttons use their actual tooltip")
+
+-- Reproduce the summaryPanelContents and boostList templates: ability names
+-- and scores share a tooltip owner; the three main stats have only icons.
+local localized = {
+    hfb735304g4b35g49e2gbabeg05b183cb6de1 = "Wisdom",
+    h8c8cc7e3gdaf7g46d2g9d3bg04a31d8f0599 = "Initiative",
+    hc410bc67g130dg4ccdgbb36g42bb0a72c08e = "Hit Points",
+    hb827daf0gcc2eg4d22g99b8g23e9219cfca1 = "Movement Speed",
+    h6836c376g7c23g42fbgb5ceg5b1cbf054975 = "Primary ability",
+}
+function Ext.Loca.GetTranslatedString(s) return localized[s] or s end
+local score = node("TextBlock", { Name = "value", Text = "16" })
+local primary = node("Image", { Name = "primary", ToolTip = "Primary ability" })
+local abilityStat = node("StackPanel", { Name = "base", ToolTip = "Wisdom explanation",
+    DataContext = node("ls.VMAbility", { Ability = "Wisdom", Value = 16 }) }, {
+    primary, node("Control", { Name = "attrName" }, { node("TextBlock", { Text = "WIS" }) }), score })
+primary.props.DataContext = abilityStat.props.DataContext
+local function stat(id, value)
+    return node("Grid", { Name = id, ToolTip = "Stat explanation" }, { node("TextBlock", { Text = value }) })
+end
+local initiative, health, movement = stat("statInitiative", "+1"), stat("statHealth", "12"), stat("statMovement", "9 m")
+local simpleWeapon = node("TextBlock", { Name = "text", Text = "Simple weapons", ToolTip = "Simple weapon training." })
+local weaponList = node("ItemsControl", { Name = "itemsControl" }, {
+    node("StackPanel", { Name = "item" }, {
+        node("Control", { Name = "label" }, { node("TextBlock", { Text = "Weapons - " }) }),
+        simpleWeapon, node("TextBlock", { Name = "separator", Text = ", " }) }),
+    node("StackPanel", { Name = "item" }, {
+        node("Control", { Name = "label", IsVisible = false }, { node("TextBlock", { Text = "Weapons - " }) }),
+        node("TextBlock", { Name = "text", Text = "Martial weapons", ToolTip = "Martial weapon training." }) }) })
+summary.children = { abilityStat, initiative, health, movement, weaponList }
+propertyReads = {}
+local summarySnapshot = assert(Host.snapshot())
+check(entryLabel(summarySnapshot, "Wisdom").value == "16", "summary reads full localized ability name and rendered score")
+check(entryLabel(summarySnapshot, "Primary ability"), "nested primary-ability tooltip stays separately reachable")
+check(entryLabel(summarySnapshot, "Initiative").value == "+1", "initiative icon gains game-localized name and signed value")
+check(entryLabel(summarySnapshot, "Hit Points").value == "12", "health icon gains game-localized name and maximum")
+check(entryLabel(summarySnapshot, "Movement Speed").value == "9 m", "movement preserves rendered distance units")
+check(not entryLabel(summarySnapshot, "16") and not entryLabel(summarySnapshot, "+1")
+    and not entryLabel(summarySnapshot, "WIS") and not entryLabel(summarySnapshot, ", "),
+    "summary excludes duplicate abbreviations, detached scores, and separators")
+local weaponsEntry = assert(entryLabel(summarySnapshot, "Weapons: Simple weapons, Martial weapons"))
+local weaponsPage = assert(Host.tooltip(summarySnapshot.context, weaponsEntry.key))
+local weaponTarget
+for _, line in ipairs(weaponsPage.lines) do
+    check(line.text ~= ",", "proficiency document skips separator-only text")
+    for _, ref in ipairs(line.refs or {}) do if ref.label == "Simple weapons" then weaponTarget = ref.target end end
+end
+check(weaponTarget and Host.tooltip(summarySnapshot.context, weaponsEntry.key, weaponTarget).lines[1].text == "Simple weapon training.",
+    "grouping proficiencies retains each item's real tooltip link")
+propertyReads = {}; Host.snapshot()
+check(propertyReads[score].Text == 1 and propertyReads[score].Visibility == 1,
+    "overlapping inspection walks read each native property only once")
+score.props.Text = "18"
+check(entryLabel(Host.snapshot(), "Wisdom").value == "18", "the next snapshot never reuses cached property values")
+
+-- Quit confirmation is the same game-owned MessageBox, even without CC or
+-- difficulty underneath it. Closing any modal must not announce a dying parent.
+canvas.children = { main, message }
+local quitSnapshot = assert(Host.snapshot())
+check(quitSnapshot.modal and quitSnapshot.key:find("MessageBox", 1, true) == 1,
+    "main-menu confirmation takes priority and exposes its actual controls")
+local dialogNav = Navigator.new(Host, K); dialogNav.start(); now = now + 100; dialogNav.tick()
+check(not spoken[#spoken]:find("Confirm. Confirm", 1, true), "dialog title is not repeated on its first text line")
+local beforeDismiss = #spoken
+canvas.children = { cc }; now = now + 100; dialogNav.tick()
+check(not dialogNav.active and not published and #spoken == beforeDismiss,
+    "briefly exposed character screen neither speaks nor captures input after confirmation")
+canvas.children = { cc, node("ls.UIWidget", { Name = "LoadingScreen" }) }
+now = now + 100; dialogNav.tick()
+check(#spoken == beforeDismiss and not dialogNav.active, "loading cancels pending parent announcement")
+dialogNav.stop()
+canvas.children = { main, message }
+local quitClicks = clicks
+accept.click = function() canvas.children = {} end
+check(Host.perform(quitSnapshot.context, "button/1", "activate") and clicks == quitClicks + 1,
+    "confirmation Enter dispatches the real native button once")
+canvas.children = { cc }
+cc.props.Name = "CharacterCreation_c"
+check(Host.snapshot() == nil, "controller character creation is not driven through keyboard recipes")
+
+-- Guardian shares the appearance editor, but its tabs and unnamed race list
+-- must never resolve to the hidden player-character controls.
+cc.props.Name = "CharacterCreation"
+ccModel.props.CharacterCreationStep = "Companion"
+function Ext.Graph.ScrollItemIntoView() return true end
+local guardianRace = ccTab("raceTab", "Race", true)
+local guardianGeneral = ccTab("generalTab", "General", false)
+local guardianTabs = node("ListBox", { Name = "appearanceTabs" }, { guardianRace, guardianGeneral })
+local guardianElf, guardianHuman = node("ls.VMRace", { Name = "Elf", Guid = "elf", Description = "Elven guardian." }),
+    node("ls.VMRace", { Name = "Human", Guid = "human" })
+ccModel.props.SelectableRaces = { guardianElf, guardianHuman }; ccModel.props.SelectedRace = guardianElf
+ccModel.props.BodyTypeAndShape = "Female"
+local elfGuardianItem, humanGuardianItem = ccChoice(guardianElf, true), ccChoice(guardianHuman, false)
+humanGuardianItem.onSelected = function() elfGuardianItem.props.IsSelected = false; ccModel.props.SelectedRace = guardianHuman end
+local guardianRaceList = node("ListBox", {}, { elfGuardianItem, humanGuardianItem })
+local guardianPanel = node("Control", { Name = "appearancePanel" }, {
+    node("TextBlock", { Text = "Race" }), guardianRaceList, node("TextBlock", { Text = "Elven guardian." }) })
+local guardianBack = button("avatarGameplay", "Back", function() ccModel.props.CharacterCreationStep = "Origin" end)
+local guardianFinish = button("ventureForth", "Venture forth", function() ccModel.props.CharacterCreationStep = "Finish" end)
+local body1 = node("ls.LSRadioButton", { Name = "femaleBtn" }, { node("TextBlock", { Text = "1" }) })
+local body2 = node("ls.LSRadioButton", { Name = "maleBtn" }, { node("TextBlock", { Text = "2" }) })
+body2.click = function() ccModel.props.BodyTypeAndShape = "Male" end
+local guardianPage = node("Control", { Name = "appearancePage" }, {
+    node("Grid", { Name = "companionHeader" }, { node("TextBlock", { Text = "Choose your guardian." }) }),
+    guardianPanel, guardianTabs, body1, body2, button("randomNew", "Random appearance") })
+gameplay.props.IsVisible = false
+cc.children = { gameplay, guardianPage, guardianBack, guardianFinish }
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "Guardian/raceTab" and snapshot.title == "Choose your guardian.", "guardian uses its own live stage and title")
+check(snapshot.initialKey == "choice/list1/elf" and not entry(snapshot, customId), "guardian lands on selected race and excludes avatar origin choices")
+local beforeGuardianWrites, beforeGuardianClicks = writes, clicks
+check(Host.perform(snapshot.context, "choice/list1/human", "focus") and ccModel.props.SelectedRace == guardianElf
+    and writes == beforeGuardianWrites and clicks == beforeGuardianClicks, "browsing guardians does not commit appearance")
+check(Host.tooltip(snapshot.context, "choice/list1/elf").lines[1].text == "Elven guardian.", "guardian race has its own model description")
+check(Host.perform(snapshot.context, "choice/list1/human", "activate") and ccModel.props.SelectedRace == guardianHuman,
+    "guardian race selection invokes the real ListBoxItem selection")
+check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "race change invalidates previously queued completion")
+snapshot = Host.snapshot()
+check(entry(snapshot, "button/femaleBtn").selected and entry(snapshot, "button/femaleBtn").label == "Body type 1",
+    "guardian body buttons read displayed numbers and model selected state without Nullable Bool")
+check(Host.perform(snapshot.context, "button/maleBtn", "activate") and ccModel.props.BodyTypeAndShape == "Male",
+    "body type invokes its native radio button handler")
+local generalHeader = node("ContentControl", {}, { node("TextBlock", { Text = "Piercing" }) })
+local carouselText = node("TextBlock", { Name = "cTxt", Text = "None" })
+local carouselPrevious = button("leftBtn", nil, function() carouselText.props.Text = "None" end)
+local carouselNext = button("rightBtn", nil, function() carouselText.props.Text = "Ring" end)
+local guardianCarousel = node("ListBox", { Name = "SelectablePiercingsListBox" }, { carouselPrevious, carouselNext, carouselText })
+local ageModel = node("ls.VMScalar", { Value = 0.2 })
+local ageSlider = node("Slider", { DataContext = ageModel, Value = 0.2, Minimum = 0, Maximum = 1, SmallChange = 0.025, LargeChange = 0.1 })
+local swatch = node("ls.LSToggleButton", { Name = "swatchSkinColourButton" }, { node("TextBlock", { Text = "Warm 1" }) })
+local generalBase = node("StackPanel", { Name = "basePanel" }, { generalHeader, guardianCarousel,
+    node("StackPanel", { Name = "Age" }, { node("ContentControl", {}, { node("TextBlock", { Text = "Maturity" }) }), ageSlider }),
+    node("ContentControl", {}, { node("TextBlock", { Text = "Skin colour" }) }), swatch })
+local head1, head2 = node("ls.VMHead", { Guid = "", Id = "", Name = "" }), node("ls.VMHead", { Guid = "", Id = "", Name = "" })
+ccModel.props.SelectableHeads = { head1, head2 }
+local heads = node("ListBox", { Name = "SelectableHeadsListBox" }, {
+    node("ListBoxItem", { DataContext = head1 }, { node("TextBlock", { Name = "label", Text = "Head 1" }) }),
+    node("ListBoxItem", { DataContext = head2 }, { node("TextBlock", { Name = "label", Text = "Head 2" }) }) })
+generalBase.children[#generalBase.children + 1] = heads
+guardianGeneral.onSelected = function()
+    guardianRace.props.IsSelected = false; guardianPanel.children = { generalBase }
+end
+snapshot = Host.snapshot()
+check(Host.perform(snapshot.context, "tab/generalTab", "focus") and not guardianGeneral.props.IsSelected,
+    "guardian section browsing does not switch tabs")
+check(Host.perform(snapshot.context, "tab/generalTab", "activate"), "guardian tabs open through native selection")
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "field/SelectablePiercingsListBox").value == "None", "carousel speaks its rendered current value")
+check(entry(snapshot, "choice/SelectableHeadsListBox/1").label == "Head 1"
+    and entry(snapshot, "choice/SelectableHeadsListBox/2").label == "Head 2", "empty native IDs do not merge numbered appearance choices")
+local oldGuardianClicks = clicks
+check(Host.perform(snapshot.context, "field/SelectablePiercingsListBox", "adjust", 1)
+    and clicks == oldGuardianClicks + 1 and carouselText.props.Text == "Ring", "carousel uses real arrow button with game sound and handler")
+check(Host.perform(snapshot.context, "slider/Age", "adjust", 1) and math.abs(ageModel.props.Value - 0.225) < 0.0001,
+    "guardian slider retains native step and value binding")
+check(entry(snapshot, "field/swatchSkinColourButton").label == "Skin colour"
+    and entry(snapshot, "field/swatchSkinColourButton").value == "Warm 1", "colour picker opener speaks heading and selected colour")
+localized.h5ec59419gbcbag4572gbf24g259ad7f261f2 = "Confirm"
+local skin1, skin2 = node("ls.VMColour", { Name = "Warm 1" }), node("ls.VMColour", { Name = "Warm 2" })
+ccModel.props.SelectableSkinColours = { skin1, skin2 }
+local pickerConfirm = node("ls.LSToggleButton", {}, { node("TextBlock", { Text = "Confirm" }) })
+local picker = node("Grid", { IsVisible = false }, {
+    node("TextBlock", { Text = "Skin colour" }), node("ListBox", {}, { ccChoice(skin1, true), ccChoice(skin2, false) }), pickerConfirm })
+guardianPanel.children[#guardianPanel.children + 1] = picker
+swatch.click = function() picker.props.IsVisible = true; generalBase.props.IsEnabled = false end
+pickerConfirm.click = function() picker.props.IsVisible = false; generalBase.props.IsEnabled = true end
+check(Host.perform(snapshot.context, "field/swatchSkinColourButton", "activate"), "colour opener invokes the native toggle")
+local pickerSnapshot = assert(Host.snapshot())
+check(pickerSnapshot.modal and pickerSnapshot.back == "button/confirm" and #pickerSnapshot.entries == 3,
+    "colour picker confines navigation to colours and its own confirm control")
+check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "open palette rejects stale completion action")
+check(Host.perform(pickerSnapshot.context, pickerSnapshot.back, "activate") and not picker.props.IsVisible,
+    "palette Escape can close through native Confirm toggle")
+snapshot = Host.snapshot(); guardianFinish.props.IsEnabled = false
+check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "incomplete guardian cannot finish")
+guardianFinish.props.IsEnabled = true
+check(Host.perform(snapshot.context, "button/ventureForth", "activate") and ccModel.props.CharacterCreationStep == "Finish",
+    "Venture forth invokes real completion only on explicit activation")
+check(#errors == 0, table.concat(errors, "\n"))
+print(string.format("%d new game graph checks passed", checks))

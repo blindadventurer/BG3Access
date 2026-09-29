@@ -161,11 +161,12 @@ conditionally displayed ComboItems descriptions. Unresolved formatter arguments
 wait up to one second for the matching preview; moving focus cancels the request.
 Disabled settings remain readable and never borrow a previous setting's preview.
 
-The source can follow authored string tooltip content and an already rendered
-contextual card associated with the correct owner. It does not yet request creation
-of an unmaterialized gameplay tooltip, resolve raw-only LSTag references whose
-inline tree does not exist, or attach the graph to gameplay/pinned-tooltip screens.
-Those integrations require their game-owned activation path and live validation.
+The source can follow authored string tooltip content and rendered contextual
+cards associated with the correct owner. Supported graph screens can request a
+card through its reflected Inline/PlacementTarget and IsOpen properties, waiting
+for the native layout before reading. Raw-only LSTag references whose inline
+tree does not exist and gameplay/pinned-tooltip screens remain unsupported.
+Native tooltip materialization still needs live validation.
 Tests simulate recursive references, choice visibility, stale owners, delayed
 content, context changes, and input isolation; they do not prove in-game tooltip
 behavior. No native ABI changes are required by this implementation.
@@ -478,6 +479,164 @@ or expose information unavailable to the player.
 5. Validate keyboard-only behavior in game, speech in English/Russian, focus after
    UI rebuilds, rapid input, editing, and transitions. DX11 and Vulkan need their
    own live checks. A build, a package, or an offline test cannot prove these.
+
+## New-game difficulty adapter: 2026-09-28
+
+`lua/a11y-graph-new-game.lua` adds the keyboard `DMSettings` recipe from
+`NewGameSettings.xaml`, the `DMSettingsMoreInfo` explanation, and ordinary
+ordinary `MessageBox` confirmations, including the main-menu quit prompt. This is
+the difficulty portion of the new-game flow. The initial character-creation
+recipe is described below; name editing and guardian customization remain pending.
+
+The preset is an adjustable graph entry with its current game-localized title.
+While it is focused, the graph passes Left/Right to BG3's original keyboard
+handlers, including the difficulty buttons' `LSButtonPressed` path and sounds.
+Snapshots announce the resulting value; the adapter does not also write the
+selection or synthesize a sound. Tab cycles through difficulty, description, and
+actions. The description is also available through Space. The description zone,
+actions, and tooltip reader capture horizontal keys normally, and custom settings
+retain their existing graph adjustment behavior. Focus does not pass a choice
+container to the native settings-row selection helper. Start, Back, reset, more
+information, and crossplay invoke the actual visible buttons. The Start button's
+current game binding decides whether to open custom settings or begin a game.
+
+Custom rows come from `CustomSettings`, retain their identities across native
+container realization, and use the actual controls' enablement and slider steps.
+Their combos bind `Options`/`SelectedValue`, unlike ordinary settings' combo
+fields. Disabled choices remain readable; actions never write the game model
+directly. Matching `SelectedItemDescription` panels supply the tooltip reader.
+
+Preset and custom pages keep separate graph cursors. Recognized dialogs take
+priority over the underlying menu; closing them restores the saved parent cursor.
+Changed dialog text invalidates queued actions. Unknown interactive overlays,
+text-entry dialogs, and loading/splash screens release graph ownership. Controller
+difficulty uses different action names and display-only custom controls despite
+sharing the same root name; this first recipe deliberately yields on that layout.
+
+Validation: `tests/graph-new-game.lua` exercises selection bounds, custom values,
+disabled actions, realization, tooltip association, modal priority/restoration,
+and stale confirmation rejection with staged UI objects. These checks do not prove
+native callbacks, sound, speech, or the transition into character creation in a
+running game. No native runtime change is required by this slice.
+
+The first live deployment exposed a reflection distinction absent from the mock:
+`PresetList.ItemsSource` returns a `BaseComponent` with `Count` but no Lua length
+or numeric indexing. `DCDMSettings.Presets` exposes the same native collection as
+SE's indexable `BaseCollection` (five entries in the capture). The adapter now
+reads the authored model property; the regression fixture deliberately rejects
+length/index operations on the `ItemsSource` wrapper.
+
+Speech announces the difficulty label and current value when focus enters the
+selector, without a redundant list role. Changes on the same focused entry
+announce only the changed value or state. The navigator retains full focus
+announcements when moving between entries and suppresses unchanged snapshots.
+This also shortens toggle and other setting feedback without hiding their state.
+
+## Initial character-creation adapter: 2026-09-28
+
+`lua/a11y-graph-character.lua` maps the keyboard `CharacterCreation.xaml` main
+section tabs, origin, race, subrace, class, subclass, deity, and background lists.
+Tab moves between sections, choices, descriptions, and actions. Labels come from
+rendered game text or the authored model's localized names; disabled choices
+retain their game-provided reason. Visible buttons retain their native actions.
+
+Browsing uses graph focus and hover without focusing a selectable ListBoxItem.
+Enter sets the real control's `IsSelected` dependency property, retaining the
+game's binding and selection handlers. Model collections supply virtualized
+choices; scrolling realizes their controls before action-time re-resolution.
+Bindings are rebuilt each inspection, and changing section invalidates queued
+actions from the previous page. Ordinary confirmation dialogs take priority.
+
+Visible spell, passive, and equipment subtabs are reachable through their real
+ListBoxItems. Their descriptions and tooltip owners are readable. Ability
+allocation and editing selections inside these subpages remain unimplemented,
+with an explicit selection-editing announcement.
+Player appearance, naming, and controller layouts release ownership. This is
+an initial choice-page recipe, not coverage of the full character-creation flow.
+
+The staged fixtures in `tests/graph-new-game.lua` check browsing versus selection,
+disabled choices, visible descriptions, section transitions, stale actions,
+realization, and dialog priority. All nine test suites pass. The actual Noesis
+selection callbacks and character-creation speech still require in-game testing;
+mock selection events and deployment hashes do not establish those behaviors.
+
+Character descriptions now retain their TextBlock roots instead of flattening
+them into strings. Space captures the current rendered document and inline links;
+Enter or Space follows a link, and Escape returns. Visible tooltip owners in the
+authored gameplay panels, subpanel, class details, and summary become description
+entries, including ability/proficiency controls and spell/feature icons. Hidden
+owners are excluded. Reading icons does not activate their surrounding buttons.
+The existing action buttons retain their own tooltips, and disabled choices use
+their actual tooltip when present, with the game-provided reason as fallback.
+
+Tooltip requests resolve owners and paths again on every attempt. A closed card
+is opened with its existing Noesis ownership/open properties; the reader waits up
+to one second for rendered content, including nested requests. Navigation and
+Escape cancel pending reads; leaving the reader closes still-associated popups
+opened by the graph. Shared cards belonging to a different owner are never read
+as the requested card. This uses existing reflection, without a new native ABI.
+
+The nine suites pass with 140 new-game/character checks and 40 tooltip checks.
+These include inline preservation, delayed cards, timeout/cancellation, stale
+references, passive icon browsing, summary and feature tooltips, and nested tab
+navigation. The September 28 live log confirms origin browsing, selecting Laezel,
+reading origin descriptions, and returning from the origin introduction. Native
+generation of every tooltip type remains unverified.
+
+The summary now groups each ability's full game-localized name with its rendered
+score. Initiative, health, and movement use the game's stat-name localization
+handles and retain rendered signs and distance units. Proficiency lists become
+one entry per authored list; Space preserves the individual tooltip links.
+The character description stop suppresses navigation ordinals ("1 of 25") so
+they do not compete with the actual stat values.
+Separator-only text is excluded, including inside the document reader.
+
+Button captions come from rendered text instead of unsupported LocaString
+Content reads. MessageBox and crossplay checkbox states use their authored model
+bindings instead of unsupported Nullable Bool properties. Each inspection caches
+property reads and child enumeration locally, discarding that cache before any
+action or subsequent inspection. No native UI objects survive in this cache
+between ticks, and action-time re-resolution remains mandatory.
+
+MessageBox priority no longer depends on difficulty or character creation being
+present. After closing a modal, the parent must settle for 250 ms before speech
+and input ownership resume; loading cancels that pending announcement. Dialog
+titles do not repeat when the first focused line already contains the title.
+The September 29 regression fixtures cover these corrections. BG3 was closed
+during validation; corrected live speech and scan timings still need testing.
+
+### Guardian selection
+
+`a11y-graph-guardian.lua` handles the keyboard `Companion` step using the visible
+`appearancePage`, `appearanceTabs`, and `appearancePanel` from CCLib_k.xaml.
+Tab moves between sections, choices, description, and actions. Enter selects a
+race, subrace, body type, head, hair, makeup, tattoo, or color through the native
+control. Browsing ListBoxItems only scrolls and hovers; it does not select them.
+Left/Right invoke the authored carousel arrow buttons or adjust a slider using
+its native bounds, step, and binding. Space uses the shared tooltip reader.
+
+Body-type state comes from `BodyTypeAndShape`; color-option and heterochromia
+checkboxes use their model values, avoiding unsupported Nullable Bool reads.
+Labels come from rendered game text, including sibling checkbox labels and
+decorated section headings. Empty choice IDs fall through to other authored
+identities or a bounded index; the ordered model identities also enter the
+context so rebuilt or filtered lists reject queued actions from old choices.
+
+Visible color-picker Confirm toggles establish a modal boundary inside the
+character widget. Navigation is confined to the picker until Confirm or Escape
+activates that same native toggle. Random appearance, previous/next random
+character, Back, and Venture Forth retain their game-owned button handlers.
+Disabled completion is rejected. Camera rotation/zoom and multiplayer invitation
+controls remain on the game's native input path.
+
+September 29 live inspection verified all seven tabs available for the current
+drow guardian: race, subrace, general, body art, eyes, makeup, and hair. Skin, eye,
+hair, highlight, and gray-hair pickers opened and closed through real controls,
+returning to Race after inspection. Localized labels, selected body type, and
+current appearance values were captured. The inspection did not select new
+appearance values, randomize, or activate Venture Forth. Those actions have
+fixture coverage; user keyboard/speech confirmation and race-specific extra
+tabs remain live-test work. The Lua adapter was deployed and hot-reloaded.
 
 ## Donor and permitted differences
 

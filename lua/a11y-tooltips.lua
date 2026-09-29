@@ -70,6 +70,8 @@ end
 
 function M.reader(K, host)
     local r = { stack = {} }
+    local pending
+    local function time() return host.time and host.time() or 0 end
     local function top() return r.stack[#r.stack] end
     local function noTooltip() host.speak(host.translate("No tooltip"), true) end
     local follow
@@ -108,17 +110,26 @@ function M.reader(K, host)
         announce(frame, nil, page.title)
         return true
     end
+    local function open(target, deadline)
+        local ok, page, reason = pcall(host.open, target)
+        if not ok and host.log then host.log(page) end
+        if ok and reason == "pending" and time() < (deadline or time() + 1000) then
+            pending = { target = target, frame = top(), deadline = deadline or time() + 1000, retry = time() + 100 }
+            return
+        end
+        pending = nil
+        r.push(ok and page or nil)
+    end
     follow = function(refs)
         if not refs or #refs == 0 then noTooltip()
         elseif #refs == 1 then
-            local ok, page = pcall(host.open, refs[1].target)
-            if not ok and host.log then host.log(page) end
-            r.push(ok and page or nil)
+            open(refs[1].target)
         else r.push({ title = host.translate("References"), lines = {}, refs = refs }) end
     end
     function r.key(key)
         local frame = top()
         if not frame then return false end
+        pending = nil -- moving/back cancels a delayed child from the old line
         local before = frame.state.curKey.key
         if key == "ESCAPE" then
             table.remove(r.stack)
@@ -133,8 +144,13 @@ function M.reader(K, host)
         return true
     end
     function r.depth() return #r.stack end
+    function r.tick()
+        if pending and pending.frame == top() and time() >= pending.retry then
+            open(pending.target, pending.deadline)
+        end
+    end
     function r.focus() local frame = top(); return frame and frame.state.curKey.key end
-    function r.clear() r.stack = {} end
+    function r.clear() r.stack = {}; pending = nil end
     return r
 end
 

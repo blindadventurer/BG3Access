@@ -39,6 +39,9 @@ local ORDER = {
     { name = "a11y-graph",     global = "GraphCore" },
     { name = "a11y-tooltips",  global = "Tooltips"  },
     { name = "a11y-tooltip-source", global = "TooltipSource" },
+    { name = "a11y-graph-new-game", global = "NewGameGraph" },
+    { name = "a11y-graph-guardian", global = "GuardianGraph" },
+    { name = "a11y-graph-character", global = "CharacterGraph" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
 }

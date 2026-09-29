@@ -2,6 +2,31 @@
 -- call; references contain checked paths and identities, never userdata.
 local M = {}
 
+-- TextBlockFormatter uses a sentinel Text value while its formatted/localized
+-- sentence lives in Inlines. Keep that sentence intact, including run spacing.
+function M.renderedText(ui, root)
+    local seen, count = {}, 0
+    local function collect(object, depth)
+        if not object or seen[tostring(object)] then return nil end
+        if depth > 32 or count >= 2048 then error("Formatted text limit exceeded") end
+        seen[tostring(object)], count = true, count + 1
+        if ui.visible and not ui.visible(object) then return nil end
+        if tostring(object.Type or ""):match("LineBreak$") then return "\n" end
+        local raw = ui.text(ui.read(object, "Text"))
+        if raw and not raw:match("^%s*%[ForceUpdate%]%s*$") then return raw end
+        local inlines = ui.read(object, "Inlines")
+        if not inlines then return nil end
+        if #inlines > 2048 then error("Formatted inline limit exceeded") end
+        local parts = {}
+        for i = 1, #inlines do
+            local part = collect(inlines[i], depth + 1)
+            if part then parts[#parts + 1] = part end
+        end
+        return #parts > 0 and table.concat(parts) or nil
+    end
+    return collect(root, 0)
+end
+
 function M.new(ui, pages)
     local read, text, visible = ui.read, ui.text, ui.visible
     local S = {}
@@ -39,14 +64,17 @@ function M.new(ui, pages)
         seen.count = (seen.count or 0) + 1
         if seen.count > 200 then return nil end
         seen[tostring(object)] = true
-        local direct = text(read(object, "Text")) or text(read(object, "Content"))
+        local direct = M.renderedText(ui, object) or text(read(object, "Content"))
         if direct then return pages.clean(direct) end
+        local named = ui.label and ui.label(object)
+        if named then return pages.clean(named) end
         local parts = {}
         for _, edge in ipairs(descendants(object)) do
             local word = anchor(edge.object, seen, depth + 1)
             if word then parts[#parts + 1] = word end
         end
-        return #parts > 0 and table.concat(parts, " ") or nil
+        if #parts > 0 then return table.concat(parts, " ") end
+        return nil
     end
     local function associatedTip(object)
         local tip = read(object, "ToolTip")
@@ -58,7 +86,7 @@ function M.new(ui, pages)
         if not authored(read(tip, "Content")) and (not owner or read(tip, "IsOpen") ~= true) then return nil end
         return tip
     end
-    function S.capture(root, title, prefix)
+    function S.capture(root, title, prefix, keepTitle)
         local blocks, seen, count = {}, {}, 0
         local function refsUnder(object, path, refs, scanned, depth)
             if depth > 32 or scanned[tostring(object)] then return end
@@ -85,7 +113,8 @@ function M.new(ui, pages)
             count = count + 1
             if count > 3000 then error("Tooltip scan limit exceeded") end
             if not visible(object) then return end
-            local raw = text(read(object, "Text"))
+            local raw = M.renderedText(ui, object)
+            if raw and raw:match("^[%s%p]+$") then return end -- visual list separators
             if raw and pages.clean(raw) then
                 local refs = {}
                 refsUnder(object, path, refs, {}, 0)
@@ -95,12 +124,12 @@ function M.new(ui, pages)
             for _, edge in ipairs(descendants(object)) do collect(edge.object, extend(path, edge), depth + 1) end
         end
         collect(root, prefix or {}, 0)
-        if blocks[1] and pages.clean(blocks[1].text) == pages.clean(title) and #blocks[1].refs == 0 then
+        if not keepTitle and #blocks > 1 and pages.clean(blocks[1].text) == pages.clean(title) and #blocks[1].refs == 0 then
             table.remove(blocks, 1)
         end
         return pages.page(title, blocks)
     end
-    function S.follow(root, target)
+    local function resolve(root, target)
         local object = root
         if not visible(object) then return nil end
         for _, part in ipairs(target.path or {}) do
@@ -113,19 +142,42 @@ function M.new(ui, pages)
         end
         if tostring(object) ~= target.id or read(object, "TagTooltip") ~= target.tag
             or read(object, "TagType") ~= target.tagType or anchor(object, {}, 0) ~= target.label then return nil end
+        return object
+    end
+    function S.follow(root, target)
+        local object = resolve(root, target)
+        if not object then return nil end
         local tip = associatedTip(object)
         if type(tip) == "string" then return pages.page(target.label, { { text = authored(tip) } }) end
-        if not tip then return nil end
+        if not tip then
+            local candidate = read(object, "ToolTip")
+            if candidate and ui.openTooltip and ui.openTooltip(object, candidate) then
+                if ui.opened then ui.opened(target, tostring(candidate)) end
+                return nil, "pending" -- let Noesis bind and lay out the requested card
+            end
+            return nil
+        end
         local path = extend(target.path or {}, { object = tip, field = "ToolTip" })
         -- Prefer the rendered card, preserving its inline references. Static
         -- string content remains readable before a popup is materialized.
         local page = S.capture(tip, target.label, path)
         if page then return page end
-        return pages.page(target.label, { { text = authored(read(tip, "Content")) } })
+        page = pages.page(target.label, { { text = authored(read(tip, "Content")) } })
+        if page then return page end
+        if ui.openTooltip then return nil, "pending" end
     end
     function S.control(root, title)
         return S.follow(root, { id = tostring(root), path = {}, label = anchor(root, {}, 0),
             tag = read(root, "TagTooltip"), tagType = read(root, "TagType") })
+    end
+    function S.close(root, target, tipId)
+        local object = resolve(root, target)
+        if not object then return end
+        local tip = read(object, "ToolTip")
+        if tip and type(tip) ~= "string" and tostring(tip) == tipId then
+            local owner = read(tip, "Inline") or read(tip, "PlacementTarget")
+            if tostring(owner) == tostring(object) and ui.closeTooltip then ui.closeTooltip(tip) end
+        end
     end
     return S
 end

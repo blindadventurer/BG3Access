@@ -75,6 +75,21 @@ int main() {
         Check(!press(82) && input.KeyboardMode(), "fresh navigation key resumes keyboard mode");
         release(82);
         Check(input.Publish("main/8", keys, time), "keyboard graph can reattach");
+        // Difficulty delegates only horizontal keys to BG3. Returning to the
+        // description/tooltip restores capture and clears the old key burst.
+        auto presetKeys = keys;
+        presetKeys[79] = presetKeys[80] = false;
+        input.Publish("difficulty/1", presetKeys, time);
+        Check(!press(79) && !press(79, true), "native preset press and repeats pass through");
+        Check(!release(79) && !input.Poll(time), "native release passes without a graph command");
+        auto readerKeys = presetKeys;
+        readerKeys[79] = readerKeys[80] = true;
+        input.Publish("difficulty/1", readerKeys, time);
+        Check(press(79), "description captures horizontal arrows");
+        input.Publish("difficulty/1", presetKeys, time);
+        Check(!input.Poll(time), "changing the owned key set discards queued adjustment");
+        Check(release(79), "previously captured release stays consumed after returning to native input");
+        Check(!press(79) && !release(79), "next fresh preset arrow is delivered to the game");
         std::cout << "Graph input ownership, lifetime, repeat and overflow checks passed\n";
         return 0;
     } catch (std::exception const& error) {
