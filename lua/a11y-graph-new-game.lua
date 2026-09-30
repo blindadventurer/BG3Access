@@ -24,7 +24,7 @@ function M.new(host)
         local dialog = name ~= "DMSettings"
         local phase = dialog and tostring(read(model, "Context") or name) or (custom and "custom" or "presets")
         local snapshot = { key = name .. "/" .. phase, context = name .. ":" .. tostring(root)
-            .. ":" .. tostring(model) .. ":" .. phase, entries = {}, title = host.translate("Difficulty") }
+            .. ":" .. tostring(model) .. ":" .. phase, entries = {}, title = host.translate("h46616d84g0ebag4586g9230gca30c54e7596", "Difficulty") }
         local bindings, buttons, prose, rows, order, byModel = {}, {}, {}, {}, {}, {}
         local checkboxParents = {}
         local unsupported, list, presetList
@@ -175,8 +175,8 @@ function M.new(host)
                 end
             end, 2048, 32)
             if not title then return nil, "difficulty title not ready" end
-            snapshot.stopTitles = { description = host.translate("Description") }
-            add({ key = "preset", label = host.translate("Difficulty"), value = title, role = "ComboBox",
+            snapshot.stopTitles = { description = host.translate("Description", "Description") }
+            add({ key = "preset", label = host.translate("h46616d84g0ebag4586g9230gca30c54e7596", "Difficulty"), value = title, role = "ComboBox",
                 speechRole = false, stop = "presets",
                 enabled = read(presetList, "IsEnabled") ~= false, nativeAdjust = true },
                 { control = presetList, description = description })

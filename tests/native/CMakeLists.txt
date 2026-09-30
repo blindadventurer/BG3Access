@@ -61,3 +61,10 @@ add_test(NAME world-navigation COMMAND lua-check "${ROOT}/tests/world-navigation
 set_tests_properties(world-navigation PROPERTIES TIMEOUT 15)
 add_test(NAME world-host COMMAND lua-check "${ROOT}/tests/world-host.lua" "${ROOT}")
 set_tests_properties(world-host PROPERTIES TIMEOUT 15)
+
+add_test(NAME localization COMMAND lua-check "${ROOT}/tests/localization.lua" "${ROOT}")
+set_tests_properties(localization PROPERTIES TIMEOUT 15)
+find_program(POWERSHELL_EXECUTABLE NAMES pwsh REQUIRED)
+add_test(NAME localization-install COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile
+    -File "${ROOT}/tests/localization-install.ps1" -Root "${ROOT}")
+set_tests_properties(localization-install PROPERTIES TIMEOUT 15)

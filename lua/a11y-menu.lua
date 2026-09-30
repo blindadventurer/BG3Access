@@ -16,14 +16,13 @@
 local M = {}
 M.DIR = "A11y/"
 
--- The layer's own words are written in English and said in the language the game is being
--- played in. `T` is the whole of that at a call site, and it is deliberately harmless: with
--- no a11y-lang loaded it is the identity function, so every module here still runs on its own
--- at the console and simply speaks English.
+-- Stable native message handles with an English missing-resource fallback.
+-- A missing helper still leaves standalone console modules readable.
 local Lang = _G.Lang
-local T = (Lang ~= nil and Lang.t) or function(s) return s end
+local T = (Lang ~= nil and Lang.t) or function(key, fallback) return fallback or key end
+local F = (Lang ~= nil and Lang.f) or function(key, fallback, ...) return string.format(fallback, ...) end
 M.Lang = Lang
-M.T = T
+M.T, M.F = T, F
 
 -- helpers ---------------------------------------------------------------------
 
@@ -835,22 +834,22 @@ end
 -- the input buffer is ANSI and a Russian string literal breaks the Lua chunk outright.
 -- This file is read as UTF-8 by Ext.IO.LoadFile, so the text is safe on this side.
 M.STEP = {
-    start    = T"start",
-    tab1     = T"tab one",
-    tab2     = T"tab two",
-    shifttab = T"shift tab",
-    down     = T"arrow down",
-    up       = T"arrow up",
-    evdown   = T"key down event",
-    evpad    = T"pad down event",
-    accept   = T"accept",
+    start    = T("Start", "start"),
+    tab1     = T("TabOne", "tab one"),
+    tab2     = T("TabTwo", "tab two"),
+    shifttab = T("ShiftTab", "shift tab"),
+    down     = T("ArrowDown", "arrow down"),
+    up       = T("ArrowUp", "arrow up"),
+    evdown   = T("KeyDownEvent", "key down event"),
+    evpad    = T("PadDownEvent", "pad down event"),
+    accept   = T("Accept", "accept"),
 }
 
 --- Speak where the focus is, so a test can be followed from inside the game.
 --- Takes an ASCII step key, not the phrase itself.
 function M.focusSay(step)
     local f = M.focusNow()
-    local what = (f and f.label) or T"no focus"
+    local what = (f and f.label) or T("NoFocus", "no focus")
     local prefix = step and (M.STEP[step] or tostring(step))
     M.say(prefix and (prefix .. ": " .. what) or what, true)
     return f
@@ -1356,16 +1355,16 @@ end
 function M.speakCurrent(withPosition)
     local items = M.items or {}
     local it = items[M.index]
-    if it == nil then M.say(T"empty", true) return end
+    if it == nil then M.say(T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty"), true) return end
     local text = it.label
-    if it.enabled == false then text = text .. T", unavailable" end
-    if withPosition then text = text .. ", " .. M.index .. T" of " .. #items end
+    if it.enabled == false then text = text .. T("Unavailable", ", unavailable") end
+    if withPosition then text = text .. ", " .. M.index .. T("Of", " of ") .. #items end
     M.say(text, true)
 end
 
 function M.move(delta)
     local items = M.collect()
-    if #items == 0 then M.say(T"no entries", true) return end
+    if #items == 0 then M.say(T("NoEntries", "no entries"), true) return end
 
     local cur = M.locate(items)
     local idx
@@ -1390,12 +1389,12 @@ function M.announceLater(ms)
         local items = M.collect()
         if #items == 0 then
             M.index, M.cursorKey = 0, nil
-            M.say(T"screen with no entries", true)
+            M.say(T("ScreenWithNoEntries", "screen with no entries"), true)
             return
         end
         M.index = 1
         M.cursorKey = stableKey(items[1])
-        M.say(#items .. T" entries. " .. items[1].label, true)
+        M.say(#items .. T("Entries", " entries. ") .. items[1].label, true)
     end
     local wait = Ext.Timer and Ext.Timer.WaitForRealtime
     if type(wait) == "function" then
@@ -1418,10 +1417,10 @@ function M.activate()
     local idx = M.locate(items)
     if idx == 0 then idx = M.index end
     local it = items[idx]
-    if it == nil then M.say(T"nothing to press", true) return false end
+    if it == nil then M.say(T("NothingToPress", "nothing to press"), true) return false end
     if it.enabled == false then
         M.sound("blocked")
-        M.say(it.label .. T", unavailable", true)
+        M.say(it.label .. T("Unavailable", ", unavailable"), true)
         return false
     end
     M.index = idx
@@ -1446,7 +1445,7 @@ function M.activate()
         M.announceLater()
     else
         M.sound("blocked")
-        M.say(it.label .. T", could not press", true)
+        M.say(it.label .. T("CouldNotPress", ", could not press"), true)
     end
     return ok
 end
@@ -1736,7 +1735,7 @@ local function watchTick()
             M.saidUnreadable = true
             M.watchLast = "<unreadable>"
             _P("[a11y] root unreachable (" .. total .. " nodes) - screen not readable")
-            M.say(T"This screen cannot be read through the tree", true)
+            M.say(T("ThisScreenCannotBeReadThroughTheTree", "This screen cannot be read through the tree"), true)
         end
         return
     end
@@ -1755,7 +1754,7 @@ local function watchTick()
         -- which made it actively misleading - it announced content that was not on screen.
         if M.absent >= 10 and not M.dumpedThisAbsence then
             M.dumpedThisAbsence = true
-            M.say(T"focus lost", true)
+            M.say(T("FocusLost", "focus lost"), true)
         end
         return
     end
@@ -1820,7 +1819,7 @@ function M.watchStart()
     M.autoDumps = 0
     holdControllerMode()
     _P("[a11y] focus watcher running (" .. tostring(id) .. ")")
-    M.say(T"Focus watcher on. Move the pad. Screens with no focus will be read whole.", true)
+    M.say(T("FocusWatcherEnabled", "Focus watcher on. Move the pad. Screens with no focus will be read whole."), true)
     return true
 end
 
@@ -1872,7 +1871,7 @@ function M.start()
     M.index = 0
     local n = #M.collect()
     _P("[a11y] running, subscription " .. tostring(id) .. ", " .. n .. " entries")
-    M.say(T"Menu speech on. " .. n .. T" entries. Arrows move, Enter selects.", true)
+    M.say(T("MenuSpeechOn", "Menu speech on. ") .. n .. T("EntriesArrowsMoveEnterSelects", " entries. Arrows move, Enter selects."), true)
     return true
 end
 
@@ -1883,7 +1882,7 @@ function M.stop()
     _G.A11Y_SUB, _G.A11Y_TICK = nil, nil
     M.running = false
     _P("[a11y] stopped")
-    M.say(T"Menu speech off", true)
+    M.say(T("MenuSpeechOff", "Menu speech off"), true)
 end
 
 --- Everything the recon needs, in one call.

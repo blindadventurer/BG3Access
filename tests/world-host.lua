@@ -47,7 +47,8 @@ _G.Nav={me=function() return player end,positionOf=function(e) return e.Transfor
     nameOf=function(e) return e.Uuid.EntityUuid end,compSet=function(e) return e._components end,
     say=function() end,placeOf=function() return "Localized place" end,levelName=function() return "Localized level" end}
 _G.A11y={unmarkup=function(t) return t end}
-_G.Lang={t=function(t) return t end,lang="en"}
+_G.Lang={t=function(key, fallback) return fallback or key end,
+    f=function(_, fallback, ...) return string.format(fallback, ...) end,lang="en"}
 local contextMenuOpen=false
 _G.Pad={findWidgets=function() return widgets end,readerScope=function() return "world" end,editing=false,
     contextPopup=function() return contextMenuOpen end}

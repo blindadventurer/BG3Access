@@ -72,7 +72,7 @@ function M.new(host)
                 end, 2000, 32)
             end
             for _, spec in ipairs(GROUPS) do
-                local group, label = spec[1], text(spec[2]) or host.translate(spec[1])
+                local group, label = spec[1], text(spec[2]) or host.translate(spec[2], spec[1])
                 local counter = refs[group .. "SkillsTitle"]
                 if counter then
                     add("choices", "skills/" .. group .. "/count", label,

@@ -12,12 +12,12 @@ function M.new(host, K, T)
         local ok, err = pcall(host.clearTooltips)
         if not ok then host.log(err) end
     end
-    K.hooks.positionText = function(i, count) return i .. host.translate(" of ") .. count end
-    K.hooks.expandedStateText = function(expanded) return host.translate(expanded and "expanded" or "collapsed") end
+    K.hooks.positionText = function(i, count) return host.format("PositionOf", "%s of %s", i, count) end
+    K.hooks.expandedStateText = function(expanded) return (expanded and host.translate("Expanded", "expanded") or host.translate("Collapsed", "collapsed")) end
     local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading" }
     local function spokenValue(value)
-        if type(value) == "boolean" then return host.translate(value and "on" or "off") end
-        return value ~= nil and tostring(value) or host.translate("empty")
+        if type(value) == "boolean" then return (value and host.translate("On", "on") or host.translate("Off", "off")) end
+        return value ~= nil and tostring(value) or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
     end
 
     local function makeRender()
@@ -32,10 +32,10 @@ function M.new(host, K, T)
                 parts[#parts + 1] = K.part(spokenValue(entry.value), "value")
             end
             if entry.speechRole ~= false and roles[entry.role] then
-                parts[#parts + 1] = K.part(host.translate(roles[entry.role]), "role")
+                parts[#parts + 1] = K.part(host.translate("GraphRole" .. entry.role, roles[entry.role]), "role")
             end
-            if entry.selected then parts[#parts + 1] = K.part(host.translate("selected"), "selected") end
-            if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("unavailable"), "enabled") end
+            if entry.selected then parts[#parts + 1] = K.part(host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "selected"), "selected") end
+            if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("Unavailableba691ba0", "unavailable"), "enabled") end
             if entry.reason then parts[#parts + 1] = K.part(entry.reason, "reason") end
             b:add(entry.key, { announcements = parts, speaksOwnPosition = entry.speechPosition == false,
                 onTooltip = function() openTooltip(entry.key) end })
@@ -96,7 +96,7 @@ function M.new(host, K, T)
         if page then
             n.tooltipContext, n.tooltipKey = n.snapshot.context, key
             if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key) end
-        else host.speak(host.translate("No tooltip"), true) end
+        else host.speak(host.translate("NoTooltip", "No tooltip"), true) end
     end
 
     local function focusAndAnnounce(from, title, deadline)
@@ -168,7 +168,7 @@ function M.new(host, K, T)
         if changed then
             trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
-            local title = snapshot.title or host.translate(snapshot.settings and "Options" or "Main menu")
+            local title = snapshot.title or (snapshot.settings and host.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options") or host.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu"))
             focusAndAnnounce(nil, title)
         elseif n.waitingFocus then
             local pending = n.waitingFocus
@@ -176,7 +176,7 @@ function M.new(host, K, T)
             elseif host.time() >= pending.deadline then
                 n.waitingFocus = nil
                 host.log("Timed out realizing setting: " .. key)
-                host.speak(host.translate("unavailable"), true)
+                host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
                 n.lastKey, n.lastText = key, currentText
             else focusAndAnnounce(pending.from, pending.title, pending.deadline) end
         elseif oldKey == key and n.lastText ~= currentText and oldEntry
@@ -187,10 +187,10 @@ function M.new(host, K, T)
             local current, parts = entryFor(key), {}
             if oldEntry.value ~= current.value then parts[#parts + 1] = spokenValue(current.value) end
             if (oldEntry.selected == true) ~= (current.selected == true) then
-                parts[#parts + 1] = host.translate(current.selected and "selected" or "not selected")
+                parts[#parts + 1] = (current.selected and host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "selected") or host.translate("NotSelected", "not selected"))
             end
             if (oldEntry.enabled ~= false) ~= (current.enabled ~= false) then
-                parts[#parts + 1] = host.translate(current.enabled == false and "unavailable" or "available")
+                parts[#parts + 1] = (current.enabled == false and host.translate("Unavailableba691ba0", "unavailable") or host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "available"))
             end
             if oldEntry.reason ~= current.reason and current.reason then parts[#parts + 1] = current.reason end
             if #parts > 0 then host.speak(table.concat(parts, ", "), true) end
@@ -274,7 +274,7 @@ function M.new(host, K, T)
             n.lastScan = -math.huge
             if not dispatched then
                 host.log("Action unavailable: " .. before)
-                host.speak(host.translate("unavailable"), true)
+                host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
             end
             return true
         end

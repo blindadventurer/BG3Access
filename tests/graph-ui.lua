@@ -4,8 +4,6 @@ Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 local Navigator = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
-local ru = assert(loadfile(root .. "/lua/a11y-ru.lua"))()
-assert(ru.s["Main menu"] and ru.s.heading and ru.s.selected)
 
 local checks = 0
 local function check(ok, message)
@@ -120,7 +118,11 @@ function Host.poll()
     if event then return event.context, event.key, event.shift end
 end
 function Host.speak(line) spoken[#spoken + 1] = line end
-function Host.translate(s) return ru.s[s] or s end
+local Fixture = assert(loadfile(root .. "/tests/localization-fixture.lua"))()
+local localized = Fixture.install(root, "Russian",
+    assert(loadfile(root .. "/tests/localization-game-fixture.lua"))())
+function Host.translate(key, fallback) return localized.t(key, fallback) end
+function Host.format(key, fallback, ...) return localized.f(key, fallback, ...) end
 function Host.log(s) errors[#errors + 1] = s end
 function Host.trace(s) traces[#traces + 1] = s end
 function Host.subscribe() return 1 end
@@ -174,13 +176,13 @@ step("RETURN"); step("RIGHT"); step("TAB")
 check(calls == beforeTipCalls and writes == beforeTipWrites and n.status().focus == "option/Tutorials",
     "tooltip navigation never changes the setting underneath")
 step("SPACE")
-check(n.status().tooltipDepth == 1 and spoken[#spoken] == ru.s["No tooltip"], "plain line reports no nested tooltip")
+check(n.status().tooltipDepth == 1 and spoken[#spoken] == localized.t("NoTooltip", "No tooltip"), "plain line reports no nested tooltip")
 step("ESCAPE")
 check(n.status().tooltipDepth == 0 and mode == "settings" and n.status().focus == "option/Tutorials",
     "Escape restores the parent control without closing settings")
 setting.props.Description = nil
 step("SPACE")
-check(n.status().tooltipDepth == 0 and spoken[#spoken] == ru.s["No tooltip"], "empty tooltip never takes ownership")
+check(n.status().tooltipDepth == 0 and spoken[#spoken] == localized.t("NoTooltip", "No tooltip"), "empty tooltip never takes ownership")
 
 -- A previous setting's preview must never be used for the current row.
 local otherSetting = node("ls.VMSetting", { Description = "Wrong description" })
@@ -221,7 +223,7 @@ step("ESCAPE")
 settings.children[#settings.children] = nil
 step("SPACE")
 for _ = 1, 11 do step() end
-check(not n.waitingTooltip and n.status().tooltipDepth == 0 and spoken[#spoken] == ru.s["No tooltip"],
+check(not n.waitingTooltip and n.status().tooltipDepth == 0 and spoken[#spoken] == localized.t("NoTooltip", "No tooltip"),
     "unresolved content times out without speaking handles or placeholders")
 
 setting.props.Description = "Readable even when disabled"
@@ -265,7 +267,7 @@ check(n.status().tooltipDepth == 1 and n.status().tooltipFocus == "line/1",
     "nested Back restores the originating description line")
 inline.props.TagTooltip = "RecycledTerm"
 step("RETURN")
-check(n.status().tooltipDepth == 1 and spoken[#spoken] == ru.s["No tooltip"],
+check(n.status().tooltipDepth == 1 and spoken[#spoken] == localized.t("NoTooltip", "No tooltip"),
     "a recycled native inline cannot resolve a previous reference")
 step("ESCAPE")
 settings.children[#settings.children] = nil

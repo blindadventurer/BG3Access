@@ -1,144 +1,68 @@
--- What the layer says, and in which language it says it.
---
--- Two different problems live here, and they are only neighbours because both are about
--- language.
---
--- **The layer's own words.** Every sentence the layer speaks is written in English in the
--- source and translated on the way out. `T"Nothing nearby"` is a table lookup: with the game
--- in English it returns its argument unchanged and costs one failed index, and with the game
--- in Russian it returns "Рядом никого". A missing translation falls through to the English,
--- so a half-finished language is a layer that speaks a mixture rather than a layer that is
--- silent - which is the right failure for something a blind player is relying on.
---
--- **The game's own words.** In a few places the layer has to recognise a string the *game*
--- produced: the caption of the options row that holds the control scheme, the button under a
--- dialogue box, the label above the camp supplies. Those were written down in Russian, which
--- meant every one of them silently stopped working on an English game - and the control
--- scheme one takes the whole keyboard half of the layer with it. They are recorded here as
--- **localisation handles** wherever a handle exists: `Ext.Loca.GetTranslatedString` turns a
--- handle into the string the player is actually looking at, in whichever of the game's
--- fifteen languages that is, so the match is right in all of them and not just in two.
---
--- Adding a language means adding one file, `a11y-<code>.lua`, holding nothing but the
--- English -> that-language map (copy `a11y-ru.lua` and translate the values), then naming it
--- in `M.SOURCES` below and in the load order in BootstrapClient. Anything left untranslated
--- keeps saying the English.
-
+-- BG3 owns translated text and language selection. Mod messages use stable
+-- BG3Access<identifier> handles from Mods/BG3Access/Localization/<Language>.
+-- English at a call site is only the native API's missing-resource fallback.
+-- Game-owned strings retain their original handles and rendered UI arguments.
 local M = {}
-M.BUILD = "lang 2026-08-07"
-
+M.BUILD = "native localization 2026-09-30"
 local function soft(fn, ...)
     local ok, res = pcall(fn, ...)
     if ok then return res end
-    return nil
 end
 
--- language ----------------------------------------------------------------------
-
-M.DEFAULT = "en"
-
--- `GlobalSwitches.Language` is the game's own name for what it is being played in - measured
--- as the string "Russian" on this machine (§С7). The names below are Larian's folder names
--- under Data/Localization, which is what that field carries.
-local CODES = {
-    English = "en", Russian = "ru", German = "de", French = "fr", Italian = "it",
-    Spanish = "es", LatamSpanish = "es", Polish = "pl", Portuguese = "pt",
-    BrazilianPortuguese = "pt", Turkish = "tr", Ukrainian = "uk", Chinese = "zh",
-    ChineseTraditional = "zh", Japanese = "ja", Korean = "ko",
-}
-
--- Which global each translation table arrives in. BootstrapClient loads them as optional
--- modules, exactly like the data indexes: losing a translation costs the language, not the
--- layer.
-M.SOURCES = { ru = "LangRU" }
-
-M.language = nil        -- what the game reported, verbatim
-M.lang = M.DEFAULT      -- the code we speak in
-M.forced = nil          -- set by hand, and it wins
-
---- The language the game is being played in, or the one written into A11y/lang.txt.
----
---- The file override is not a debugging aid. A player whose game is in one language and who
---- listens in another is an ordinary case - a Russian-speaking player on an English copy, or
---- a tester who wants to hear what a translation does - and a one-word file is the only
---- setting this layer has that a screen reader user can edit without the game running.
+-- Read the game's language only for grammar and recognition of legacy captions.
+-- This does not select translations; GetTranslatedString uses the game repository.
+local CODES = { English = "en", Russian = "ru", German = "de", French = "fr",
+    Italian = "it", Spanish = "es", LatamSpanish = "es", Polish = "pl",
+    Portuguese = "pt", BrazilianPortuguese = "pt", Turkish = "tr", Ukrainian = "uk",
+    Chinese = "zh", ChineseTraditional = "zh", Japanese = "ja", Korean = "ko" }
 function M.detect()
-    local hand = soft(Ext.IO.LoadFile, "A11y/lang.txt")
-    if type(hand) == "string" then
-        hand = hand:gsub("%s", ""):lower()
-        if hand ~= "" then
-            M.forced = hand
-            M.lang = hand
-            return M.lang
-        end
-    end
-    local gs = soft(Ext.Utils.GetGlobalSwitches)
-    local name = gs ~= nil and soft(function() return tostring(gs.Language) end) or nil
-    M.language = name
-    M.lang = (name ~= nil and CODES[name]) or M.DEFAULT
+    local switches = soft(function() return Ext.Utils.GetGlobalSwitches() end)
+    M.language = switches and soft(function() return tostring(switches.Language) end) or nil
+    M.lang = CODES[M.language] or "en"
     return M.lang
 end
 
---- Speak in this language from now on. `Lang.set("en")` at the console is how a Russian
---- player checks what a tester is hearing.
-function M.set(code)
-    M.forced = code
-    M.lang = code or M.DEFAULT
-    return M.lang
+function M.t(key, fallback)
+    if type(key) ~= "string" then return fallback or key end
+    local handle = key:match("^h%x%x%x%x%x%x%x%xg") and key or ("BG3Access" .. key)
+    local text = soft(function() return Ext.Loca.GetTranslatedString(handle, fallback) end)
+    if type(text) == "string" and text ~= "" and text ~= handle then return text end
+    return fallback or key
 end
 
-local function table_for(code)
-    local g = M.SOURCES[code]
-    if g == nil then return nil end
-    local mod = rawget(_G, g)
-    if type(mod) ~= "table" then return nil end
-    return mod.s, mod.plural
+-- Native resources use numbered [1] arguments. Format each argument according to
+-- the English fallback, then substitute once so translators can reorder arguments
+-- and inserted game text containing '%' or '[2]' remains literal.
+function M.f(key, fallback, ...)
+    local values, formatted, index = table.pack(...), {}, 0
+    local template = fallback:gsub("%%[-+ #0-9.]*[cdiouxXeEfgGqs%%]", function(spec)
+        if spec == "%%" then return "%" end
+        index = index + 1
+        local value = values[index]
+        formatted[index] = soft(string.format, spec, value) or tostring(value or "")
+        return "[" .. index .. "]"
+    end)
+    for i = 1, values.n do formatted[i] = formatted[i] or tostring(values[i] or "") end
+    local text = M.t(key, template):gsub("%[(%d+)%]", function(i)
+        return formatted[tonumber(i)] or ("[" .. i .. "]")
+    end)
+    return text
 end
 
--- the layer's own words ---------------------------------------------------------
-
---- One sentence of the layer's, in the player's language.
----
---- English in, the same English out when that is what is wanted - so the cost of the whole
---- mechanism on an English game is one lookup that finds nothing.
-function M.t(s)
-    if M.lang == "en" or type(s) ~= "string" then return s end
-    local tab = table_for(M.lang)
-    if tab == nil then return s end
-    local v = tab[s]
-    if type(v) == "string" then return v end
-    return s
-end
-
---- A number and the thing it counts.
----
---- English needs two forms and Russian three, and a screen reader saying "3 вариантов" on
---- every single utterance is the sort of thing that grates until the layer is switched off.
---- The word is always given in English; the table for the language decides what happens to
---- it.
-function M.plural(n, word)
-    if M.lang ~= "en" then
-        local _, forms = table_for(M.lang)
-        local f = forms ~= nil and forms[word] or nil
-        if f ~= nil then
-            -- The Slavic three-form rule. It is the same for Russian and Ukrainian, and any
-            -- language whose table is keyed this way gets it.
-            local a, b = n % 10, n % 100
-            if a == 1 and b ~= 11 then return n .. " " .. f[1] end
-            if a >= 2 and a <= 4 and (b < 12 or b > 14) then return n .. " " .. f[2] end
-            return n .. " " .. f[3]
-        end
-        local one = M.t(word)
-        if one ~= word then return n .. " " .. one end
+-- BG3 does not inflect arbitrary Lua counts. Only grammatical form selection
+-- lives here; all count sentences and words live in native resources.
+function M.plural(n, key, word)
+    local form = n == 1 and "One" or "Many"
+    if M.lang == "ru" or M.lang == "uk" then
+        local last, hundred = n % 10, n % 100
+        if last == 1 and hundred ~= 11 then form = "One"
+        elseif last >= 2 and last <= 4 and (hundred < 12 or hundred > 14) then form = "Few"
+        else form = "Many" end
     end
-    if n == 1 then return n .. " " .. word end
-    local irregular = M.PLURAL_EN[word]
-    return n .. " " .. (irregular or (word .. "s"))
+    local fallback = n == 1 and word or (word .. "s")
+    return M.f("Count" .. key .. form, "%s " .. fallback, n)
 end
 
--- Everything the layer counts is a regular noun today; the table is here so that the first
--- one that is not does not have to be special-cased at its call site.
-M.PLURAL_EN = {}
 
 -- the game's own words -----------------------------------------------------------
 
@@ -254,8 +178,7 @@ function M.gset(key)
     return r[2]
 end
 
---- Forget what the handles resolved to. Only needed after `set()`, and only because the
---- fallbacks are per-language.
+-- Forget cached game captions when the module reloads.
 function M.reset() resolved = {} end
 
 -- what a language writes differently ---------------------------------------------
@@ -267,25 +190,16 @@ function M.reset() resolved = {} end
 --- string is the game's and we have only ever seen it written day-first. Reading "3/7" as the
 --- third of July when the copy that wrote it meant the seventh of March would be a confident
 --- lie, and the raw string is not bad to listen to.
-M.MONTHS = {
-    ru = { "января", "февраля", "марта", "апреля", "мая", "июня",
-           "июля", "августа", "сентября", "октября", "ноября", "декабря" },
-}
-
-function M.months() return M.MONTHS[M.lang] end
-
---- What separates a number from its fraction. A screen reader reads "11.2" in Russian as
---- "eleven point two" in the middle of a Russian sentence; with the comma it reads as a number.
-M.DECIMAL = { ru = "," }
-
-function M.decimal() return M.DECIMAL[M.lang] or "." end
-
---- The letter between the two numbers of a die. Russian writes 2к6 where English writes 2d6,
---- and a screen reader saying "two dee six" to a Russian player is one of the few places the
---- layer would be speaking a foreign language into the middle of its own sentence.
-M.DICE = { ru = "к" }
-
-function M.dice() return M.DICE[M.lang] end
+function M.months()
+    if M.lang ~= "ru" then return nil end
+    local names = { "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December" }
+    local result = {}
+    for i, name in ipairs(names) do result[i] = M.t("Month" .. name, name) end
+    return result
+end
+function M.decimal() return M.t("DecimalSeparator", ".") end
+function M.dice() return M.t("DiceSeparator", "d") end
 
 --- Things worth walking to, recognised by the name the game gives them.
 ---

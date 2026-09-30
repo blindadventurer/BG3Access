@@ -24,10 +24,9 @@ local DEV = "A11y/"
 -- point of no return - and losing the layer costs the game. A missing translation is the same
 -- kind of loss: the layer then speaks English, which is the language it is written in.
 --
--- Adding a language is one more optional line here, next to a11y-ru.
+-- Translations are loaded by BG3 from the module's Localization resources.
 local ORDER = {
     { name = "a11y-lang",      global = "Lang",      optional = true },
-    { name = "a11y-ru",        global = "LangRU",    optional = true },
     { name = "a11y-questdata", global = "QuestData", optional = true },
     { name = "a11y-placedata", global = "PlaceData", optional = true },
     { name = "a11y-portaldata", global = "PortalData", optional = true },
@@ -46,7 +45,6 @@ local ORDER = {
     { name = "a11y-graph-character", global = "CharacterGraph" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
-    { name = "a11y-world-ru", global = "WorldRU", optional = true },
     { name = "a11y-world-keys", global = "WorldKeys" },
     { name = "a11y-world-audio", global = "WorldAudio" },
     { name = "a11y-world", global = "WorldCore" },
@@ -132,11 +130,9 @@ local function report(state, extra)
         end),
         modules = extra and extra.modules or nil,
         error = extra and extra.error or nil,
-        -- Which language the layer decided on, and what the game said. The first question a
-        -- report from a stranger has to answer is which of the two was wrong.
+        -- The game's language is also the language of native localization.
         lang = G.Lang ~= nil and G.Lang.lang or nil,
         gameLanguage = G.Lang ~= nil and G.Lang.language or nil,
-        langForced = G.Lang ~= nil and G.Lang.forced or nil,
         controllerMode = soft(function() return Ext.Utils.GetGlobalSwitches().ControllerMode end),
         extender = soft(Ext.Utils.Version),
         game = soft(Ext.Utils.GameVersion),
@@ -257,7 +253,7 @@ local function startLayer()
     -- cut it in half to say a line about itself.
     if G.A11y ~= nil and G.A11y.say ~= nil then
         local hello = "Accessibility on"
-        if G.Lang ~= nil then hello = G.Lang.t(hello) end
+        if G.Lang ~= nil then hello = G.Lang.t("AccessibilityOn", hello) end
         pcall(G.A11y.say, hello, false)
     end
     return true

@@ -350,16 +350,16 @@ function M.new(host)
             for i = #detailRoots, 1, -1 do scanDetails(detailRoots[i][1], detailRoots[i][2]) end
         end
         if #choices == 0 and not abilityResult then
-            bind({ key = "pending-section", label = host.translate("Selection editing in this section is not supported yet"),
+            bind({ key = "pending-section", label = host.translate("SelectionEditingInThisSectionIsNotSupportedYet", "Selection editing in this section is not supported yet"),
                 stop = "description" }, { passive = true, control = root }, info)
         end
         local page = (selectedSubtab or activeTab) .. "/" .. subpage
         if abilityResult and abilityResult.popup then page = page .. "/skills" end
         local snapshot = { key = "CharacterCreation/" .. page,
             context = "CharacterCreation:" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page .. ":" .. tostring(selectionModel),
-            title = abilityResult and abilityResult.popup and abilityResult.title or host.translate("Character creation"), entries = {},
-            stopTitles = { tabs = host.translate("Sections"), choices = host.translate("Choices"),
-                description = host.translate("Description"), actions = host.translate("Actions") },
+            title = abilityResult and abilityResult.popup and abilityResult.title or host.translate("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation"), entries = {},
+            stopTitles = { tabs = host.translate("Sections", "Sections"), choices = host.translate("Choices", "Choices"),
+                description = host.translate("Description", "Description"), actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
             initialKey = selectedChoice or (choices[1] and choices[1].key) or (tabs[1] and tabs[1].key),
             modal = abilityResult and abilityResult.popup or false,
             back = abilityResult and abilityResult.back or (bindings["button/ExitCC"] and "button/ExitCC" or nil) }

@@ -5,6 +5,7 @@ tools/lslib/
 
 # External source checkouts used for reference.
 /ref/
+/refs/
 
 # Staged copy: build-mod.ps1 and graft-mod.ps1 copy lua/*.lua here before packing.
 # The source of truth is lua/.

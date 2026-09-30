@@ -179,7 +179,7 @@ local function inspectUncached(widget)
         if not characterAdapter then
             if not _G.CharacterGraph then return nil, "character creation adapter unavailable" end
             characterAdapter = _G.CharacterGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, translate = function(word) return H.translate(word) end })
+                class = class, translate = function(key, fallback) return H.translate(key, fallback) end })
         end
         return characterAdapter.inspect(widget)
     end
@@ -187,7 +187,7 @@ local function inspectUncached(widget)
         if not newGameAdapter then
             if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
             newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, label = label, translate = function(word) return H.translate(word) end })
+                class = class, label = label, translate = function(key, fallback) return H.translate(key, fallback) end })
         end
         return newGameAdapter.inspect(widget)
     end
@@ -293,7 +293,7 @@ local function inspectUncached(widget)
                         if type(s) == "string" then rendered = s; return true end
                     end
                 end, 160, 20)
-                if rendered ~= nil then rows[slotKey].value = rendered ~= "" and rendered or H.translate("unbound") end
+                if rendered ~= nil then rows[slotKey].value = rendered ~= "" and rendered or H.translate("Unbound", "unbound") end
                 return true
             end
             if id == "TickBoxButton" or kind:find("TickBox", 1, true) then
@@ -432,10 +432,10 @@ local function inspectUncached(widget)
         -- The game's main buttons appear 100 ms apart. Wait for their entry
         -- set to settle before taking input or choosing initial focus.
         snapshot.attachDelay = 250
-        snapshot.stopTitles = { account = text("hc019bff0g8d60g4131gb9dag0c716bfaf7f6") or H.translate("Larian account"),
-            information = H.translate("Information"), menu = H.translate(gameMenu and "Game menu" or "Main menu"),
-            multiplayer = H.translate("Multiplayer") }
-        if gameMenu then snapshot.title = H.translate("Game menu") end
+        snapshot.stopTitles = { account = text("hc019bff0g8d60g4131gb9dag0c716bfaf7f6") or H.translate("hc019bff0g8d60g4131gb9dag0c716bfaf7f6", "Larian account"),
+            information = H.translate("Information", "Information"), menu = (gameMenu and H.translate("GameMenu", "Game menu") or H.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu")),
+            multiplayer = H.translate("h908649e6gdfe9g4a44g8bf3ga66cc295f28e", "Multiplayer") }
+        if gameMenu then snapshot.title = H.translate("GameMenu", "Game menu") end
     end
     if #snapshot.entries == 0 then return nil, "empty screen: " .. name end
     return snapshot, bindings
@@ -568,7 +568,7 @@ function H.tooltip(context, key, target)
     if target then
         if not origin or tostring(origin) ~= target.origin or tostring(binding.model) ~= target.model then return nil end
         page, reason = source.follow(origin, target)
-    elseif binding.document then page = source.capture(origin, H.translate("Description"), nil, true)
+    elseif binding.document then page = source.capture(origin, H.translate("Description", "Description"), nil, true)
     elseif binding.tooltipControl and read(binding.tooltipControl, "ToolTip") then
         origin, originKind = binding.tooltipControl, "control"
         page, reason = source.control(origin, title)
@@ -701,7 +701,10 @@ function H.release() if Ext.Graph then api().ResetInput() end end
 function H.subscribe(fn) return Ext.Events.Tick:Subscribe(fn) end
 function H.unsubscribe(id) Ext.Events.Tick:Unsubscribe(id) end
 function H.time() return Ext.Utils.MonotonicTime() end
-function H.translate(word) return _G.Lang and _G.Lang.t(word) or word end
+function H.translate(key, fallback) return _G.Lang and _G.Lang.t(key, fallback) or fallback or key end
+function H.format(key, fallback, ...)
+    return _G.Lang and _G.Lang.f(key, fallback, ...) or string.format(fallback, ...)
+end
 function H.speak(line, interrupt)
     local clean = _G.A11y and _G.A11y.unmarkup
     line = clean and clean(line) or line

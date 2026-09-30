@@ -13,7 +13,7 @@ end
 
 local M = {}
 local try, soft, props = A.try, A.soft, A.props
-local Lang, T = A.Lang, A.T
+local Lang, T, F = A.Lang, A.T, A.F
 
 local function now()
     return tonumber(soft(function() return Ext.Utils.MonotonicTime() end)) or 0
@@ -41,11 +41,10 @@ M.opt = opt
 
 --- A number and the thing it counts, said the way the language counts.
 ---
---- The word is always the English singular; what happens to it belongs to a11y-lang, because
---- English needs two forms and Russian three, and a screen reader saying "3 вариантов" is the
---- sort of thing that grates on every single utterance.
-function M.plural(n, word)
-    if Lang ~= nil then return Lang.plural(n, word) end
+--- The stable noun identifier selects native count resources. English singular is
+--- only the fallback; the helper selects the game's grammatical form.
+function M.plural(n, key, word)
+    if Lang ~= nil then return Lang.plural(n, key, word) end
     if n == 1 then return n .. " " .. word end
     return n .. " " .. word .. "s"
 end
@@ -778,39 +777,39 @@ M.lastFocus = nil
 -- while the player was looking at the quest log. Named screens are listed here; everything
 -- else keeps the first-line rule, which is right far more often than it is wrong.
 M.SCREEN_TITLES = {
-    JournalQuest = T"Quest journal",
-    JournalQuest_c = T"Quest journal",
-    Journal = T"Journal",
-    Journal_c = T"Journal",
+    JournalQuest = T("h2732a2b9g5ea6g4391gacd2g0a9e490740bf", "Quest journal"),
+    JournalQuest_c = T("h2732a2b9g5ea6g4391gacd2g0a9e490740bf", "Quest journal"),
+    Journal = T("Journal", "Journal"),
+    Journal_c = T("Journal", "Journal"),
     -- Character creation has no title text of its own at all: the first string in the widget
     -- is the value of the first spinner, so arriving on it announced "По выбору".
-    CharacterCreation_c = T"Character creation",
-    CharacterCreation = T"Character creation",
+    CharacterCreation_c = T("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation"),
+    CharacterCreation = T("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation"),
     -- Levelling up is built from the same panels and has the same problem: its first string
     -- is the heading of whichever step the sequence happens to be on ("Заклинания"), which
     -- says what the player is choosing and not that a level is being taken at all.
-    CharacterLevelUp_c = T"Level up",
-    CharacterLevelUp = T"Level up",
-    CharacterRespec_c = T"Respec",
-    CharacterFullRespec_c = T"Full respec",
+    CharacterLevelUp_c = T("LevelUp", "Level up"),
+    CharacterLevelUp = T("LevelUp", "Level up"),
+    CharacterRespec_c = T("Respec", "Respec"),
+    CharacterFullRespec_c = T("FullRespec", "Full respec"),
     -- The loot panel's first string is the weight readout ("49,1"), which as a title says
     -- nothing about what has just opened in front of the player.
-    Container_c = T"Container",
-    Trade_c = T"Trade",
-    Loot_c = T"Loot",
+    Container_c = T("h53036495g7042g4fceg9318g99ad1bf3c679", "Container"),
+    Trade_c = T("Trade", "Trade"),
+    Loot_c = T("Loot", "Loot"),
     -- The options screen has no title text either, and its first string is the name of the
     -- first tab - which the tab strip is about to announce in its own right. So arriving
     -- there said "Игра. Игра." and never the word the player pressed to get there.
-    Options_c = T"Options",
-    Options = T"Options",
+    Options_c = T("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options"),
+    Options = T("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options"),
     -- A book holds no text in its tree at all - `ls.LSBook` lays the page out itself - so
     -- there is no first string for the rule to take.
-    Book_c = T"Book",
-    Book = T"Book",
+    Book_c = T("hedca8c14gea59g45b5ga35fgc815653ff198", "Book"),
+    Book = T("hedca8c14gea59g45b5ga35fgc815653ff198", "Book"),
     -- Its first string is the tab strip, so the rule that takes the first line would announce
     -- "Обзор" and never the screen the player has just opened.
-    ModBrowser_c = T"Mod manager",
-    ModBrowser = T"Mod manager",
+    ModBrowser_c = T("h36af135fg2cc3g484cg803bg7b9bc0e5d3ce", "Mod manager"),
+    ModBrowser = T("h36af135fg2cc3g484cg803bg7b9bc0e5d3ce", "Mod manager"),
 }
 
 local function screenTitle(a)
@@ -900,12 +899,12 @@ end
 
 local function sayLine(delta)
     local n = #M.lines
-    if n == 0 then say(T"no lines") return end
+    if n == 0 then say(T("NoLines", "no lines")) return end
     local i = M.cursor + delta
     if i < 1 then i = 1 end
     if i > n then i = n end
     M.cursor = i
-    say(M.lines[i] .. ", " .. i .. T" of " .. n)
+    say(M.lines[i] .. ", " .. i .. T("Of", " of ") .. n)
 end
 
 --- Say how big a list is and read its first entry - never the list.
@@ -926,13 +925,13 @@ end
 local function sayList(head)
     local n = #M.lines
     if n == 0 then
-        say(head ~= nil and (head .. T", empty") or T"no lines")
+        say(head ~= nil and (head .. T("Empty", ", empty")) or T("NoLines", "no lines"))
         return
     end
     M.cursor = 1
-    local shape = M.plural(n, "line")
+    local shape = M.plural(n, "Line", "line")
     if head ~= nil then shape = head .. ", " .. shape end
-    say(shape .. ". " .. M.lines[1] .. ", 1" .. T" of " .. n)
+    say(shape .. ". " .. M.lines[1] .. ", 1" .. T("Of", " of ") .. n)
 end
 
 --- In a session the review cursor walks the world instead of a screen: there is no panel to
@@ -1007,7 +1006,7 @@ local function perform(cmd)
         -- settings column are not, and reading them at every step would bury the one word
         -- that changed.
         local lines = M.detailsLines()
-        if lines == nil then say(T"No details") return end
+        if lines == nil then say(T("NoDetails", "No details")) return end
         M.lines, M.cursor, M.linesFrom = lines, 0, "details"
         -- Whose answer this is. See `detailsStep`, which will not walk it once the cursor has
         -- moved on to something the list does not describe.
@@ -1073,7 +1072,7 @@ local function perform(cmd)
         -- everything else. On a screen there is no fight, so the key keeps its plain meaning.
         if nav ~= nil then nav.combatSay() else perform("summary") end
     elseif cmd == "repeat" then
-        if M.lastSaid then A.say(M.lastSaid, true) else say(T"nothing to repeat") end
+        if M.lastSaid then A.say(M.lastSaid, true) else say(T("NothingToRepeat", "nothing to repeat")) end
     elseif cmd == "next" then
         if nav ~= nil then nav.step(1) else refreshLines() sayLine(1) end
     elseif cmd == "prev" then
@@ -1295,7 +1294,7 @@ local function readRow(node)
         local cls, label = A.splitToString(A.realType(o))
 
         if cls:find("ListBox", 1, true) and not cls:find("Item", 1, true) then
-            kind = kind or T"list"
+            kind = kind or T("List", "list")
             local ch, cn = A.kids(o)
             for i = 1, cn do
                 local cp = props(ch[i])
@@ -1308,12 +1307,12 @@ local function readRow(node)
         end
 
         if cls:find("TickBox", 1, true) or cls:find("CheckBox", 1, true) then
-            kind = T"checkbox"
+            kind = T("Checkbox", "checkbox")
             if p.IsChecked ~= nil then
-                value = (p.IsChecked == true) and T"on" or T"off"
+                value = (p.IsChecked == true) and T("On", "on") or T("Off", "off")
             end
         elseif cls:find("Slider", 1, true) then
-            kind = T"slider"
+            kind = T("Slider", "slider")
             if type(p.Value) == "number" then value = tostring(math.floor(p.Value + 0.5)) end
         end
 
@@ -2186,9 +2185,9 @@ function M.contextTick(ws)
         M.ctxItems = items
         M.ctxFocus = nil
         if #items > 0 then
-            say(T"Actions" .. ", " .. #items)
+            say(T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") .. ", " .. #items)
         else
-            say(T"Actions, empty")
+            say(T("ActionsEmpty", "Actions, empty"))
         end
         return true
     end
@@ -2288,14 +2287,14 @@ function M.campTick(ws)
     M.campKey = key
 
     local parts = {}
-    if first then parts[#parts + 1] = T"Camp" end
+    if first then parts[#parts + 1] = T("h4d361898g4acdg4b43ga2c0gc699fdcace74", "Camp") end
     if have ~= nil then
-        parts[#parts + 1] = T"supplies " .. have .. T" of " .. need
+        parts[#parts + 1] = T("Supplies", "supplies ") .. have .. T("Of", " of ") .. need
         -- The one thing the panel never says out loud and the player has to know: enough food
         -- is the difference between a night that heals everything and a nap.
         if first then
             parts[#parts + 1] = (need ~= nil and have >= need)
-                and T"enough for a long rest" or T"not enough for a long rest"
+                and T("EnoughForALongRest", "enough for a long rest") or T("NotEnoughForALongRest", "not enough for a long rest")
         end
     end
     if rest ~= nil then parts[#parts + 1] = rest end
@@ -2396,7 +2395,7 @@ function M.messageBox(ws)
     return { node = node, lines = lines, key = table.concat(lines, "|") }
 end
 
-local SAVE_KIND = { Autosave = T"Autosave", QuickSave = T"Quicksave" }
+local SAVE_KIND = { Autosave = T("habeee505g3007g49cag8398gca3ebc53911b", "Autosave"), QuickSave = T("h07880ddcgf66eg4c24g9fd5g6ad2c8cf67c3", "Quicksave") }
 
 --- "31/7/2026 02:19" as a date a voice can read.
 ---
@@ -2427,8 +2426,8 @@ local function savePlaytime(s)
     if h == nil then return s end
     h, m = tonumber(h), tonumber(m)
     local parts = {}
-    if h > 0 then parts[#parts + 1] = M.plural(h, "hour") end
-    if m > 0 or h == 0 then parts[#parts + 1] = M.plural(m, "minute") end
+    if h > 0 then parts[#parts + 1] = M.plural(h, "Hour", "hour") end
+    if m > 0 or h == 0 then parts[#parts + 1] = M.plural(m, "Minute", "minute") end
     return table.concat(parts, " ")
 end
 
@@ -2438,7 +2437,7 @@ local function saveName(rec)
     local title = tostring(rec.Title or "")
     local word = SAVE_KIND[tostring(rec.Type)]
     if word == nil then
-        if title == "" then return T"Save" end
+        if title == "" then return T("Save", "Save") end
         return title
     end
     local n = title:match("_(%d+)$")
@@ -2451,10 +2450,10 @@ end
 --- stepping through a list is choosing, and these are what the choice turns on.
 local function saveFlags(rec)
     local out = {}
-    if rec.IsHonourMode == true then out[#out + 1] = T"honour mode" end
-    if rec.HasMissingMods == true then out[#out + 1] = T"mods missing" end
+    if rec.IsHonourMode == true then out[#out + 1] = T("HonourMode", "honour mode") end
+    if rec.HasMissingMods == true then out[#out + 1] = T("ModsMissing", "mods missing") end
     if rec.Validity ~= nil and tostring(rec.Validity) ~= "Valid" then
-        out[#out + 1] = T"cannot be loaded"
+        out[#out + 1] = T("CannotBeLoaded", "cannot be loaded")
     end
     return out
 end
@@ -2481,7 +2480,7 @@ local function saveLine(rec, index, count)
     if when ~= nil then parts[#parts + 1] = when end
     for _, f in ipairs(saveFlags(rec)) do parts[#parts + 1] = f end
     if index ~= nil and count ~= nil and count > 1 then
-        parts[#parts + 1] = index .. T" of " .. count
+        parts[#parts + 1] = index .. T("Of", " of ") .. count
     end
     return table.concat(parts, ", ")
 end
@@ -2492,14 +2491,14 @@ M.saveLine = saveLine
 --- `short` is for the list of them all, where the word "кампания" before every name and the
 --- position of a line being read in order are both noise.
 local function groupLine(g, index, count, short)
-    local parts = { g.name or T"Playthrough" }
-    if not short then parts[#parts + 1] = T"campaign" end
+    local parts = { g.name or T("Playthrough", "Playthrough") }
+    if not short then parts[#parts + 1] = T("h57123244gcaf6g4601gb5ffg7f4c68b5111a", "campaign") end
     if g.count ~= nil and g.count > 0 then
-        parts[#parts + 1] = M.plural(g.count, "save")
+        parts[#parts + 1] = M.plural(g.count, "Save", "save")
     end
-    parts[#parts + 1] = g.expanded and T"expanded" or T"collapsed"
+    parts[#parts + 1] = g.expanded and T("Expanded", "expanded") or T("Collapsed", "collapsed")
     if not short and index ~= nil and count ~= nil and count > 1 then
-        parts[#parts + 1] = index .. T" of " .. count
+        parts[#parts + 1] = index .. T("Of", " of ") .. count
     end
     return table.concat(parts, ", ")
 end
@@ -2692,34 +2691,34 @@ function M.saveDetails(widget, st, name)
         local rec = st.rec
         out[#out + 1] = saveName(rec)
         if st.group ~= nil and st.group.name ~= nil then
-            out[#out + 1] = T"Campaign " .. st.group.name
+            out[#out + 1] = T("Campaign", "Campaign ") .. st.group.name
         end
         local where = loca(rec.LevelName)
         if type(where) == "string" and not where:find("^h%x") then out[#out + 1] = where end
         local when = saveWhen(rec.TimeString)
         if when ~= nil then out[#out + 1] = when end
         local played = savePlaytime(rec.PlayTimeString)
-        if played ~= nil then out[#out + 1] = T"Play time " .. played end
+        if played ~= nil then out[#out + 1] = T("PlayTime", "Play time ") .. played end
         local diff = loca(rec.Difficulty)
         if type(diff) == "string" and diff ~= "" and not diff:find("^h%x") then
-            out[#out + 1] = T"Difficulty " .. diff
+            out[#out + 1] = T("Difficulty275c1b06", "Difficulty ") .. diff
         end
         if type(rec.Description) == "string" and rec.Description ~= "" then
             out[#out + 1] = rec.Description
         end
         if rec.HasMods == true or rec.HasUnofficialMods == true then
-            out[#out + 1] = T"with mods"
+            out[#out + 1] = T("WithMods", "with mods")
         end
         for _, f in ipairs(saveFlags(rec)) do out[#out + 1] = f end
         if type(rec.Version) == "string" and rec.Version ~= "" then
-            out[#out + 1] = T"Version " .. rec.Version
+            out[#out + 1] = T("Version", "Version ") .. rec.Version
         end
         if st.index ~= nil and st.count ~= nil then
-            out[#out + 1] = st.index .. T" of " .. st.count
+            out[#out + 1] = st.index .. T("Of", " of ") .. st.count
         end
     end
     local prompts = M.savePrompts(widget)
-    if #prompts > 0 then out[#out + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    if #prompts > 0 then out[#out + 1] = T("Actions12ca9c20", "Actions: ") .. table.concat(prompts, ", ") end
     if #out == 0 then return nil end
     return out
 end
@@ -2728,7 +2727,7 @@ end
 function M.saveSummary(widget, name)
     local st = M.saveState(widget, nil, false, name)
     if st == nil or #st.groups == 0 then return nil end
-    local out = { M.plural(#st.groups, "campaign") }
+    local out = { M.plural(#st.groups, "Campaign", "campaign") }
     for i, g in ipairs(st.groups) do
         out[#out + 1] = groupLine(g, i, #st.groups, true)
     end
@@ -2941,12 +2940,12 @@ function M.rollTick(ws)
         if skill ~= nil and skill ~= "nil" then parts[#parts + 1] = skill end
         if check ~= nil and check ~= "nil" and check ~= skill then parts[#parts + 1] = check end
         local target = tonumber(d.TargetNumber)
-        if target ~= nil then parts[#parts + 1] = T"need " .. target end
+        if target ~= nil then parts[#parts + 1] = T("Need", "need ") .. target end
         local bonus = tonumber(d.MaxBonusValue)
         if bonus ~= nil and bonus > 0 then
-            parts[#parts + 1] = T"can add up to " .. bonus
+            parts[#parts + 1] = T("CanAddUpTo", "can add up to ") .. bonus
         end
-        parts[#parts + 1] = T"roll - button Y"
+        parts[#parts + 1] = T("RollButtonY", "roll - button Y")
         -- What the bonus section says, on the pass that first reads the panel. After this it
         -- speaks on its own, whenever the player changes it.
         if M.rollBonusSaid ~= nil then parts[#parts + 1] = M.rollBonusSaid end
@@ -2958,12 +2957,12 @@ function M.rollTick(ws)
         local total = tonumber(d.FinalResult)
         local target = tonumber(d.TargetNumber)
         if rolled ~= nil then
-            local line = T"rolled " .. rolled
-            if total ~= nil and total ~= rolled then line = line .. T", total " .. total end
-            if target ~= nil then line = line .. T" against " .. target end
+            local line = T("Rolled", "rolled ") .. rolled
+            if total ~= nil and total ~= rolled then line = line .. T("Total", ", total ") .. total end
+            if target ~= nil then line = line .. T("Against", " against ") .. target end
             parts[#parts + 1] = line
         end
-        parts[#parts + 1] = (d.Success == true) and T"success" or T"failure"
+        parts[#parts + 1] = (d.Success == true) and T("Success", "success") or T("Failure", "failure")
         if said ~= nil and said ~= "nil" and said ~= "" then parts[#parts + 1] = said end
     end
 
@@ -3056,7 +3055,7 @@ function M.tutorialTick(ws)
             body[#body + 1] = parts[i]
         end
     end
-    local text = T"Tutorial. " .. table.concat(body, ". ") .. T". Close - button A"
+    local text = T("Tutorial", "Tutorial. ") .. table.concat(body, ". ") .. T("CloseButtonA", ". Close - button A")
     _P("[pad] tutorial: " .. text)
     say(text)
     return true
@@ -3220,7 +3219,7 @@ local function journalScan(widget)
 
         -- A quest's state, which follows its caption in the tree.
         if p.QuestIsInProgress ~= nil then
-            quests[#quests + 1] = { title = lastTitle or T"Quest",
+            quests[#quests + 1] = { title = lastTitle or T("h5368bfb7gdda6g4741ga792g7b15940764d2", "Quest"),
                                     selected = p.IsSelected == true,
                                     inProgress = p.QuestIsInProgress == true,
                                     expanded = p.IsExpanded == true }
@@ -3349,50 +3348,49 @@ end
 -- is in `SpellBook`, each with an id whose stats entry carries that same handle. One map per
 -- character, and a slot resolves by the name it already has.
 --
--- The English words in these tables are a closed set the engine spells itself - thirteen damage
--- types, eight schools, the attack and save kinds - so they are translated here rather than
--- read from loca, which has no handle for "the word Radiant as it appears inside
--- DealDamage(4d6,Radiant)".
+-- Engine enum keys stay stable. Damage, school and other authored game labels
+-- resolve their original localization handles; mod-owned summary wording uses
+-- the layer's native resources. Neither table selects a speech language.
 
-local DAMAGE_RU = {
-    Bludgeoning = T"bludgeoning", Piercing = T"piercing", Slashing = T"slashing",
-    Acid = T"acid", Cold = T"cold", Fire = T"fire", Force = T"force",
-    Lightning = T"lightning", Necrotic = T"necrotic", Poison = T"poison",
-    Psychic = T"psychic", Radiant = T"radiant", Thunder = T"thunder",
+local DAMAGE_LABELS = {
+    Bludgeoning = T("h07a51f3dgc8ecg4d95g807fg27d92fbaf15c", "bludgeoning"), Piercing = T("h2173a7c3g3e9ag45e4g9059g63ee74145fcb", "piercing"), Slashing = T("h16a3bf2egf261g4952g8df2ga6c302681bdd", "slashing"),
+    Acid = T("h56c56f38g0456g4531gb95dg67fb3e88f107", "acid"), Cold = T("h04def29eg5741g4282ga637ge31d55bc542f", "cold"), Fire = T("h4dc16cf9g5ab0g44a5g95b4gb41bda9105be", "fire"), Force = T("h1e927ef5g95e7g4c38g8534g39dcb3d42691", "force"),
+    Lightning = T("h647de1eege687g4fe6g83dbg732e1c6e117b", "lightning"), Necrotic = T("h09c7f407gd08fg4e4fgb21ag0863096d70eb", "necrotic"), Poison = T("h3023a555g9355g4982gb857g036adcc93e96", "poison"),
+    Psychic = T("hc3cd9b4eg4ea4g4438gbfbbg493c0abb6dd7_10", "psychic"), Radiant = T("h97e5a269gf0ecg4481g9ccbge4a60aadfcaa", "radiant"), Thunder = T("h24650d5cgd8afg46e7ga817g87a20ae8da3d", "thunder"),
 }
 
-local ATTACK_RU = {
-    MeleeSpellAttack = T"melee spell attack",
-    RangedSpellAttack = T"ranged spell attack",
-    MeleeWeaponAttack = T"melee weapon attack",
-    RangedWeaponAttack = T"ranged weapon attack",
-    MeleeOffHandWeaponAttack = T"off-hand attack",
-    RangedOffHandWeaponAttack = T"ranged off-hand attack",
-    MeleeUnarmedAttack = T"unarmed attack",
-    Strength = T"Strength saving throw", Dexterity = T"Dexterity saving throw",
-    Constitution = T"Constitution saving throw", Intelligence = T"Intelligence saving throw",
-    Wisdom = T"Wisdom saving throw", Charisma = T"Charisma saving throw",
+local ATTACK_LABELS = {
+    MeleeSpellAttack = T("MeleeSpellAttack", "melee spell attack"),
+    RangedSpellAttack = T("RangedSpellAttack", "ranged spell attack"),
+    MeleeWeaponAttack = T("MeleeWeaponAttack", "melee weapon attack"),
+    RangedWeaponAttack = T("RangedWeaponAttack", "ranged weapon attack"),
+    MeleeOffHandWeaponAttack = T("OffHandAttack", "off-hand attack"),
+    RangedOffHandWeaponAttack = T("RangedOffHandAttack", "ranged off-hand attack"),
+    MeleeUnarmedAttack = T("UnarmedAttack", "unarmed attack"),
+    Strength = T("StrengthSavingThrow", "Strength saving throw"), Dexterity = T("DexteritySavingThrow", "Dexterity saving throw"),
+    Constitution = T("ConstitutionSavingThrow", "Constitution saving throw"), Intelligence = T("IntelligenceSavingThrow", "Intelligence saving throw"),
+    Wisdom = T("WisdomSavingThrow", "Wisdom saving throw"), Charisma = T("CharismaSavingThrow", "Charisma saving throw"),
 }
 
-local SCHOOL_RU = {
-    Abjuration = T"abjuration", Conjuration = T"conjuration", Divination = T"divination",
-    Enchantment = T"enchantment", Evocation = T"evocation", Illusion = T"illusion",
-    Necromancy = T"necromancy", Transmutation = T"transmutation",
+local SCHOOL_LABELS = {
+    Abjuration = T("h0c90d1d5gb529g4832gb9efgdd45155789b0", "abjuration"), Conjuration = T("h049b6e16g90d3g4323gaa4fg4fd11bad8118", "conjuration"), Divination = T("h13a83f2ag601eg46d4ga8e9g908d577fb191", "divination"),
+    Enchantment = T("h63f1ab3bge972g40b6ga9f4gbe7a1bc842e2", "enchantment"), Evocation = T("h727905b8g38bdg4c23gb9dcgdf7dce904ee9", "evocation"), Illusion = T("h056253d5gc24ag4263gb37cg985c6867088e", "illusion"),
+    Necromancy = T("h6d04178cgffbdg441agb7bcga8c670132a62", "necromancy"), Transmutation = T("h428453ecgd771g434cg8c57g7d7f45370460", "transmutation"),
 }
 
-local COST_RU = {
-    ActionPoint = T"action", BonusActionPoint = T"bonus action",
-    ReactionActionPoint = T"reaction", Movement = T"movement",
+local COST_LABELS = {
+    ActionPoint = T("h420f4742g1f0dg4d44gb326g4a8f7547b7a3", "action"), BonusActionPoint = T("h1920d538g5572g4cf1g9473g213c48de26a6", "bonus action"),
+    ReactionActionPoint = T("Reaction", "reaction"), Movement = T("h26de84e0g5722g4e03g8f8ega7d462585833", "movement"),
     -- Named as charges, not as the thing they power: "Ярость, бонусное действие, ярость" is
     -- what the plain word gave, and it reads as a stutter rather than as a price.
-    WildShape = T"wild shape charge", Rage = T"rage charge",
-    SorceryPoint = T"sorcery point",
-    KiPoint = T"ki", SuperiorityDie = T"superiority die",
-    BardicInspiration = T"bardic inspiration", ChannelDivinity = T"channel divinity",
-    ChannelOath = T"channel oath", LayOnHandsCharge = T"lay on hands",
-    DeflectMissiles = T"deflect missiles", WarPriestActionPoint = T"war priest action",
-    ArcaneRecoveryPoint = T"arcane recovery",
-    NaturalRecoveryPoint = T"natural recovery",
+    WildShape = T("h45705dcag8d68g4422gbc7bg84c727aaf1b7", "wild shape charge"), Rage = T("RageCharge", "rage charge"),
+    SorceryPoint = T("SorceryPoint", "sorcery point"),
+    KiPoint = T("Ki", "ki"), SuperiorityDie = T("SuperiorityDie", "superiority die"),
+    BardicInspiration = T("BardicInspiration", "bardic inspiration"), ChannelDivinity = T("ChannelDivinity", "channel divinity"),
+    ChannelOath = T("ChannelOath", "channel oath"), LayOnHandsCharge = T("LayOnHands", "lay on hands"),
+    DeflectMissiles = T("DeflectMissiles", "deflect missiles"), WarPriestActionPoint = T("WarPriestAction", "war priest action"),
+    ArcaneRecoveryPoint = T("h7d59230fg2bf7g436dgb436g08e0b4e9234e", "arcane recovery"),
+    NaturalRecoveryPoint = T("h17002d15gd024g41f7ga17bg49b42c867b42", "natural recovery"),
 }
 
 --- The character whose wheel this is.
@@ -3455,24 +3453,24 @@ end
 -- the character's hand - and read out raw that came out as "урон MainMeleeWeapon/2
 -- MainWeaponDamageType", which is worse than saying less.
 local WEAPON_DMG = {
-    MainMeleeWeapon = T"melee weapon damage",
-    OffhandMeleeWeapon = T"off-hand weapon damage",
-    MainRangedWeapon = T"ranged weapon damage",
-    OffhandRangedWeapon = T"ranged off-hand weapon damage",
-    UnarmedDamage = T"unarmed damage",
-    ThrownDamage = T"thrown item damage",
+    MainMeleeWeapon = T("MeleeWeaponDamage", "melee weapon damage"),
+    OffhandMeleeWeapon = T("OffHandWeaponDamage", "off-hand weapon damage"),
+    MainRangedWeapon = T("RangedWeaponDamage", "ranged weapon damage"),
+    OffhandRangedWeapon = T("RangedOffHandWeaponDamage", "ranged off-hand weapon damage"),
+    UnarmedDamage = T("UnarmedDamage", "unarmed damage"),
+    ThrownDamage = T("ThrownItemDamage", "thrown item damage"),
 }
 
 -- Half of it is a sentence of its own rather than a prefix, because Russian puts the noun in
 -- another case behind "половина" and a translator handed "half " and "melee weapon damage"
 -- separately cannot write either of them correctly.
 local WEAPON_DMG_HALF = {
-    MainMeleeWeapon = T"half melee weapon damage",
-    OffhandMeleeWeapon = T"half off-hand weapon damage",
-    MainRangedWeapon = T"half ranged weapon damage",
-    OffhandRangedWeapon = T"half ranged off-hand weapon damage",
-    UnarmedDamage = T"half unarmed damage",
-    ThrownDamage = T"half thrown item damage",
+    MainMeleeWeapon = T("HalfMeleeWeaponDamage", "half melee weapon damage"),
+    OffhandMeleeWeapon = T("HalfOffHandWeaponDamage", "half off-hand weapon damage"),
+    MainRangedWeapon = T("HalfRangedWeaponDamage", "half ranged weapon damage"),
+    OffhandRangedWeapon = T("HalfRangedOffHandWeaponDamage", "half ranged off-hand weapon damage"),
+    UnarmedDamage = T("HalfUnarmedDamage", "half unarmed damage"),
+    ThrownDamage = T("HalfThrownItemDamage", "half thrown item damage"),
 }
 
 --- "DealDamage(4d6,Radiant)" and the several of them a spell can carry.
@@ -3490,7 +3488,7 @@ local function damageWords(s)
         local base = dice:match("^(.+)/2$")
         if base ~= nil then half, dice = true, base end
 
-        local kw = DAMAGE_RU[kind]
+        local kw = DAMAGE_LABELS[kind]
         local phrase
         -- Anything built out of digits and dice is a number, however many terms it has.
         -- The first version asked for exactly `NdM` or a plain number, and `3d4+3` - which
@@ -3503,18 +3501,18 @@ local function damageWords(s)
             -- sentence.
             local what = dice:gsub("d", (Lang ~= nil and Lang.dice()) or "d")
             if kw ~= nil then what = what .. " " .. kw end
-            phrase = string.format(half and T"half %s damage" or T"%s damage", what)
+            phrase = half and F("HalfSDamage", "half %s damage", what) or F("SDamage", "%s damage", what)
         else
             -- A symbol rather than a number. Named if it is one of the handful the engine
             -- uses, and called plainly the weapon's if it is not - never spelled out.
             phrase = (half and WEAPON_DMG_HALF[dice] or WEAPON_DMG[dice])
-                     or (half and T"half weapon damage" or T"weapon damage")
+                     or (half and T("HalfWeaponDamage", "half weapon damage") or T("WeaponDamage", "weapon damage"))
             if kw ~= nil then phrase = phrase .. ", " .. kw end
         end
         out[#out + 1] = phrase
     end
     if #out == 0 then return nil end
-    return table.concat(out, T" and ")
+    return table.concat(out, T("And", " and "))
 end
 M.damageWords = damageWords
 
@@ -3534,14 +3532,14 @@ local function costWords(s)
             -- The last number is the ring the slot comes from.
             local lvl = tonumber(bits[#bits])
             if lvl ~= nil then
-                out[#out + 1] = string.format(T"level %d slot", lvl)
+                out[#out + 1] = F("LevelDSlot", "level %d slot", lvl)
                 saidLevel = true
             else
-                out[#out + 1] = T"spell slot"
+                out[#out + 1] = T("h4e0bbc17g498dg4eebgbd9fg439e25625039", "spell slot")
             end
-        elseif COST_RU[kind] ~= nil then
+        elseif COST_LABELS[kind] ~= nil then
             local n = tonumber(bits[2]) or 1
-            out[#out + 1] = n > 1 and (COST_RU[kind] .. " ×" .. n) or COST_RU[kind]
+            out[#out + 1] = n > 1 and (COST_LABELS[kind] .. " ×" .. n) or COST_LABELS[kind]
         end
     end
     if #out == 0 then return nil end
@@ -3600,7 +3598,7 @@ local function durationWords(s)
     turns = tonumber(turns)
     if turns == nil or turns <= 0 then return nil end
     if turns >= 100 then return nil end          -- the engine's "until something else" numbers
-    return M.plural(turns, "turn")
+    return M.plural(turns, "Turn", "turn")
 end
 M.durationWords = durationWords
 
@@ -3626,21 +3624,21 @@ function M.spellFacts(id)
     local range = tonumber(str(f("Range"))) or 0
     if range > reach then reach = range end
     if reach > 0 then
-        if reach <= 2 then out[#out + 1] = T"melee range"
-        else out[#out + 1] = T"range " .. math.floor(reach + 0.5) .. T" m" end
+        if reach <= 2 then out[#out + 1] = T("MeleeRange", "melee range")
+        else out[#out + 1] = T("Range", "range ") .. math.floor(reach + 0.5) .. T("M", " m") end
     end
 
     local area = tonumber(str(f("AreaRadius"))) or 0
-    if area > 0 then out[#out + 1] = T"area " .. math.floor(area + 0.5) .. T" m" end
+    if area > 0 then out[#out + 1] = T("Area7c4726d2", "area ") .. math.floor(area + 0.5) .. T("M", " m") end
 
-    local how = ATTACK_RU[str(f("TooltipAttackSave"))]
+    local how = ATTACK_LABELS[str(f("TooltipAttackSave"))]
     if how ~= nil then out[#out + 1] = how end
 
     local dmg = damageWords(str(f("TooltipDamageList")))
     if dmg ~= nil then out[#out + 1] = dmg end
 
     local lvl = tonumber(str(f("Level")))
-    local school = SCHOOL_RU[str(f("SpellSchool"))]
+    local school = SCHOOL_LABELS[str(f("SpellSchool"))]
     if lvl ~= nil and lvl > 0 then
         -- The cost has usually said the level already ("level 1 slot"), and on a screen that
         -- is nothing but spells - which is what levelling up is - hearing "level 1" twice in
@@ -3648,17 +3646,17 @@ function M.spellFacts(id)
         if costSaidLevel then
             if school ~= nil then out[#out + 1] = school end
         else
-            out[#out + 1] = string.format(T"level %d spell", lvl) ..
+            out[#out + 1] = F("LevelDSpell", "level %d spell", lvl) ..
                             (school and (", " .. school) or "")
         end
     elseif school ~= nil then
-        out[#out + 1] = T"cantrip, " .. school
+        out[#out + 1] = T("Cantrip", "cantrip, ") .. school
     end
 
     local cd = str(f("Cooldown"))
-    if cd == "OncePerRest" then out[#out + 1] = T"once per rest"
-    elseif cd == "OncePerShortRest" then out[#out + 1] = T"once per short rest"
-    elseif cd == "OncePerTurn" then out[#out + 1] = T"once per turn" end
+    if cd == "OncePerRest" then out[#out + 1] = T("OncePerRest", "once per rest")
+    elseif cd == "OncePerShortRest" then out[#out + 1] = T("OncePerShortRest", "once per short rest")
+    elseif cd == "OncePerTurn" then out[#out + 1] = T("OncePerTurn", "once per turn") end
 
     local dur = durationWords(str(f("TooltipStatusApply")))
     if dur ~= nil then out[#out + 1] = dur end
@@ -3746,11 +3744,11 @@ end
 -- The steps of levelling up, named by the Tag the markup keys every panel off. Used when the
 -- strip has a selection; the sub-selectors name themselves.
 local LEVELUP_TABS = {
-    levelup = T"New level", class = T"Class", subclass = T"Subclass",
-    race = T"Race", deity = T"Deity", draconic = T"Draconic ancestry",
-    draconicDragonborn = T"Draconic ancestry", skills = T"Skills",
-    expertise = T"Expertise", spellreplace = T"Spell replacement",
-    feat = T"Feat", featdetails = T"Feat", spellprep = T"Spell preparation",
+    levelup = T("NewLevel", "New level"), class = T("h32d1c528g0dfbg4751ga413g275e6d7ba4c3", "Class"), subclass = T("h1e67bc9cg0f53g4218g8ce8geb6a6636f141", "Subclass"),
+    race = T("h4810b5bag5482g4b47ga5b7ge7c1156969d9", "Race"), deity = T("h4bca9368g8582g4454g8fc7g837caa56c3ea", "Deity"), draconic = T("DraconicAncestry", "Draconic ancestry"),
+    draconicDragonborn = T("DraconicAncestry", "Draconic ancestry"), skills = T("h03cd984dg2334g4bb7g86bfg0b9419b803cf", "Skills"),
+    expertise = T("Expertise", "Expertise"), spellreplace = T("SpellReplacement", "Spell replacement"),
+    feat = T("h86926dd9g4332g4ae2g9954g29f5fb4b7b26", "Feat"), featdetails = T("h86926dd9g4332g4ae2g9954g29f5fb4b7b26", "Feat"), spellprep = T("SpellPreparation", "Spell preparation"),
 }
 
 --- What each skill is actually for, as the game words it.
@@ -3802,21 +3800,17 @@ function M.skillProse(rec)
     return t
 end
 
-local ABILITY_RU = {
-    Strength = T"Strength", Dexterity = T"Dexterity", Constitution = T"Constitution",
-    Intelligence = T"Intelligence", Wisdom = T"Wisdom", Charisma = T"Charisma",
+local ABILITY_LABELS = {
+    Strength = T("hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f", "Strength"), Dexterity = T("hc30ef867gedecg4c22ga387g648ea8224248", "Dexterity"), Constitution = T("hcd19f46ag85bcg41f2gb8fbg1dc69843d250", "Constitution"),
+    Intelligence = T("h33d41553g12cag401eg8c71g640d3d654054", "Intelligence"), Wisdom = T("hfb735304g4b35g49e2gbabeg05b183cb6de1", "Wisdom"), Charisma = T("habf9df38g5018g44c4gbb6fga77177a64218", "Charisma"),
 }
 
 --- The six abilities as the game names them, rather than as this layer does.
 ---
---- `ABILITY_RU` is the layer's own word for each, translated by `a11y-lang`, and it is right
---- for the two languages that are written and wrong for the other thirteen: a German game was
---- being told "Dexterity, 0" where every other word on the screen was German. The game has the
---- name already, keyed on the same enum, in `AbilityDisplayName` in DataTemplates.xaml - the
---- same shape the skill descriptions come from - so it is read through `loca` and comes out
---- German on a German game and Polish on a Polish one, with nothing to translate.
+--- Both ability-label paths resolve the game's AbilityDisplayName handles from
+--- DataTemplates.xaml. The game's selected language supplies the spoken name.
 ---
---- `ABILITY_RU` stays as the test for "is this record about an ability", which is what its
+--- `ABILITY_LABELS` stays as the test for "is this record about an ability", which is what its
 --- callers actually use it for; only the spoken word changes.
 local ABILITY_NAME = {
     Strength     = "hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f",
@@ -3836,7 +3830,7 @@ local function abilityName(a)
         local t = loca(h)
         if type(t) == "string" and t ~= "" and t ~= h then return t end
     end
-    return ABILITY_RU[key]
+    return ABILITY_LABELS[key]
 end
 M.abilityName = abilityName
 
@@ -4017,19 +4011,19 @@ local function spellRefLine(rec, short)
     if type(spell) ~= "userdata" then
         -- An empty slot in the chosen row. `Additions` is a fixed-length list of places, so
         -- this is not a missing spell but a choice not yet made, and saying so is the point.
-        return T"empty"
+        return T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
     end
     local sp = soft(function() return spell:GetAllProperties() end)
     if type(sp) ~= "table" then return nil end
-    if sp.IsEmpty == true then return T"empty" end
+    if sp.IsEmpty == true then return T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
 
     local handle = str(sp.Name)
     local name = loca(handle)
     if type(name) ~= "string" or name == "" or name:find("^h%x") then name = nil end
     local parts = {}
     if name ~= nil then parts[#parts + 1] = name end
-    if rec.Selected == true then parts[#parts + 1] = T"chosen" end
-    if rec.NotAvailable == true then parts[#parts + 1] = T"unavailable" end
+    if rec.Selected == true then parts[#parts + 1] = T("h7b9fbccfgfd13g4909gb80fgf3323d6ebed6", "chosen") end
+    if rec.NotAvailable == true then parts[#parts + 1] = T("Unavailableba691ba0", "unavailable") end
     if short then
         if #parts == 0 then return nil end
         return table.concat(parts, ", ")
@@ -4044,12 +4038,12 @@ local function spellRefLine(rec, short)
         -- No stats entry behind it. The record still knows the two things that place a spell
         -- for somebody deciding: which circle it belongs to and which school it is of.
         local lvl = tonumber(str(sp.Level))
-        local school = SCHOOL_RU[str(sp.SpellSchool)]
+        local school = SCHOOL_LABELS[str(sp.SpellSchool)]
         if lvl ~= nil and lvl > 0 then
-            parts[#parts + 1] = string.format(T"level %d spell", lvl) ..
+            parts[#parts + 1] = F("LevelDSpell", "level %d spell", lvl) ..
                                 (school and (", " .. school) or "")
         elseif school ~= nil then
-            parts[#parts + 1] = T"cantrip, " .. school
+            parts[#parts + 1] = T("Cantrip", "cantrip, ") .. school
         end
     end
     if #parts == 0 then return nil end
@@ -4112,7 +4106,7 @@ local function paramWord(p)
     if p == "" then return nil end
 
     local d = p:match("^Distance%(([%d%.]+)%)$")
-    if d ~= nil then return math.floor(tonumber(d) + 0.5) .. T" m" end
+    if d ~= nil then return math.floor(tonumber(d) + 0.5) .. T("M", " m") end
 
     local hp = p:match("^RegainHitPoints%(([^%)]+)%)$")
             or p:match("^GainTemporaryHitPoints%(([^%)]+)%)$")
@@ -4287,14 +4281,14 @@ local function recordLine(rec, short)
     -- answer.
     if rec.Skill ~= nil then
         local rolls = abilityName(rec.Ability)
-        if rolls ~= nil then parts[#parts + 1] = T"rolls against " .. rolls end
+        if rolls ~= nil then parts[#parts + 1] = T("RollsAgainst", "rolls against ") .. rolls end
         local v = tonumber(str(rec.Value))
         if v ~= nil then
             v = math.floor(v + 0.5)
-            parts[#parts + 1] = T"bonus " .. ((v >= 0) and "+" or "") .. tostring(v)
+            parts[#parts + 1] = T("Bonus", "bonus ") .. ((v >= 0) and "+" or "") .. tostring(v)
         end
-        if rec.IsProficient == true then parts[#parts + 1] = T"trained" end
-        if rec.IsExpert == true then parts[#parts + 1] = T"expertise" end
+        if rec.IsProficient == true then parts[#parts + 1] = T("Trained", "trained") end
+        if rec.IsExpert == true then parts[#parts + 1] = T("Expertise2b3bcb2b", "expertise") end
         if #parts == 0 then return nil end
         return table.concat(parts, ", ")
     end
@@ -4309,10 +4303,10 @@ local function recordLine(rec, short)
         if v ~= nil then parts[#parts + 1] = tostring(math.floor(v + 0.5)) end
         local mod = tonumber(str(rec.Modifier))
         if mod ~= nil then
-            parts[#parts + 1] = T"modifier " .. (mod >= 0 and "+" or "") .. tostring(mod)
+            parts[#parts + 1] = T("Modifier", "modifier ") .. (mod >= 0 and "+" or "") .. tostring(mod)
         end
-        if rec.CanIncrease == true then parts[#parts + 1] = T"can be raised" end
-        if rec.CanDecrease == true then parts[#parts + 1] = T"can be lowered" end
+        if rec.CanIncrease == true then parts[#parts + 1] = T("CanBeRaised", "can be raised") end
+        if rec.CanDecrease == true then parts[#parts + 1] = T("CanBeLowered", "can be lowered") end
         return table.concat(parts, ", ")
     end
 
@@ -4326,10 +4320,10 @@ local function recordLine(rec, short)
     -- Whether it is already taken, and whether it can be. Three different models spell the
     -- same two facts three different ways, so all of them are looked at.
     if rec.Selected == true or rec.IsSelected == true or rec.Value == 1.0 then
-        parts[#parts + 1] = T"chosen"
+        parts[#parts + 1] = T("h7b9fbccfgfd13g4909gb80fgf3323d6ebed6", "chosen")
     end
     if rec.Enabled == false or rec.NotAvailable == true or rec.IsEnabled == false then
-        parts[#parts + 1] = T"unavailable"
+        parts[#parts + 1] = T("Unavailableba691ba0", "unavailable")
     end
     local ab = abilityName(rec.Ability)
     if ab ~= nil then parts[#parts + 1] = ab end
@@ -4400,35 +4394,35 @@ local function rowFacts(rec, pool)
     -- A skill row is checked first because it also carries an `Ability` - the one the skill
     -- rolls against - and would otherwise be read as an ability score.
     if rec.Skill ~= nil then
-        if rec.IsProficient == true then out[#out + 1] = T"trained"
-        elseif rec.IsProficient == false then out[#out + 1] = T"not trained" end
-        if rec.IsExpert == true then out[#out + 1] = T"expertise" end
+        if rec.IsProficient == true then out[#out + 1] = T("Trained", "trained")
+        elseif rec.IsProficient == false then out[#out + 1] = T("NotTrained", "not trained") end
+        if rec.IsExpert == true then out[#out + 1] = T("Expertise2b3bcb2b", "expertise") end
         -- Not "unavailable": the row is not broken, it is simply not this tab's to give. The
         -- skills a class grants cannot be changed from the racial tab and the other way round.
-        if rec.Enabled == false then out[#out + 1] = T"cannot be chosen here" end
+        if rec.Enabled == false then out[#out + 1] = T("CannotBeChosenHere", "cannot be chosen here") end
 
     -- An ability row. `Value` is the total and `BaseValue` is what the points bought; the
     -- difference is the bonus assigned by the pickers at the top of the same tab, and it is
     -- the only thing that explains a 17 when the points themselves stop at 15. It arrives in
     -- `Improvement` - `RaceBonus` is present too and is measured at 0 even when a bonus is
     -- applied, so it is the wrong field to read.
-    elseif ABILITY_RU[str(rec.Ability)] ~= nil and rec.BaseValue ~= nil then
+    elseif ABILITY_LABELS[str(rec.Ability)] ~= nil and rec.BaseValue ~= nil then
         local mod = tonumber(str(rec.Modifier))
         if mod ~= nil then
-            out[#out + 1] = T"modifier " .. (mod >= 0 and "+" or "") .. tostring(mod)
+            out[#out + 1] = T("Modifier", "modifier ") .. (mod >= 0 and "+" or "") .. tostring(mod)
         end
         local imp = tonumber(str(rec.Improvement))
         if imp ~= nil and imp > 0 then
-            out[#out + 1] = T"including a bonus of +" .. tostring(math.floor(imp + 0.5))
+            out[#out + 1] = T("IncludingABonusOf", "including a bonus of +") .. tostring(math.floor(imp + 0.5))
         end
-        if rec.IsPrimary == true then out[#out + 1] = T"primary ability" end
+        if rec.IsPrimary == true then out[#out + 1] = T("PrimaryAbility", "primary ability") end
         -- What the next point costs, which is the one thing about this screen a player cannot
         -- work out by listening. Nothing states it and nothing in the model carries it: the
         -- engine enforces it through CanIncrease alone. Only where there is a pot to spend
         -- from - see `abilityPool`.
         if pool ~= nil then
             local price = pointPrice(tonumber(str(rec.BaseValue)))
-            if price ~= nil then out[#out + 1] = T"price " .. price end
+            if price ~= nil then out[#out + 1] = T("Price", "price ") .. price end
         end
     end
 
@@ -4484,17 +4478,17 @@ M.sliderPercent = sliderPercent
 --- `Object`, and a bag belongs to whoever the `Expander` above it names.
 local function sectionOf(rec, chain)
     if type(rec) ~= "table" then return nil end
-    if rec.SlotType ~= nil then return T"Equipment" end
+    if rec.SlotType ~= nil then return T("h091222a8ga54fg4ac6g862dg4b260b2c37f0", "Equipment") end
     if rec.Object == nil then return nil end
     for i = #chain, 1, -1 do
         local cls = select(1, A.splitToString(A.realType(chain[i])))
         if cls:find("Expander", 1, true) then
             local who = titleUnder(chain[i])
-            if who ~= nil then return T"Bag: " .. who end
+            if who ~= nil then return T("Bagaa0f5e30", "Bag: ") .. who end
             break
         end
     end
-    return T"Bag"
+    return T("Bag", "Bag")
 end
 
 function M.levelUpFocus(widgetNode, focused)
@@ -4512,11 +4506,11 @@ function M.levelUpFocus(widgetNode, focused)
     -- The chosen row and the row of what is on offer read alike and mean opposite things:
     -- one is what the character will have, the other is what they might. The panel names both
     -- ("Выбрано", "Доступно") and the cursor crossing between them is silent otherwise.
-    if list == "chosenSpells" and line ~= T"empty" and not line:find(T"chosen", 1, true) then
-        line = line .. T", chosen"
+    if list == "chosenSpells" and line ~= T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") and not line:find(T("h7b9fbccfgfd13g4909gb80fgf3323d6ebed6", "chosen"), 1, true) then
+        line = line .. T("Chosen", ", chosen")
     end
     if pos ~= nil and total ~= nil and total > 1 then
-        line = line .. ", " .. pos .. T" of " .. total
+        line = line .. ", " .. pos .. T("Of", " of ") .. total
     end
     return line, tostring(list) .. "|" .. tostring(pos) .. "|" .. line, section
 end
@@ -4561,9 +4555,9 @@ function M.levelUpStep(widgetNode)
         end
     end
     if slots > 0 then
-        parts[#parts + 1] = T"chosen " .. filled .. T" of " .. slots
+        parts[#parts + 1] = T("Chosen473e51a9", "chosen ") .. filled .. T("Of", " of ") .. slots
     elseif rec.IsComplete == false then
-        parts[#parts + 1] = T"a choice is needed"
+        parts[#parts + 1] = T("AChoiceIsNeeded", "a choice is needed")
     end
     if #parts == 0 then return nil end
     return table.concat(parts, ", "), (title or "") .. "|" .. filled .. "/" .. slots
@@ -4598,16 +4592,16 @@ local function budgetLines(rec)
     local total = tonumber(str(rec.TotalAbilityPoints))
     if used ~= nil and total ~= nil and total > 0 then
         out[#out + 1] = { key = "ability",
-                          line = T"Ability points available, " .. (total - used) ..
-                                 T" of " .. total }
+                          line = T("AbilityPointsAvailable", "Ability points available, ") .. (total - used) ..
+                                 T("Of", " of ") .. total }
     end
 
     if type(rec.AllSkills) == "userdata" then
         local all = soft(function() return rec.AllSkills:GetAllProperties() end)
         if type(all) == "table" then
-            for _, g in ipairs({ { "ClassProficientSkills", T"Class skills" },
-                                 { "RaceProficientSkills",  T"Race skills" },
-                                 { "ExpertiseSkills",       T"Expertise" } }) do
+            for _, g in ipairs({ { "ClassProficientSkills", T("ClassSkills", "Class skills") },
+                                 { "RaceProficientSkills",  T("RaceSkills", "Race skills") },
+                                 { "ExpertiseSkills",       T("Expertise", "Expertise") } }) do
                 local o = all[g[1]]
                 if type(o) == "userdata" then
                     local p = soft(function() return o:GetAllProperties() end)
@@ -4616,7 +4610,7 @@ local function budgetLines(rec)
                         local sel = tonumber(str(p.SelectedSkillCount)) or 0
                         if max > 0 then
                             out[#out + 1] = { key = g[1],
-                                              line = g[2] .. ", " .. sel .. T" of " .. max }
+                                              line = g[2] .. ", " .. sel .. T("Of", " of ") .. max }
                         end
                     end
                 end
@@ -4685,7 +4679,7 @@ function M.levelUpTick(widget)
             local was = M.lvlDone
             M.lvlDone = done
             if done and was ~= nil then
-                pend(T"Every choice is made. The level-up can be finished")
+                pend(T("EveryChoiceIsMadeTheLevelUpCanBeFinished", "Every choice is made. The level-up can be finished"))
                 M.lvlStepKey = "<done>"
                 return true
             end
@@ -4704,8 +4698,8 @@ function M.levelUpTick(widget)
                     -- Both ways round. Going backwards matters as much: undoing a choice is
                     -- how a player finds out they had finished, and hearing nothing when the
                     -- way forward closes again is how they press Y at a dead button.
-                    pend(ready and T"Everything is chosen. Y goes on to the name"
-                               or T"The choices are not finished")
+                    pend(ready and T("EverythingIsChosenYGoesOnToTheName", "Everything is chosen. Y goes on to the name")
+                               or T("TheChoicesAreNotFinished", "The choices are not finished"))
                     M.lvlStepKey = "<ccready>"
                     return true
                 end
@@ -4939,7 +4933,7 @@ local function ccPageLines(widget)
     local info = visibleScan(widget.node, M.nodeCap, 80)
     local lines = M.linesOf({ name = widget.name, node = widget.node, texts = info.texts })
     local prompts = M.boundPrompts(widget.node)
-    if #prompts > 0 then lines[#lines + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    if #prompts > 0 then lines[#lines + 1] = T("Actions12ca9c20", "Actions: ") .. table.concat(prompts, ", ") end
     return lines
 end
 
@@ -4974,17 +4968,17 @@ local function ccPageLine(widget, lines)
         local val = type(vm) == "table" and type(vm.Validity) == "userdata"
                     and soft(function() return vm.Validity:GetAllProperties() end) or nil
         if type(val) == "table" and val.Name == false then
-            parts[#parts + 1] = T"The name is not accepted"
+            parts[#parts + 1] = T("TheNameIsNotAccepted", "The name is not accepted")
         end
     elseif lines ~= nil and #lines > 0 then
         -- No box: say the page's own first words and how much there is, the way every other
         -- screen that keeps no focus is announced.
         parts[#parts + 1] = lines[1]
-        parts[#parts + 1] = M.plural(#lines, "line")
+        parts[#parts + 1] = M.plural(#lines, "Line", "line")
     end
 
     local prompts = M.boundPrompts(widget.node)
-    if #prompts > 0 then parts[#parts + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    if #prompts > 0 then parts[#parts + 1] = T("Actions12ca9c20", "Actions: ") .. table.concat(prompts, ", ") end
     if #parts == 0 then return nil end
     return table.concat(parts, ", ")
 end
@@ -5050,7 +5044,7 @@ function M.ccStepTick(ws)
     pend(line)
     if not M.hintGiven then
         M.hintGiven = true
-        pend(T"Review with PageUp and PageDown")
+        pend(T("ReviewWithPageUpAndPageDown", "Review with PageUp and PageDown"))
     end
     -- Said here rather than left for the caller. The pages this fires on are the ones that
     -- hold no focus, and the reader's no-focus path returns on a settled tree without ever
@@ -5096,7 +5090,7 @@ function M.levelUpDetails(node)
     -- An empty slot has nothing of its own to say, and "пусто" is what the player already
     -- heard. What they are asking for there is what the slot is waiting to be filled with,
     -- which is the step's own question.
-    if #out == 1 and out[1] == T"empty" then
+    if #out == 1 and out[1] == T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") then
         local step = M.levelUpStep(node)
         if step ~= nil then out[#out + 1] = step end
         local marks = landmarks(node, 400)
@@ -5120,15 +5114,15 @@ end
 -- subclass that grants on level - Circle of the Land, Battle Master - so the list nobody had
 -- seen was the one a second subclass feature draws itself from.
 local LEVELUP_LISTS = {
-    chosenSpells = T"Chosen", availableSpells = T"Available",
-    availableSpellsByLevel = T"Available", classPassiveActions = T"Actions",
-    classPassiveCantrips = T"Cantrips", classPassiveSpells = T"Spells",
-    classProgressionActions = T"Actions", classProgressionCantrips = T"Cantrips",
-    classProgressionSpells = T"Spells", subclassPassiveActions = T"Actions",
-    subclassPassiveCantrips = T"Cantrips", subclassPassiveSpells = T"Spells",
-    subclassProgressionActions = T"Actions", subclassProgressionCantrips = T"Cantrips",
-    subclassProgressionSpells = T"Spells",
-    featureSpells = T"Features", subRaceFeatureSpells = T"Features",
+    chosenSpells = T("h7b9fbccfgfd13g4909gb80fgf3323d6ebed6", "Chosen"), availableSpells = T("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "Available"),
+    availableSpellsByLevel = T("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "Available"), classPassiveActions = T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions"),
+    classPassiveCantrips = T("Cantrips", "Cantrips"), classPassiveSpells = T("h062f5cf9gb2e5g4c0dgadc9g68898c250650", "Spells"),
+    classProgressionActions = T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions"), classProgressionCantrips = T("Cantrips", "Cantrips"),
+    classProgressionSpells = T("h062f5cf9gb2e5g4c0dgadc9g68898c250650", "Spells"), subclassPassiveActions = T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions"),
+    subclassPassiveCantrips = T("Cantrips", "Cantrips"), subclassPassiveSpells = T("h062f5cf9gb2e5g4c0dgadc9g68898c250650", "Spells"),
+    subclassProgressionActions = T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions"), subclassProgressionCantrips = T("Cantrips", "Cantrips"),
+    subclassProgressionSpells = T("h062f5cf9gb2e5g4c0dgadc9g68898c250650", "Spells"),
+    featureSpells = T("Features", "Features"), subRaceFeatureSpells = T("Features", "Features"),
 }
 
 --- The whole screen as lines to walk with the review cursor.
@@ -5223,7 +5217,7 @@ function M.levelUpTodo(widgetNode)
     local from = tonumber(str(rec.CurrentCharacterLevel))
     local to = tonumber(str(rec.AvailableCharacterLevel))
     if from ~= nil and to ~= nil and to > from then
-        out[#out + 1] = T"Level " .. from .. T", raising to " .. to
+        out[#out + 1] = T("Level", "Level ") .. from .. T("RaisingTo", ", raising to ") .. to
     end
 
     -- The step in play first: it is the one thing on the list the player can act on right now.
@@ -5236,24 +5230,24 @@ function M.levelUpTodo(widgetNode)
         if type(p) ~= "table" then return end
         local max = tonumber(str(p.MaxSelectedSkillCount)) or 0
         local sel = tonumber(str(p.SelectedSkillCount)) or 0
-        if max > 0 then out[#out + 1] = what .. ": " .. sel .. T" of " .. max end
+        if max > 0 then out[#out + 1] = what .. ": " .. sel .. T("Of", " of ") .. max end
     end
     if type(rec.AllSkills) == "userdata" then
         local all = soft(function() return rec.AllSkills:GetAllProperties() end)
         if type(all) == "table" then
-            group(all.ClassProficientSkills, T"Class skills")
-            group(all.RaceProficientSkills, T"Race skills")
-            group(all.ExpertiseSkills, T"Expertise")
+            group(all.ClassProficientSkills, T("ClassSkills", "Class skills"))
+            group(all.RaceProficientSkills, T("RaceSkills", "Race skills"))
+            group(all.ExpertiseSkills, T("Expertise", "Expertise"))
         end
     end
 
     local unused = tonumber(str(rec.UnusedAbilityPoints))
     if unused ~= nil and unused > 0 then
-        out[#out + 1] = T"Unspent ability points: " .. unused
+        out[#out + 1] = T("UnspentAbilityPoints", "Unspent ability points: ") .. unused
     end
-    if rec.CanSelectFeat == true then out[#out + 1] = T"A feat can be chosen" end
-    if rec.IsLevelUpComplete == true then out[#out + 1] = T"Every choice is made"
-    elseif rec.IsLevelUpComplete == false then out[#out + 1] = T"The choices are not finished" end
+    if rec.CanSelectFeat == true then out[#out + 1] = T("AFeatCanBeChosen", "A feat can be chosen") end
+    if rec.IsLevelUpComplete == true then out[#out + 1] = T("EveryChoiceIsMade", "Every choice is made")
+    elseif rec.IsLevelUpComplete == false then out[#out + 1] = T("TheChoicesAreNotFinished", "The choices are not finished") end
 
     for _, line in ipairs(M.ccBlockers(rec)) do out[#out + 1] = line end
 
@@ -5298,13 +5292,13 @@ end
 -- capture as the player made choices, which is what confirms the aggregates are the real
 -- flags.
 local CC_SELECTORS = {
-    { "AbilitySelectors", T"ability scores" },
-    { "AbilityBonusSelectors", T"ability bonuses" },
-    { "SkillProficiencySelectors", T"skills" },
-    { "SkillExpertiseSelectors", T"expertise" },
-    { "SpellSelectors", T"spells" },
-    { "PassiveSelectors", T"features" },
-    { "EquipmentSelectors", T"equipment" },
+    { "AbilitySelectors", T("AbilityScores", "ability scores") },
+    { "AbilityBonusSelectors", T("AbilityBonuses", "ability bonuses") },
+    { "SkillProficiencySelectors", T("h03cd984dg2334g4bb7g86bfg0b9419b803cf", "skills") },
+    { "SkillExpertiseSelectors", T("Expertise2b3bcb2b", "expertise") },
+    { "SpellSelectors", T("h062f5cf9gb2e5g4c0dgadc9g68898c250650", "spells") },
+    { "PassiveSelectors", T("hffc72a17g6934g42f8ga935g447764ee6f43", "features") },
+    { "EquipmentSelectors", T("h091222a8ga54fg4ac6g862dg4b260b2c37f0", "equipment") },
 }
 
 --- What is still unchosen, and whether that is what is stopping the screen.
@@ -5326,8 +5320,8 @@ function M.ccBlockers(rec)
                 and soft(function() return rec.Validity:GetAllProperties() end) or nil
     if type(val) == "table" then
         local missing = {}
-        for _, set in ipairs({ { "ClassSelectors", T"Class" },
-                               { "RacialSelectors", T"Race" } }) do
+        for _, set in ipairs({ { "ClassSelectors", T("h32d1c528g0dfbg4751ga413g275e6d7ba4c3", "Class") },
+                               { "RacialSelectors", T("h4810b5bag5482g4b47ga5b7ge7c1156969d9", "Race") } }) do
             local o = val[set[1]]
             local p = type(o) == "userdata"
                       and soft(function() return o:GetAllProperties() end) or nil
@@ -5338,25 +5332,25 @@ function M.ccBlockers(rec)
             end
         end
         if #missing > 0 then
-            out[#out + 1] = T"Still to choose: " .. table.concat(missing, ", ")
+            out[#out + 1] = T("StillToChoose", "Still to choose: ") .. table.concat(missing, ", ")
         end
         if val.SameOriginSelectedByMultiplePlayers == false then
-            out[#out + 1] = T"Another player has taken this origin"
+            out[#out + 1] = T("AnotherPlayerHasTakenThisOrigin", "Another player has taken this origin")
         end
         -- Only once the rest is settled. Before the name page is reached the name is empty
         -- and invalid by definition, and saying so at every step is noise about a box the
         -- player cannot even reach yet.
         if done == true and val.Name == false then
-            out[#out + 1] = T"The name is not accepted"
+            out[#out + 1] = T("TheNameIsNotAccepted", "The name is not accepted")
         end
     end
 
     if done == true then
-        out[#out + 1] = T"Everything is chosen. Y goes on to the name"
+        out[#out + 1] = T("EverythingIsChosenYGoesOnToTheName", "Everything is chosen. Y goes on to the name")
     elseif #out == 0 then
         -- Incomplete, and `Validity` said nothing about why. Better than silence: the player
         -- still needs to know the button is not going to work.
-        out[#out + 1] = T"The choices are not finished"
+        out[#out + 1] = T("TheChoicesAreNotFinished", "The choices are not finished")
     end
     return out
 end
@@ -5471,9 +5465,9 @@ function M.bookTick(ws)
     M.cursor = start
     -- Quoted rather than after a colon: half the titles in this game have a colon of their
     -- own, and «Книга: Талис: прорицание без магии» is a stutter a listener has to unpick.
-    local head = (title ~= nil) and (T"Book: " .. title) or T"Note"
+    local head = (title ~= nil) and (T("Book41f9695f", "Book: ") .. title) or T("h44594f10g00bdg4c81g930cgf3789dcbf57d", "Note")
     local rest = #lines - start
-    if rest > 0 then head = head .. string.format(T", %s more", M.plural(rest, "paragraph")) end
+    if rest > 0 then head = head .. F("SMore", ", %s more", M.plural(rest, "Paragraph", "paragraph")) end
     _P("[pad] book: " .. tostring(title) .. ", " .. #lines .. " lines")
     say(head .. ". " .. tostring(lines[start]))
     return true
@@ -5534,9 +5528,9 @@ M.RECORD_SCREENS = {
     CharacterCreation_c = true, CharacterCreation = true,
 }
 
-local RARITY_RU = {
-    Uncommon = T"uncommon", Rare = T"rare", VeryRare = T"very rare",
-    Legendary = T"legendary", Divine = T"divine", Unique = T"unique",
+local RARITY_LABELS = {
+    Uncommon = T("h977af483ga6d9g4334g9ee0g3b85b94c67db_256", "uncommon"), Rare = T("h19573116g3a0fg4777ga775g1ec4dd6e834d", "rare"), VeryRare = T("h977af483ga6d9g4334g9ee0g3b85b94c67db_1024", "very rare"),
+    Legendary = T("h977af483ga6d9g4334g9ee0g3b85b94c67db_2048", "legendary"), Divine = T("h09d00ab3g7edbg4569ga4d7gf37b9b7b04cb", "divine"), Unique = T("h04685fd1g024ag4641gaed6g0ffb2d0ff103", "unique"),
 }
 
 -- What kind of thing an item is, and where that answer comes from.
@@ -5548,32 +5542,32 @@ local RARITY_RU = {
 -- certain, nothing is said; the name is doing the work anyway.
 --
 -- Measured over 41 distinct items in a real party's bags.
-local SLOTKIND_RU = {
-    MeleeMainHand = T"weapon", MeleeOffHand = T"weapon",
-    RangedMainHand = T"ranged weapon", RangedOffHand = T"ranged weapon",
-    Helmet = T"helmet", Breast = T"chest", Cloak = T"cloak", Gloves = T"gloves",
-    Boots = T"boots", Amulet = T"amulet", Ring = T"ring", Ring2 = T"ring",
-    Underwear = T"underwear", MusicalInstrument = T"instrument",
-    VanityBody = T"vanity", VanityBoots = T"vanity",
+local SLOTKIND_LABELS = {
+    MeleeMainHand = T("hc3cd9b4eg4ea4g4438gbfbbg493c0abb6dd7_14", "weapon"), MeleeOffHand = T("hc3cd9b4eg4ea4g4438gbfbbg493c0abb6dd7_14", "weapon"),
+    RangedMainHand = T("RangedWeapon", "ranged weapon"), RangedOffHand = T("RangedWeapon", "ranged weapon"),
+    Helmet = T("h3ccc05d8gcdcdg427ag8f7dg445dd9b22c30", "helmet"), Breast = T("Chest", "chest"), Cloak = T("h12adc131g39e2g4cadg9f27gf7c1d9885cd0", "cloak"), Gloves = T("h185545eagdaf0g4286ga411gd50cbdcabc8b", "gloves"),
+    Boots = T("Boots", "boots"), Amulet = T("h1e2fea14g1a4fg4567ga286g8c4162b78d6e_11", "amulet"), Ring = T("h18e9e45dgeb5cg4b03g9cd9gaa739a7f5ce8", "ring"), Ring2 = T("h18e9e45dgeb5cg4b03g9cd9gaa739a7f5ce8", "ring"),
+    Underwear = T("Underwear", "underwear"), MusicalInstrument = T("h02a6c879g1b7fg443ag9a1fg45e9ee7bb75e", "instrument"),
+    VanityBody = T("Vanity", "vanity"), VanityBoots = T("Vanity", "vanity"),
 }
 
-local ITEMKIND_RU = {
-    Container = T"container", Tool = T"tool", Book = T"book", Shield = T"shield",
-    Consumable = T"consumable",
+local ITEMKIND_LABELS = {
+    Container = T("h53036495g7042g4fceg9318g99ad1bf3c679", "container"), Tool = T("h62b6d4f7g2f3ag4b1bgb01cg81feee2f018d", "tool"), Book = T("hd1cfb1b6gddfcg4eabg8c35g5482cb68e761", "book"), Shield = T("h04b3ae90g1599g41daga3a5gdd2a8f2c80d4", "shield"),
+    Consumable = T("Consumable", "consumable"),
 }
 
 -- The slots of the paperdoll, as the model names them. `SlotType` is the same word in the
 -- character's `Equipment` map and on the control the cursor lands on, so one table serves
 -- both the "what am I wearing" list and the row under the cursor.
-local SLOT_RU = {
-    Helmet = T"helmet", Breast = T"chest", Cloak = T"cloak", Gloves = T"gloves",
-    Boots = T"boots", Amulet = T"amulet", Ring = T"ring", Ring2 = T"second ring",
-    Underwear = T"underwear", MeleeMainHand = T"melee, main hand",
-    MeleeOffHand = T"melee, off hand",
-    RangedMainHand = T"ranged, main hand",
-    RangedOffHand = T"ranged, off hand",
-    LightSource = T"light source", MusicalInstrument = T"instrument",
-    VanityBody = T"vanity clothes", VanityBoots = T"vanity boots",
+local SLOT_LABELS = {
+    Helmet = T("h3ccc05d8gcdcdg427ag8f7dg445dd9b22c30", "helmet"), Breast = T("Chest", "chest"), Cloak = T("h12adc131g39e2g4cadg9f27gf7c1d9885cd0", "cloak"), Gloves = T("h185545eagdaf0g4286ga411gd50cbdcabc8b", "gloves"),
+    Boots = T("Boots", "boots"), Amulet = T("h1e2fea14g1a4fg4567ga286g8c4162b78d6e_11", "amulet"), Ring = T("h18e9e45dgeb5cg4b03g9cd9gaa739a7f5ce8", "ring"), Ring2 = T("h46199a04ga3a5g4e27g8d33g96a06b50041c", "second ring"),
+    Underwear = T("Underwear", "underwear"), MeleeMainHand = T("MeleeMainHand", "melee, main hand"),
+    MeleeOffHand = T("MeleeOffHand", "melee, off hand"),
+    RangedMainHand = T("RangedMainHand", "ranged, main hand"),
+    RangedOffHand = T("RangedOffHand", "ranged, off hand"),
+    LightSource = T("h9e813583g1a66g47aeg9d3cg4bb5ee402f04", "light source"), MusicalInstrument = T("h02a6c879g1b7fg443ag9a1fg45e9ee7bb75e", "instrument"),
+    VanityBody = T("VanityClothes", "vanity clothes"), VanityBoots = T("VanityBoots", "vanity boots"),
 }
 
 --- A number said the way a listener takes it: one decimal, and a comma for the point.
@@ -5602,26 +5596,26 @@ local function itemLine(obj, short, noKind)
     local count = tonumber(str(obj.Count))
     if count ~= nil and count > 1 then parts[#parts + 1] = "×" .. math.floor(count) end
     if str(obj.Equipped) ~= "NotEquipped" and str(obj.Equipped) ~= "nil" then
-        parts[#parts + 1] = T"equipped"
+        parts[#parts + 1] = T("Equipped", "equipped")
     end
-    if obj.IsNew == true then parts[#parts + 1] = T"new" end
-    if obj.IsStolen == true then parts[#parts + 1] = T"stolen" end
-    local rare = RARITY_RU[str(obj.Rarity)]
+    if obj.IsNew == true then parts[#parts + 1] = T("New", "new") end
+    if obj.IsStolen == true then parts[#parts + 1] = T("Stolen", "stolen") end
+    local rare = RARITY_LABELS[str(obj.Rarity)]
     if rare ~= nil then parts[#parts + 1] = rare end
-    if obj.IsStoryItem == true then parts[#parts + 1] = T"story item" end
+    if obj.IsStoryItem == true then parts[#parts + 1] = T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item") end
     -- A shield is a shield before it is a thing worn in the off hand, so ItemType wins where
     -- it is one of the certain ones; otherwise the slot says it, and where neither does,
     -- nothing is said.
-    local kind = ITEMKIND_RU[str(obj.ItemType)] or SLOTKIND_RU[str(obj.EquipmentSlotType)]
+    local kind = ITEMKIND_LABELS[str(obj.ItemType)] or SLOTKIND_LABELS[str(obj.EquipmentSlotType)]
     if str(obj.ItemType) == "Consumable" and str(obj.UseType) == "Potion" then
-        kind = T"potion"
+        kind = T("h33395855g47eag4b1dg8cd8ga4513d4c4d91", "potion")
     end
     if kind ~= nil and not noKind then parts[#parts + 1] = kind end
     -- A bag with something unread in it is worth opening, and nothing else says so.
-    if obj.NewItemsInside == true then parts[#parts + 1] = T"new inside" end
+    if obj.NewItemsInside == true then parts[#parts + 1] = T("NewInside", "new inside") end
     local supplies = tonumber(str(obj.CampSupplies))
     if supplies ~= nil and supplies > 0 then
-        parts[#parts + 1] = T"supplies " .. math.floor(supplies)
+        parts[#parts + 1] = T("Supplies", "supplies ") .. math.floor(supplies)
     end
     if short then return table.concat(parts, ", ") end
 
@@ -5638,22 +5632,22 @@ local function itemLine(obj, short, noKind)
             if type(st.Weight) == "userdata" then
                 local w = soft(function() return st.Weight:GetAllProperties() end)
                 local wv = w and num1(w.Value) or nil
-                if wv ~= nil and wv ~= "0" then parts[#parts + 1] = T"weight " .. wv end
+                if wv ~= nil and wv ~= "0" then parts[#parts + 1] = T("Weight", "weight ") .. wv end
             end
             if type(st.Range) == "userdata" then
                 local r = soft(function() return st.Range:GetAllProperties() end)
                 local rv = r and tonumber(str(r.Value)) or nil
                 if rv ~= nil and rv > 0 then
-                    parts[#parts + 1] = T"range " .. math.floor(rv + 0.5) .. T" m"
+                    parts[#parts + 1] = T("Range", "range ") .. math.floor(rv + 0.5) .. T("M", " m")
                 end
             end
         end
     end
-    if ac ~= nil and ac > 0 then parts[#parts + 1] = T"armour class " .. math.floor(ac + 0.5) end
-    if obj.IsMartial == true then parts[#parts + 1] = T"martial" end
-    if obj.IsVersatile == true then parts[#parts + 1] = T"versatile" end
+    if ac ~= nil and ac > 0 then parts[#parts + 1] = T("ArmourClass", "armour class ") .. math.floor(ac + 0.5) end
+    if obj.IsMartial == true then parts[#parts + 1] = T("Martial", "martial") end
+    if obj.IsVersatile == true then parts[#parts + 1] = T("Versatile", "versatile") end
     local gold = tonumber(str(obj.Gold))
-    if gold ~= nil and gold > 0 then parts[#parts + 1] = T"price " .. math.floor(gold) end
+    if gold ~= nil and gold > 0 then parts[#parts + 1] = T("Price", "price ") .. math.floor(gold) end
 
     local why = unmarkup(loca(str(obj.Description)))
     if type(why) == "string" and why ~= "" and not why:find("^h%x") and not why:find("^ls::") then
@@ -5681,7 +5675,7 @@ local function slotLine(rec, short, key)
     -- enum and does not always survive being turned into a string: the light-source slot came
     -- back as the word "Max", which is what an out-of-range enum stringifies to, and the
     -- paperdoll announced «Max, пусто».
-    local slot = SLOT_RU[str(key)] or SLOT_RU[str(rec.SlotType)] or loca(str(rec.SlotType))
+    local slot = SLOT_LABELS[str(key)] or SLOT_LABELS[str(rec.SlotType)] or loca(str(rec.SlotType))
     if type(slot) ~= "string" or slot == "" or slot == "nil" or slot == "Max" then slot = nil end
     -- The slot has already said what kind of thing goes in it, so the item does not repeat
     -- it: «нагрудник, Простая мантия, надето» and not «…, надето, нагрудник».
@@ -5689,7 +5683,7 @@ local function slotLine(rec, short, key)
     local what = item and itemLine(item, short, slot ~= nil) or nil
     if what == nil then
         if slot == nil then return nil end
-        return slot .. T", empty"
+        return slot .. T("Empty", ", empty")
     end
     if slot == nil then return what end
     return slot .. ", " .. what
@@ -5787,22 +5781,22 @@ function M.characterLine(rec)
         if hp ~= nil then
             local v, m = tonumber(str(hp.Value)), tonumber(str(hp.Max))
             if v ~= nil and m ~= nil and m > 0 then
-                parts[#parts + 1] = T"health " .. math.floor(v) .. T" of " .. math.floor(m)
+                parts[#parts + 1] = T("Health5595463e", "health ") .. math.floor(v) .. T("Of", " of ") .. math.floor(m)
             end
         end
         local ac = itemProps(st, "ArmorClass")
         local av = ac and tonumber(str(ac.Value)) or nil
-        if av ~= nil and av > 0 then parts[#parts + 1] = T"armour class " .. math.floor(av) end
+        if av ~= nil and av > 0 then parts[#parts + 1] = T("ArmourClass", "armour class ") .. math.floor(av) end
     end
     local enc = itemProps(rec, "EncumbranceStats")
     if enc ~= nil then
         local w, max = num1(enc.CurrentWeight), num1(enc.WeightMaximum)
-        if w ~= nil and max ~= nil then parts[#parts + 1] = T"weight " .. w .. T" of " .. max end
-        if enc.IsOverEncumbared == true then parts[#parts + 1] = T"overloaded" end
+        if w ~= nil and max ~= nil then parts[#parts + 1] = T("Weight", "weight ") .. w .. T("Of", " of ") .. max end
+        if enc.IsOverEncumbared == true then parts[#parts + 1] = T("Overloaded", "overloaded") end
     end
     local inv = itemProps(rec, "Inventory")
     local gold = inv and tonumber(str(inv.Gold)) or nil
-    if gold ~= nil and gold > 0 then parts[#parts + 1] = T"gold " .. math.floor(gold) end
+    if gold ~= nil and gold > 0 then parts[#parts + 1] = T("Gold", "gold ") .. math.floor(gold) end
     if #parts == 0 then return nil end
     return table.concat(parts, ", ")
 end
@@ -5975,8 +5969,8 @@ function M.characterSummary(node)
     local who = M.characterLine(sc)
     if who ~= nil then out[#out + 1] = who end
     local st = M.statusLines(str(sc.EntityUUID))
-    if st ~= nil then out[#out + 1] = T"Conditions: " .. table.concat(st, ", ")
-    else out[#out + 1] = T"No conditions" end
+    if st ~= nil then out[#out + 1] = T("Conditions", "Conditions: ") .. table.concat(st, ", ")
+    else out[#out + 1] = T("NoConditions", "No conditions") end
     local eq = M.equipLines(node)
     if eq ~= nil then for i = 1, #eq do out[#out + 1] = eq[i] end end
     if #out == 0 then return nil end
@@ -6006,7 +6000,7 @@ function M.panelLines(node)
     if strip ~= nil then
         local items, sel = tabItems(strip)
         if sel ~= nil and #items > 1 then
-            add(items[sel].text .. ", " .. sel .. T" of " .. #items)
+            add(items[sel].text .. ", " .. sel .. T("Of", " of ") .. #items)
         end
     end
 
@@ -6022,12 +6016,12 @@ function M.panelLines(node)
         local who = M.characterLine(sc)
         if who ~= nil then add(who) end
         local st = M.statusLines(str(sc.EntityUUID))
-        if st ~= nil then add(T"Conditions: " .. table.concat(st, ", ")) end
+        if st ~= nil then add(T("Conditions", "Conditions: ") .. table.concat(st, ", ")) end
     end
 
     local eq = M.equipLines(node)
     if eq ~= nil then
-        add(T"Equipment: " .. #eq)
+        add(T("Equipment12499cb6", "Equipment: ") .. #eq)
         for i = 1, #eq do add(eq[i]) end
     end
 
@@ -6059,8 +6053,8 @@ function M.panelLines(node)
                 end
             end
             if #rows > 0 then
-                local who = owner or T"Bag"
-                add(who .. ": " .. M.plural(#rows, "item"), who .. "|head")
+                local who = owner or T("Bag", "Bag")
+                add(who .. ": " .. M.plural(#rows, "Item", "item"), who .. "|head")
                 for i = 1, #rows do add(rows[i], who .. "|" .. i) end
             end
             return
@@ -6108,12 +6102,12 @@ end
 -- returns to -1 the moment the stick is let go. So the announcement follows the index, and
 -- the resting state says nothing rather than repeating itself.
 
-M.RADIAL_WIDGETS = { ActionRadials = T"Radial menu", shortcutsMenu = T"Quick menu" }
+M.RADIAL_WIDGETS = { ActionRadials = T("RadialMenu", "Radial menu"), shortcutsMenu = T("QuickMenu", "Quick menu") }
 
 -- The action economy, as the model spells it.
 local RADIAL_COST = {
-    Action = T"action", BonusAction = T"bonus action",
-    Movement = T"movement", ReactionActionPoint = T"reaction",
+    Action = T("h420f4742g1f0dg4d44gb326g4a8f7547b7a3", "action"), BonusAction = T("h1920d538g5572g4cf1g9473g213c48de26a6", "bonus action"),
+    Movement = T("h26de84e0g5722g4e03g8f8ega7d462585833", "movement"), ReactionActionPoint = T("Reaction", "reaction"),
 }
 
 --- The wheel the stick is turning.
@@ -6214,7 +6208,7 @@ local function radialSlot(item)
 
     -- Why it cannot be used, before what it does: in a fight that is the difference between a
     -- slot worth hearing out and one to move past.
-    if rec.CanUse == false then parts[#parts + 1] = T"unavailable" end
+    if rec.CanUse == false then parts[#parts + 1] = T("Unavailableba691ba0", "unavailable") end
 
     -- What it does. The facts already carry the cost, so the wheel's own one-word version is
     -- only used when there is no stats entry behind the slot.
@@ -6227,7 +6221,7 @@ local function radialSlot(item)
         local passive = str(content.PassiveName)
         if passive ~= "" and passive ~= "nil" then
             id = passive
-            facts = T"passive feature"
+            facts = T("PassiveFeature", "passive feature")
         end
     end
     if facts ~= nil then
@@ -6238,7 +6232,7 @@ local function radialSlot(item)
     end
 
     if type(rec.Count) == "number" and rec.Count > 1 then
-        parts[#parts + 1] = rec.Count .. T" pcs"
+        parts[#parts + 1] = rec.Count .. T("Pcs", " pcs")
     end
     if #parts == 0 then return nil end
     return table.concat(parts, ", "), rec, id
@@ -6337,7 +6331,7 @@ function M.radialTick(ws)
         local parts = { M.RADIAL_WIDGETS[name] }
         -- No page number. See findRadial: the number that used to be said here counted 384
         -- controls the player has no way to be on.
-        if st.count > 0 then parts[#parts + 1] = M.plural(st.count, "entry") end
+        if st.count > 0 then parts[#parts + 1] = M.plural(st.count, "Entry", "entry") end
         pend(table.concat(parts, ", "))
     end
 
@@ -6351,7 +6345,7 @@ function M.radialTick(ws)
     if key ~= M.radialKey then
         M.radialKey = key
         local line = st.text
-        if st.count > 1 then line = line .. ", " .. st.index .. T" of " .. st.count end
+        if st.count > 1 then line = line .. ", " .. st.index .. T("Of", " of ") .. st.count end
         _P("[pad] radial -> " .. line)
         pend(line)
     end
@@ -6623,7 +6617,7 @@ function M.slotTick(ws)
     end
     -- A slot past the end of the contents is an empty square, and saying so keeps the d-pad
     -- audible: silence at the edge of a grid is indistinguishable from a layer that stopped.
-    label = label or st.text or T"empty"
+    label = label or st.text or T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
 
     -- Kept for calibration, not for the player. Whether the widget's slot index really lines up
     -- with the order the ECS hands the inventory back in is a claim about a grid nobody here can
@@ -6657,13 +6651,13 @@ function M.slotTick(ws)
 
     -- Taken is said whatever else happened, including on the pass that opened the panel: it is
     -- the one thing here the player cannot find out any other way.
-    if took ~= nil then pend(T"Taken: " .. took) end
+    if took ~= nil then pend(T("Taken", "Taken: ") .. took) end
     -- The pass that opens the panel says the panel, not the slot: the title and the line count
     -- are what the player needs first, and the selection has not moved yet. Recorded silently
     -- so the first press of the d-pad is heard as a change.
     if not first and label ~= nil then
         local line = label
-        if st.count > 1 then line = line .. ", " .. st.index .. T" of " .. st.count end
+        if st.count > 1 then line = line .. ", " .. st.index .. T("Of", " of ") .. st.count end
         pend(line)
     end
     return flush()
@@ -7014,7 +7008,7 @@ function M.dialogueTick()
             M.inDialogue = false
             M.lastLine, M.lastAnswer, M.answerSet = nil, nil, nil
             _P("[pad] dialogue ended")
-            say(T"Dialogue over")
+            say(T("DialogueOver", "Dialogue over"))
         end
         return false
     end
@@ -7069,7 +7063,7 @@ function M.dialogueTick()
         M.lastAnswer = here
         M.cursor = d.selected
         local text = d.answers[d.selected].text
-        local where = #answerSet > 1 and (d.selected .. T" of " .. #answerSet) or tostring(d.selected)
+        local where = #answerSet > 1 and (d.selected .. T("Of", " of ") .. #answerSet) or tostring(d.selected)
         _P("[pad] answer " .. where .. ": " .. text)
         say(where .. ". " .. text)
     end
@@ -7131,8 +7125,8 @@ local function bigNumber(n)
     n = tonumber(n)
     if n == nil then return nil end
     local s
-    if n >= 1000000 then s = string.format(T"%.1f million", n / 1000000)
-    elseif n >= 1000 then s = string.format(T"%d thousand", math.floor(n / 1000))
+    if n >= 1000000 then s = F("Text1fMillion", "%.1f million", n / 1000000)
+    elseif n >= 1000 then s = F("DThousand", "%d thousand", math.floor(n / 1000))
     else return tostring(math.floor(n)) end
     -- A full stop inside a number is read as the word "point" by a Russian voice.
     local dec = (Lang ~= nil) and Lang.decimal() or "."
@@ -7145,8 +7139,8 @@ end
 local function fileSize(n)
     n = tonumber(n)
     if n == nil then return nil end
-    if n >= 1000000 then return string.format(T"%d MB", math.floor(n / 1000000 + 0.5)) end
-    return string.format(T"%d KB", math.floor(n / 1000 + 0.5))
+    if n >= 1000000 then return F("DMB", "%d MB", math.floor(n / 1000000 + 0.5)) end
+    return F("DKB", "%d KB", math.floor(n / 1000 + 0.5))
 end
 
 -- What the game calls a pad control, said the way a player names it.
@@ -7158,12 +7152,12 @@ local function padName(s)
     if s == nil then return nil end
     s = str(s)
     if PAD_NAME[s] ~= nil then return PAD_NAME[s] end
-    if s == "LeftShoulder" then return T"left bumper" end
-    if s == "RightShoulder" then return T"right bumper" end
-    if s == "LeftTrigger" then return T"left trigger" end
-    if s == "RightTrigger" then return T"right trigger" end
-    if s == "LeftStickPress" then return T"left stick" end
-    if s == "RightStickPress" then return T"right stick" end
+    if s == "LeftShoulder" then return T("LeftBumper", "left bumper") end
+    if s == "RightShoulder" then return T("RightBumper", "right bumper") end
+    if s == "LeftTrigger" then return T("LeftTrigger", "left trigger") end
+    if s == "RightTrigger" then return T("RightTrigger", "right trigger") end
+    if s == "LeftStickPress" then return T("LeftStick", "left stick") end
+    if s == "RightStickPress" then return T("RightStick", "right stick") end
     return nil
 end
 
@@ -7189,7 +7183,7 @@ function M.modPrompts(node)
                 seen[text] = true
                 local d = dataOf(ch[i])
                 local button = d and padName(d.ControllerInput) or nil
-                out[#out + 1] = button and (text .. T" - " .. button) or text
+                out[#out + 1] = button and (text .. T("Text", " - ") .. button) or text
             end
         end
     end
@@ -7217,30 +7211,30 @@ function M.modLine(rec, index, count, tab)
     -- First after the name, and by itself. On the installed tab "installed," in front of it was
     -- a word that is true of every row there and pushed the one that is not further back.
     if installed then
-        parts[#parts + 1] = (rec.EnabledCurrent == true) and T"on" or T"off"
+        parts[#parts + 1] = (rec.EnabledCurrent == true) and T("On", "on") or T("Off", "off")
     elseif rec.IsInstalled == true then
-        parts[#parts + 1] = (rec.EnabledCurrent == true) and T"installed, on" or T"installed, off"
+        parts[#parts + 1] = (rec.EnabledCurrent == true) and T("InstalledOn", "installed, on") or T("InstalledOff", "installed, off")
     else
-        parts[#parts + 1] = T"not installed"
+        parts[#parts + 1] = T("NotInstalled", "not installed")
     end
 
     -- The game draws this as a second icon and never says it. It belongs on the installed tab,
     -- where it is the other thing a player is looking down the list for.
-    if str(rec.VersionState) == "Older" then parts[#parts + 1] = T"update available" end
-    if rec.IsDeprecated == true then parts[#parts + 1] = T"deprecated" end
+    if str(rec.VersionState) == "Older" then parts[#parts + 1] = T("UpdateAvailable", "update available") end
+    if rec.IsDeprecated == true then parts[#parts + 1] = T("Deprecated", "deprecated") end
 
     if not installed then
         local d = bigNumber(rec.TotalDownloads)
-        if d ~= nil then parts[#parts + 1] = string.format(T"%s downloads", d) end
+        if d ~= nil then parts[#parts + 1] = F("SDownloads", "%s downloads", d) end
         local sz = fileSize(rec.FileSize)
         if sz ~= nil then parts[#parts + 1] = sz end
         local r = tonumber(rec.PositiveRating)
-        if r ~= nil and r > 0 then parts[#parts + 1] = string.format(T"rating %d", r) end
+        if r ~= nil and r > 0 then parts[#parts + 1] = F("RatingD", "rating %d", r) end
     end
 
-    if rec.Version ~= nil then parts[#parts + 1] = T"version " .. str(rec.Version) end
+    if rec.Version ~= nil then parts[#parts + 1] = T("Version10fb8127", "version ") .. str(rec.Version) end
     if count ~= nil and count > 1 and index ~= nil then
-        parts[#parts + 1] = index .. T" of " .. count
+        parts[#parts + 1] = index .. T("Of", " of ") .. count
     end
     return table.concat(parts, ", ")
 end
@@ -7404,11 +7398,11 @@ function M.modCardHead(card)
     local out = {}
     if card.name ~= nil then out[#out + 1] = card.name end
     if card.author ~= nil then out[#out + 1] = card.author end
-    if card.version ~= nil then out[#out + 1] = T"version " .. card.version end
-    if card.updated ~= nil then out[#out + 1] = T"updated " .. card.updated end
-    if card.published ~= nil then out[#out + 1] = T"published " .. card.published end
-    if card.tags ~= nil then out[#out + 1] = T"tags: " .. table.concat(card.tags, ", ") end
-    if card.paras ~= nil then out[#out + 1] = M.plural(#card.paras, "paragraph") end
+    if card.version ~= nil then out[#out + 1] = T("Version10fb8127", "version ") .. card.version end
+    if card.updated ~= nil then out[#out + 1] = T("Updated", "updated ") .. card.updated end
+    if card.published ~= nil then out[#out + 1] = T("Published", "published ") .. card.published end
+    if card.tags ~= nil then out[#out + 1] = T("Tags", "tags: ") .. table.concat(card.tags, ", ") end
+    if card.paras ~= nil then out[#out + 1] = M.plural(#card.paras, "Paragraph", "paragraph") end
     return out
 end
 
@@ -7468,13 +7462,13 @@ function M.modDetails(node)
     local st = soft(function() return M.modState(node) end)
     if st == nil then return nil end
     local out = {}
-    out[#out + 1] = (st.tab == "Installed") and T"Installed" or T"Browse"
-    if st.count > 0 then out[#out + 1] = M.plural(st.count, "mod") end
-    if st.pages ~= nil and st.pages > 1 then out[#out + 1] = M.plural(st.pages, "page") end
+    out[#out + 1] = (st.tab == "Installed") and T("h22d04d59g92cdg4f7ag8185g50d6e34d2e3a", "Installed") or T("h355d15dag71c4g4c86g941bg0cc9388a89d2", "Browse")
+    if st.count > 0 then out[#out + 1] = M.plural(st.count, "Mod", "mod") end
+    if st.pages ~= nil and st.pages > 1 then out[#out + 1] = M.plural(st.pages, "Page", "page") end
     if st.account ~= nil then out[#out + 1] = st.account end
     if st.rec ~= nil then out[#out + 1] = M.modLine(st.rec, st.index, st.count, st.tab) end
     local prompts = M.modPrompts(node)
-    if #prompts > 0 then out[#out + 1] = T"Actions: " .. table.concat(prompts, ", ") end
+    if #prompts > 0 then out[#out + 1] = T("Actions12ca9c20", "Actions: ") .. table.concat(prompts, ", ") end
     return out
 end
 
@@ -7514,7 +7508,7 @@ function M.modTick(widget)
         -- The first paragraph with the head, the rest under the cursor - a card runs to
         -- minutes of speech and reading it in one breath is the same mistake a book would be.
         if card.paras ~= nil and card.paras[1] ~= nil then pend(card.paras[1]) end
-        pend(T"Review with PageUp and PageDown")
+        pend(T("ReviewWithPageUpAndPageDown", "Review with PageUp and PageDown"))
         flush()
         return true
     end
@@ -7534,16 +7528,16 @@ function M.modTick(widget)
     M.modKey = key
 
     if first then
-        local head = { (st.tab == "Installed") and T"Installed" or T"Browse" }
-        if st.count > 0 then head[#head + 1] = M.plural(st.count, "mod") end
+        local head = { (st.tab == "Installed") and T("h22d04d59g92cdg4f7ag8185g50d6e34d2e3a", "Installed") or T("h355d15dag71c4g4c86g941bg0cc9388a89d2", "Browse") }
+        if st.count > 0 then head[#head + 1] = M.plural(st.count, "Mod", "mod") end
         -- And how many of them are switched on, which on this tab is the question the screen is
         -- open for. Said only when it is not all of them: "8 модов, включено 8" spends a phrase
         -- to say nothing, while "8 модов, включено 6" is the whole reason to start stepping.
         if st.tab == "Installed" and st.enabled ~= nil and st.count > 0
            and st.enabled < st.count then
-            head[#head + 1] = string.format(T"%d on", st.enabled)
+            head[#head + 1] = F("DOn", "%d on", st.enabled)
         end
-        if st.pages ~= nil and st.pages > 1 then head[#head + 1] = M.plural(st.pages, "page") end
+        if st.pages ~= nil and st.pages > 1 then head[#head + 1] = M.plural(st.pages, "Page", "page") end
         pend(table.concat(head, ", "))
         -- Before the list and not after it: without an account the browser is something to
         -- read and not something to install from, and finding that out at the end of a
@@ -7556,7 +7550,7 @@ function M.modTick(widget)
     if rec ~= nil then pend(M.modLine(rec, st.index, st.count, st.tab)) end
     if first then
         local prompts = M.modPrompts(widget.node)
-        if #prompts > 0 then pend(T"Actions: " .. table.concat(prompts, ", ")) end
+        if #prompts > 0 then pend(T("Actions12ca9c20", "Actions: ") .. table.concat(prompts, ", ")) end
     end
     flush()
     return true
@@ -7758,7 +7752,7 @@ M.formSaidTyping = nil
 -- cannot hold, the sign-up address wants an address, the split-stack box wants a number.
 -- Hearing that before typing is the difference between one attempt and three.
 local FIELD_MASK = {
-    Filename = T"file name", Email = T"email address", Integer = T"number",
+    Filename = T("FileName", "file name"), Email = T("EmailAddress", "email address"), Integer = T("Number", "number"),
 }
 
 --- The placeholder a box shows while it is empty, which is the game's own words for what it
@@ -7850,29 +7844,29 @@ function M.fieldValue(f, node)
     local parts = {}
     if f.kind == "password" then
         -- Whether, never what. A screen reader speaks aloud, often into a room.
-        parts[#parts + 1] = T"password box"
-        parts[#parts + 1] = f.empty and T"empty" or T"filled in"
+        parts[#parts + 1] = T("PasswordBox", "password box")
+        parts[#parts + 1] = f.empty and T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") or T("FilledIn", "filled in")
         return parts
     end
     if f.kind == "check" or f.kind == "radio" then
-        parts[#parts + 1] = T"checkbox"
-        parts[#parts + 1] = (f.checked == true) and T"on" or T"off"
+        parts[#parts + 1] = T("Checkbox", "checkbox")
+        parts[#parts + 1] = (f.checked == true) and T("On", "on") or T("Off", "off")
         return parts
     end
 
-    parts[#parts + 1] = T"text box"
+    parts[#parts + 1] = T("TextBox", "text box")
     if f.empty then
         -- What the box is asking for, when it is empty and the game has said. Better than
         -- "empty" alone, which answers a question nobody asked.
         local hint = (node ~= nil) and fieldHint(node, nil) or nil
-        parts[#parts + 1] = (hint ~= nil) and (T"empty, " .. hint) or T"empty"
+        parts[#parts + 1] = (hint ~= nil) and (T("Empty00ad24a7", "empty, ") .. hint) or T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
     else
         parts[#parts + 1] = f.trimmed
     end
     -- A box that cannot be typed into at all. The origin characters are the case: their name
     -- is fixed, and a player pressing A at it and hearing nothing has no way to know whether
     -- the game refused or the layer went quiet.
-    if not f.enabled or f.readOnly then parts[#parts + 1] = T"cannot be changed" end
+    if not f.enabled or f.readOnly then parts[#parts + 1] = T("CannotBeChanged", "cannot be changed") end
     return parts
 end
 
@@ -7899,7 +7893,7 @@ function M.fieldLine(widgetNode, focused, fp, screen)
     if #names > 1 then
         for i = 1, #names do
             if names[i] == f.name then
-                parts[#parts + 1] = i .. T" of " .. #names
+                parts[#parts + 1] = i .. T("Of", " of ") .. #names
                 break
             end
         end
@@ -7911,12 +7905,12 @@ function M.fieldLine(widgetNode, focused, fp, screen)
     if (f.kind == "text" or f.kind == "password") and M.formSaidTyping ~= screen
        and f.enabled and not f.readOnly then
         M.formSaidTyping = screen
-        local how = T"type with the keyboard"
+        local how = T("TypeWithTheKeyboard", "type with the keyboard")
         if f.mask ~= nil and FIELD_MASK[f.mask] ~= nil then
             how = how .. ", " .. FIELD_MASK[f.mask]
         end
         if f.maxLength ~= nil then
-            how = how .. ", " .. M.plural(f.maxLength, "character") .. T" at most"
+            how = how .. ", " .. M.plural(f.maxLength, "Character", "character") .. T("AtMost", " at most")
         end
         parts[#parts + 1] = how
     end
@@ -7966,7 +7960,7 @@ end
 
 --- What changed between two states of a field, as a sentence.
 function M.editEcho(was, now)
-    if now == "" then return T"empty" end
+    if now == "" then return T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
 
     local head, n = 0, math.min(#was, #now)
     while head < n and was:byte(head + 1) == now:byte(head + 1) do head = head + 1 end
@@ -7985,7 +7979,7 @@ function M.editEcho(was, now)
     local gone  = was:sub(head + 1, #was - tail)
 
     if gone == "" and added ~= "" then return added end
-    if added == "" and gone ~= "" then return T"deleted " .. gone end
+    if added == "" and gone ~= "" then return T("Deleted", "deleted ") .. gone end
     -- Both, which is a replacement - a selection typed over, or a paste. Neither half alone
     -- is the truth, so the field is read as it now stands.
     return now
@@ -8003,17 +7997,17 @@ end
 --- keyboard with umlauts on the home row a byte offset would name the wrong letter within
 --- three keystrokes.
 function M.caretEcho(text, caret, was)
-    if type(text) ~= "string" or text == "" then return T"empty" end
+    if type(text) ~= "string" or text == "" then return T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
     local n = tonumber(soft(function() return utf8.len(text) end))
     if n == nil then return text end
-    if caret >= n then return T"end" end
+    if caret >= n then return T("End", "end") end
     if caret <= 0 and was ~= nil and was > caret then
         -- Arriving at the very front is worth saying as well as reading the first character:
         -- "start, f" answers "have I gone as far as I can" in the same breath.
         local first = soft(function()
             return text:sub(utf8.offset(text, 1), (utf8.offset(text, 2) or 0) - 1)
         end)
-        return (first ~= nil) and (T"start" .. ", " .. first) or T"start"
+        return (first ~= nil) and (T("Start", "start") .. ", " .. first) or T("Start", "start")
     end
     local ch = soft(function()
         local from = utf8.offset(text, caret + 1)
@@ -8021,8 +8015,8 @@ function M.caretEcho(text, caret, was)
         if from == nil then return nil end
         return text:sub(from, (to ~= nil) and (to - 1) or #text)
     end)
-    if ch == nil or ch == "" then return T"end" end
-    if ch == " " then return T"space" end
+    if ch == nil or ch == "" then return T("End", "end") end
+    if ch == " " then return T("h726872abg0af9g4529g8393gb28f8a0cc818", "space") end
     return ch
 end
 
@@ -8296,8 +8290,8 @@ end
 -- What a control is, said out loud. Larian's class names carry the role, so the type comes
 -- for free from ToString() - and for the ones that hold a value, the value is a property.
 local KIND = {
-    LSComboBox = T"list", LSCheckBox = T"checkbox", LSRadioButton = T"radio button",
-    LSSlider = T"slider", LSTextBox = T"text box", LSListBoxItem = nil,
+    LSComboBox = T("List", "list"), LSCheckBox = T("Checkbox", "checkbox"), LSRadioButton = T("RadioButton", "radio button"),
+    LSSlider = T("Slider", "slider"), LSTextBox = T("TextBox", "text box"), LSListBoxItem = nil,
     LSButton = nil, LSMenuButton = nil,
 }
 
@@ -8327,8 +8321,8 @@ local function expanderText(o, p)
         local qcls = select(1, A.splitToString(A.realType(q)))
         if qcls:find("Expander", 1, true) then
             local qp = props(q)
-            local name = titleUnder(q) or T"Playthrough"
-            local state = (qp.IsExpanded == true) and T"expanded" or T"collapsed"
+            local name = titleUnder(q) or T("Playthrough", "Playthrough")
+            local state = (qp.IsExpanded == true) and T("Expanded", "expanded") or T("Collapsed", "collapsed")
 
             -- The same control, a different thing entirely. A party member's bag on the
             -- character panel is an Expander with an ExpanderButton header, exactly like a
@@ -8336,7 +8330,7 @@ local function expanderText(o, p)
             -- «Гейл, группа сохранений, развёрнуто, 1 из 3». Here the second half of the line
             -- is not what kind of control this is but what the bag holds and what it weighs.
             if M.CHARACTER_PANELS[str(M.lastScreen)] then
-                local parts = { name, T"inventory", state }
+                local parts = { name, T("h283ce3cbg6733g4d4fgb15ag88eaac9d99fa", "inventory"), state }
                 local rec = dataBehind(o)
                 local who = (type(rec) == "table") and M.characterLine(rec) or nil
                 if who ~= nil then parts[#parts + 1] = who end
@@ -8366,9 +8360,9 @@ local function expanderText(o, p)
                     n = n + 1
                     if tostring(ch[k]) == tostring(holder) then idx = n end
                 end
-                if idx ~= nil and n > 1 then where = ", " .. idx .. T" of " .. n end
+                if idx ~= nil and n > 1 then where = ", " .. idx .. T("Of", " of ") .. n end
             end
-            return name .. T", save group, " .. state .. where
+            return name .. T("SaveGroup", ", save group, ") .. state .. where
         end
     end
     return nil
@@ -8405,7 +8399,7 @@ local function focusText(o)
 
     local word = kindOf(cls)
     local value = nil
-    if p.IsChecked ~= nil then value = (p.IsChecked == true) and T"on" or T"off"
+    if p.IsChecked ~= nil then value = (p.IsChecked == true) and T("On", "on") or T("Off", "off")
     elseif type(p.Value) == "number" then value = tostring(math.floor(p.Value + 0.5)) end
 
     local out = {}
@@ -8774,7 +8768,7 @@ function M.holdPad(on)
                tostring(im ~= nil and padDevices(im) or nil))
         end
     end
-    say(M.padHold and T"Holding the controller" or T"Not holding the controller")
+    say(M.padHold and T("HoldingTheController", "Holding the controller") or T("NotHoldingTheController", "Not holding the controller"))
     return M.padHold, M.padWrites, M.padDeviceId
 end
 
@@ -8794,7 +8788,7 @@ local function watchMode()
         if not M.uiEverUp and not M.uiAlarmed and M.uiMisses >= M.UI_ALARM then
             M.uiAlarmed = true
             _P("[pad] controller interface never came up")
-            say(T"The controller interface is not on. Plug in a controller and press a button on it; the input mode can stay on Auto", false)
+            say(T("ControllerInterfaceRequired", "The controller interface is not on. Plug in a controller and press a button on it; the input mode can stay on Auto"), false)
         end
         if M.uiMisses < M.UI_GRACE then return end
     end
@@ -8847,7 +8841,7 @@ local function watchMode()
                                       reasserts = M.mixedReasserts, padPresent = pad ~= nil,
                                       everUp = M.uiEverUp == true }
         A.write("inputmode", M.lossLog)
-        say(T"Controller interface off", false)
+        say(T("ControllerInterfaceOff", "Controller interface off"), false)
     else
         _P("[pad] controller screens up (ControllerMode " .. tostring(M.lastMode) .. ")")
         -- The record of the fall gains its other half: how long the interface stayed down.
@@ -8860,7 +8854,7 @@ local function watchMode()
                 A.write("inputmode", M.lossLog)
             end
         end
-        say(T"Controller interface", false)
+        say(T("ControllerInterface", "Controller interface"), false)
     end
 end
 
@@ -9030,10 +9024,10 @@ local function readerTick()
     if saving ~= nil and saving ~= M.saving then
         if saving then
             M.saving = true
-            say(T"Saving", false)
+            say(T("Saving", "Saving"), false)
         elseif M.saving == true then
             M.saving = false
-            say(T"Saved", false)
+            say(T("Saved", "Saved"), false)
         end
     end
 
@@ -9243,10 +9237,10 @@ local function readerTick()
                #a.texts .. " strings, no focus, " .. math.floor(M.cost / 1000) .. " ms)")
             -- No focus to follow here. Say the title, and the once-per-session reminder that
             -- the review cursor is how such a screen gets read at all.
-            pend(screenTitle(a) .. ", " .. M.plural(#M.lines, "line"))
+            pend(screenTitle(a) .. ", " .. M.plural(#M.lines, "Line", "line"))
             if not M.hintGiven then
                 M.hintGiven = true
-                pend(T"Review with PageUp and PageDown")
+                pend(T("ReviewWithPageUpAndPageDown", "Review with PageUp and PageDown"))
             end
             -- A save screen names where its cursor already is, in the same breath as the
             -- screen: arriving on it and hearing only "Загрузить игру" is arriving nowhere.
@@ -9374,7 +9368,7 @@ local function readerTick()
         end
         text = readRow(focused)
         if text ~= nil and M.listCount and M.listCount > 1 then
-            text = text .. ", " .. (alt + 1) .. T" of " .. M.listCount
+            text = text .. ", " .. (alt + 1) .. T("Of", " of ") .. M.listCount
         end
     elseif M.tabDirty or widget.name ~= M.tabScreen or M.ticks % 120 == 0 then
         -- The same question for a screen whose focus is not a list row. Character creation is
@@ -9389,7 +9383,7 @@ local function readerTick()
         local t = M.tabState(widget.node, marks)
         if t ~= nil and t.name ~= M.tab then
             M.tab = t.name
-            pend(t.name .. ", " .. t.index .. T" of " .. t.count)
+            pend(t.name .. ", " .. t.index .. T("Of", " of ") .. t.count)
             -- The column under the tab is a different one now, so its first control has to
             -- be said again even if it happens to read the same as the last tab's.
             M.lastFocus, M.lastProse = nil, nil
@@ -9412,7 +9406,7 @@ local function readerTick()
         local pct = sliderPercent(dataBehind(focused))
         if pct ~= nil then
             local caption = A.collectText(focused, 60, 8)[1]
-            local value = tostring(pct) .. T" percent"
+            local value = tostring(pct) .. T("Percent", " percent")
             if caption ~= nil and caption ~= M.saidCaption then
                 text = caption .. ", " .. value
             else
@@ -9471,7 +9465,7 @@ local function readerTick()
             -- The position as well, because a carousel gives no other sense of how far along
             -- it is and "Stimme 4" alone does not say whether there are five or fifty.
             if cidx ~= nil and ccount ~= nil and ccount > 1 then
-                text = text .. ", " .. (cidx + 1) .. T" of " .. ccount
+                text = text .. ", " .. (cidx + 1) .. T("Of", " of ") .. ccount
             end
             dedup = text
         end
@@ -9690,7 +9684,7 @@ function M.readerStart(quiet)
     -- means the same thing; two lines at startup only meant the first was cut off by the
     -- second, and both landed on the loading screen's tip. Started by hand from the console it
     -- still answers, because then it is the answer to a question somebody just asked.
-    if quiet ~= true then say(T"Screen reading on") end
+    if quiet ~= true then say(T("ScreenReadingOn", "Screen reading on")) end
     return true
 end
 
@@ -9713,7 +9707,7 @@ local SELECT_HINTS = { "focus", "select", "highlight", "current", "active", "che
 --- Everything the active screen marks as selected, whatever it calls it.
 function M.probeSelection(tag)
     local a = M.active(60, 2000)
-    if a == nil then _P("[pad] probeSelection: no active screen") say(T"Nothing to capture") return nil end
+    if a == nil then _P("[pad] probeSelection: no active screen") say(T("NothingToCapture", "Nothing to capture")) return nil end
 
     local hits = {}
     walkFrom(a.node, function(o, depth, i)
@@ -9741,7 +9735,7 @@ function M.probeSelection(tag)
     A.write("selection_" .. tostring(a.name) .. "_" .. #M.probes,
             { screen = a.name, tag = tag, index = #M.probes, count = #hits, hits = hits,
               texts = a.texts })
-    say(T"Captured, " .. #hits .. T" marks")
+    say(T("Captured", "Captured, ") .. #hits .. T("Marks", " marks"))
     return hits
 end
 

@@ -36,9 +36,9 @@ function M.new(host)
                 walk(o, function(child)
                     if read(child, "Name") == "characterName" and class(child):find("TextBox", 1, true) then
                         local valid = read(read(model, "Validity"), "Name") ~= false
-                        add("name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("Character name"),
+                        add("name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("hfc928d2ega3a9g420egbeb5g0b20ab704959", "Character name"),
                             { control = child }, { value = read(child, "Text"), nativeEdit = true, stop = "choices",
-                                reason = not valid and host.translate("Invalid name") or nil })
+                                reason = not valid and host.translate("InvalidName", "Invalid name") or nil })
                         return true
                     end
                     if class(child) == "TextBlock" then
@@ -69,11 +69,11 @@ function M.new(host)
         for _, e in ipairs(actions) do ordered[#ordered + 1] = e end
         local key = "CharacterCreation/" .. step
         return { key = key, context = key .. ":" .. tostring(root) .. ":" .. tostring(model), entries = ordered,
-            title = host.translate("Character creation"), initialKey = bindings.name and "name" or (ordered[1] and ordered[1].key),
+            title = host.translate("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation"), initialKey = bindings.name and "name" or (ordered[1] and ordered[1].key),
             back = bindings["button/CancelReady"] and "button/CancelReady"
                 or bindings["button/namingToGameplay"] and "button/namingToGameplay" or nil,
-            stopTitles = { choices = host.translate("Character name"), description = host.translate("Description"),
-                actions = host.translate("Actions") } }, bindings
+            stopTitles = { choices = host.translate("hfc928d2ega3a9g420egbeb5g0b20ab704959", "Character name"), description = host.translate("Description", "Description"),
+                actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") } }, bindings
     end
     return { inspect = inspect }
 end

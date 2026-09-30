@@ -79,7 +79,7 @@ function Ext.Graph.SetControlValue(control, property, value)
 end
 function Host.time() return now end
 function Host.speak(line) spoken[#spoken + 1] = line end
-function Host.translate(s) return s end
+function Host.translate(key, fallback) return fallback or key end
 function Host.log(s) errors[#errors + 1] = s end
 function Host.trace() end
 function Host.publish(context, keys) published = { context = context, keys = keys }; return true end

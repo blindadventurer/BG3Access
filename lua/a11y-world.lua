@@ -46,10 +46,12 @@ function M.new(host,keys,audio)
     n.bindings,n.keymap=keys.build(n.config.bindings)
     if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
     n.audio=audio.new(host)
-    local function T(text) return host.translate(text) end
+    local function T(key, fallback) return host.translate(key, fallback) end
+    local function E(value) return T("World" .. value, value) end
+    local function F(key, fallback, ...) return host.format(key, fallback, ...) end
     local function speak(text,interrupt) if text and text~="" then host.speak(text,interrupt~=false) end end
     local function length(value)
-        return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,T(n.config.units))
+        return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,E(n.config.units))
     end
     local function spatial(point,reference)
         reference=reference or n.cursor
@@ -57,9 +59,9 @@ function M.new(host,keys,audio)
         local yaw=(math.atan(dx,dz)*180/math.pi)%360
         local names={"north","northeast","east","southeast","south","southwest","west","northwest"}
         local horizontal=math.sqrt(dx*dx+dz*dz)
-        local bearing=horizontal<0.1 and T("here") or T(names[math.floor((yaw+22.5)/45)%8+1])
+        local bearing=horizontal<0.1 and T("Here", "here") or E(names[math.floor((yaw+22.5)/45)%8+1])
         local dy=point[2]-reference[2]
-        local vertical=math.abs(dy)>0.8 and (", "..T(dy>0 and "above" or "below").." "..length(math.abs(dy))) or ""
+        local vertical=math.abs(dy)>0.8 and (", "..(dy>0 and T("Above", "above") or T("Below", "below")).." "..length(math.abs(dy))) or ""
         return bearing..", "..length(horizontal)..vertical
     end
     local function selected()
@@ -88,18 +90,18 @@ function M.new(host,keys,audio)
         rebuild()
     end
     local function describe(item,index,count)
-        if not item then speak(T("Nothing selected")); return end
-        local text=item.name..", "..T(item.kind)..", "..spatial(item.position)
-        if item.health then text=text..", "..T("health").." "..item.health end
-        if index then text=text..", "..index..T(" of ")..count end
+        if not item then speak(T("NothingSelected", "Nothing selected")); return end
+        local text=item.name..", "..E(item.kind)..", "..spatial(item.position)
+        if item.health then text=text..", "..T("Health", "health").." "..item.health end
+        if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(text); n.audio.review(item,n)
     end
     local function browse(dir,group)
         refresh(host.time(),true)
-        if not n.scanAvailable then speak(T("World visibility unavailable")); return end
+        if not n.scanAvailable then speak(T("WorldVisibilityUnavailable", "World visibility unavailable")); return end
         local list=n.view
         if group then list={}; for _,item in ipairs(n.items) do if itemMatches(item,group) then list[#list+1]=item end end end
-        if #list==0 then speak(T("No objects in this category")); return end
+        if #list==0 then speak(T("NoObjectsInThisCategory", "No objects in this category")); return end
         local index
         for i,item in ipairs(list) do if item.id==n.selected then index=i; break end end
         index=index and ((index-1+dir)%#list+1) or (dir>0 and 1 or #list)
@@ -128,20 +130,20 @@ function M.new(host,keys,audio)
     end
     local function walk()
         local ground=surface(n.cursor,0.4)
-        if not ground then speak(T("Unexplored or blocked")); return end
+        if not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
         local route=host.path(n.actor.position,ground,n.actor.entity)
-        if not route or not route.reached then speak(T("No path to cursor")); return end
+        if not route or not route.reached then speak(T("NoPathToCursor", "No path to cursor")); return end
         local ok,reason=host.act(n.actor,ground,nil,true)
-        speak(ok and T("Moving") or T(reason or "Movement unavailable"))
+        speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable")))
         release()
     end
     local function interact(item)
-        if not item then speak(T("Nothing under the cursor")); return end
+        if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
         -- Resolve the entity, visibility and position again immediately before acting.
         local fresh=host.resolve(item.id,n.actor)
-        if not fresh or fresh.visible~=true then speak(T("Target no longer available")); return end
+        if not fresh or fresh.visible~=true then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
         local ok,reason=host.act(n.actor,fresh.position,fresh.entity,false)
-        speak(ok and (fresh.entity and T("Interacting with ")..fresh.name or T("Action at cursor")) or T(reason or "Interaction unavailable"))
+        speak(ok and (fresh.entity and F("InteractingWithTarget", "Interacting with %s", fresh.name) or T("ActionAtCursor", "Action at cursor")) or (reason or T("InteractionUnavailable", "Interaction unavailable")))
         release()
     end
     local rows={
@@ -171,10 +173,10 @@ function M.new(host,keys,audio)
             local labels={}; for _,chord in ipairs(row.binding.chords) do labels[#labels+1]=keys.label(chord) end
             value=table.concat(labels,", ")
         elseif row.key then
-            local v=n.config[row.key]; value=type(v)=="boolean" and T(v and "on" or "off")
-                or type(v)=="number" and string.format("%.2f",v) or T(v)
+            local v=n.config[row.key]; value=type(v)=="boolean" and (v and T("On", "on") or T("Off", "off"))
+                or type(v)=="number" and string.format("%.2f",v) or E(v)
         end
-        speak(T(row.label)..(value~="" and ", "..value or "")..", "..n.menu.index..T(" of ")..#list)
+        speak(T(row.binding and ("WorldBinding" .. row.binding.id) or ("WorldSetting" .. (row.key or "reset")), row.label)..(value~="" and ", "..value or "")..", "..F("PositionOf", "%s of %s", n.menu.index, #list))
     end
     local function menuKey(chord,repeated)
         local key=chord%512; local list=menuRows(); local row=list[n.menu.index]
@@ -185,20 +187,20 @@ function M.new(host,keys,audio)
             local override={}; for id,v in pairs(n.config.bindings) do override[id]=v end
             override[n.menu.capture]={chord}
             local bindings,map=keys.build(override)
-            if not bindings then speak(T("Conflicting or invalid key binding")); return end
+            if not bindings then speak(T("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding")); return end
             n.config.bindings=override; n.bindings,n.keymap=bindings,map
             n.menu.capture=nil; release(); save(); menuSpeak(); return
         end
-        if key==keys.scan.ESCAPE then n.menu=nil; release(); speak(T("Navigation settings closed")); return end
+        if key==keys.scan.ESCAPE then n.menu=nil; release(); speak(T("NavigationSettingsClosed", "Navigation settings closed")); return end
         if repeated and (key==keys.scan.RETURN or key==keys.scan.KP_ENTER or key==keys.scan.SPACE) then return end
         if key==keys.scan.UP or key==keys.scan.DOWN then
             n.menu.index=(n.menu.index-1+(key==keys.scan.UP and -1 or 1))%#list+1; menuSpeak()
         elseif key==keys.scan.HOME or key==keys.scan.END then
             n.menu.index=key==keys.scan.HOME and 1 or #list; menuSpeak()
         elseif key==keys.scan.SPACE then
-            speak(T(row.binding and "Press Enter, then the new key or chord. Escape cancels." or "Use Left and Right to change this setting. Escape closes settings."))
+            speak((row.binding and T("PressEnterThenTheNewKeyOrChordEscapeCancels", "Press Enter, then the new key or chord. Escape cancels.") or T("UseLeftAndRightToChangeThisSettingEscapeClosesSettings", "Use Left and Right to change this setting. Escape closes settings.")))
         elseif (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated and row.binding then
-            n.menu.capture=row.binding.id; release(); speak(T("Press the new key or chord. Escape cancels."))
+            n.menu.capture=row.binding.id; release(); speak(T("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."))
         elseif (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated and row.reset then
             for k,v in pairs(defaults) do n.config[k]=v end
             n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()); n.overlay=n.config.primary; save(); release(); menuSpeak()
@@ -214,22 +216,22 @@ function M.new(host,keys,audio)
         end
     end
     function n.action(id)
-        if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak(T(n.enabled and "Navigation focus on" or "Navigation focus off")); return end
+        if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak((n.enabled and T("NavigationFocusOn", "Navigation focus on") or T("NavigationFocusOff", "Navigation focus off"))); return end
         if not n.enabled then return end
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
         if id=="next" or id=="previous" then browse(id=="next" and 1 or -1)
         elseif id=="categoryNext" or id=="categoryPrevious" then
             n.category=(n.category-1+(id=="categoryNext" and 1 or -1))%#categories+1
-            n.subcategory=1; n.selected=nil; rebuild(); speak(T(categories[n.category].label)); browse(1)
+            n.subcategory=1; n.selected=nil; rebuild(); speak(T("WorldCategory" .. categories[n.category].id, categories[n.category].label)); browse(1)
         elseif id=="subcategoryNext" or id=="subcategoryPrevious" then
             local subs=categories[n.category].subs
             n.subcategory=(n.subcategory-1+(id=="subcategoryNext" and 1 or -1))%#subs+1
-            n.selected=nil; rebuild(); speak(T(subs[n.subcategory])); browse(1)
-        elseif id=="recenter" then recenter(); speak(T("Cursor at character")..", "..spatial(n.cursor,n.actor.position))
-        elseif id=="position" then speak(T("Cursor")..", "..spatial(n.cursor,n.actor.position))
+            n.selected=nil; rebuild(); speak(E(subs[n.subcategory])); browse(1)
+        elseif id=="recenter" then recenter(); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
+        elseif id=="position" then speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position))
         elseif id=="partyPosition" then speak(n.actor.name..", "..spatial(n.actor.position))
         elseif id=="reviewToCursor" then
-            local item=selected(); if item then n.cursor=copy(item.position); n.audio.lastHeight=nil; speak(T("Cursor on ")..item.name) else speak(T("Nothing selected")) end
+            local item=selected(); if item then n.cursor=copy(item.position); n.audio.lastHeight=nil; speak(F("CursorOnTarget", "Cursor on %s", item.name)) else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
         elseif id=="interactCursor" then
@@ -238,16 +240,16 @@ function M.new(host,keys,audio)
             if item then interact(item)
             else
                 local ground=surface(n.cursor,0.4)
-                if not ground then speak(T("Unexplored or blocked")); return end
+                if not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
                 local ok,reason=host.act(n.actor,ground,nil,false)
-                speak(T(ok and "Action at cursor" or reason or "Interaction unavailable")); release()
+                speak((ok and T("ActionAtCursor", "Action at cursor") or reason or T("InteractionUnavailable", "Interaction unavailable"))); release()
             end
-        elseif id=="where" or id=="describePlace" then speak(host.place(n.cursor,n.actor) or T("Location unknown"))
+        elseif id=="where" or id=="describePlace" then speak(host.place(n.cursor,n.actor) or T("LocationUnknown", "Location unknown"))
         elseif id=="describe" then
-            local item=selected(); speak(item and host.description(item) or T("Nothing selected"))
+            local item=selected(); speak(item and host.description(item) or T("NothingSelected", "Nothing selected"))
         elseif id=="inspectReview" or id=="inspectCursor" then
             local item=id=="inspectReview" and selected() or cursorItem()
-            if not item or not host.inspect(item) then speak(T("Inspection unavailable")) end
+            if not item or not host.inspect(item) then speak(T("InspectionUnavailable", "Inspection unavailable")) end
             release()
         elseif id=="upFloor" or id=="downFloor" then
             local dir=id=="upFloor" and 1 or -1; local best
@@ -257,19 +259,19 @@ function M.new(host,keys,audio)
                     if sample then best=sample[2] end
                 end
             end
-            if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; speak(T(dir>0 and "Surface above" or "Surface below")..", "..spatial(n.cursor,n.actor.position))
-            else speak(T(dir>0 and "No walkable surface above" or "No walkable surface below")) end
-        elseif id=="ping" then local item=selected(); if item then n.audio.review(item,n) else speak(T("Nothing selected")) end
+            if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; speak((dir>0 and T("SurfaceAbove", "Surface above") or T("SurfaceBelow", "Surface below"))..", "..spatial(n.cursor,n.actor.position))
+            else speak((dir>0 and T("NoWalkableSurfaceAbove", "No walkable surface above") or T("NoWalkableSurfaceBelow", "No walkable surface below"))) end
+        elseif id=="ping" then local item=selected(); if item then n.audio.review(item,n) else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="overlay" then
             n.overlay=n.overlay=="continuous" and "steps" or n.overlay=="steps" and "off" or "continuous"
-            n.audio.stop(); speak(T("Navigation overlay")..", "..T(n.overlay))
+            n.audio.stop(); speak(T("NavigationOverlay", "Navigation overlay")..", "..E(n.overlay))
         elseif id=="wallMode" or id=="sonarMode" then
             local key=id=="wallMode" and "walls" or "sonar"
             n.config[key]=n.config[key]=="off" and "moving" or n.config[key]=="moving" and "continuous" or "off"
-            save(); speak(T(id=="wallMode" and "Wall tones" or "Sonar")..", "..T(n.config[key]))
+            save(); speak((id=="wallMode" and T("WallTones", "Wall tones") or T("Sonar", "Sonar"))..", "..E(n.config[key]))
         elseif id=="turnStepLeft" or id=="turnStepRight" then
             n.facing=((math.floor(n.facing/45)+(id=="turnStepLeft" and -1 or 1))*45)%360
-            speak(T("Facing").." "..spatial({n.cursor[1]+math.sin(n.facing*math.pi/180),n.cursor[2],n.cursor[3]+math.cos(n.facing*math.pi/180)}))
+            speak(T("Facing", "Facing").." "..spatial({n.cursor[1]+math.sin(n.facing*math.pi/180),n.cursor[2],n.cursor[3]+math.cos(n.facing*math.pi/180)}))
         else
             local previous=id:match("^(.-)Previous$")
             local group=previous or id
@@ -313,7 +315,7 @@ function M.new(host,keys,audio)
         end
         if stepped then
             refresh(now,true); local item=cursorItem()
-            speak(item and item.name or T(surface(n.cursor,0.4) and "Walkable" or "Unexplored or blocked"))
+            speak(item and item.name or (surface(n.cursor,0.4) and T("Walkable", "Walkable") or T("UnexploredOrBlocked", "Unexplored or blocked")))
         end
         return not same(from,n.cursor)
     end
@@ -366,8 +368,8 @@ function M.new(host,keys,audio)
                 local item=cursorItem(); if item then describe(item) end
                 if n.actor.combat then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
-                    speak(route and route.reached and (T("Path length")..", "..length(route.cost)
-                        ..(n.actor.movement and ", "..T("Remaining movement")..", "..length(n.actor.movement) or "")) or T("No path to cursor"))
+                    speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
+                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"))
                 end
             end
             n.wasMoving=moved; n.audio.tick(n,now,moved)

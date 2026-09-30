@@ -37,7 +37,9 @@ builds that still use the PowerShell companion.
 Installation always copies all Lua modules as loose files to
 `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Script Extender\A11y`.
 The bootstrap loads these first. Use `just push` to update Lua and reload the layer
-while the game is running; native DLL or bootstrap changes require a restart.
+while the game is running. Native DLL, bootstrap, or localization-resource changes
+require a closed-game installation and restart. `just push` refuses when the native
+localization resources differ from the last installation.
 
 Loading tips and the splash-screen key prompt have a passive speech reader.
 The game handles the key that opens Main Menu. Generic controller UI reading is
@@ -107,17 +109,31 @@ The rest of this file is about the source.
 
 ## Languages
 
-Every sentence the layer speaks is written in English in the source, inside `T"..."`, and
-translated on the way out by `lua/a11y-lang.lua`. The language is the game's own
-(`GlobalSwitches.Language`), overridable by a two-letter code in
-`<Script Extender>/A11y/lang.txt`. A string with no translation is said in English, so a
-half-finished language is a layer that speaks a mixture rather than one that goes quiet.
+BG3 loads the layer's English and Russian translations into its native localization
+repository from `BG3Access/Mods/BG3Access/Localization/<Language>/bg3access.xml`.
+Lua requests stable handles, for example `T("NoTooltip", "No tooltip")` resolves
+`BG3AccessNoTooltip` through `Ext.Loca.GetTranslatedString`. The second argument is
+an English fallback for unavailable resources. BG3 selects the language; the former
+Lua translation dictionaries, `Lang.set`, and `A11y/lang.txt` override are retired.
 
 | Path | What it is |
 | --- | --- |
-| `lua/a11y-lang.lua` | The mechanism: which language, plural rules, and the game's own strings the layer has to recognise |
-| `lua/a11y-ru.lua` | English → Russian. Adding a language means copying this file |
-| `tools/check-lang.ps1` | What has drifted: English with no translation, translations for English that is gone, format strings whose placeholders no longer match |
+| `BG3Access/Mods/BG3Access/Localization/` | Native English/Russian resources; add another supported language directory here |
+| `lua/a11y-lang.lua` | Native lookup, numbered argument substitution, grammatical form selection, and game-caption recognition |
+| `tools/check-lang.ps1` | Handle coverage, duplicate/empty entries, count forms, and matching numbered arguments |
+
+Keep existing handles when editing wording. Formatted sentences use `[1]`, `[2]`,
+and so on, allowing translators to reorder arguments. `F("MessageId", "%s ... %d",
+name, count)` formats each argument before substituting it into the native text.
+Count sentences also live in XML; Lua selects the appropriate grammatical form.
+Game-owned names and labels use their original game handles or rendered localized
+UI text, including the game's argument substitutions.
+
+The pak includes these resources. The first-launch GustavX graft installs only
+the mod's `Localization/<Language>/BG3Access.xml` beside its ScriptExtender folder,
+so the already-loaded host module supplies both Lua and native strings. Switching
+to the pak removes those exact graft localization files. Localization updates need
+module loading or a restart; a Lua-only `just push` cannot refresh them.
 
 `a11y-lang.lua` also holds the handles for the strings the layer matches **against** the game —
 the options row that carries the control scheme, the buttons under a dialogue box, the camp

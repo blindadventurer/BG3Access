@@ -1,0 +1,701 @@
+<?xml version='1.0' encoding='utf-8'?>
+<contentList>
+  <content contentuid="BG3AccessAChoiceIsNeeded" version="1">нужно выбрать</content>
+  <content contentuid="BG3AccessAFeatCanBeChosen" version="1">Можно выбрать черту</content>
+  <content contentuid="BG3AccessAbilityBonuses" version="1">бонусы характеристик</content>
+  <content contentuid="BG3AccessAbilityPointsAvailable" version="1">Доступно очков характеристик, </content>
+  <content contentuid="BG3AccessAbilityScores" version="1">характеристики</content>
+  <content contentuid="BG3AccessAbove" version="1">выше</content>
+  <content contentuid="BG3AccessAccept" version="1">подтверждение</content>
+  <content contentuid="BG3AccessAccessibilityOn" version="1">Доступность включена</content>
+  <content contentuid="BG3AccessActionAtCursor" version="1">Действие под курсором</content>
+  <content contentuid="BG3AccessActions12ca9c20" version="1">Действия: </content>
+  <content contentuid="BG3AccessActionsEmpty" version="1">Действия, пусто</content>
+  <content contentuid="BG3AccessAgainst" version="1"> против </content>
+  <content contentuid="BG3AccessAhead" version="1">прямо</content>
+  <content contentuid="BG3AccessAllies" version="1">свои</content>
+  <content contentuid="BG3AccessAnd" version="1"> и </content>
+  <content contentuid="BG3AccessAndDMore" version="1"> и ещё [1]</content>
+  <content contentuid="BG3AccessAnnounceCharacterPosition" version="1">Позиция персонажа</content>
+  <content contentuid="BG3AccessAnnounceCursorPosition" version="1">Позиция курсора</content>
+  <content contentuid="BG3AccessAnotherPlayerHasTakenThisOrigin" version="1">Это происхождение уже занял другой игрок</content>
+  <content contentuid="BG3AccessArea" version="1">участок</content>
+  <content contentuid="BG3AccessArea7c4726d2" version="1">область </content>
+  <content contentuid="BG3AccessArmourClass" version="1">класс брони </content>
+  <content contentuid="BG3AccessArrived" version="1">Пришли: </content>
+  <content contentuid="BG3AccessArrowDown" version="1">стрелка вниз</content>
+  <content contentuid="BG3AccessArrowUp" version="1">стрелка вверх</content>
+  <content contentuid="BG3AccessAtMost" version="1"> максимум</content>
+  <content contentuid="BG3AccessBag" version="1">Сумка</content>
+  <content contentuid="BG3AccessBagaa0f5e30" version="1">Сумка: </content>
+  <content contentuid="BG3AccessBardicInspiration" version="1">вдохновение барда</content>
+  <content contentuid="BG3AccessBehind" version="1">назад</content>
+  <content contentuid="BG3AccessBelow" version="1">ниже</content>
+  <content contentuid="BG3AccessBonus" version="1">бонус </content>
+  <content contentuid="BG3AccessBook41f9695f" version="1">Книга: </content>
+  <content contentuid="BG3AccessBoots" version="1">сапоги</content>
+  <content contentuid="BG3AccessButtonA" version="1"> — кнопка A</content>
+  <content contentuid="BG3AccessCameraIsFarAway0fM" version="1">Камера далеко, [1] м</content>
+  <content contentuid="BG3AccessCampaign" version="1">Кампания </content>
+  <content contentuid="BG3AccessCanAddUpTo" version="1">можно добавить до </content>
+  <content contentuid="BG3AccessCanBeLowered" version="1">можно понизить</content>
+  <content contentuid="BG3AccessCanBeRaised" version="1">можно повысить</content>
+  <content contentuid="BG3AccessCancelled" version="1">Отменено</content>
+  <content contentuid="BG3AccessCannotBeChanged" version="1">изменить нельзя</content>
+  <content contentuid="BG3AccessCannotBeChosenHere" version="1">здесь не выбрать</content>
+  <content contentuid="BG3AccessCannotBeLoaded" version="1">нельзя загрузить</content>
+  <content contentuid="BG3AccessCannotBePicked" version="1">отмычкой не открыть</content>
+  <content contentuid="BG3AccessCantrip" version="1">заговор, </content>
+  <content contentuid="BG3AccessCantrips" version="1">Заговоры</content>
+  <content contentuid="BG3AccessCaptured" version="1">Снято, </content>
+  <content contentuid="BG3AccessChannelDivinity" version="1">божественный канал</content>
+  <content contentuid="BG3AccessChannelOath" version="1">канал клятвы</content>
+  <content contentuid="BG3AccessCharacterNotFound" version="1">Персонаж не найден</content>
+  <content contentuid="BG3AccessCharismaSavingThrow" version="1">спасбросок Харизмы</content>
+  <content contentuid="BG3AccessCheckbox" version="1">флажок</content>
+  <content contentuid="BG3AccessChest" version="1">нагрудник</content>
+  <content contentuid="BG3AccessChoices" version="1">Варианты</content>
+  <content contentuid="BG3AccessChosen" version="1">, выбрано</content>
+  <content contentuid="BG3AccessChosen473e51a9" version="1">выбрано </content>
+  <content contentuid="BG3AccessClassSkills" version="1">Навыки класса</content>
+  <content contentuid="BG3AccessCloseButtonA" version="1">. Закрыть — кнопка A</content>
+  <content contentuid="BG3AccessCloserBy0f" version="1">ближе на [1]</content>
+  <content contentuid="BG3AccessCollapsed" version="1">свёрнуто</content>
+  <content contentuid="BG3AccessCombat" version="1">Бой. </content>
+  <content contentuid="BG3AccessCombatOver" version="1">Бой окончен</content>
+  <content contentuid="BG3AccessConditions" version="1">Состояния: </content>
+  <content contentuid="BG3AccessConflictingOrInvalidKeyBinding" version="1">Недопустимое или занятое сочетание клавиш</content>
+  <content contentuid="BG3AccessConsole" version="1">пульт</content>
+  <content contentuid="BG3AccessConstitutionSavingThrow" version="1">спасбросок Телосложения</content>
+  <content contentuid="BG3AccessConsumable" version="1">расходник</content>
+  <content contentuid="BG3AccessContainers" version="1">контейнеры</content>
+  <content contentuid="BG3AccessContinuous" version="1">непрерывно</content>
+  <content contentuid="BG3AccessControllerInterface" version="1">Геймпадный интерфейс</content>
+  <content contentuid="BG3AccessControllerInterfaceOff" version="1">Геймпадный интерфейс выключен</content>
+  <content contentuid="BG3AccessCouldNotPress" version="1">, не удалось нажать</content>
+  <content contentuid="BG3AccessCouldNotStartWalking" version="1">Не получилось пойти</content>
+  <content contentuid="BG3AccessCouldNotWalkThere" version="1">Не получилось подойти</content>
+  <content contentuid="BG3AccessCountCampaignFew" version="1">[1] кампании</content>
+  <content contentuid="BG3AccessCountCampaignMany" version="1">[1] кампаний</content>
+  <content contentuid="BG3AccessCountCampaignOne" version="1">[1] кампания</content>
+  <content contentuid="BG3AccessCountCharacterFew" version="1">[1] символа</content>
+  <content contentuid="BG3AccessCountCharacterMany" version="1">[1] символов</content>
+  <content contentuid="BG3AccessCountCharacterOne" version="1">[1] символ</content>
+  <content contentuid="BG3AccessCountEntryFew" version="1">[1] пункта</content>
+  <content contentuid="BG3AccessCountEntryMany" version="1">[1] пунктов</content>
+  <content contentuid="BG3AccessCountEntryOne" version="1">[1] пункт</content>
+  <content contentuid="BG3AccessCountHourFew" version="1">[1] часа</content>
+  <content contentuid="BG3AccessCountHourMany" version="1">[1] часов</content>
+  <content contentuid="BG3AccessCountHourOne" version="1">[1] час</content>
+  <content contentuid="BG3AccessCountItemFew" version="1">[1] предмета</content>
+  <content contentuid="BG3AccessCountItemMany" version="1">[1] предметов</content>
+  <content contentuid="BG3AccessCountItemOne" version="1">[1] предмет</content>
+  <content contentuid="BG3AccessCountLineFew" version="1">[1] строки</content>
+  <content contentuid="BG3AccessCountLineMany" version="1">[1] строк</content>
+  <content contentuid="BG3AccessCountLineOne" version="1">[1] строка</content>
+  <content contentuid="BG3AccessCountMarkFew" version="1">[1] метки</content>
+  <content contentuid="BG3AccessCountMarkMany" version="1">[1] меток</content>
+  <content contentuid="BG3AccessCountMarkOne" version="1">[1] метка</content>
+  <content contentuid="BG3AccessCountMinuteFew" version="1">[1] минуты</content>
+  <content contentuid="BG3AccessCountMinuteMany" version="1">[1] минут</content>
+  <content contentuid="BG3AccessCountMinuteOne" version="1">[1] минута</content>
+  <content contentuid="BG3AccessCountModFew" version="1">[1] мода</content>
+  <content contentuid="BG3AccessCountModMany" version="1">[1] модов</content>
+  <content contentuid="BG3AccessCountModOne" version="1">[1] мод</content>
+  <content contentuid="BG3AccessCountObjectFew" version="1">[1] объекта</content>
+  <content contentuid="BG3AccessCountObjectMany" version="1">[1] объектов</content>
+  <content contentuid="BG3AccessCountObjectOne" version="1">[1] объект</content>
+  <content contentuid="BG3AccessCountOptionFew" version="1">[1] варианта</content>
+  <content contentuid="BG3AccessCountOptionMany" version="1">[1] вариантов</content>
+  <content contentuid="BG3AccessCountOptionOne" version="1">[1] вариант</content>
+  <content contentuid="BG3AccessCountPageFew" version="1">[1] страницы</content>
+  <content contentuid="BG3AccessCountPageMany" version="1">[1] страниц</content>
+  <content contentuid="BG3AccessCountPageOne" version="1">[1] страница</content>
+  <content contentuid="BG3AccessCountParagraphFew" version="1">[1] абзаца</content>
+  <content contentuid="BG3AccessCountParagraphMany" version="1">[1] абзацев</content>
+  <content contentuid="BG3AccessCountParagraphOne" version="1">[1] абзац</content>
+  <content contentuid="BG3AccessCountSaveFew" version="1">[1] сохранения</content>
+  <content contentuid="BG3AccessCountSaveMany" version="1">[1] сохранений</content>
+  <content contentuid="BG3AccessCountSaveOne" version="1">[1] сохранение</content>
+  <content contentuid="BG3AccessCountSpellFew" version="1">[1] заклинания</content>
+  <content contentuid="BG3AccessCountSpellMany" version="1">[1] заклинаний</content>
+  <content contentuid="BG3AccessCountSpellOne" version="1">[1] заклинание</content>
+  <content contentuid="BG3AccessCountTurnFew" version="1">[1] хода</content>
+  <content contentuid="BG3AccessCountTurnMany" version="1">[1] ходов</content>
+  <content contentuid="BG3AccessCountTurnOne" version="1">[1] ход</content>
+  <content contentuid="BG3AccessCreature" version="1">существо</content>
+  <content contentuid="BG3AccessCreatures" version="1">существа</content>
+  <content contentuid="BG3AccessCrossing" version="1">переход</content>
+  <content contentuid="BG3AccessCursor" version="1">Курсор</content>
+  <content contentuid="BG3AccessCursorAtCharacter" version="1">Курсор у персонажа</content>
+  <content contentuid="BG3AccessCursorOn" version="1">Курсор на </content>
+  <content contentuid="BG3AccessCursorOnTarget" version="1">Курсор на [1]</content>
+  <content contentuid="BG3AccessCursorSpeed" version="1">Скорость курсора</content>
+  <content contentuid="BG3AccessCursorStepSize" version="1">Размер шага курсора</content>
+  <content contentuid="BG3AccessCycleNavigationOverlay" version="1">Сменить режим навигации</content>
+  <content contentuid="BG3AccessCycleSonar" version="1">Сменить режим сонара</content>
+  <content contentuid="BG3AccessCycleWallTones" version="1">Сменить режим звука стен</content>
+  <content contentuid="BG3AccessDCrossings" version="1">, переходов [1]</content>
+  <content contentuid="BG3AccessDKB" version="1">[1] КБ</content>
+  <content contentuid="BG3AccessDMB" version="1">[1] МБ</content>
+  <content contentuid="BG3AccessDMore" version="1">Ещё [1]</content>
+  <content contentuid="BG3AccessDMoreNearestS" version="1">Ещё [1], ближайшая: [2]</content>
+  <content contentuid="BG3AccessDOn" version="1">включено [1]</content>
+  <content contentuid="BG3AccessDPadDownOrUpBringsTheViewBack" version="1">. Крестовина вниз или вверх возвращает вид</content>
+  <content contentuid="BG3AccessDThousand" version="1">[1] тыс.</content>
+  <content contentuid="BG3AccessDecimalSeparator" version="1">,</content>
+  <content contentuid="BG3AccessDeflectMissiles" version="1">отражение снарядов</content>
+  <content contentuid="BG3AccessDeleted" version="1">удалено </content>
+  <content contentuid="BG3AccessDeprecated" version="1">устаревший</content>
+  <content contentuid="BG3AccessDescribeCurrentPlace" version="1">Описание текущего места</content>
+  <content contentuid="BG3AccessDescribeReviewTarget" version="1">Описание выбранного объекта</content>
+  <content contentuid="BG3AccessDescription" version="1">Описание</content>
+  <content contentuid="BG3AccessDexteritySavingThrow" version="1">спасбросок Ловкости</content>
+  <content contentuid="BG3AccessDialogueOver" version="1">Диалог закончен</content>
+  <content contentuid="BG3AccessDiceSeparator" version="1">к</content>
+  <content contentuid="BG3AccessDidNotArrive" version="1">Не дошли: </content>
+  <content contentuid="BG3AccessDifficulty275c1b06" version="1">Сложность </content>
+  <content contentuid="BG3AccessDistanceUnits" version="1">Единицы расстояния</content>
+  <content contentuid="BG3AccessDown" version="1">повержен</content>
+  <content contentuid="BG3AccessDraconicAncestry" version="1">Драконья кровь</content>
+  <content contentuid="BG3AccessEast" version="1">восток</content>
+  <content contentuid="BG3AccessEightOClock" version="1">на восемь</content>
+  <content contentuid="BG3AccessElevenOClock" version="1">на одиннадцать</content>
+  <content contentuid="BG3AccessEmailAddress" version="1">адрес эл. почты</content>
+  <content contentuid="BG3AccessEmpty" version="1">, пусто</content>
+  <content contentuid="BG3AccessEmpty00ad24a7" version="1">пусто, </content>
+  <content contentuid="BG3AccessEnd" version="1">конец</content>
+  <content contentuid="BG3AccessEndOfTheList" version="1">конец списка</content>
+  <content contentuid="BG3AccessEnemiesd9a04af8" version="1">врагов </content>
+  <content contentuid="BG3AccessEnoughForALongRest" version="1">хватает на долгий отдых</content>
+  <content contentuid="BG3AccessEntries" version="1"> пунктов. </content>
+  <content contentuid="BG3AccessEntriesArrowsMoveEnterSelects" version="1"> пунктов. Стрелки — движение, Enter — выбор.</content>
+  <content contentuid="BG3AccessEntry" version="1">пункт</content>
+  <content contentuid="BG3AccessEquipment12499cb6" version="1">Снаряжение: </content>
+  <content contentuid="BG3AccessEquipped" version="1">надето</content>
+  <content contentuid="BG3AccessEveryChoiceIsMade" version="1">Все выборы сделаны</content>
+  <content contentuid="BG3AccessEveryChoiceIsMadeTheLevelUpCanBeFinished" version="1">Все выборы сделаны. Можно завершить повышение уровня</content>
+  <content contentuid="BG3AccessEverything" version="1">Всё</content>
+  <content contentuid="BG3AccessEverythingIsChosenYGoesOnToTheName" version="1">Всё выбрано. Y — перейти к имени</content>
+  <content contentuid="BG3AccessEverythingStandingThatWayIsNoCloserToTheArea" version="1">В ту сторону всё, что стоит, не приближает к участку</content>
+  <content contentuid="BG3AccessEverythinga0a44ed8" version="1">всё</content>
+  <content contentuid="BG3AccessExits" version="1">переходы</content>
+  <content contentuid="BG3AccessExpanded" version="1">развёрнуто</content>
+  <content contentuid="BG3AccessExpertise" version="1">Компетентность</content>
+  <content contentuid="BG3AccessExpertise2b3bcb2b" version="1">компетентность</content>
+  <content contentuid="BG3AccessFacing" version="1">Направление</content>
+  <content contentuid="BG3AccessFailure" version="1">провал</content>
+  <content contentuid="BG3AccessFeatures" version="1">Умения</content>
+  <content contentuid="BG3AccessFeet" version="1">футов</content>
+  <content contentuid="BG3AccessFileName" version="1">имя файла</content>
+  <content contentuid="BG3AccessFilledIn" version="1">заполнено</content>
+  <content contentuid="BG3AccessFiveOClock" version="1">на пять</content>
+  <content contentuid="BG3AccessFocusLost" version="1">фокус потерян</content>
+  <content contentuid="BG3AccessFocusWatcherEnabled" version="1">Следилка включена. Води геймпадом. Экраны без фокуса буду читать целиком.</content>
+  <content contentuid="BG3AccessFollowSurfaceDown" version="1">Перейти на поверхность ниже</content>
+  <content contentuid="BG3AccessFollowSurfaceUp" version="1">Перейти на поверхность выше</content>
+  <content contentuid="BG3AccessFourOClock" version="1">на четыре</content>
+  <content contentuid="BG3AccessFromMemoryOpenTheJournalToRefreshIt" version="1">По памяти, откройте журнал чтобы обновить</content>
+  <content contentuid="BG3AccessFullRespec" version="1">Пересоздание персонажа</content>
+  <content contentuid="BG3AccessFurtherBy0f" version="1">дальше на [1]</content>
+  <content contentuid="BG3AccessGameMenu" version="1">Игровое меню</content>
+  <content contentuid="BG3AccessGoingNoFurther" version="1">, дальше не идёт</content>
+  <content contentuid="BG3AccessGold" version="1">золото </content>
+  <content contentuid="BG3AccessGoneTheListHasBeenRefreshed" version="1">Пропало, список обновлён</content>
+  <content contentuid="BG3AccessGraphRoleComboBox" version="1">список</content>
+  <content contentuid="BG3AccessGraphRoleSlider" version="1">ползунок</content>
+  <content contentuid="BG3AccessGraphRoleString" version="1">заголовок</content>
+  <content contentuid="BG3AccessGraphRoleTickBox" version="1">флажок</content>
+  <content contentuid="BG3AccessGuardian" version="1">Хранитель</content>
+  <content contentuid="BG3AccessHalfMeleeWeaponDamage" version="1">половина урона оружия ближнего боя</content>
+  <content contentuid="BG3AccessHalfOffHandWeaponDamage" version="1">половина урона оружия во второй руке</content>
+  <content contentuid="BG3AccessHalfRangedOffHandWeaponDamage" version="1">половина урона дальнобойного оружия во второй руке</content>
+  <content contentuid="BG3AccessHalfRangedWeaponDamage" version="1">половина урона дальнобойного оружия</content>
+  <content contentuid="BG3AccessHalfSDamage" version="1">половина урона [1]</content>
+  <content contentuid="BG3AccessHalfThrownItemDamage" version="1">половина урона брошенного предмета</content>
+  <content contentuid="BG3AccessHalfUnarmedDamage" version="1">половина урона без оружия</content>
+  <content contentuid="BG3AccessHalfWeaponDamage" version="1">половина урона оружия</content>
+  <content contentuid="BG3AccessHazardousSurface" version="1">Опасная поверхность</content>
+  <content contentuid="BG3AccessHazards" version="1">Опасности</content>
+  <content contentuid="BG3AccessHazards88da2def" version="1">опасности</content>
+  <content contentuid="BG3AccessHeading" version="1">заголовок</content>
+  <content contentuid="BG3AccessHealth" version="1">здоровье</content>
+  <content contentuid="BG3AccessHealth5595463e" version="1">здоровье </content>
+  <content contentuid="BG3AccessHere" version="1">здесь</content>
+  <content contentuid="BG3AccessHoldingTheController" version="1">Держу геймпад</content>
+  <content contentuid="BG3AccessHonourMode" version="1">режим чести</content>
+  <content contentuid="BG3AccessHour" version="1">час</content>
+  <content contentuid="BG3AccessIncludingABonusOf" version="1">включая бонус +</content>
+  <content contentuid="BG3AccessInformation" version="1">Информация</content>
+  <content contentuid="BG3AccessInside" version="1">внутри </content>
+  <content contentuid="BG3AccessInspectReviewTarget" version="1">Осмотреть выбранный объект</content>
+  <content contentuid="BG3AccessInspectTargetUnderCursor" version="1">Осмотреть объект под курсором</content>
+  <content contentuid="BG3AccessInspectionUnavailable" version="1">Осмотр недоступен</content>
+  <content contentuid="BG3AccessInstalledOff" version="1">установлен, выключен</content>
+  <content contentuid="BG3AccessInstalledOn" version="1">установлен, включён</content>
+  <content contentuid="BG3AccessIntelligenceSavingThrow" version="1">спасбросок Интеллекта</content>
+  <content contentuid="BG3AccessInteractAtCursor" version="1">Взаимодействовать под курсором</content>
+  <content contentuid="BG3AccessInteractWithReviewTarget" version="1">Взаимодействовать с выбранным объектом</content>
+  <content contentuid="BG3AccessInteractables" version="1">Объекты взаимодействия</content>
+  <content contentuid="BG3AccessInteractingWith" version="1">Взаимодействие с </content>
+  <content contentuid="BG3AccessInteractingWithTarget" version="1">Взаимодействие с [1]</content>
+  <content contentuid="BG3AccessInteractionUnavailable" version="1">Взаимодействие недоступно</content>
+  <content contentuid="BG3AccessInvalidName" version="1">Недопустимое имя</content>
+  <content contentuid="BG3AccessItem" version="1">предмет</content>
+  <content contentuid="BG3AccessJournal" version="1">Журнал</content>
+  <content contentuid="BG3AccessKeyDownEvent" version="1">событие вниз с клавиатуры</content>
+  <content contentuid="BG3AccessKeyHeldBy" version="1">ключ у </content>
+  <content contentuid="BG3AccessKeyNearby" version="1">ключ рядом</content>
+  <content contentuid="BG3AccessKi" version="1">ци</content>
+  <content contentuid="BG3AccessLandmarks" version="1">ориентиры</content>
+  <content contentuid="BG3AccessLayOnHands" version="1">наложение рук</content>
+  <content contentuid="BG3AccessLeft" version="1">налево</content>
+  <content contentuid="BG3AccessLeftBumper" version="1">левый бампер</content>
+  <content contentuid="BG3AccessLeftStick" version="1">левый стик</content>
+  <content contentuid="BG3AccessLeftTrigger" version="1">левый триггер</content>
+  <content contentuid="BG3AccessLevel" version="1">Уровень </content>
+  <content contentuid="BG3AccessLevelDSlot" version="1">ячейка [1] круга</content>
+  <content contentuid="BG3AccessLevelDSpell" version="1">заклинание [1] круга</content>
+  <content contentuid="BG3AccessLevelUp" version="1">Повышение уровня</content>
+  <content contentuid="BG3AccessLine" version="1">строка</content>
+  <content contentuid="BG3AccessList" version="1">список</content>
+  <content contentuid="BG3AccessLocationUnknown" version="1">Место неизвестно</content>
+  <content contentuid="BG3AccessLockpicking" version="1">отмычка </content>
+  <content contentuid="BG3AccessLoot" version="1">Добыча</content>
+  <content contentuid="BG3AccessM" version="1"> м</content>
+  <content contentuid="BG3AccessMapPoint" version="1">точка на карте</content>
+  <content contentuid="BG3AccessMark" version="1">метка</content>
+  <content contentuid="BG3AccessMarkers" version="1">метки</content>
+  <content contentuid="BG3AccessMarks" version="1"> меток</content>
+  <content contentuid="BG3AccessMartial" version="1">воинское</content>
+  <content contentuid="BG3AccessMechanism" version="1">механизм</content>
+  <content contentuid="BG3AccessMeleeMainHand" version="1">ближний бой, основная рука</content>
+  <content contentuid="BG3AccessMeleeOffHand" version="1">ближний бой, вторая рука</content>
+  <content contentuid="BG3AccessMeleeRange" version="1">вплотную</content>
+  <content contentuid="BG3AccessMeleeSpellAttack" version="1">ближняя атака заклинанием</content>
+  <content contentuid="BG3AccessMeleeWeaponAttack" version="1">ближняя атака оружием</content>
+  <content contentuid="BG3AccessMeleeWeaponDamage" version="1">оружия ближнего боя</content>
+  <content contentuid="BG3AccessMenuSpeechOff" version="1">Озвучка меню выключена</content>
+  <content contentuid="BG3AccessMenuSpeechOn" version="1">Озвучка меню включена. </content>
+  <content contentuid="BG3AccessMetres" version="1"> метров, </content>
+  <content contentuid="BG3AccessMetres8c206186" version="1">м</content>
+  <content contentuid="BG3AccessMinute" version="1">минута</content>
+  <content contentuid="BG3AccessMod" version="1">мод</content>
+  <content contentuid="BG3AccessModifier" version="1">модификатор </content>
+  <content contentuid="BG3AccessModsMissing" version="1">не хватает модов</content>
+  <content contentuid="BG3AccessMonthApril" version="1">апреля</content>
+  <content contentuid="BG3AccessMonthAugust" version="1">августа</content>
+  <content contentuid="BG3AccessMonthDecember" version="1">декабря</content>
+  <content contentuid="BG3AccessMonthFebruary" version="1">февраля</content>
+  <content contentuid="BG3AccessMonthJanuary" version="1">января</content>
+  <content contentuid="BG3AccessMonthJuly" version="1">июля</content>
+  <content contentuid="BG3AccessMonthJune" version="1">июня</content>
+  <content contentuid="BG3AccessMonthMarch" version="1">марта</content>
+  <content contentuid="BG3AccessMonthMay" version="1">мая</content>
+  <content contentuid="BG3AccessMonthNovember" version="1">ноября</content>
+  <content contentuid="BG3AccessMonthOctober" version="1">октября</content>
+  <content contentuid="BG3AccessMonthSeptember" version="1">сентября</content>
+  <content contentuid="BG3AccessMoveCursorBackward" version="1">Курсор назад</content>
+  <content contentuid="BG3AccessMoveCursorForward" version="1">Курсор вперёд</content>
+  <content contentuid="BG3AccessMoveCursorLeft" version="1">Курсор влево</content>
+  <content contentuid="BG3AccessMoveCursorRight" version="1">Курсор вправо</content>
+  <content contentuid="BG3AccessMoveCursorToReviewTarget" version="1">Курсор к выбранному объекту</content>
+  <content contentuid="BG3AccessMoveToCursor" version="1">Идти к курсору</content>
+  <content contentuid="BG3AccessMovementUnavailable" version="1">Движение недоступно</content>
+  <content contentuid="BG3AccessMoving" version="1">Иду</content>
+  <content contentuid="BG3AccessMoving6e862940" version="1">при движении</content>
+  <content contentuid="BG3AccessNavigationAudioVolume" version="1">Громкость звуков навигации</content>
+  <content contentuid="BG3AccessNavigationFocus" version="1">Включить навигацию</content>
+  <content contentuid="BG3AccessNavigationFocusOff" version="1">Навигация выключена</content>
+  <content contentuid="BG3AccessNavigationFocusOn" version="1">Навигация включена</content>
+  <content contentuid="BG3AccessNavigationOverlay" version="1">Режим навигации</content>
+  <content contentuid="BG3AccessNavigationSettings" version="1">Настройки навигации</content>
+  <content contentuid="BG3AccessNavigationSettingsClosed" version="1">Настройки навигации закрыты</content>
+  <content contentuid="BG3AccessNearby" version="1">Рядом: </content>
+  <content contentuid="BG3AccessNearestMarker" version="1">ближайшая метка: </content>
+  <content contentuid="BG3AccessNeed" version="1">нужно </content>
+  <content contentuid="BG3AccessNeutrals" version="1">нейтральные персонажи</content>
+  <content contentuid="BG3AccessNew" version="1">новое</content>
+  <content contentuid="BG3AccessNewInside" version="1">внутри новое</content>
+  <content contentuid="BG3AccessNewLevel" version="1">Новый уровень</content>
+  <content contentuid="BG3AccessNewWaypoint" version="1">Новая точка перехода</content>
+  <content contentuid="BG3AccessNextScannerCategory" version="1">Следующая категория сканера</content>
+  <content contentuid="BG3AccessNextScannerItem" version="1">Следующий объект сканера</content>
+  <content contentuid="BG3AccessNextScannerSubcategory" version="1">Следующая подкатегория сканера</content>
+  <content contentuid="BG3AccessNoChange" version="1">без изменений</content>
+  <content contentuid="BG3AccessNoConditions" version="1">Состояний нет</content>
+  <content contentuid="BG3AccessNoData" version="1">Нет данных</content>
+  <content contentuid="BG3AccessNoDetails" version="1">Подробностей нет</content>
+  <content contentuid="BG3AccessNoDirectRoute" version="1">: напрямую не пройти</content>
+  <content contentuid="BG3AccessNoDirectRoute7b7acebd" version="1">напрямую не пройти</content>
+  <content contentuid="BG3AccessNoEnemiesInSight" version="1">врагов не видно</content>
+  <content contentuid="BG3AccessNoEntries" version="1">нет пунктов</content>
+  <content contentuid="BG3AccessNoFocus" version="1">нет фокуса</content>
+  <content contentuid="BG3AccessNoKey" version="1">ключа нет</content>
+  <content contentuid="BG3AccessNoLines" version="1">нет строк</content>
+  <content contentuid="BG3AccessNoObjectiveInSight" version="1">Задача не видна</content>
+  <content contentuid="BG3AccessNoObjectsInThisCategory" version="1">В этой категории нет объектов</content>
+  <content contentuid="BG3AccessNoPathToCursor" version="1">Пути к курсору нет</content>
+  <content contentuid="BG3AccessNoRouteThere" version="1">Туда не пройти</content>
+  <content contentuid="BG3AccessNoRouteThereItIsNoLongerHere" version="1">Туда не пройти: этого здесь больше нет</content>
+  <content contentuid="BG3AccessNoRouteThereThatIsAnotherPlace" version="1">Туда не пройти: это другая локация</content>
+  <content contentuid="BG3AccessNoTargetFoundNearby" version="1">цель не найдена поблизости</content>
+  <content contentuid="BG3AccessNoTargetSelected" version="1">Цель не выбрана</content>
+  <content contentuid="BG3AccessNoTooltip" version="1">Подсказки нет</content>
+  <content contentuid="BG3AccessNoWalkableSurfaceAbove" version="1">Выше нет проходимой поверхности</content>
+  <content contentuid="BG3AccessNoWalkableSurfaceBelow" version="1">Ниже нет проходимой поверхности</content>
+  <content contentuid="BG3AccessNorth" version="1">север</content>
+  <content contentuid="BG3AccessNortheast" version="1">северо-восток</content>
+  <content contentuid="BG3AccessNorthwest" version="1">северо-запад</content>
+  <content contentuid="BG3AccessNotEnoughForALongRest" version="1">на долгий отдых не хватает</content>
+  <content contentuid="BG3AccessNotGettingCloser" version="1">Не приближаемся: </content>
+  <content contentuid="BG3AccessNotGoingAnywhere" version="1">Никуда не идём</content>
+  <content contentuid="BG3AccessNotHoldingTheController" version="1">Геймпад не удерживается</content>
+  <content contentuid="BG3AccessNotInCombat" version="1">Не в бою</content>
+  <content contentuid="BG3AccessNotInstalled" version="1">не установлен</content>
+  <content contentuid="BG3AccessNotSearched" version="1">не обыскано</content>
+  <content contentuid="BG3AccessNotSelected" version="1">не выбрано</content>
+  <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Не останавливается, нажмите ещё раз</content>
+  <content contentuid="BG3AccessStopUnsupported" version="1">Не останавливается. Сборка без очистки очереди — стоп невозможен</content>
+  <content contentuid="BG3AccessNotTrained" version="1">без владения</content>
+  <content contentuid="BG3AccessNotWalkable" version="1">Непроходимо</content>
+  <content contentuid="BG3AccessNotWalkingSelected" version="1">Не идём. Выбрано: </content>
+  <content contentuid="BG3AccessNothingIsOpen" version="1">Ничего не открыто</content>
+  <content contentuid="BG3AccessNothingMore" version="1">Больше ничего</content>
+  <content contentuid="BG3AccessNothingNearby" version="1">Рядом никого</content>
+  <content contentuid="BG3AccessNothingSelected" version="1">Не выбрано</content>
+  <content contentuid="BG3AccessNothingStandsThatWayTurnOrComeCloser" version="1">В ту сторону ничего не стоит, поверните или подойдите ближе</content>
+  <content contentuid="BG3AccessNothingToCapture" version="1">Нечего снимать</content>
+  <content contentuid="BG3AccessNothingToHeadForThatWay" version="1">В ту сторону не за что зацепиться</content>
+  <content contentuid="BG3AccessNothingToPress" version="1">нечего нажимать</content>
+  <content contentuid="BG3AccessNothingToRepeat" version="1">нечего повторить</content>
+  <content contentuid="BG3AccessNothingUnderTheCursor" version="1">Под курсором ничего</content>
+  <content contentuid="BG3AccessNumber" version="1">число</content>
+  <content contentuid="BG3AccessObjective" version="1">Задача</content>
+  <content contentuid="BG3AccessObjectived454bec6" version="1">задача</content>
+  <content contentuid="BG3AccessObjects" version="1">объекты взаимодействия</content>
+  <content contentuid="BG3AccessOf" version="1"> из </content>
+  <content contentuid="BG3AccessOff" version="1">выключено</content>
+  <content contentuid="BG3AccessOffHandAttack" version="1">атака второй рукой</content>
+  <content contentuid="BG3AccessOffHandWeaponDamage" version="1">оружия во второй руке</content>
+  <content contentuid="BG3AccessOn" version="1">включено</content>
+  <content contentuid="BG3AccessOncePerRest" version="1">раз до отдыха</content>
+  <content contentuid="BG3AccessOncePerShortRest" version="1">раз до короткого отдыха</content>
+  <content contentuid="BG3AccessOncePerTurn" version="1">раз за ход</content>
+  <content contentuid="BG3AccessOneOClock" version="1">на час</content>
+  <content contentuid="BG3AccessOption" version="1">вариант</content>
+  <content contentuid="BG3AccessOverloaded" version="1">перегружен</content>
+  <content contentuid="BG3AccessPadDownEvent" version="1">событие вниз с пада</content>
+  <content contentuid="BG3AccessPage" version="1">страница</content>
+  <content contentuid="BG3AccessParagraph" version="1">абзац</content>
+  <content contentuid="BG3AccessPassiveFeature" version="1">пассивное умение</content>
+  <content contentuid="BG3AccessPasswordBox" version="1">поле пароля</content>
+  <content contentuid="BG3AccessPathLength" version="1">Длина пути</content>
+  <content contentuid="BG3AccessPcs" version="1"> шт.</content>
+  <content contentuid="BG3AccessPercent" version="1"> процентов</content>
+  <content contentuid="BG3AccessPingReviewTarget" version="1">Звуковой сигнал выбранного объекта</content>
+  <content contentuid="BG3AccessPlace" version="1">Локация: </content>
+  <content contentuid="BG3AccessPlaces" version="1">локации</content>
+  <content contentuid="BG3AccessPlaySonarWhileHeld" version="1">Сонар при удержании</content>
+  <content contentuid="BG3AccessPlayTime" version="1">Время игры </content>
+  <content contentuid="BG3AccessPlayWallTonesWhileHeld" version="1">Звук стен при удержании</content>
+  <content contentuid="BG3AccessPlaythrough" version="1">Прохождение</content>
+  <content contentuid="BG3AccessPointsOfInterest" version="1">Достопримечательности</content>
+  <content contentuid="BG3AccessPositionOf" version="1">[1] из [2]</content>
+  <content contentuid="BG3AccessPositionUnknown" version="1">Позиция неизвестна</content>
+  <content contentuid="BG3AccessPressAgainToWalk" version="1">ещё раз — идти</content>
+  <content contentuid="BG3AccessPressEnterThenTheNewKeyOrChordEscapeCancels" version="1">Нажмите Enter, затем новую клавишу или сочетание. Escape отменяет.</content>
+  <content contentuid="BG3AccessPressTheNewKeyOrChordEscapeCancels" version="1">Нажмите новую клавишу или сочетание. Escape отменяет.</content>
+  <content contentuid="BG3AccessPreviousScannerCategory" version="1">Предыдущая категория сканера</content>
+  <content contentuid="BG3AccessPreviousScannerItem" version="1">Предыдущий объект сканера</content>
+  <content contentuid="BG3AccessPreviousScannerSubcategory" version="1">Предыдущая подкатегория сканера</content>
+  <content contentuid="BG3AccessPrice" version="1">цена </content>
+  <content contentuid="BG3AccessPrimaryAbility" version="1">основная характеристика</content>
+  <content contentuid="BG3AccessPrimaryCursorMode" version="1">Основной режим курсора</content>
+  <content contentuid="BG3AccessPublished" version="1">опубликован </content>
+  <content contentuid="BG3AccessQuestTarget" version="1">по заданию</content>
+  <content contentuid="BG3AccessQuickMenu" version="1">Быстрое меню</content>
+  <content contentuid="BG3AccessRaceSkills" version="1">Навыки расы</content>
+  <content contentuid="BG3AccessRadialMenu" version="1">Круговое меню</content>
+  <content contentuid="BG3AccessRadioButton" version="1">переключатель</content>
+  <content contentuid="BG3AccessRadius" version="1">Радиус </content>
+  <content contentuid="BG3AccessRageCharge" version="1">заряд ярости</content>
+  <content contentuid="BG3AccessRaisingTo" version="1">, повышение до </content>
+  <content contentuid="BG3AccessRange" version="1">дальность </content>
+  <content contentuid="BG3AccessRangedMainHand" version="1">дальний бой, основная рука</content>
+  <content contentuid="BG3AccessRangedOffHand" version="1">дальний бой, вторая рука</content>
+  <content contentuid="BG3AccessRangedOffHandAttack" version="1">дальняя атака второй рукой</content>
+  <content contentuid="BG3AccessRangedOffHandWeaponDamage" version="1">дальнобойного оружия во второй руке</content>
+  <content contentuid="BG3AccessRangedSpellAttack" version="1">дальняя атака заклинанием</content>
+  <content contentuid="BG3AccessRangedWeapon" version="1">дальнобойное оружие</content>
+  <content contentuid="BG3AccessRangedWeaponAttack" version="1">дальняя атака оружием</content>
+  <content contentuid="BG3AccessRangedWeaponDamage" version="1">дальнобойного оружия</content>
+  <content contentuid="BG3AccessRatingD" version="1">оценка [1]</content>
+  <content contentuid="BG3AccessReaction" version="1">реакция</content>
+  <content contentuid="BG3AccessRecenterOnCharacter" version="1">Вернуть курсор к персонажу</content>
+  <content contentuid="BG3AccessReferences" version="1">Ссылки</content>
+  <content contentuid="BG3AccessRemainingMovement" version="1">Осталось передвижения</content>
+  <content contentuid="BG3AccessRespec" version="1">Перераспределение</content>
+  <content contentuid="BG3AccessRestoreNavigationDefaults" version="1">Восстановить настройки навигации</content>
+  <content contentuid="BG3AccessReviewAllies" version="1">Выбрать союзника</content>
+  <content contentuid="BG3AccessReviewEnemies" version="1">Выбрать врага</content>
+  <content contentuid="BG3AccessReviewExits" version="1">Выбрать переход</content>
+  <content contentuid="BG3AccessReviewInteractables" version="1">Выбрать объект взаимодействия</content>
+  <content contentuid="BG3AccessReviewNeutralCharacters" version="1">Выбрать нейтрального персонажа</content>
+  <content contentuid="BG3AccessReviewPointsOfInterest" version="1">Выбрать достопримечательность</content>
+  <content contentuid="BG3AccessReviewPreviousAlly" version="1">Выбрать предыдущего союзника</content>
+  <content contentuid="BG3AccessReviewPreviousEnemy" version="1">Выбрать предыдущего врага</content>
+  <content contentuid="BG3AccessReviewPreviousExit" version="1">Выбрать предыдущий переход</content>
+  <content contentuid="BG3AccessReviewPreviousInteractable" version="1">Выбрать предыдущий объект взаимодействия</content>
+  <content contentuid="BG3AccessReviewPreviousNeutralCharacter" version="1">Выбрать предыдущего нейтрального персонажа</content>
+  <content contentuid="BG3AccessReviewPreviousPointOfInterest" version="1">Выбрать предыдущую достопримечательность</content>
+  <content contentuid="BG3AccessReviewPreviousUnexploredOpening" version="1">Выбрать предыдущую границу неизведанного</content>
+  <content contentuid="BG3AccessReviewUnexploredOpenings" version="1">Выбрать границу неизведанного</content>
+  <content contentuid="BG3AccessReviewWithPageUpAndPageDown" version="1">Обзор — PageUp и PageDown</content>
+  <content contentuid="BG3AccessRight" version="1">направо</content>
+  <content contentuid="BG3AccessRightBumper" version="1">правый бампер</content>
+  <content contentuid="BG3AccessRightStick" version="1">правый стик</content>
+  <content contentuid="BG3AccessRightTrigger" version="1">правый триггер</content>
+  <content contentuid="BG3AccessRollButtonY" version="1">бросок — кнопка Y</content>
+  <content contentuid="BG3AccessRolled" version="1">выпало </content>
+  <content contentuid="BG3AccessRollsAgainst" version="1">бросок по характеристике </content>
+  <content contentuid="BG3AccessRuneKey" version="1">руна-ключ</content>
+  <content contentuid="BG3AccessRuneTablet" version="1">руническая табличка</content>
+  <content contentuid="BG3AccessSDamage" version="1">урон [1]</content>
+  <content contentuid="BG3AccessSDownloads" version="1">загрузок [1]</content>
+  <content contentuid="BG3AccessSMore" version="1">, ещё [1]</content>
+  <content contentuid="BG3AccessSave" version="1">Сохранение</content>
+  <content contentuid="BG3AccessSave157dca92" version="1">сохранение</content>
+  <content contentuid="BG3AccessSaveGroup" version="1">, группа сохранений, </content>
+  <content contentuid="BG3AccessSaved" version="1">Сохранено</content>
+  <content contentuid="BG3AccessSaving" version="1">Сохранение</content>
+  <content contentuid="BG3AccessScannerRange" version="1">Радиус сканера</content>
+  <content contentuid="BG3AccessScanningUnavailable" version="1">Сканирование недоступно</content>
+  <content contentuid="BG3AccessScreenReadingOn" version="1">Чтение экранов включено</content>
+  <content contentuid="BG3AccessScreenWithNoEntries" version="1">экран без пунктов</content>
+  <content contentuid="BG3AccessSections" version="1">Разделы</content>
+  <content contentuid="BG3AccessSelectionEditingInThisSectionIsNotSupportedYet" version="1">Изменение выбора в этом разделе пока не поддерживается</content>
+  <content contentuid="BG3AccessSevenOClock" version="1">на семь</content>
+  <content contentuid="BG3AccessShiftTab" version="1">шифт таб</content>
+  <content contentuid="BG3AccessSlideAlongWalls" version="1">Скольжение вдоль стен</content>
+  <content contentuid="BG3AccessSlider" version="1">ползунок</content>
+  <content contentuid="BG3AccessSlopeTone" version="1">Звук уклона</content>
+  <content contentuid="BG3AccessSonar" version="1">Сонар</content>
+  <content contentuid="BG3AccessSonarRange" version="1">Радиус сонара</content>
+  <content contentuid="BG3AccessSorceryPoint" version="1">единица чародейства</content>
+  <content contentuid="BG3AccessSouth" version="1">юг</content>
+  <content contentuid="BG3AccessSoutheast" version="1">юго-восток</content>
+  <content contentuid="BG3AccessSouthwest" version="1">юго-запад</content>
+  <content contentuid="BG3AccessSpellPreparation" version="1">Подготовка заклинаний</content>
+  <content contentuid="BG3AccessSpellReplacement" version="1">Замена заклинания</content>
+  <content contentuid="BG3AccessStandingStill" version="1">Стою</content>
+  <content contentuid="BG3AccessStart" version="1">старт</content>
+  <content contentuid="BG3AccessStepCursorBackward" version="1">Шаг курсора назад</content>
+  <content contentuid="BG3AccessStepCursorForward" version="1">Шаг курсора вперёд</content>
+  <content contentuid="BG3AccessStepCursorLeft" version="1">Шаг курсора влево</content>
+  <content contentuid="BG3AccessStepCursorRight" version="1">Шаг курсора вправо</content>
+  <content contentuid="BG3AccessSteps" version="1">по клеткам</content>
+  <content contentuid="BG3AccessStillToChoose" version="1">Осталось выбрать: </content>
+  <content contentuid="BG3AccessStolen" version="1">краденое</content>
+  <content contentuid="BG3AccessStop" version="1">Стоп</content>
+  <content contentuid="BG3AccessStopHard" version="1">Стоп, жёстко</content>
+  <content contentuid="BG3AccessStopWithTheStick" version="1">. Остановить — стик</content>
+  <content contentuid="BG3AccessStrengthSavingThrow" version="1">спасбросок Силы</content>
+  <content contentuid="BG3AccessSuccess" version="1">успех</content>
+  <content contentuid="BG3AccessSuperiorityDie" version="1">кость превосходства</content>
+  <content contentuid="BG3AccessSupplies" version="1">припасы </content>
+  <content contentuid="BG3AccessSurfaceAbove" version="1">Поверхность выше</content>
+  <content contentuid="BG3AccessSurfaceBelow" version="1">Поверхность ниже</content>
+  <content contentuid="BG3AccessTabOne" version="1">таб один</content>
+  <content contentuid="BG3AccessTabTwo" version="1">таб два</content>
+  <content contentuid="BG3AccessTags" version="1">теги: </content>
+  <content contentuid="BG3AccessTaken" version="1">Взято: </content>
+  <content contentuid="BG3AccessTargetGone" version="1">Цель пропала: </content>
+  <content contentuid="BG3AccessTargetNoLongerAvailable" version="1">Цель больше недоступна</content>
+  <content contentuid="BG3AccessTenOClock" version="1">на десять</content>
+  <content contentuid="BG3AccessText" version="1"> — </content>
+  <content contentuid="BG3AccessText0fM" version="1">[1] м</content>
+  <content contentuid="BG3AccessText0fMLeft" version="1">, осталось [1] м</content>
+  <content contentuid="BG3AccessText1fMillion" version="1">[1] млн</content>
+  <content contentuid="BG3AccessTextBox" version="1">поле ввода</content>
+  <content contentuid="BG3AccessTheChoicesAreNotFinished" version="1">Выбор ещё не завершён</content>
+  <content contentuid="BG3AccessControllerInterfaceRequired" version="1">Геймпадный интерфейс не включён. Подключите геймпад и нажмите на нём любую кнопку; режим ввода может оставаться «Авто»</content>
+  <content contentuid="BG3AccessTheGameIsAsking" version="1">Игра спрашивает. </content>
+  <content contentuid="BG3AccessTheGameIsWaitingForAnAnswer" version="1">Игра ждет подтверждения</content>
+  <content contentuid="BG3AccessTheNameIsNotAccepted" version="1">Имя не принято</content>
+  <content contentuid="BG3AccessTheTargetIsInAnotherPlace" version="1">цель в другой локации: </content>
+  <content contentuid="BG3AccessTheirTurn" version="1">его ход</content>
+  <content contentuid="BG3AccessThereAreTargetsInOtherPlaces" version="1">Есть цели в других локациях: </content>
+  <content contentuid="BG3AccessThereIsNoGroundThatWay" version="1">Туда идти не по чему</content>
+  <content contentuid="BG3AccessThereIsNoWalkingToThatTarget" version="1">К этой цели нельзя подойти</content>
+  <content contentuid="BG3AccessThisObjectiveHasNoPointOnTheMap" version="1">у этой задачи нет точки на карте</content>
+  <content contentuid="BG3AccessThisObjectiveIsNotInTheGameSOwnQuestList" version="1">эта задача не найдена в списке заданий игры</content>
+  <content contentuid="BG3AccessThisObjectiveSTargetIsInAnotherPlace" version="1">цель этой задачи в другой локации: </content>
+  <content contentuid="BG3AccessThisObjectiveSTargetIsNotInThisPlace" version="1">цель этой задачи не в этой локации</content>
+  <content contentuid="BG3AccessThisScreenCannotBeRead" version="1">Экран не читается</content>
+  <content contentuid="BG3AccessThisScreenCannotBeReadThroughTheTree" version="1">Этот экран через дерево не читается</content>
+  <content contentuid="BG3AccessThrow" version="1">бросить</content>
+  <content contentuid="BG3AccessThrownItemDamage" version="1">брошенного предмета</content>
+  <content contentuid="BG3AccessToTheArea" version="1">, до участка </content>
+  <content contentuid="BG3AccessTooltipDepthLimitReached" version="1">Достигнут предел вложенности подсказок</content>
+  <content contentuid="BG3AccessTopOfTheList" version="1">начало списка</content>
+  <content contentuid="BG3AccessTotal" version="1">, итог </content>
+  <content contentuid="BG3AccessTrade" version="1">Обмен</content>
+  <content contentuid="BG3AccessTrained" version="1">владение</content>
+  <content contentuid="BG3AccessTraps" version="1">ловушки</content>
+  <content contentuid="BG3AccessTurn" version="1">Ход: </content>
+  <content contentuid="BG3AccessTurn9b473845" version="1">ход</content>
+  <content contentuid="BG3AccessTurnLeft45Degrees" version="1">Повернуть влево на 45 градусов</content>
+  <content contentuid="BG3AccessTurnListenerLeft" version="1">Повернуть направление влево</content>
+  <content contentuid="BG3AccessTurnListenerRight" version="1">Повернуть направление вправо</content>
+  <content contentuid="BG3AccessTurnRight45Degrees" version="1">Повернуть вправо на 45 градусов</content>
+  <content contentuid="BG3AccessTutorial" version="1">Обучение. </content>
+  <content contentuid="BG3AccessTwoOClock" version="1">на два</content>
+  <content contentuid="BG3AccessTypeWithTheKeyboard" version="1">можно печатать с клавиатуры</content>
+  <content contentuid="BG3AccessUnarmedAttack" version="1">безоружная атака</content>
+  <content contentuid="BG3AccessUnarmedDamage" version="1">без оружия</content>
+  <content contentuid="BG3AccessUnavailable" version="1">, недоступно</content>
+  <content contentuid="BG3AccessUnavailableba691ba0" version="1">недоступно</content>
+  <content contentuid="BG3AccessUnbound" version="1">не назначено</content>
+  <content contentuid="BG3AccessUnderwear" version="1">бельё</content>
+  <content contentuid="BG3AccessUnexplored" version="1">неизведанное</content>
+  <content contentuid="BG3AccessUnexploredBoundary" version="1">Граница неизведанного</content>
+  <content contentuid="BG3AccessUnexploredOrBlocked" version="1">Неизведанная или непроходимая поверхность</content>
+  <content contentuid="BG3AccessUnspentAbilityPoints" version="1">Нераспределённых очков характеристик: </content>
+  <content contentuid="BG3AccessUpdateAvailable" version="1">есть обновление</content>
+  <content contentuid="BG3AccessUpdated" version="1">обновлён </content>
+  <content contentuid="BG3AccessUseLeftAndRightToChangeThisSettingEscapeClosesSettings" version="1">Изменяйте значение стрелками влево и вправо. Escape закрывает настройки.</content>
+  <content contentuid="BG3AccessVanity" version="1">облик</content>
+  <content contentuid="BG3AccessVanityBoots" version="1">облик, обувь</content>
+  <content contentuid="BG3AccessVanityClothes" version="1">облик, одежда</content>
+  <content contentuid="BG3AccessVersatile" version="1">универсальное</content>
+  <content contentuid="BG3AccessVersion" version="1">Версия </content>
+  <content contentuid="BG3AccessVersion10fb8127" version="1">версия </content>
+  <content contentuid="BG3AccessWalkable" version="1">Проходимо</content>
+  <content contentuid="BG3AccessWalking" version="1">Иду </content>
+  <content contentuid="BG3AccessWalking5774f7b3" version="1">Иду: </content>
+  <content contentuid="BG3AccessWalkingThatWay" version="1">. Иду в ту сторону: </content>
+  <content contentuid="BG3AccessWalkingTo" version="1">Иду к: </content>
+  <content contentuid="BG3AccessWalkingToTheCrossing" version="1">иду к переходу</content>
+  <content contentuid="BG3AccessWallToneRange" version="1">Радиус звука стен</content>
+  <content contentuid="BG3AccessWallTones" version="1">Звук стен</content>
+  <content contentuid="BG3AccessWarPriestAction" version="1">действие жреца войны</content>
+  <content contentuid="BG3AccessWaypoint" version="1">точка перехода</content>
+  <content contentuid="BG3AccessWeaponDamage" version="1">урон оружия</content>
+  <content contentuid="BG3AccessWeight" version="1">вес </content>
+  <content contentuid="BG3AccessWest" version="1">запад</content>
+  <content contentuid="BG3AccessWhereAmI" version="1">Где я</content>
+  <content contentuid="BG3AccessWisdomSavingThrow" version="1">спасбросок Мудрости</content>
+  <content contentuid="BG3AccessWithMods" version="1">с модами</content>
+  <content contentuid="BG3AccessWorldBindingallies" version="1">Выбрать союзника</content>
+  <content contentuid="BG3AccessWorldBindingalliesPrevious" version="1">Выбрать предыдущего союзника</content>
+  <content contentuid="BG3AccessWorldBindingbackward" version="1">Курсор назад</content>
+  <content contentuid="BG3AccessWorldBindingcategoryNext" version="1">Следующая категория сканера</content>
+  <content contentuid="BG3AccessWorldBindingcategoryPrevious" version="1">Предыдущая категория сканера</content>
+  <content contentuid="BG3AccessWorldBindingdescribe" version="1">Описание выбранного объекта</content>
+  <content contentuid="BG3AccessWorldBindingdescribePlace" version="1">Описание текущего места</content>
+  <content contentuid="BG3AccessWorldBindingdownFloor" version="1">Перейти на поверхность ниже</content>
+  <content contentuid="BG3AccessWorldBindingenemies" version="1">Выбрать врага</content>
+  <content contentuid="BG3AccessWorldBindingenemiesPrevious" version="1">Выбрать предыдущего врага</content>
+  <content contentuid="BG3AccessWorldBindingexits" version="1">Выбрать переход</content>
+  <content contentuid="BG3AccessWorldBindingexitsPrevious" version="1">Выбрать предыдущий переход</content>
+  <content contentuid="BG3AccessWorldBindingforward" version="1">Курсор вперёд</content>
+  <content contentuid="BG3AccessWorldBindingholdSonar" version="1">Сонар при удержании</content>
+  <content contentuid="BG3AccessWorldBindingholdWalls" version="1">Звук стен при удержании</content>
+  <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">Осмотреть объект под курсором</content>
+  <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Осмотреть выбранный объект</content>
+  <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Взаимодействовать под курсором</content>
+  <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Взаимодействовать с выбранным объектом</content>
+  <content contentuid="BG3AccessWorldBindingleft" version="1">Курсор влево</content>
+  <content contentuid="BG3AccessWorldBindingmarkers" version="1">Выбрать достопримечательность</content>
+  <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">Выбрать предыдущую достопримечательность</content>
+  <content contentuid="BG3AccessWorldBindingmove" version="1">Идти к курсору</content>
+  <content contentuid="BG3AccessWorldBindingneutrals" version="1">Выбрать нейтрального персонажа</content>
+  <content contentuid="BG3AccessWorldBindingneutralsPrevious" version="1">Выбрать предыдущего нейтрального персонажа</content>
+  <content contentuid="BG3AccessWorldBindingnext" version="1">Следующий объект сканера</content>
+  <content contentuid="BG3AccessWorldBindingobjects" version="1">Выбрать объект взаимодействия</content>
+  <content contentuid="BG3AccessWorldBindingobjectsPrevious" version="1">Выбрать предыдущий объект взаимодействия</content>
+  <content contentuid="BG3AccessWorldBindingoverlay" version="1">Сменить режим навигации</content>
+  <content contentuid="BG3AccessWorldBindingpartyPosition" version="1">Позиция персонажа</content>
+  <content contentuid="BG3AccessWorldBindingping" version="1">Звуковой сигнал выбранного объекта</content>
+  <content contentuid="BG3AccessWorldBindingposition" version="1">Позиция курсора</content>
+  <content contentuid="BG3AccessWorldBindingprevious" version="1">Предыдущий объект сканера</content>
+  <content contentuid="BG3AccessWorldBindingrecenter" version="1">Вернуть курсор к персонажу</content>
+  <content contentuid="BG3AccessWorldBindingreviewToCursor" version="1">Курсор к выбранному объекту</content>
+  <content contentuid="BG3AccessWorldBindingright" version="1">Курсор вправо</content>
+  <content contentuid="BG3AccessWorldBindingsettings" version="1">Настройки навигации</content>
+  <content contentuid="BG3AccessWorldBindingsonarMode" version="1">Сменить режим сонара</content>
+  <content contentuid="BG3AccessWorldBindingstepBackward" version="1">Шаг курсора назад</content>
+  <content contentuid="BG3AccessWorldBindingstepForward" version="1">Шаг курсора вперёд</content>
+  <content contentuid="BG3AccessWorldBindingstepLeft" version="1">Шаг курсора влево</content>
+  <content contentuid="BG3AccessWorldBindingstepRight" version="1">Шаг курсора вправо</content>
+  <content contentuid="BG3AccessWorldBindingsubcategoryNext" version="1">Следующая подкатегория сканера</content>
+  <content contentuid="BG3AccessWorldBindingsubcategoryPrevious" version="1">Предыдущая подкатегория сканера</content>
+  <content contentuid="BG3AccessWorldBindingtoggle" version="1">Включить навигацию</content>
+  <content contentuid="BG3AccessWorldBindingturnLeft" version="1">Повернуть направление влево</content>
+  <content contentuid="BG3AccessWorldBindingturnRight" version="1">Повернуть направление вправо</content>
+  <content contentuid="BG3AccessWorldBindingturnStepLeft" version="1">Повернуть влево на 45 градусов</content>
+  <content contentuid="BG3AccessWorldBindingturnStepRight" version="1">Повернуть вправо на 45 градусов</content>
+  <content contentuid="BG3AccessWorldBindingunexplored" version="1">Выбрать границу неизведанного</content>
+  <content contentuid="BG3AccessWorldBindingunexploredPrevious" version="1">Выбрать предыдущую границу неизведанного</content>
+  <content contentuid="BG3AccessWorldBindingupFloor" version="1">Перейти на поверхность выше</content>
+  <content contentuid="BG3AccessWorldBindingwallMode" version="1">Сменить режим звука стен</content>
+  <content contentuid="BG3AccessWorldBindingwhere" version="1">Где я</content>
+  <content contentuid="BG3AccessWorldCategoryall" version="1">Всё</content>
+  <content contentuid="BG3AccessWorldCategorycharacters" version="1">Персонажи</content>
+  <content contentuid="BG3AccessWorldCategoryhazards" version="1">Опасности</content>
+  <content contentuid="BG3AccessWorldCategoryitems" version="1">Предметы</content>
+  <content contentuid="BG3AccessWorldCategorymarkers" version="1">Достопримечательности</content>
+  <content contentuid="BG3AccessWorldCategoryobjects" version="1">Объекты взаимодействия</content>
+  <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>
+  <content contentuid="BG3AccessWorldSettingrange" version="1">Радиус сканера</content>
+  <content contentuid="BG3AccessWorldSettingreset" version="1">Восстановить настройки навигации</content>
+  <content contentuid="BG3AccessWorldSettingslope" version="1">Звук уклона</content>
+  <content contentuid="BG3AccessWorldSettingsonar" version="1">Сонар</content>
+  <content contentuid="BG3AccessWorldSettingsonarRange" version="1">Радиус сонара</content>
+  <content contentuid="BG3AccessWorldSettingspeed" version="1">Скорость курсора</content>
+  <content contentuid="BG3AccessWorldSettingstep" version="1">Размер шага курсора</content>
+  <content contentuid="BG3AccessWorldSettingunits" version="1">Единицы расстояния</content>
+  <content contentuid="BG3AccessWorldSettingvolume" version="1">Громкость звуков навигации</content>
+  <content contentuid="BG3AccessWorldSettingwallRange" version="1">Радиус звука стен</content>
+  <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Скольжение вдоль стен</content>
+  <content contentuid="BG3AccessWorldSettingwalls" version="1">Звук стен</content>
+  <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">Данные видимости недоступны</content>
+  <content contentuid="BG3AccessWorldabove" version="1">выше</content>
+  <content contentuid="BG3AccessWorldall" version="1">все</content>
+  <content contentuid="BG3AccessWorldallies" version="1">свои</content>
+  <content contentuid="BG3AccessWorldbelow" version="1">ниже</content>
+  <content contentuid="BG3AccessWorldcharacters" version="1">персонажи</content>
+  <content contentuid="BG3AccessWorldcontainers" version="1">контейнеры</content>
+  <content contentuid="BG3AccessWorldcontinuous" version="1">непрерывно</content>
+  <content contentuid="BG3AccessWorlddoors" version="1">двери</content>
+  <content contentuid="BG3AccessWorldeast" version="1">восток</content>
+  <content contentuid="BG3AccessWorldenemies" version="1">враги</content>
+  <content contentuid="BG3AccessWorldexits" version="1">переходы</content>
+  <content contentuid="BG3AccessWorldfeet" version="1">футов</content>
+  <content contentuid="BG3AccessWorldhazards" version="1">опасности</content>
+  <content contentuid="BG3AccessWorlditems" version="1">предметы</content>
+  <content contentuid="BG3AccessWorldmarkers" version="1">метки</content>
+  <content contentuid="BG3AccessWorldmetres" version="1">м</content>
+  <content contentuid="BG3AccessWorldmoving" version="1">при движении</content>
+  <content contentuid="BG3AccessWorldneutrals" version="1">нейтральные персонажи</content>
+  <content contentuid="BG3AccessWorldnorth" version="1">север</content>
+  <content contentuid="BG3AccessWorldnortheast" version="1">северо-восток</content>
+  <content contentuid="BG3AccessWorldnorthwest" version="1">северо-запад</content>
+  <content contentuid="BG3AccessWorldobjects" version="1">объекты взаимодействия</content>
+  <content contentuid="BG3AccessWorldoff" version="1">выключено</content>
+  <content contentuid="BG3AccessWorldon" version="1">включено</content>
+  <content contentuid="BG3AccessWorldsouth" version="1">юг</content>
+  <content contentuid="BG3AccessWorldsoutheast" version="1">юго-восток</content>
+  <content contentuid="BG3AccessWorldsouthwest" version="1">юго-запад</content>
+  <content contentuid="BG3AccessWorldsteps" version="1">по клеткам</content>
+  <content contentuid="BG3AccessWorldtraps" version="1">ловушки</content>
+  <content contentuid="BG3AccessWorldunexplored" version="1">неизведанное</content>
+  <content contentuid="BG3AccessWorldwest" version="1">запад</content>
+  <content contentuid="BG3AccessYou" version="1">вы</content>
+  <content contentuid="BG3AccessMapAreaReached" version="1">Вы в этой точке. Это область на карте, нажимать здесь нечего</content>
+  <content contentuid="BG3AccessYouAreHere" version="1">вы здесь</content>
+  <content contentuid="BG3AccessYouAreThere" version="1">Вы на месте</content>
+  <content contentuid="BG3AccessYouAreThereActionButtonA" version="1">Вы на месте, действие — кнопка A</content>
+  <content contentuid="BG3AccessYouc76ec14b" version="1">вы </content>
+</contentList>

@@ -77,7 +77,15 @@ if (Get-Process bg3_dx11, bg3 -ErrorAction SilentlyContinue) {
 
 # --- 1. the layer's own files ------------------------------------------------------------
 
+$global:LASTEXITCODE = 0
+& (Join-Path $PSScriptRoot 'check-lang.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Native localization validation failed.' }
 New-Item -ItemType Directory -Force $luaDst | Out-Null
+# Remove retired dictionaries from staging when upgrading an existing checkout.
+foreach ($retired in @('a11y-ru.lua', 'a11y-world-ru.lua')) {
+    $retiredPath = Join-Path $luaDst $retired
+    if (Test-Path -LiteralPath $retiredPath) { Remove-Item -LiteralPath $retiredPath -Force }
+}
 Copy-Item (Join-Path $luaSrc "*.lua") $luaDst -Force
 $audioDst = Join-Path $modDir "ScriptExtender\Audio\world"
 New-Item -ItemType Directory -Force $audioDst | Out-Null

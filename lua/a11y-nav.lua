@@ -23,7 +23,7 @@ end
 
 local M = {}
 local try, soft = A.try, A.soft
-local Lang, T = A.Lang, A.T
+local Lang, T, F = A.Lang, A.T, A.F
 
 --- Interrupting is the default here and stays it: most of what this file says is an answer to
 --- a key just pressed, or the target cursor moving, where the newest line is the only one worth
@@ -312,10 +312,10 @@ end
 -- produced; anything else falls back to "использовать", which is true of every use action there
 -- is and so cannot mislead.
 local USE_VERBS = {
-    Door      = T"door",
-    OpenClose = T"open",
-    StoryUse  = T"use",
-    Throw     = T"throw",
+    Door      = T("h1c409a1bg52e7g4a5egab84g3a943ee73473", "door"),
+    OpenClose = T("h013070a7g5e73g44bbgb5edgabad346099d2", "open"),
+    StoryUse  = T("h7bc5ce8cg43c8g485egb796ge39230edd345", "use"),
+    Throw     = T("Throw", "throw"),
 }
 
 --- The verb for a thing, or nil if it takes no action at all.
@@ -330,7 +330,7 @@ function M.useVerb(e)
         if t ~= nil then
             local word = USE_VERBS[t]
             if word ~= nil then return word end
-            return T"use"
+            return T("h7bc5ce8cg43c8g485egb796ge39230edd345", "use")
         end
     end
     return nil
@@ -404,21 +404,21 @@ function M.lockPhrase(e)
     local id = soft(function() return tostring(lock.Key_M) end)
     local dc = tonumber(soft(function() return lock.LockDC end))
 
-    local bits = { T"locked" }
+    local bits = { T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") }
     if type(id) == "string" and id ~= "" then
         local k = M.keysKnown()[id]
         if k == nil then
-            bits[#bits + 1] = T"no key"
+            bits[#bits + 1] = T("NoKey", "no key")
         elseif k.holder ~= nil then
-            bits[#bits + 1] = T"key held by " .. k.holder
+            bits[#bits + 1] = T("KeyHeldBy", "key held by ") .. k.holder
         else
-            bits[#bits + 1] = T"key nearby"
+            bits[#bits + 1] = T("KeyNearby", "key nearby")
         end
     end
     -- A negative DC is the engine saying the lock takes no pick at all, which is a different
     -- answer from a hard one and saves the player the attempt and the broken tools.
-    if dc ~= nil and dc >= 0 then bits[#bits + 1] = T"lockpicking " .. dc
-    elseif dc ~= nil then bits[#bits + 1] = T"cannot be picked" end
+    if dc ~= nil and dc >= 0 then bits[#bits + 1] = T("Lockpicking", "lockpicking ") .. dc
+    elseif dc ~= nil then bits[#bits + 1] = T("CannotBePicked", "cannot be picked") end
     return table.concat(bits, ", ")
 end
 
@@ -434,19 +434,19 @@ local function kindOf(e)
         -- is on a corpse the list called "существо", indistinguishable from the companion
         -- standing beside it.
         local hp = soft(function() return e.Health.Hp end)
-        if type(hp) == "number" and hp <= 0 then return T"corpse", 2, true end
-        if has(e, "PartyMember") then return T"companion", 1, true end
-        return T"creature", 2, true
+        if type(hp) == "number" and hp <= 0 then return T("h3ae41c29g535bg4d58g99e3gf64da4570b4d", "corpse"), 2, true end
+        if has(e, "PartyMember") then return T("h1971457egef06g4b81g971egf30997b9bd22", "companion"), 1, true end
+        return T("Creature", "creature"), 2, true
     end
     local off = has(e, "InteractionDisabled")
-    if has(e, "IsDoor") then return T"door", 3, not off end
-    if has(e, "InventoryContainer") then return T"container", 4, not off end
+    if has(e, "IsDoor") then return T("h1c409a1bg52e7g4a5egab84g3a943ee73473", "door"), 3, not off end
+    if has(e, "InventoryContainer") then return T("h53036495g7042g4fceg9318g99ad1bf3c679", "container"), 4, not off end
     -- The verb the game itself offers, which is where this used to read `CanInteract` - a
     -- creature component that never fires for an object, so "взаимодействие" held doors and
     -- chests and nothing else, and every console, lever and pod landed in "предметы".
     local verb = M.useVerb(e)
     if verb ~= nil then return verb, 5, true end
-    if has(e, "CanInteract") then return T"object", 5, not off end
+    if has(e, "CanInteract") then return T("h25e19907gfb1fg45ebga14bga340cd06f49f", "object"), 5, not off end
     return nil, 9, false
 end
 M.kindOf = kindOf
@@ -487,8 +487,8 @@ M.RADII = { 10, 20, 50, 100, 200, 300 }
 
 --- Twelve directions relative to where the character looks, because a clock face is the one
 --- bearing scheme that needs no explaining.
-local CLOCK = { T"ahead", T"one o'clock", T"two o'clock", T"right", T"four o'clock", T"five o'clock",
-                T"behind", T"seven o'clock", T"eight o'clock", T"left", T"ten o'clock", T"eleven o'clock" }
+local CLOCK = { T("Ahead", "ahead"), T("OneOClock", "one o'clock"), T("TwoOClock", "two o'clock"), T("Right", "right"), T("FourOClock", "four o'clock"), T("FiveOClock", "five o'clock"),
+                T("Behind", "behind"), T("SevenOClock", "seven o'clock"), T("EightOClock", "eight o'clock"), T("Left", "left"), T("TenOClock", "ten o'clock"), T("ElevenOClock", "eleven o'clock") }
 
 local function bearing(dx, dz, yaw)
     -- Screen-space heading of the target, then rotated into the character's frame.
@@ -515,13 +515,13 @@ function M.scan(radius, quiet)
     local function complain(text) if not quiet then say(text) end end
 
     local me = M.me()
-    if me == nil then complain(T"Character not found") return nil end
+    if me == nil then complain(T("CharacterNotFound", "Character not found")) return nil end
     local pos = positionOf(me)
-    if pos == nil then complain(T"Position unknown") return nil end
+    if pos == nil then complain(T("PositionUnknown", "Position unknown")) return nil end
     local yaw = yawOf(me)
 
     local near = soft(function() return Ext.Entity.GetEntitiesAroundPosition(pos, radius) end)
-    if type(near) ~= "table" then complain(T"Scanning unavailable") return nil end
+    if type(near) ~= "table" then complain(T("ScanningUnavailable", "Scanning unavailable")) return nil end
 
     -- Which containers the player has already opened.
     --
@@ -576,7 +576,7 @@ function M.scan(radius, quiet)
                                       -- Chests and bodies only. `CanBeLooted` is on the living
                                       -- too, and the first run of this announced Shadowheart as
                                       -- unsearched about two seconds after she was freed.
-                                      unopened = (kind == T"container" or kind == T"corpse" or
+                                      unopened = (kind == T("h53036495g7042g4fceg9318g99ad1bf3c679", "container") or kind == T("h3ae41c29g535bg4d58g99e3gf64da4570b4d", "corpse") or
                                                   (kind == nil and has(e, "CanBeLooted")))
                                                  and not opened[tostring(e)] or nil }
                 end
@@ -624,7 +624,7 @@ end
 -- the reliable signals are "is a creature" and "can be interacted with". So the split is
 -- coarse on purpose; a category that lies is worse than one that is broad.
 M.CATEGORIES = {
-    { key = "all",     name = T"everything" },
+    { key = "all",     name = T("Everythinga0a44ed8", "everything") },
     -- The fight as two lists instead of as a speech.
     --
     -- Both are empty outside combat, and categoryStep already skips an empty category, so out
@@ -635,19 +635,19 @@ M.CATEGORIES = {
     -- What this replaces: a key that said the fight and then listed five enemies in one breath.
     -- That was the same wall the world reader has never had, standing in the one place where
     -- being unable to stop listening costs the most.
-    { key = "enemies", name = T"enemies" },
-    { key = "allies",  name = T"allies" },
-    { key = "markers", name = T"markers" },
-    { key = "quest",   name = T"objective" },
+    { key = "enemies", name = T("hb2e66dccg4878g4a90g9217g5f398a376475", "enemies") },
+    { key = "allies",  name = T("Allies", "allies") },
+    { key = "markers", name = T("Markers", "markers") },
+    { key = "quest",   name = T("Objectived454bec6", "objective") },
     -- Named places, and the fast-travel shrines among them. Next to "задача" on purpose: the
     -- two together are the whole answer to "where do I go" - one says where the story is, the
     -- other says what the world is made of.
-    { key = "places",  name = T"places" },
-    { key = "landmarks", name = T"landmarks" },
-    { key = "explore", name = T"unexplored" },
-    { key = "beings",  name = T"creatures" },
-    { key = "usable",  name = T"interaction" },
-    { key = "things",  name = T"items" },
+    { key = "places",  name = T("Places", "places") },
+    { key = "landmarks", name = T("Landmarks", "landmarks") },
+    { key = "explore", name = T("Unexplored", "unexplored") },
+    { key = "beings",  name = T("Creatures", "creatures") },
+    { key = "usable",  name = T("haf7180ffg4ef6g4be4gbe1egd794a0271ad6", "interaction") },
+    { key = "things",  name = T("h364ef14dg5963g48abg84e0gc5f0d33c9955", "items") },
 }
 M.category = 1
 M.view = {}
@@ -738,12 +738,12 @@ local function matches(key, it)
     -- The living only. A corpse answers a different question - it is somewhere to search, and
     -- that is what "взаимодействие" is for; leaving it here made "существа" the count of who is
     -- in the room plus everyone who used to be.
-    if key == "beings" then return it.kind == T"creature" or it.kind == T"companion" end
+    if key == "beings" then return it.kind == T("Creature", "creature") or it.kind == T("h1971457egef06g4b81g971egf30997b9bd22", "companion") end
     if key == "usable" then
         -- Asked of the entity when the list was built, not guessed back from the word: the
         -- words are now the game's own verbs and there are more of them than this test could
         -- ever enumerate.
-        return it.usable == true and it.kind ~= T"companion" and it.kind ~= T"creature"
+        return it.usable == true and it.kind ~= T("h1971457egef06g4b81g971egf30997b9bd22", "companion") and it.kind ~= T("Creature", "creature")
     end
     if key == "things" then return it.kind == nil end
     if key == "landmarks" then
@@ -752,7 +752,7 @@ local function matches(key, it)
         -- hundred metres, and a category that answers "where do I go" with loot answers a
         -- different question than the one asked. Chests and crates are still here - by name,
         -- through the stems, which is also what keeps a rucksack out.
-        return it.indexed == true or it.kind == T"door" or isMarkerNamed(it.name)
+        return it.indexed == true or it.kind == T("h1c409a1bg52e7g4a5egab84g3a943ee73473", "door") or isMarkerNamed(it.name)
                or isLandmark(it.name)
     end
     -- "quest" is not here on purpose: it is built in rebuildView from the journal table rather
@@ -859,7 +859,7 @@ function M.categoryStep(delta)
     end
     M.category = was
     M.rebuildView()
-    say(T"Nothing more")
+    say(T("NothingMore", "Nothing more"))
     return M.view
 end
 
@@ -1012,7 +1012,7 @@ M.STEP_GAIN = 2
 function M.stepTarget(anchor)
     local me = M.me()
     local mp = me and positionOf(me)
-    if mp == nil then return nil, T"Position unknown" end
+    if mp == nil then return nil, T("PositionUnknown", "Position unknown") end
     if M.stale() then M.scan() end
 
     local ax, az = anchor.pos[1], anchor.pos[3]
@@ -1052,9 +1052,9 @@ function M.stepTarget(anchor)
     end
 
     if seen > 0 then
-        return nil, T"Everything standing that way is no closer to the area"
+        return nil, T("EverythingStandingThatWayIsNoCloserToTheArea", "Everything standing that way is no closer to the area")
     end
-    return nil, T"Nothing stands that way, turn or come closer"
+    return nil, T("NothingStandsThatWayTurnOrComeCloser", "Nothing stands that way, turn or come closer")
 end
 
 --- The places on this level the character has never stood near, nearest first.
@@ -1149,7 +1149,7 @@ function M.exploreView()
             local dx, dz = a.pos[1] - pos[1], a.pos[3] - pos[3]
             local dist = math.sqrt(dx * dx + dz * dz)
             if dist <= M.EXPLORE_MAX then
-                local e = { name = T"area", kind = nil, anchor = a.guid,
+                local e = { name = T("Area", "area"), kind = nil, anchor = a.guid,
                             pos = a.pos, dist = dist, dir = bearing(dx, dz, yaw) }
                 -- Which named place that patch of ground belongs to, when it belongs to one.
                 -- "Участок, на два, 180 м" is a direction; "участок, Вымершая деревня, на два,
@@ -1431,7 +1431,7 @@ function M.waypointsKnown(ids, fresh)
             -- about further down.
             if wps[j][1] == id then name = M.wpName(wps[j]) break end
         end
-        say(T"New waypoint" .. (name ~= nil and (": " .. name) or ""))
+        say(T("NewWaypoint", "New waypoint") .. (name ~= nil and (": " .. name) or ""))
     end
 end
 
@@ -1443,7 +1443,7 @@ local function wpName(w)
     if w[2] ~= nil and pad ~= nil and pad.loca ~= nil then
         t = soft(function() return pad.loca(w[2]) end)
     end
-    if type(t) ~= "string" or t == "" or t == w[2] then t = T"waypoint" end
+    if type(t) ~= "string" or t == "" or t == w[2] then t = T("Waypoint", "waypoint") end
     w.said = t
     return t
 end
@@ -1545,7 +1545,7 @@ function M.placeView()
             -- hundred metres off is a crossing of the map on one press. Further out it is an
             -- anchor, which walks in hops the player can hear the end of.
             local near = (d <= M.QUEST_DIRECT)
-            out[#out + 1] = { name = wpName(w), kind = T"waypoint", dist = d,
+            out[#out + 1] = { name = wpName(w), kind = T("Waypoint", "waypoint"), dist = d,
                               dir = bearing(dx, dz, yaw), pos = p, place = true,
                               cluster = clusterOf(w[1]),
                               entity = near and e or nil, uuid = w[3],
@@ -1645,7 +1645,7 @@ function M.placeTick()
     M.placeSaid = name
     -- Queued: walking into a place is the world's news, not an answer to a press, and it lands
     -- while the player is listening to whatever they were already listening to.
-    say(T"Place: " .. name, false)
+    say(T("Place", "Place: ") .. name, false)
     return true
 end
 
@@ -1725,14 +1725,14 @@ function M.cameraTick()
     local now = soft(Ext.Utils.MonotonicTime) or 0
     if M.camSaid ~= nil and (now - M.camSaid) < M.CAMERA_QUIET_MS then return false end
     M.camSaid = now
-    local line = string.format(T"Camera is far away, %.0f m", d)
+    local line = F("CameraIsFarAway0fM", "Camera is far away, %.0f m", d)
     -- The way back, once. The game's own controller bindings put the camera views on the d-pad
     -- (front view down, top view up), which is the nearest thing to a reset it has - there is no
     -- zoom binding on a pad at all. Said the first time only: if it does not work, hearing it
     -- again every half minute is worse than silence.
     if not M.camHinted then
         M.camHinted = true
-        line = line .. T". D-pad down or up brings the view back"
+        line = line .. T("DPadDownOrUpBringsTheViewBack", ". D-pad down or up brings the view back")
     end
     -- Queued for the same reason as the place and the objective: the camera drifting is not an
     -- answer to anything the player did, and it is a poor trade to cut a line of dialogue for it.
@@ -2128,7 +2128,7 @@ function M.portalEntry(row)
     local pos = best and best.pos or src
     local dx, dz = pos[1] - mp[1], pos[3] - mp[3]
     local d = math.sqrt(dx * dx + dz * dz)
-    return { name = (best and best.name or T"crossing"), kind = best and T"crossing" or nil,
+    return { name = (best and best.name or T("Crossing", "crossing")), kind = best and T("Crossing", "crossing") or nil,
              pos = pos, dist = d, dir = bearing(dx, dz, yaw),
              entity = best and best.entity or nil,
              anchor = (best == nil or best.entity == nil) and "g:" .. tostring(row[1]) or nil,
@@ -2172,7 +2172,7 @@ function M.radiusStep(delta)
     M.radius = M.RADII[at]
     if M.stale() then M.scan() end
     local view = M.rebuildView()
-    say(T"Radius " .. M.radius .. T" metres, " .. #view)
+    say(T("Radius", "Radius ") .. M.radius .. T("Metres", " metres, ") .. #view)
     return M.radius
 end
 
@@ -2202,7 +2202,7 @@ M.PEEK = 3
 
 local function peek(it)
     if it.looted then return nil end
-    if it.kind ~= T"corpse" and it.kind ~= T"container" and not it.unopened then return nil end
+    if it.kind ~= T("h3ae41c29g535bg4d58g99e3gf64da4570b4d", "corpse") and it.kind ~= T("h53036495g7042g4fceg9318g99ad1bf3c679", "container") and not it.unopened then return nil end
     local items = M.contentsOf(it.entity)
     if items == nil or #items == 0 then return nil end
     local names, seen = {}, {}
@@ -2216,7 +2216,7 @@ local function peek(it)
         end
     end
     if #names == 0 then return nil end
-    local more = (#items > #names) and string.format(T" and %d more", #items - #names) or ""
+    local more = (#items > #names) and F("AndDMore", " and %d more", #items - #names) or ""
     return table.concat(names, ", ") .. more
 end
 M.peek = peek
@@ -2227,12 +2227,12 @@ local function describe(it)
     -- A fight's rows carry these where a scanned object carries a kind. Health belongs in the
     -- row and not behind the details key: it is what the next decision is taken on, and asking
     -- for it one enemy at a time would be the same wall reached by a longer road.
-    if it.turn then parts[#parts + 1] = T"their turn" end
+    if it.turn then parts[#parts + 1] = T("TheirTurn", "their turn") end
     if it.note then parts[#parts + 1] = it.note end
-    if it.looted then parts[#parts + 1] = T"empty"
-    elseif it.unopened then parts[#parts + 1] = T"not searched" end
+    if it.looted then parts[#parts + 1] = T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
+    elseif it.unopened then parts[#parts + 1] = T("NotSearched", "not searched") end
     local inside = soft(function() return peek(it) end)
-    if inside ~= nil then parts[#parts + 1] = T"inside " .. inside end
+    if inside ~= nil then parts[#parts + 1] = T("Inside", "inside ") .. inside end
     -- Why pressing A will not be enough. Said in the list rather than only on arrival, because
     -- the decision it changes - walk over there at all, and with whom - is taken from the list.
     local lock = M.lockPhrase(it.entity)
@@ -2254,17 +2254,17 @@ local function describe(it)
     -- to want, a place holding a target - keeps the short form, because there the row is not a
     -- quest and naming a section would claim more than is known.
     if it.catSaid then parts[#parts + 1] = it.catSaid
-    elseif it.task then parts[#parts + 1] = T"quest target" end
+    elseif it.task then parts[#parts + 1] = T("QuestTarget", "quest target") end
     -- A door that leads off this island rather than across a room. Worth saying in the same
     -- breath as the name, because it is the difference between a cupboard and the way in.
-    if it.gate then parts[#parts + 1] = T"crossing" end
+    if it.gate then parts[#parts + 1] = T("Crossing", "crossing") end
     -- And the other side of that: no walk in this bearing arrives, whatever the distance says.
-    if it.cross then parts[#parts + 1] = T"no direct route" end
+    if it.cross then parts[#parts + 1] = T("NoDirectRoute7b7acebd", "no direct route") end
     if it.inside then
-        parts[#parts + 1] = T"you are here"
+        parts[#parts + 1] = T("YouAreHere", "you are here")
     else
         if it.anchor ~= nil and it.dir then parts[#parts + 1] = it.dir end
-        parts[#parts + 1] = string.format(T"%.0f m", it.dist)
+        parts[#parts + 1] = F("Text0fM", "%.0f m", it.dist)
     end
     return table.concat(parts, ", ")
 end
@@ -2353,7 +2353,7 @@ function M.step(delta)
     if M.stale() then M.scan() end
     if #M.view == 0 then
         local cat = M.CATEGORIES[M.category]
-        say(cat.key == "all" and T"Nothing nearby" or (cat.name .. T", empty"))
+        say(cat.key == "all" and T("NothingNearby", "Nothing nearby") or (cat.name .. T("Empty", ", empty")))
         return
     end
     -- Running off either end used to be silent, which is indistinguishable from a key that
@@ -2361,8 +2361,8 @@ function M.step(delta)
     -- looked like all the way up the list. Now an end says it is an end.
     local i = M.cursor + (delta or 1)
     local edge = nil
-    if i < 1 then i, edge = 1, T"top of the list" end
-    if i > #M.view then i, edge = #M.view, T"end of the list" end
+    if i < 1 then i, edge = 1, T("TopOfTheList", "top of the list") end
+    if i > #M.view then i, edge = #M.view, T("EndOfTheList", "end of the list") end
     M.cursor = i
 
     local it = M.view[i]
@@ -2371,13 +2371,13 @@ function M.step(delta)
     -- same position in it is read instead.
     if not refreshEntry(it) then
         M.scan()
-        if #M.view == 0 then say(T"Nothing nearby") return end
+        if #M.view == 0 then say(T("NothingNearby", "Nothing nearby")) return end
         i = math.min(i, #M.view)
         M.cursor = i
         it = M.view[i]
         refreshEntry(it)
     end
-    say((edge and (edge .. ". ") or "") .. describe(it) .. ", " .. i .. T" of " .. #M.view)
+    say((edge and (edge .. ". ") or "") .. describe(it) .. ", " .. i .. T("Of", " of ") .. #M.view)
     return it
 end
 
@@ -2388,9 +2388,9 @@ end
 --- are the answer the game itself gives a sighted player, in the corner of the screen.
 function M.where()
     local me = M.me()
-    if me == nil then say(T"Character not found") return end
+    if me == nil then say(T("CharacterNotFound", "Character not found")) return end
     local pos = positionOf(me)
-    local name = nameOf(me) or T"character"
+    local name = nameOf(me) or T("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "character")
     local parts = { name }
     local row = M.placeAt(pos)
     local place = row and placeName(row) or nil
@@ -2538,13 +2538,13 @@ end
 --- The same, said out loud: what is in the thing in front of you.
 function M.containerSay()
     local c = M.openContainer()
-    if c == nil then say(T"Nothing is open") return nil end
-    if #c.items == 0 then say((c.name or T"Container") .. T", empty") return c end
+    if c == nil then say(T("NothingIsOpen", "Nothing is open")) return nil end
+    if #c.items == 0 then say((c.name or T("h53036495g7042g4fceg9318g99ad1bf3c679", "Container")) .. T("Empty", ", empty")) return c end
     local parts = {}
     for i = 1, math.min(#c.items, 12) do
-        parts[#parts + 1] = c.items[i].name or T"item"
+        parts[#parts + 1] = c.items[i].name or T("Item", "item")
     end
-    say((c.name or T"Container") .. ", " .. #c.items .. ". " .. table.concat(parts, ". "))
+    say((c.name or T("h53036495g7042g4fceg9318g99ad1bf3c679", "Container")) .. ", " .. #c.items .. ". " .. table.concat(parts, ". "))
     return c
 end
 
@@ -2561,14 +2561,14 @@ M.CHANNEL = "A11yNav"
 function M.goTo(index)
     local i = index or M.cursor
     local it = M.view[i]
-    if it == nil then say(T"Nothing selected") return false end
+    if it == nil then say(T("NothingSelected", "Nothing selected")) return false end
     -- Measured again first. Where a uuid exists the server resolves the object's own position
     -- anyway, but the check also catches an entry that is gone - and for the quest entries it
     -- is what makes the distance in "вы на месте" the distance now rather than the distance
     -- when the list was taken.
     if not M.refreshEntry(it) then
         M.scan()
-        say(T"Gone, the list has been refreshed")
+        say(T("GoneTheListHasBeenRefreshed", "Gone, the list has been refreshed"))
         return false
     end
     M.cursor = i
@@ -2637,7 +2637,7 @@ function M.stop()
 
     local body = soft(Ext.Json.Stringify, { cmd = "stop", hard = hard })
     soft(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end)
-    say(hard and T"Stop, hard" or T"Stop")
+    say(hard and T("StopHard", "Stop, hard") or T("Stop", "Stop"))
 end
 
 --- Did it stop? Called from the same pass as walkTick.
@@ -2664,9 +2664,9 @@ function M.stopTick()
     if M.stopHow == "" then
         -- The server answered and had nothing to answer with. Worth saying once in plain
         -- words, because no amount of pressing the key will change it.
-        say(T"Not stopping. This build cannot clear the queue, so a stop is impossible")
+        say(T("StopUnsupported", "Not stopping. This build cannot clear the queue, so a stop is impossible"))
     else
-        say(T"Not stopping, press again")
+        say(T("NotStoppingPressAgain", "Not stopping, press again"))
     end
     return true
 end
@@ -2728,28 +2728,28 @@ function M.progress()
         -- Not walking. The same question about the entry under the cursor, because that is
         -- what the player is deciding whether to walk to.
         local it = M.view[M.cursor]
-        if it == nil then say(T"Not going anywhere") return nil end
-        if not refreshEntry(it) then say(T"Not going anywhere") return nil end
-        say(T"Not walking. Selected: " .. describe(it))
+        if it == nil then say(T("NotGoingAnywhere", "Not going anywhere")) return nil end
+        if not refreshEntry(it) then say(T("NotGoingAnywhere", "Not going anywhere")) return nil end
+        say(T("NotWalkingSelected", "Not walking. Selected: ") .. describe(it))
         return nil
     end
 
     local d = M.distanceTo(w.uuid)
     if d == nil then
         M.walking = nil
-        say(T"Target gone: " .. tostring(w.name))
+        say(T("TargetGone", "Target gone: ") .. tostring(w.name))
         return nil
     end
 
-    local bits = { tostring(w.name), string.format(T"%.0f m", d) }
+    local bits = { tostring(w.name), F("Text0fM", "%.0f m", d) }
     -- Against the last thing said, not against the start: on the fifth press the player is
     -- asking about the last few seconds, not about the whole journey.
     local ref = w.saidDist or w.startDist
     if ref ~= nil then
         local delta = ref - d
-        if delta >= 1 then bits[#bits + 1] = string.format(T"closer by %.0f", delta)
-        elseif delta <= -1 then bits[#bits + 1] = string.format(T"further by %.0f", -delta)
-        else bits[#bits + 1] = T"no change" end
+        if delta >= 1 then bits[#bits + 1] = F("CloserBy0f", "closer by %.0f", delta)
+        elseif delta <= -1 then bits[#bits + 1] = F("FurtherBy0f", "further by %.0f", -delta)
+        else bits[#bits + 1] = T("NoChange", "no change") end
     end
     w.saidDist = d
     say(table.concat(bits, ", "))
@@ -2765,7 +2765,7 @@ function M.walkTick()
     -- quietly is how the character ends up running somewhere with the layer saying nothing.
     if (now - w.at) > M.WALK_GIVEUP_MS then
         M.walking = nil
-        say(T"Did not arrive: " .. tostring(w.name) .. T". Stop with the stick")
+        say(T("DidNotArrive", "Did not arrive: ") .. tostring(w.name) .. T("StopWithTheStick", ". Stop with the stick"))
         return true
     end
 
@@ -2791,17 +2791,17 @@ function M.walkTick()
             -- The action is promised only when the thing can actually take one and we are
             -- close enough for the game to offer it; otherwise the distance is said instead,
             -- which is the fact the player needs to decide whether to walk the rest.
-            local bits = { T"Arrived: " .. tostring(w.name) }
+            local bits = { T("Arrived", "Arrived: ") .. tostring(w.name) }
             if M.canInteract(e, d) then
                 -- The game's own verb where it has one. "действие — кнопка A" was the layer
                 -- admitting it did not know what the button would do; "использовать — кнопка A"
                 -- is what the object itself says.
                 local verb = M.useVerb(e)
-                bits[#bits + 1] = (verb or T"action") .. T" - button A"
+                bits[#bits + 1] = (verb or T("h420f4742g1f0dg4d44gb326g4a8f7547b7a3", "action")) .. T("ButtonA", " - button A")
                 local lock = M.lockPhrase(e)
                 if lock ~= nil then bits[#bits + 1] = lock end
             else
-                bits[#bits + 1] = string.format(T"%.0f m", d)
+                bits[#bits + 1] = F("Text0fM", "%.0f m", d)
             end
             say(table.concat(bits, ", "))
             return true
@@ -2815,7 +2815,7 @@ function M.walkTick()
             w.best, w.bestAt = d, now
         elseif (now - (w.bestAt or now)) > M.WALK_CIRCLE_MS then
             w.bestAt = now
-            say(T"Not getting closer: " .. tostring(w.name) .. ", " .. string.format(T"%.0f m", d))
+            say(T("NotGettingCloser", "Not getting closer: ") .. tostring(w.name) .. ", " .. F("Text0fM", "%.0f m", d))
             return true
         end
     end
@@ -2836,9 +2836,9 @@ function M.walkTick()
         local left = ""
         if tp ~= nil then
             local dx, dz = tp[1] - p[1], tp[3] - p[3]
-            left = string.format(T", %.0f m left", math.sqrt(dx * dx + dz * dz))
+            left = F("Text0fMLeft", ", %.0f m left", math.sqrt(dx * dx + dz * dz))
         end
-        say(T"Standing still" .. left .. T", going no further")
+        say(T("StandingStill", "Standing still") .. left .. T("GoingNoFurther", ", going no further"))
         M.walking = nil
         return true
     end
@@ -2884,12 +2884,12 @@ function M.readySay(id, key)
         -- the game is waiting, and "something is being asked" beats silence in front of a
         -- modal that has to be answered before anything else works.
         _P("[nav] ready check " .. tostring(id) .. ": no text for key " .. tostring(key))
-        say(T"The game is waiting for an answer")
+        say(T("TheGameIsWaitingForAnAnswer", "The game is waiting for an answer"))
         return nil
     end
     -- Named as a question, because out of nowhere the sentence alone sounds like narration -
     -- and this one is a fork in the road that will not be offered twice.
-    say(T"The game is asking. " .. text)
+    say(T("TheGameIsAsking", "The game is asking. ") .. text)
     return text
 end
 
@@ -2906,9 +2906,9 @@ local function onNet(channel, payload)
         -- Naming the reason, because the two are different problems for the player: a place
         -- the pathing will not take them is a "go round"; a target in another region is the
         -- layer offering something it should not have, and the honest answer is to say so.
-        say(msg.why == "level" and T"No route there: that is another place"
-            or msg.why == "gone" and T"No route there: it is no longer here"
-            or T"No route there")
+        say(msg.why == "level" and T("NoRouteThereThatIsAnotherPlace", "No route there: that is another place")
+            or msg.why == "gone" and T("NoRouteThereItIsNoLongerHere", "No route there: it is no longer here")
+            or T("NoRouteThere", "No route there"))
     end
     if msg.cmd == "quest" then
         -- The story moved, and the server is the only half that hears it move.
@@ -2925,7 +2925,7 @@ local function onNet(channel, payload)
         -- the thing, and the thing announces itself.
         if msg.passed == false then
             M.readyPending = nil
-            say(T"Cancelled")
+            say(T("Cancelled", "Cancelled"))
         else
             M.readyPending = nil
         end
@@ -2991,7 +2991,7 @@ function M.combat()
     local out = { inCombat = myHandle ~= nil, allies = {}, enemies = {}, active = nil,
                   myTeam = myTeam }
     local hp, max = healthOf(me)
-    out.me = { name = nameOf(me) or T"you", hp = hp, max = max }
+    out.me = { name = nameOf(me) or T("You", "you"), hp = hp, max = max }
     if myHandle == nil then return out end
 
     -- The CombatHandle every participant carries *is* the combat: that entity holds
@@ -3050,8 +3050,8 @@ end
 
 local function healthWord(rec)
     if rec.hp == nil then return nil end
-    if rec.hp <= 0 then return T"down" end
-    return rec.hp .. T" of " .. tostring(rec.max)
+    if rec.hp <= 0 then return T("Down", "down") end
+    return rec.hp .. T("Of", " of ") .. tostring(rec.max)
 end
 
 --- One side of a fight, as scanner entries - so the ordinary keys walk it.
@@ -3087,15 +3087,15 @@ end
 --- The situation, out loud.
 function M.combatSay()
     local c = M.combat()
-    if c == nil then say(T"No data") return end
-    if not c.inCombat then say(T"Not in combat") return end
+    if c == nil then say(T("NoData", "No data")) return end
+    if not c.inCombat then say(T("NotInCombat", "Not in combat")) return end
 
     local parts = {}
     if c.active ~= nil then
-        parts[#parts + 1] = T"Turn: " .. c.active.name
+        parts[#parts + 1] = T("Turn", "Turn: ") .. c.active.name
     end
     local mine = healthWord(c.me)
-    if mine then parts[#parts + 1] = T"you " .. mine end
+    if mine then parts[#parts + 1] = T("Youc76ec14b", "you ") .. mine end
 
     -- The clock first, when there is one: a fight with a turn limit is lost by ignoring it,
     -- however well the fighting goes.
@@ -3107,9 +3107,9 @@ function M.combatSay()
         if e.canFight and (e.hp == nil or e.hp > 0) then fighters[#fighters + 1] = e end
     end
     if #fighters == 0 then
-        parts[#parts + 1] = T"no enemies in sight"
+        parts[#parts + 1] = T("NoEnemiesInSight", "no enemies in sight")
     else
-        parts[#parts + 1] = T"enemies " .. #fighters
+        parts[#parts + 1] = T("Enemiesd9a04af8", "enemies ") .. #fighters
     end
     -- And no further. This used to name the nearest five here, health and bearing and distance
     -- each, which is a paragraph arriving at the moment a player has the least attention to
@@ -3131,14 +3131,14 @@ function M.combatTick()
     if c.inCombat and not M.wasInCombat then
         M.wasInCombat = true
         M.lastTurn = nil
-        say(T"Combat. " .. #c.enemies .. T" against " .. (#c.allies + 1))
+        say(T("Combat", "Combat. ") .. #c.enemies .. T("Against", " against ") .. (#c.allies + 1))
         return true
     end
     if not c.inCombat then
         if M.wasInCombat then
             M.wasInCombat = false
             M.lastTurn = nil
-            say(T"Combat over")
+            say(T("CombatOver", "Combat over"))
         end
         return false
     end
@@ -3150,9 +3150,9 @@ function M.combatTick()
         local mineNow = c.active and c.me and c.active.name == c.me.name
         if mineNow then
             local mine = healthWord(c.me)
-            say(T"Your turn" .. (mine and (", " .. mine) or ""))
+            say(T("h454f2809gcc4ag4ab6gac72gccec15c0dda3", "Your turn") .. (mine and (", " .. mine) or ""))
         else
-            say(T"Turn: " .. who)
+            say(T("Turn", "Turn: ") .. who)
         end
     end
     return true
@@ -3190,10 +3190,10 @@ function M.target()
     out.canFight = flags:find("CanFight", 1, true) ~= nil
     local myTeam = soft(function() return tostring(M.me().TurnBased.CombatTeam) end)
     local team = soft(function() return tostring(e.TurnBased.CombatTeam) end)
-    if out.party then out.side = T"companion"
+    if out.party then out.side = T("h1971457egef06g4b81g971egf30997b9bd22", "companion")
     elseif out.canFight and team ~= nil and myTeam ~= nil and team ~= myTeam then
-        out.side = T"enemy"
-    elseif not out.canFight then out.side = T"object" end
+        out.side = T("h14d37a3eg2b67g443cga20fgaa736fcdf818", "enemy")
+    elseif not out.canFight then out.side = T("h25e19907gfb1fg45ebga14bga340cd06f49f", "object") end
 
     local me = M.me()
     local mp = me and positionOf(me)
@@ -3207,17 +3207,17 @@ function M.target()
 end
 
 local function targetPhrase(t)
-    local bits = { t.name or T"target" }
+    local bits = { t.name or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target") }
     if t.side then bits[#bits + 1] = t.side end
     if t.hp ~= nil then
-        bits[#bits + 1] = (t.hp <= 0) and T"down" or (t.hp .. T" of " .. tostring(t.max))
+        bits[#bits + 1] = (t.hp <= 0) and T("Down", "down") or (t.hp .. T("Of", " of ") .. tostring(t.max))
     end
     -- No clock bearing here either, for the same reason it left the scanner: there is no key
     -- that turns anyone, so "на десять" is a word and a half of listening that changes nothing
     -- the player can do. The distance is what decides whether a target is reachable.
-    if t.dist then bits[#bits + 1] = string.format(T"%.0f m", t.dist) end
+    if t.dist then bits[#bits + 1] = F("Text0fM", "%.0f m", t.dist) end
     if t.index ~= nil and t.total ~= nil and t.total > 1 then
-        bits[#bits + 1] = (t.index + 1) .. T" of " .. t.total
+        bits[#bits + 1] = (t.index + 1) .. T("Of", " of ") .. t.total
     end
     return table.concat(bits, ", ")
 end
@@ -3248,7 +3248,7 @@ end
 
 function M.targetSay()
     local t = M.target()
-    if t == nil then say(T"No target selected") return nil end
+    if t == nil then say(T("NoTargetSelected", "No target selected")) return nil end
     say(targetPhrase(t))
     return t
 end
@@ -3407,7 +3407,7 @@ end
 
 function M.cursorSay()
     local t = M.cursorText()
-    say(t or T"Nothing under the cursor")
+    say(t or T("NothingUnderTheCursor", "Nothing under the cursor"))
     return t
 end
 
@@ -3418,18 +3418,18 @@ end
 --- anywhere - the engine stops at reach instead of trying to stand where the enemy is.
 function M.approach()
     local t = M.target()
-    if t == nil then say(T"No target selected") return false end
+    if t == nil then say(T("NoTargetSelected", "No target selected")) return false end
     local uuid = soft(function() return t.entity.Uuid.EntityUuid end)
     if type(uuid) ~= "string" or uuid == "" then
-        say(T"There is no walking to that target")
+        say(T("ThereIsNoWalkingToThatTarget", "There is no walking to that target"))
         return false
     end
     local body = soft(Ext.Json.Stringify, { cmd = "gotoObject", uuid = uuid })
     local r = try(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end)
-    if not r.ok then say(T"Could not walk there") return false end
+    if not r.ok then say(T("CouldNotWalkThere", "Could not walk there")) return false end
     M.walkStarted(uuid, t.name)
-    say(T"Walking to: " .. tostring(t.name) ..
-        (t.dist and (", " .. string.format(T"%.0f m", t.dist)) or ""))
+    say(T("WalkingTo", "Walking to: ") .. tostring(t.name) ..
+        (t.dist and (", " .. F("Text0fM", "%.0f m", t.dist)) or ""))
     return true
 end
 
@@ -3647,7 +3647,7 @@ function M.questFold()
     if book.at ~= nil and book.at == M.questFoldAt then return end
     M.questFoldAt = book.at
 
-    local title = book.title or T"Quest"
+    local title = book.title or T("h5368bfb7gdda6g4741ga792g7b15940764d2", "Quest")
     local rows = {}
     for _, o in ipairs(book.tasks) do
         if not o.done and type(o.text) == "string" then
@@ -3903,9 +3903,9 @@ function M.questMarks(obj)
                     -- at - there is nothing there to press, and saying "вы на месте" about it
                     -- sounds like the task is done when the player has only reached the place
                     -- the story pointed to. Which is exactly what happened on the first walk.
-                    out[#out + 1] = { entity = e, name = label or T"target", pos = ep,
+                    out[#out + 1] = { entity = e, name = label or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target"), pos = ep,
                                       dist = dist, dir = bearing(dx, dz, yaw),
-                                      kind = (p[2] == "Trigger") and T"map point" or nil,
+                                      kind = (p[2] == "Trigger") and T("MapPoint", "map point") or nil,
                                       mkind = p[2],
                                       anchor = row[i], marker = row[i], quest = oid }
                 end
@@ -4100,18 +4100,18 @@ end
 
 function M.objectiveSay(withHint)
     local hits, obj = M.findObjective()
-    if obj == nil then say(T"No objective in sight") return nil end
+    if obj == nil then say(T("NoObjectiveInSight", "No objective in sight")) return nil end
     local parts = {}
     if obj.text then parts[#parts + 1] = obj.text end
     if obj.turns then parts[#parts + 1] = obj.turns end
     if hits ~= nil and #hits > 0 then
         parts[#parts + 1] = describe(hits[1])
         M.objectiveTarget = hits[1]
-        if withHint then parts[#parts + 1] = T"press again to walk" end
+        if withHint then parts[#parts + 1] = T("PressAgainToWalk", "press again to walk") end
     else
         local away = M.elsewhereSay(M.questAwayOne)
-        parts[#parts + 1] = (away ~= nil) and (T"the target is in another place: " .. away)
-                            or T"no target found nearby"
+        parts[#parts + 1] = (away ~= nil) and (T("TheTargetIsInAnotherPlace", "the target is in another place: ") .. away)
+                            or T("NoTargetFoundNearby", "no target found nearby")
         M.objectiveTarget = nil
     end
     say(table.concat(parts, ". "))
@@ -4146,7 +4146,7 @@ M.QUEST_DIRECT = 80
 
 M.questText = nil
 
-local function dm(d) return string.format(T"%.0f m", d or 0) end
+local function dm(d) return F("Text0fM", "%.0f m", d or 0) end
 
 --- Walk to one entry, and say the one thing that matters about the attempt.
 ---
@@ -4167,7 +4167,7 @@ function M.approachEntry(it, parts, note)
         return ok
     end
     if it == nil then
-        parts[#parts + 1] = T"Nothing selected"
+        parts[#parts + 1] = T("NothingSelected", "Nothing selected")
         return speak(false)
     end
 
@@ -4183,10 +4183,10 @@ function M.approachEntry(it, parts, note)
         local door = route and M.portalEntry(route.first) or nil
         if door ~= nil then
             door.noRoute = true
-            local bits = it.name .. T": no direct route"
-            if route.hops > 1 then bits = bits .. string.format(T", %d crossings", route.hops) end
+            local bits = it.name .. T("NoDirectRoute", ": no direct route")
+            if route.hops > 1 then bits = bits .. F("DCrossings", ", %d crossings", route.hops) end
             parts[#parts + 1] = bits
-            parts[#parts + 1] = T"walking to the crossing"
+            parts[#parts + 1] = T("WalkingToTheCrossing", "walking to the crossing")
             return M.approachEntry(door, parts, note)
         end
     end
@@ -4201,7 +4201,7 @@ function M.approachEntry(it, parts, note)
             -- moment a player is most likely to think it did: the walk ended, the layer went
             -- quiet, and there is no button to press. So name what the place is, and hand
             -- over the only thing that helps next - what is actually usable around here.
-            parts[#parts + 1] = T"You are at this point. It is an area on the map, there is nothing to press here"
+            parts[#parts + 1] = T("MapAreaReached", "You are at this point. It is an area on the map, there is nothing to press here")
             local near = M.scan(20, true)
             local best = nil
             for i = 1, #(near or {}) do
@@ -4209,13 +4209,13 @@ function M.approachEntry(it, parts, note)
                 if n.usable and (best == nil or n.dist < best.dist) then best = n end
             end
             if best ~= nil then
-                parts[#parts + 1] = T"Nearby: " .. best.name .. ", " .. dm(best.dist) ..
+                parts[#parts + 1] = T("Nearby", "Nearby: ") .. best.name .. ", " .. dm(best.dist) ..
                                     ", " .. tostring(best.dir)
             end
         elseif M.canInteract(it.entity, d) then
-            parts[#parts + 1] = T"You are there, action - button A"
+            parts[#parts + 1] = T("YouAreThereActionButtonA", "You are there, action - button A")
         else
-            parts[#parts + 1] = T"You are there"
+            parts[#parts + 1] = T("YouAreThere", "You are there")
         end
         return speak(true)
     end
@@ -4240,35 +4240,35 @@ function M.approachEntry(it, parts, note)
         -- is on real ground, the engine paths to it and stops at reach. Which is also what
         -- exploring is: go to what you can hear, listen to what came into range, go again.
         if it.anchor == nil then
-            parts[#parts + 1] = T"There is no ground that way"
+            parts[#parts + 1] = T("ThereIsNoGroundThatWay", "There is no ground that way")
             return speak(false)
         end
         local target, err = M.stepTarget(it)
         if target == nil then
             if far then parts[#parts + 1] = where end
-            parts[#parts + 1] = err or T"Nothing to head for that way"
+            parts[#parts + 1] = err or T("NothingToHeadForThatWay", "Nothing to head for that way")
             return speak(false)
         end
         going = target.name
         msg = { cmd = "gotoObject", uuid = target.uuid }
         if far then
-            tail = where .. T". Walking that way: " .. target.name .. ", " .. dm(target.dist)
+            tail = where .. T("WalkingThatWay", ". Walking that way: ") .. target.name .. ", " .. dm(target.dist)
         else
-            tail = T"Walking " .. tostring(it.dir) .. ": " .. target.name .. ", " .. dm(target.dist) ..
+            tail = T("Walking", "Walking ") .. tostring(it.dir) .. ": " .. target.name .. ", " .. dm(target.dist) ..
                    -- One hop is not the journey: saying what is left to the region is what
                    -- turns a series of presses into progress the player can hear.
-                   (target.left and (T", to the area " .. dm(target.left)) or "")
+                   (target.left and (T("ToTheArea", ", to the area ") .. dm(target.left)) or "")
         end
     else
         msg = { cmd = "gotoObject", uuid = uuid }
-        tail = T"Walking: " .. it.name .. ", " .. dm(d) .. ", " .. tostring(it.dir)
+        tail = T("Walking5774f7b3", "Walking: ") .. it.name .. ", " .. dm(d) .. ", " .. tostring(it.dir)
     end
 
     local body = soft(Ext.Json.Stringify, msg)
     local r = try(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end)
     if not r.ok then
         _P("[nav] approach failed: " .. tostring(r.error))
-        parts[#parts + 1] = T"Could not start walking"
+        parts[#parts + 1] = T("CouldNotStartWalking", "Could not start walking")
         return speak(false)
     end
     M.walkStarted(msg.uuid, going)
@@ -4339,19 +4339,19 @@ function M.questGo()
                 if (view[i].dist or 0) < (near.dist or 0) then near = view[i] end
             end
             if near ~= view[1] then
-                parts[#parts + 1] = string.format(T"%d more, nearest: %s", #view - 1,
+                parts[#parts + 1] = F("DMoreNearestS", "%d more, nearest: %s", #view - 1,
                                                   near.name .. ", " .. dm(near.dist))
             else
-                parts[#parts + 1] = string.format(T"%d more", #view - 1)
+                parts[#parts + 1] = F("DMore", "%d more", #view - 1)
             end
         end
         -- And the ones this level cannot show at all. Said after the list rather than instead
         -- of it: it is not somewhere to walk today, it is which way the story leaves from here.
         local away = M.elsewhereSay(M.questAway)
-        if away ~= nil then parts[#parts + 1] = T"There are targets in other places: " .. away end
+        if away ~= nil then parts[#parts + 1] = T("ThereAreTargetsInOtherPlaces", "There are targets in other places: ") .. away end
         if obj ~= nil and obj.fromSaved and not M.savedWarned then
             M.savedWarned = true
-            parts[#parts + 1] = T"From memory - open the journal to refresh it"
+            parts[#parts + 1] = T("FromMemoryOpenTheJournalToRefreshIt", "From memory - open the journal to refresh it")
         end
         say(table.concat(parts, ". "))
         return true
@@ -4362,7 +4362,7 @@ function M.questGo()
     M.rebuildView()
 
     if obj == nil then
-        say(T"No objective in sight")
+        say(T("NoObjectiveInSight", "No objective in sight"))
         return false
     end
 
@@ -4392,18 +4392,18 @@ function M.questGo()
     if #parts == 0 and cat ~= nil then parts[#parts + 1] = cat end
 
     if oid == nil then
-        parts[#parts + 1] = T"this objective is not in the game's own quest list"
+        parts[#parts + 1] = T("ThisObjectiveIsNotInTheGameSOwnQuestList", "this objective is not in the game's own quest list")
     elseif row == nil or #row < 3 then
-        parts[#parts + 1] = T"this objective has no point on the map"
+        parts[#parts + 1] = T("ThisObjectiveHasNoPointOnTheMap", "this objective has no point on the map")
     else
         -- Which location, when the marker says so. This used to end at "not in this one",
         -- which is true, useless, and indistinguishable from the layer having lost the thread;
         -- the marker has carried the level name all along.
         local away = M.elsewhereSay(M.questAway)
         if away ~= nil then
-            parts[#parts + 1] = T"this objective's target is in another place: " .. away
+            parts[#parts + 1] = T("ThisObjectiveSTargetIsInAnotherPlace", "this objective's target is in another place: ") .. away
         else
-            parts[#parts + 1] = T"this objective's target is not in this place"
+            parts[#parts + 1] = T("ThisObjectiveSTargetIsNotInThisPlace", "this objective's target is not in this place")
         end
     end
 
@@ -4411,7 +4411,7 @@ function M.questGo()
     -- the only thing the game still says about where the story lies.
     local mhits = M.markerHits()
     if mhits ~= nil and #mhits > 0 then
-        parts[#parts + 1] = T"nearest marker: " .. describe(mhits[1])
+        parts[#parts + 1] = T("NearestMarker", "nearest marker: ") .. describe(mhits[1])
     end
     say(table.concat(parts, ". "))
     return false
@@ -4436,7 +4436,7 @@ function M.questTick()
     M.questAnnounced = text
     if text == nil then return false end
     M.questText = text
-    local parts = { T"Objective" }
+    local parts = { T("Objective", "Objective") }
     -- Which section of the journal it came from, said at the one moment it is worth a word: a
     -- new objective has just appeared and the player has no idea whether the story moved or an
     -- errand did.

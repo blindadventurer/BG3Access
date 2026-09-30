@@ -36,6 +36,8 @@ $FILES = @(
     "LICENSE",
     "lua\*.lua",
     "BG3Access\Mods\BG3Access\meta.lsx",
+    "BG3Access\Mods\BG3Access\Localization\English\bg3access.xml",
+    "BG3Access\Mods\BG3Access\Localization\Russian\bg3access.xml",
     "BG3Access\Mods\BG3Access\ScriptExtender\Config.json",
     "BG3Access\Mods\BG3Access\ScriptExtender\Lua\BootstrapClient.lua",
     "BG3Access\Mods\BG3Access\ScriptExtender\Lua\BootstrapServer.lua",
@@ -55,6 +57,8 @@ $FILES = @(
     # a release older than the mod install arrives with a graft in the game folder, and both
     # install.ps1 and uninstall.ps1 need this to take it away.
     "tools\graft-mod.ps1",
+    "tools\localization-files.ps1",
+    "tools\check-lang.ps1",
     "tools\install-speech-service.ps1",
     "tools\speak.ps1",
     "tools\speech-log.ps1",

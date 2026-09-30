@@ -65,6 +65,15 @@ optional `.env` paths (see `env.example`), and a recipe list when running `just`
 | `just status` / `just boot` | Inspect installation status or the latest bootstrap report |
 | `just push` | Copy Lua and reload it in a running game |
 
+Mod messages now use BG3's native localization XML resources and the game's
+language. `just pak` packages English/Russian resources; a GustavX installation
+copies them into the host module's Localization directories. `just push` checks
+their installed hashes before copying Lua. Changed resources require closing BG3,
+installing, and restarting; reloading Lua alone cannot refresh native strings.
+Use `tools/check-lang.ps1` to validate handles and numbered arguments. The offline
+localization suite tests the shipped resources, Russian count forms, formatting,
+argument reordering, missing-resource fallbacks, and parsing in SE's Lua dialect.
+
 `game_path` defaults to automatic game detection. `divine_path` defaults to
 `~/.local/bin/lslib/Tools/Divine.exe`. Override them per invocation or set `BG3_DIR`
 and `BG3ACCESS_DIVINE` in `.env`. Use `just install_mode=Pak install` to select the

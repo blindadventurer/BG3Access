@@ -32,7 +32,7 @@ pages.a = T.page("Armour Class", { { text = "Nested Saving Throws", refs = { ref
 pages.b = T.page("Concentration", { { text = "Maintain focus." } })
 pages.c = T.page("Saving Throws", { { text = "Final explanation." } })
 local reader = T.reader(K, {
-    translate = function(s) return s end,
+    translate = function(key, fallback) return fallback or key end,
     speak = function(s) said[#said + 1] = s end,
     open = function(target) opened[#opened + 1] = target; return pages[target] end,
 })
@@ -136,7 +136,7 @@ check(source.follow(uiRoot, target) == nil, "recreated parent nodes invalidate o
 
 -- A failed resolver still leaves Back available on the same page.
 local failed = T.reader(K, {
-    translate = function(s) return s end, speak = function(s) said[#said + 1] = s end,
+    translate = function(key, fallback) return fallback or key end, speak = function(s) said[#said + 1] = s end,
     open = function() error("stale native property") end,
 })
 failed.push(pages.a); failed.key("SPACE")
@@ -146,7 +146,7 @@ check(failed.depth() == 0, "resolver failure cannot trap keyboard focus")
 
 local clock, ready, attempts = 0, false, 0
 local delayed = T.reader(K, {
-    translate = function(s) return s end, speak = function(s) said[#said + 1] = s end,
+    translate = function(key, fallback) return fallback or key end, speak = function(s) said[#said + 1] = s end,
     time = function() return clock end,
     open = function()
         attempts = attempts + 1

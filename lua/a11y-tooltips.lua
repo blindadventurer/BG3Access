@@ -73,7 +73,7 @@ function M.reader(K, host)
     local pending
     local function time() return host.time and host.time() or 0 end
     local function top() return r.stack[#r.stack] end
-    local function noTooltip() host.speak(host.translate("No tooltip"), true) end
+    local function noTooltip() host.speak(host.translate("NoTooltip", "No tooltip"), true) end
     local follow
     local function render(frame)
         local b = K.newBuilder(frame.state)
@@ -85,7 +85,7 @@ function M.reader(K, host)
                 onActivate = #refs > 0 and function() follow(refs) end or nil })
         end
         if #frame.page.refs > 0 then
-            b:pushContext(host.translate("References"), host.translate("list"))
+            b:pushContext(host.translate("References", "References"), host.translate("List", "list"))
             for i, ref in ipairs(frame.page.refs) do
                 b:add("ref/" .. i, { announcements = { K.part(ref.label, "label") },
                     onTooltip = function() follow({ ref }) end,
@@ -102,7 +102,7 @@ function M.reader(K, host)
     end
     function r.push(page)
         if not page or (#page.lines == 0 and #page.refs == 0) then noTooltip(); return false end
-        if #r.stack >= 32 then host.speak(host.translate("Tooltip depth limit reached"), true); return false end
+        if #r.stack >= 32 then host.speak(host.translate("TooltipDepthLimitReached", "Tooltip depth limit reached"), true); return false end
         local frame = { page = page, state = K.newState() }
         frame.graph = K.newGraph(function() return render(frame) end, frame.state)
         if not frame.graph:rerender() or not frame.graph:current() then noTooltip(); return false end
@@ -124,7 +124,7 @@ function M.reader(K, host)
         if not refs or #refs == 0 then noTooltip()
         elseif #refs == 1 then
             open(refs[1].target)
-        else r.push({ title = host.translate("References"), lines = {}, refs = refs }) end
+        else r.push({ title = host.translate("References", "References"), lines = {}, refs = refs }) end
     end
     function r.key(key)
         local frame = top()

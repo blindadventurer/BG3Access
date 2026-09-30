@@ -19,7 +19,8 @@ M.CHANNEL = "A11yNav"
 -- and said in the game's language, exactly as on the client. a11y-lang is loaded on the server
 -- too for this one reason; without it these come out in English and nothing else changes.
 local Lang = _G.Lang
-local T = (Lang ~= nil and Lang.t) or function(s) return s end
+local T = (Lang ~= nil and Lang.t) or function(key, fallback) return fallback or key end
+local F = (Lang ~= nil and Lang.f) or function(key, fallback, ...) return string.format(fallback, ...) end
 
 local function try(fn, ...)
     local r = table.pack(pcall(fn, ...))
@@ -303,18 +304,18 @@ M.INDEX_FILE = "A11y/level_index.txt"
 -- Everything else on the level is scenery and is left out - an index of all 2036 would be the
 -- same wall of barrels the scanner already refuses to read out.
 M.INDEX_KINDS = {
-    { "Controlpanel",        T"console" },
-    { "_Console",            T"console" },
-    { "Lever",               T"lever" },
-    { "Rune_Key",            T"rune key" },
-    { "_Key_",               T"key" },
-    { "Rune_Tablet",         T"rune tablet" },
-    { "TOOL_Ladder",         T"ladder" },
-    { "DOOR_",               T"door" },
-    { "_Hatch",              T"hatch" },
-    { "WaypointShrine",      T"waypoint" },
-    { "PUZ_",                T"mechanism" },
-    { "Interactive",         T"mechanism" },
+    { "Controlpanel",        T("Console", "console") },
+    { "_Console",            T("Console", "console") },
+    { "Lever",               T("h02751a7bg78a6g4eb7g9fa8gc3f59e90fd1a", "lever") },
+    { "Rune_Key",            T("RuneKey", "rune key") },
+    { "_Key_",               T("h396330fbgb84dg4c98gac2egff6beb5f0c91", "key") },
+    { "Rune_Tablet",         T("RuneTablet", "rune tablet") },
+    { "TOOL_Ladder",         T("h65eba976g1366g430cg9429g9a13bd1d53c0", "ladder") },
+    { "DOOR_",               T("h1c409a1bg52e7g4a5egab84g3a943ee73473", "door") },
+    { "_Hatch",              T("h03f9c2e1g4d75g44b5gbb40gb3df05232e8e", "hatch") },
+    { "WaypointShrine",      T("Waypoint", "waypoint") },
+    { "PUZ_",                T("Mechanism", "mechanism") },
+    { "Interactive",         T("Mechanism", "mechanism") },
 }
 
 -- What is never worth saying out loud, tested before anything else.

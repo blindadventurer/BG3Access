@@ -30,6 +30,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+if (Get-Process bg3, bg3_dx11 -ErrorAction SilentlyContinue) {
+    throw 'Close BG3 before installing its bootstrap, pak, or native localization.'
+}
 
 $root  = Split-Path $PSScriptRoot
 $speak = Join-Path $PSScriptRoot "speak.ps1"
@@ -272,6 +275,8 @@ if (-not $pak) {
 try {
     New-Item -ItemType Directory -Force $modsDir | Out-Null
     Copy-Item $pak (Join-Path $modsDir "BG3Access.pak") -Force
+    . (Join-Path $PSScriptRoot 'localization-files.ps1')
+    Write-BG3AccessLocalizationStamp -Source (Join-Path $root 'BG3Access\Mods\BG3Access\Localization') -Directory (Join-Path $appData 'Script Extender\A11y')
     Ok ("Mods\BG3Access.pak, {0:N0} KB" -f ((Get-Item $pak).Length / 1KB))
 } catch {
     # The overwhelmingly likely cause, and the one the .NET message describes worst: a running

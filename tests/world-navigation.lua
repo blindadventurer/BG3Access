@@ -14,7 +14,7 @@ local function fixture()
     }
     local route={reached=true,cost=2,straight=true}; local blocked=false; local saved
     local host={time=function() return clock end,context=function() return actor end,
-        translate=function(s) return s end,speak=function(s) spoken[#spoken+1]=s end,
+        translate=function(key, fallback) return fallback or key end,format=function(_, fallback, ...) return string.format(fallback, ...) end,speak=function(s) spoken[#spoken+1]=s end,
         loadConfig=function() return {} end,saveConfig=function(c) saved=c end,
         publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
         poll=function() local e=table.remove(queue,1); if e then return table.unpack(e) end end,
@@ -77,8 +77,9 @@ local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight
 check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
 a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")
 check(a.loops[0].name=="walltones/1/north" and a.loops[4].name=="up","original wall and slope assets selected")
-local ru=module("a11y-world-ru")
-for _,entry in ipairs(Keys.defaults) do check(type(ru[entry.label])=="string","Russian binding label: "..entry.label) end
+local Fixture=assert(loadfile(root.."/tests/localization-fixture.lua"))()
+local ru=Fixture.read(root,"Russian")
+for _,entry in ipairs(Keys.defaults) do check(type(ru["BG3AccessWorldBinding"..entry.id])=="string","Russian binding label: "..entry.label) end
 -- Parser coverage uses the game's Lua dialect, including injected bootstrap chunks.
 for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do check(loadfile(root.."/lua/"..name..".lua")~=nil,"parse "..name) end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

@@ -1,104 +1,74 @@
 <#
 .SYNOPSIS
-    Compares each translation table against the English the layer actually says.
-
+    Validate native localization resources and stable Lua message references.
 .DESCRIPTION
-    Every sentence the layer speaks is written in English inside `T"..."` and translated on the
-    way out by lua/a11y-<code>.lua. Nothing enforces that the two stay in step: a new line added
-    to a11y-pad.lua is simply spoken in English on a Russian game, silently, and a line deleted
-    leaves a translation behind that no longer matches anything.
-
-    This names both halves of that drift. Missing keys are what a player in that language hears
-    in English; stale keys are dead weight, and usually the sign that a sentence was reworded
-    rather than removed.
-
-    It is a report, not a gate: an untranslated string is a working layer, and there is no build
-    step to fail. Run it before a release.
-
-    Also checked, because it is the one mistake that cannot be seen by reading either file: a
-    format string whose translation carries different placeholders (`%d`, `%s`, `%.0f`) crashes
-    string.format at the moment it is spoken.
-
-.PARAMETER Lang
-    Which language table to check. Defaults to all of them.
-
-.EXAMPLE
-    powershell -File tools\check-lang.ps1
+    English/Russian XML must have the same unique handles and argument numbers.
+    Every static mod-owned Lua reference must exist in the native resources.
+    Original game handles are resolved by BG3 and excluded from mod coverage.
 #>
 [CmdletBinding()]
-param([string] $Lang)
-
-$ErrorActionPreference = "Stop"
+param([string]$Lang)
+$ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$luaDir = Join-Path $root "lua"
-
-# --- the English the source says --------------------------------------------------
-
-$said = [ordered]@{}
-foreach ($f in Get-ChildItem (Join-Path $luaDir "a11y-*.lua")) {
-    if ($f.Name -match '^a11y-(ru|lang|.*data)\.lua$') { continue }
-    $text = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)
-    foreach ($m in [regex]::Matches($text, 'T"((?:[^"\\]|\\.)*)"')) {
-        $s = $m.Groups[1].Value -replace '\\"', '"' -replace '\\\\', '\'
-        if (-not $said.Contains($s)) { $said[$s] = $f.Name }
+$source = Join-Path $root 'BG3Access\Mods\BG3Access\Localization'
+$all = @{}
+$errors = [Collections.Generic.List[string]]::new()
+function Get-Arguments([string]$Text) {
+    @([regex]::Matches($Text, '\[(\d+)\]') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) -join ','
+}
+foreach ($language in @('English', 'Russian')) {
+    [xml]$xml = Get-Content -LiteralPath (Join-Path $source "$language\bg3access.xml") -Raw -Encoding UTF8
+    $entries = @{}
+    foreach ($entry in $xml.contentList.content) {
+        $handle = [string]$entry.contentuid
+        if ($handle -notmatch '^BG3Access[A-Za-z0-9]+$') { $errors.Add("$language invalid mod handle: $handle") }
+        if ($entries.ContainsKey($handle)) { $errors.Add("$language duplicate handle: $handle") }
+        if ([int]$entry.version -lt 1) { $errors.Add("$language invalid version: $handle") }
+        if ([string]::IsNullOrEmpty($entry.InnerText)) { $errors.Add("$language empty text: $handle") }
+        $entries[$handle] = [string]$entry.InnerText
+    }
+    $all[$language] = $entries
+}
+$english = $all.English
+foreach ($handle in $english.Keys) {
+    if (-not $all.Russian.ContainsKey($handle)) { $errors.Add("Missing Russian handle: $handle"); continue }
+    if ((Get-Arguments $english[$handle]) -ne (Get-Arguments $all.Russian[$handle])) { $errors.Add("Different argument numbers: $handle") }
+}
+foreach ($handle in $all.Russian.Keys) {
+    if (-not $english.ContainsKey($handle)) { $errors.Add("Missing English handle: $handle") }
+}
+$references = @{}
+$files = @(Get-ChildItem -LiteralPath (Join-Path $root 'lua') -Filter '*.lua') +
+    @(Get-ChildItem -LiteralPath (Join-Path $root 'BG3Access\Mods\BG3Access\ScriptExtender\Lua') -Filter 'Bootstrap*.lua')
+foreach ($file in $files) {
+    $text = [IO.File]::ReadAllText($file.FullName, [Text.Encoding]::UTF8)
+    foreach ($match in [regex]::Matches($text, '\bT\("([^"]+)"\s*,\s*"((?:[^"\\]|\\.)*)"\)')) {
+        if ($match.Groups[2].Value -match '%[-+ #0-9.]*[cdiouxXeEfgGqs]') {
+            $errors.Add("$($file.Name) formatted native message needs F instead of T: $($match.Groups[1].Value)")
+        }
+    }
+    foreach ($match in [regex]::Matches($text, '\b(?:T|F|(?:host|h|H)\.(?:translate|format)|(?:G\.)?Lang\.t)\("([^"]+)"\s*,')) {
+        $key = $match.Groups[1].Value
+        if ($key -match '^h[0-9a-f]{8}g') { continue }
+        $handle = "BG3Access$key"
+        if (-not $english.ContainsKey($handle)) { $errors.Add("$($file.Name) missing native resource: $handle") }
+        $references[$handle] = $true
     }
 }
-# The bootstraps say one line of their own.
-foreach ($f in Get-ChildItem (Join-Path $root "BG3Access\Mods\BG3Access\ScriptExtender\Lua\Bootstrap*.lua")) {
-    $text = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)
-    foreach ($m in [regex]::Matches($text, 'local hello = "([^"]*)"')) {
-        if (-not $said.Contains($m.Groups[1].Value)) { $said[$m.Groups[1].Value] = $f.Name }
+# Dynamic references use stable engine/config identifiers rather than English phrases.
+$keys = [IO.File]::ReadAllText((Join-Path $root 'lua\a11y-world-keys.lua'))
+foreach ($match in [regex]::Matches($keys, 'bind\("([^"]+)"')) {
+    $handle = 'BG3AccessWorldBinding' + $match.Groups[1].Value
+    if (-not $english.ContainsKey($handle)) { $errors.Add("Missing navigation binding: $handle") }
+}
+foreach ($match in [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'lua\a11y-pad.lua')), 'M\.plural\([^\r\n]*?, "([^"]+)",')) {
+    foreach ($form in @('One', 'Few', 'Many')) {
+        $handle = 'BG3AccessCount' + $match.Groups[1].Value + $form
+        if (-not $english.ContainsKey($handle)) { $errors.Add("Missing count form: $handle") }
     }
 }
-Write-Host ("English strings in the source: {0}" -f $said.Count)
-
-# --- what each table translates ---------------------------------------------------
-
-function Get-Placeholders([string] $s) {
-    ([regex]::Matches($s, '%[-+ #0-9.]*[dsfqxi]') | ForEach-Object { $_.Value }) -join ","
+if ($errors.Count) {
+    $errors | Sort-Object -Unique | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+    exit 1
 }
-
-$tables = Get-ChildItem (Join-Path $luaDir "a11y-*.lua") |
-          Where-Object { $_.Name -match '^a11y-([a-z]{2})\.lua$' -and $_.Name -ne 'a11y-lang.lua' }
-if ($Lang) { $tables = $tables | Where-Object { $_.Name -eq "a11y-$Lang.lua" } }
-if (-not $tables) { Write-Host "no translation tables found"; exit 0 }
-
-$bad = 0
-foreach ($t in $tables) {
-    $code = [regex]::Match($t.Name, '^a11y-([a-z]{2})\.lua$').Groups[1].Value
-    $text = [IO.File]::ReadAllText($t.FullName, [Text.Encoding]::UTF8)
-    $keys = @{}
-    foreach ($m in [regex]::Matches($text, '\[\s*"((?:[^"\\]|\\.)*)"\s*\]\s*=\s*"((?:[^"\\]|\\.)*)"')) {
-        $k = $m.Groups[1].Value -replace '\\"', '"' -replace '\\\\', '\'
-        $v = $m.Groups[2].Value -replace '\\"', '"' -replace '\\\\', '\'
-        $keys[$k] = $v
-    }
-
-    $missing = @($said.Keys | Where-Object { -not $keys.ContainsKey($_) })
-    $stale   = @($keys.Keys | Where-Object { -not $said.Contains($_) })
-    $slots   = @()
-    foreach ($k in $keys.Keys) {
-        if ((Get-Placeholders $k) -ne (Get-Placeholders $keys[$k])) { $slots += $k }
-    }
-
-    Write-Host ""
-    Write-Host ("=== {0} ({1} translated) ===" -f $t.Name, $keys.Count) -ForegroundColor Cyan
-    if ($missing.Count -eq 0 -and $stale.Count -eq 0 -and $slots.Count -eq 0) {
-        Write-Host "in step with the source" -ForegroundColor Green
-        continue
-    }
-    if ($slots.Count -gt 0) {
-        $bad++
-        Write-Host ("PLACEHOLDERS DIFFER ({0}) - these crash when spoken:" -f $slots.Count) -ForegroundColor Red
-        $slots | Sort-Object | ForEach-Object { "    `"$_`"  ->  `"$($keys[$_])`"" }
-    }
-    if ($missing.Count -gt 0) {
-        Write-Host ("said in English ({0}):" -f $missing.Count) -ForegroundColor Yellow
-        $missing | Sort-Object | ForEach-Object { "    `"$_`"" }
-    }
-    if ($stale.Count -gt 0) {
-        Write-Host ("translated but never said ({0}):" -f $stale.Count) -ForegroundColor DarkYellow
-        $stale | Sort-Object | ForEach-Object { "    `"$_`"" }
-    }
-}
-exit $bad
+Write-Host ("Native localization OK: {0} matching English/Russian handles, {1} static mod references, numbered arguments match." -f $english.Count, $references.Count)

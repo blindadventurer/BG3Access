@@ -1,0 +1,66 @@
+local root = assert(arg[1])
+local Fixture = assert(loadfile(root .. "/tests/localization-fixture.lua"))()
+local checks = 0
+local function check(ok, message) checks = checks + 1; assert(ok, message) end
+local reads = 0
+Ext = { IO = { LoadFile = function() reads = reads + 1; return "ru" end } }
+local language, repository = Fixture.install(root, "English")
+check(language.t("NoTooltip", "No tooltip") == "No tooltip", "native English text")
+check(language.t("MissingResource", "Still usable") == "Still usable", "native missing-resource fallback")
+check(language.set == nil and language.forced == nil and reads == 0, "no private language override or language-file reads")
+local h = "hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f"
+language, repository = Fixture.install(root, "Russian", { [h] = "Сила" })
+check(language.t("NoTooltip", "No tooltip") == "Подсказки нет", "native Russian text")
+check(language.t(h, "Strength") == "Сила", "original game handle passes through")
+for _, example in ipairs({ { 0, "0 строк" }, { 1, "1 строка" }, { 2, "2 строки" },
+    { 4, "4 строки" }, { 5, "5 строк" }, { 11, "11 строк" }, { 21, "21 строка" },
+    { 22, "22 строки" }, { 111, "111 строк" } }) do
+    check(language.plural(example[1], "Line", "line") == example[2], "Russian count grammar " .. example[1])
+end
+check(language.plural(2, "Character", "character") == "2 символа", "text character count keeps its meaning")
+check(language.months()[2] == "февраля" and language.decimal() == "," and language.dice() == "к", "native formatting vocabulary")
+check(language.f("Text0fM", "%.0f m", 11.6) == "12 м", "numeric argument formatting retained")
+repository.BG3AccessSentenceTest = "[2] перед [1]"
+check(language.f("SentenceTest", "%s before %s", "100% [2]", "Б") == "Б перед 100% [2]", "argument reordering and inserted text stay literal")
+repository.BG3AccessRepeatedTest = "[1] и [1]"
+check(language.f("RepeatedTest", "%s", "А") == "А и А", "numbered argument can be repeated")
+check(select("#", language.f("RepeatedTest", "%s", "А")) == 1, "formatter returns one spoken string")
+check(language.f("MissingFormat", "%.1f %s, 100%%", 1.25, "foo") == "1.2 foo, 100%", "missing formatted resource remains readable")
+Ext.Loca.GetTranslatedString = function() error("repository unavailable") end
+check(language.t("NoTooltip", "No tooltip") == "No tooltip", "repository error falls back")
+Ext.Loca.GetTranslatedString = function(handle) return handle end
+check(language.t("NoTooltip", "No tooltip") == "No tooltip", "unresolved handle is not spoken")
+language = Fixture.install(root, "English")
+check(language.plural(1, "Entry", "entry") == "1 entry" and language.plural(2, "Entry", "entry") == "2 entries", "English irregular noun from native resource")
+language = Fixture.install(root, "Russian", assert(loadfile(root .. "/tests/localization-game-fixture.lua"))())
+_P = function() end
+A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+local pad = assert(loadfile(root .. "/lua/a11y-pad.lua"))()
+local damage = pad.damageWords("DealDamage(3d4+3,Force)")
+local halfDamage = pad.damageWords("DealDamage(3d4+3/2,Force)")
+check(damage and damage:find("3к4+3", 1, true) and not damage:find("[1]", 1, true), "spell damage sentence substitutes its native argument")
+check(halfDamage and halfDamage:find("3к4+3", 1, true) and not halfDamage:find("[1]", 1, true), "half damage selects a complete native sentence")
+Ext.Navigation = { ActAt = function() return false end }
+Ext.Utils.MonotonicTime = function() return 1000 end
+Ext.Json = { Stringify = function() return "fixture" end }
+Ext.IO.SaveFile = function() end
+local worldHost = assert(loadfile(root .. "/lua/a11y-world-host.lua"))().new()
+worldHost.scene = "fixture"
+local actor = { context = "fixture", id = "actor", entity = {}, position = { 0, 0, 0 } }
+local moved, moveReason = worldHost.act(actor, { 0, 0, 1 }, nil, true)
+local interacted, interactionReason = worldHost.act(actor, { 0, 0, 1 }, nil, false)
+check(not moved and moveReason == "Движение недоступно", "movement rejection returned to speech uses native Russian text")
+check(not interacted and interactionReason == "Взаимодействие недоступно", "interaction rejection returned to speech uses native Russian text")
+-- All executable source files are parsed using the same Lua dialect as SE.
+local pipe = assert(io.popen('cmd /c dir /b "' .. root:gsub("/", "\\") .. '\\lua\\*.lua"'))
+local parsed = 0
+for path in pipe:lines() do
+    check(loadfile(root .. "/lua/" .. path) ~= nil, "parse " .. path)
+    parsed = parsed + 1
+end
+pipe:close()
+check(parsed > 20, "parser enumerates the source modules")
+for _, name in ipairs({ "BootstrapClient", "BootstrapServer" }) do
+    check(loadfile(root .. "/BG3Access/Mods/BG3Access/ScriptExtender/Lua/" .. name .. ".lua") ~= nil, "parse " .. name)
+end
+print(checks .. " native localization, grammar, formatting, fallback and parser checks passed")

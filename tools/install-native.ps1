@@ -16,9 +16,13 @@ $runtime = Join-Path $root 'external\bg3se\x64\Game Release\BG3ScriptExtender.dl
 $prism = Join-Path $root 'build\native\prism\prism.dll'
 $pak = Join-Path $root 'dist\BG3Access.pak'
 $modSource = Join-Path $root 'BG3Access\Mods\BG3Access\ScriptExtender'
+. (Join-Path $PSScriptRoot 'localization-files.ps1')
+$localizationSource = Join-Path $root 'BG3Access\Mods\BG3Access\Localization'
+$hostModuleRoot = Join-Path $GameDir 'Data\Mods\GustavX'
 
 if (Get-Process bg3, bg3_dx11 -ErrorAction SilentlyContinue) { throw 'Close BG3 before installing.' }
-foreach ($file in @($runtime, $prism, $pak, (Join-Path $bin 'DWrite.dll'), (Join-Path $bin 'bg3.exe'))) {
+foreach ($file in @($runtime, $prism, $pak, (Join-Path $bin 'DWrite.dll'), (Join-Path $bin 'bg3.exe'),
+    (Join-Path $localizationSource 'English\bg3access.xml'), (Join-Path $localizationSource 'Russian\bg3access.xml'))) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Required file missing: $file" }
 }
 if (Test-Path -LiteralPath $graft) {
@@ -65,8 +69,10 @@ if ($Mode -eq 'Pak') {
         if ((Resolve-Path -LiteralPath $graft).Path -ne $expected) { throw 'Unexpected graft path.' }
         Remove-Item -LiteralPath $graft -Recurse -Force
     }
+    Remove-BG3AccessLocalization -ModuleRoot $hostModuleRoot
     & (Join-Path $PSScriptRoot 'register-mod.ps1') -Install $pak -Meta (Join-Path $root 'BG3Access\Mods\BG3Access\meta.lsx')
 } else {
+    Copy-BG3AccessLocalization -Source $localizationSource -ModuleRoot $hostModuleRoot
     New-Item -ItemType Directory -Force (Join-Path $graft 'Lua\A11y') | Out-Null
     Copy-Verified (Join-Path $modSource 'Config.json') $graftConfig
     Get-ChildItem -LiteralPath (Join-Path $modSource 'Lua') -Filter 'Bootstrap*.lua' | ForEach-Object {
@@ -85,6 +91,7 @@ New-Item -ItemType Directory -Force $loose | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $root 'lua') -Filter '*.lua' | ForEach-Object {
     Copy-Verified $_.FullName (Join-Path $loose $_.Name)
 }
+Write-BG3AccessLocalizationStamp -Source $localizationSource -Directory $loose
 $audioSource = Join-Path $root 'assets\world-navigation\audio'
 $audioLoose = Join-Path $loose 'audio\world'
 New-Item -ItemType Directory -Force $audioLoose | Out-Null

@@ -10,12 +10,10 @@ local DEV = "A11y/"
 local NAME = "a11y-nav-server"
 
 -- The words this side invents - "lever", "hatch", the name a nameless object is given - are
--- English in the source and said in the game's language, so the language module and its
--- translation tables are loaded here too. Both are optional: without them the server's few
--- words come out in English and nothing else is different.
+-- resolved through BG3's native localization repository in this context too.
+-- The helper is optional; call-site English remains the missing-resource fallback.
 local EXTRA = {
     { name = "a11y-lang", global = "Lang" },
-    { name = "a11y-ru",   global = "LangRU" },
 }
 
 local ENV = _ENV

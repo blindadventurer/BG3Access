@@ -164,7 +164,7 @@ function M.new(host)
             if kind:match("ScrollBar$") then return true end -- FocusControl scrolls the actual fields into view
             if kind:find("TextBox", 1, true) then
                 if id ~= "characterName" then unsupported = "unknown appearance text entry"; return true end
-                add(controls, "field/name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("Character name"),
+                add(controls, "field/name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("hfc928d2ega3a9g420egbeb5g0b20ab704959", "Character name"),
                     { control = o }, { nativeEdit = true, value = read(o, "Text"), speechPosition = false })
                 return true
             end
@@ -244,7 +244,7 @@ function M.new(host)
                 local key = "button/" .. id
                 if not bindings[key] then
                     if BODY[id] then
-                        label = (text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("Body type")) .. " " .. (label or "")
+                        label = (text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("hc4f5c05bgc2feg4333ga08fg229b33c42437", "Body type")) .. " " .. (label or "")
                     end
                     add(actions, key, label, { control = o }, { activate = true,
                         selected = BODY[id] and tostring(read(model, "BodyTypeAndShape")) == BODY[id] or nil })
@@ -257,12 +257,12 @@ function M.new(host)
         local snapshot = { key = pageKey, context = pageKey .. ":" .. tostring(root) .. ":" .. tostring(model)
             .. ":" .. tostring(read(model, "SelectedRace")) .. ":" .. tostring(read(model, "BodyTypeAndShape"))
             .. ":" .. tostring(popup) .. ":" .. table.concat(choiceModels, "|"), entries = {},
-            title = popup and heading or header or host.translate(companion and "Guardian" or "Appearance"),
+            title = popup and heading or header or (companion and host.translate("Guardian", "Guardian") or host.translate("h261cce55g1d1eg4c09g9675ge5c1be13e820", "Appearance")),
             modal = popup ~= nil, initialKey = initial or (controls[1] and controls[1].key) or (tabs[1] and tabs[1].key),
             back = popup and "button/confirm" or (bindings["button/avatarGameplay"] and "button/avatarGameplay"
                 or bindings["button/backToGameplayPage"] and "button/backToGameplayPage" or nil),
-            stopTitles = { tabs = host.translate("Sections"), choices = activeLabel or host.translate("Choices"),
-                description = host.translate("Description"), actions = host.translate("Actions") } }
+            stopTitles = { tabs = host.translate("Sections", "Sections"), choices = activeLabel or host.translate("Choices", "Choices"),
+                description = host.translate("Description", "Description"), actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") } }
         for _, group in ipairs({ tabs, controls, info, actions }) do
             for _, entry in ipairs(group) do snapshot.entries[#snapshot.entries + 1] = entry end
         end

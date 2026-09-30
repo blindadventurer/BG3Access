@@ -24,7 +24,7 @@
 #        powershell -File graft-mod.ps1 -HostModule Shared  graft onto another module
 
 param(
-    [string]$HostModule = "GustavX",
+    [ValidatePattern('^[A-Za-z0-9_]+$')][string]$HostModule = "GustavX",
     [string]$GameDir = (& (Join-Path $PSScriptRoot "find-game.ps1")),
     [switch]$Uninstall,
     [switch]$Quiet          # one line instead of the file list - install.ps1 has its own report
@@ -39,16 +39,28 @@ $root  = Split-Path $PSScriptRoot
 $src   = Join-Path $root "BG3Access\Mods\BG3Access\ScriptExtender"
 $luaS  = Join-Path $root "lua"
 $dst   = Join-Path $GameDir "Data\Mods\$HostModule\ScriptExtender"
+. (Join-Path $PSScriptRoot 'localization-files.ps1')
+$moduleRoot = Join-Path $GameDir "Data\Mods\$HostModule"
+$localization = Join-Path $root 'BG3Access\Mods\BG3Access\Localization'
 
 if ([string]::IsNullOrWhiteSpace($GameDir)) {
     Write-Error ("Baldur's Gate 3 was not found on this machine - pass -GameDir " +
                  '"<path to Baldurs Gate 3>" (the folder holding bin\bg3.exe)')
 }
 if (-not (Test-Path $GameDir)) { Write-Error "no game at $GameDir - pass -GameDir" }
+if (Get-Process bg3, bg3_dx11 -ErrorAction SilentlyContinue) { throw 'Close BG3 before changing the graft or native localization.' }
+# Resolve the recursive deletion target against the explicitly named game tree.
+$GameDir = (Resolve-Path -LiteralPath $GameDir).Path
+$moduleRoot = [IO.Path]::GetFullPath((Join-Path $GameDir "Data\Mods\$HostModule"))
+$dst = Join-Path $moduleRoot 'ScriptExtender'
 
 if ($Uninstall) {
+    Remove-BG3AccessLocalization -ModuleRoot $moduleRoot
     if (Test-Path $dst) {
-        Remove-Item $dst -Recurse -Force
+        if ((Resolve-Path -LiteralPath $dst).Path -ne [IO.Path]::GetFullPath((Join-Path $GameDir "Data\Mods\$HostModule\ScriptExtender"))) {
+            throw 'Unexpected graft deletion path.'
+        }
+        Remove-Item -LiteralPath $dst -Recurse -Force
         Write-Host "removed $dst"
         # Leave Data\Mods\<Host> itself alone only if something else lives there.
         $parent = Split-Path $dst
@@ -87,6 +99,8 @@ try {
 }
 
 New-Item -ItemType Directory -Force (Join-Path $dst "Lua\A11y") | Out-Null
+Copy-BG3AccessLocalization -Source $localization -ModuleRoot $moduleRoot
+Write-BG3AccessLocalizationStamp -Source $localization -Directory (Join-Path $env:LOCALAPPDATA "Larian Studios\Baldur's Gate 3\Script Extender\A11y")
 Copy-Item (Join-Path $src "Config.json") $dst -Force
 Copy-Item (Join-Path $src "Lua\Bootstrap*.lua") (Join-Path $dst "Lua") -Force
 Copy-Item (Join-Path $luaS "*.lua") (Join-Path $dst "Lua\A11y") -Force

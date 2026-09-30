@@ -158,8 +158,7 @@ if (Test-Path $boot) {
     # Which language the layer speaks, and where that came from. The first thing a report from
     # somebody playing in a language nobody here has heard needs to establish.
     if ($b.lang) {
-        $why = if ($b.langForced) { "A11y\lang.txt" } else { "game=$($b.gameLanguage)" }
-        Line "language" $true "$($b.lang) ($why)"
+        Line "language" $true "$($b.lang) (game=$($b.gameLanguage), native localization)"
     }
 } else {
     Line "bootstrap" $false "no boot.json - the client bootstrap never ran"

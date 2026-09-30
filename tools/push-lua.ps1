@@ -34,6 +34,11 @@ $MOD = "Mods.BG3Access"
 $srcDir = Join-Path (Split-Path $PSScriptRoot) "lua"
 $seDir  = Join-Path $env:LOCALAPPDATA "Larian Studios\Baldur's Gate 3\Script Extender"
 $dstDir = Join-Path $seDir "A11y"
+. (Join-Path $PSScriptRoot 'localization-files.ps1')
+$localizationSource = Join-Path (Split-Path $PSScriptRoot) 'BG3Access\Mods\BG3Access\Localization'
+if (-not (Test-BG3AccessLocalizationStamp -Source $localizationSource -Directory $dstDir)) {
+    throw 'Native localization is new or changed. Close BG3, run just install, and restart BG3 before pushing Lua. Lua reload does not reload native localization.'
+}
 New-Item -ItemType Directory -Force $dstDir | Out-Null
 
 $files = if ($Name) { @(Join-Path $srcDir "$Name.lua") } else { Get-ChildItem $srcDir -Filter *.lua | ForEach-Object { $_.FullName } }

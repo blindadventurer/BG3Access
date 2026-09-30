@@ -26,10 +26,11 @@ function M.new()
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
         lastSequence=0,clips={},warnings={},actor=nil,scene=nil,pending={},knownCount=0,loopState={},surfaces={},markers={}}
     function h.time() return Ext.Utils.MonotonicTime()/1000 end
-    function h.translate(text)
-        local base=_G.Lang and _G.Lang.t(text) or text
-        if base==text and _G.Lang and _G.Lang.lang=="ru" and _G.WorldRU then return _G.WorldRU[text] or text end
-        return base
+    function h.translate(key, fallback)
+        return _G.Lang and _G.Lang.t(key, fallback) or fallback or key
+    end
+    function h.format(key, fallback, ...)
+        return _G.Lang and _G.Lang.f(key, fallback, ...) or string.format(fallback, ...)
     end
     function h.speak(text,interrupt) _G.Nav.say(text,interrupt) end
     function h.loadConfig() return soft(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/world-navigation.json")) end) end
@@ -118,7 +119,7 @@ function M.new()
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}
         end
         local combat=component(entity,"CombatParticipant")
-        h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("Character"),
+        h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
             context=scene,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity)}
         local now=h.time()
         if now-h.requestedAt>=0.4 then
@@ -180,11 +181,11 @@ function M.new()
             elseif components["ecl::Character"] or components.ClientCharacter then kind="neutrals"
             else return nil end
         end
-        local name=_G.Nav.nameOf(entity) or h.translate(kind)
+        local name=_G.Nav.nameOf(entity) or h.translate("World" .. kind, kind)
         local health=component(entity,"Health")
         return {id=id,entity=entity,position=position,name=name,kind=kind,visible=true,
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
-            health=health and soft(function() return health.Hp..h.translate(" of ")..health.MaxHp end)}
+            health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
     end
     function h.resolve(id,actor)
         local marker=h.markers[id]
@@ -225,14 +226,14 @@ function M.new()
                             end
                         end
                         local text=h.surfaceNames[surfaceType] or {}
-                        local entry={id="surface/"..surfaceType,name=text.name or h.translate("Hazardous surface"),
+                        local entry={id="surface/"..surfaceType,name=text.name or h.translate("HazardousSurface", "Hazardous surface"),
                             description=text.description,kind="hazards",position=copy(p),visible=true,surfaceType=surfaceType,distance=distance(center,p)}
                         surfaces[surfaceType]=entry
                     end
                 end
             end
             if reached then
-                local marker={id="frontier/"..i,position=last,name=h.translate("Unexplored boundary"),kind="unexplored",visible=true}
+                local marker={id="frontier/"..i,position=last,name=h.translate("UnexploredBoundary", "Unexplored boundary"),kind="unexplored",visible=true}
                 out[#out+1]=marker; h.markers[marker.id]=marker
             end
         end
@@ -240,21 +241,22 @@ function M.new()
         return out
     end
     function h.act(actor,point,target,moveOnly)
-        if actor.context~=h.scene then return false,"Target no longer available" end
+        if actor.context~=h.scene then return false,h.translate("TargetNoLongerAvailable", "Target no longer available") end
         local ok=api.ActAt(actor.entity,point,target,moveOnly)
-        return ok,moveOnly and "Movement unavailable" or "Interaction unavailable"
+        return ok,moveOnly and h.translate("MovementUnavailable", "Movement unavailable")
+            or h.translate("InteractionUnavailable", "Interaction unavailable")
     end
     function h.inspect(item)
         local fresh=h.resolve(item.id,h.actor)
         return fresh and fresh.entity and api.ActAt(h.actor.entity,fresh.position,fresh.entity,false,true) or false
     end
     function h.place(point)
-        if not h.surface(point) then return h.translate("Location unknown") end
+        if not h.surface(point) then return h.translate("LocationUnknown", "Location unknown") end
         local name=soft(function() return _G.Nav.placeOf({pos=point}) end)
-        return name or _G.Nav.levelName() or h.translate("Location unknown")
+        return name or _G.Nav.levelName() or h.translate("LocationUnknown", "Location unknown")
     end
     function h.description(item)
-        local fresh=h.resolve(item.id,h.actor); if not fresh then return h.translate("Target no longer available") end
+        local fresh=h.resolve(item.id,h.actor); if not fresh then return h.translate("TargetNoLongerAvailable", "Target no longer available") end
         if fresh.kind=="hazards" then return fresh.description or fresh.name end
         local text=translated(soft(function() return fresh.entity.ClientItem.Template.Description end))
             or translated(soft(function() return fresh.entity.DisplayName.Title end))
