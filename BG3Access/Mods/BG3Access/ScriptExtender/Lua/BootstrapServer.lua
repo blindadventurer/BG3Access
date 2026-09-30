@@ -75,3 +75,12 @@ end
 G.NavSrv = mod
 local ok, err = pcall(mod.listen)
 Ext.Utils.Print("[a11y] nav server " .. where .. ", listening: " .. tostring(ok and true or err))
+
+local world, worldWhere = loadOne("a11y-world-server")
+G.WorldServer = world
+if world then
+    local worldOk, worldError = pcall(world.listen)
+    Ext.Utils.Print("[a11y] world sight " .. worldWhere .. ", listening: " .. tostring(worldOk and true or worldError))
+else
+    Ext.Utils.PrintError("[a11y] world sight bridge missing; world scanner remains unavailable")
+end

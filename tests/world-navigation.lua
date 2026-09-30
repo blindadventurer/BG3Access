@@ -1,0 +1,84 @@
+local root=assert(arg[1]); local function module(name) return assert(loadfile(root.."/lua/"..name..".lua"))() end
+local Keys,Core,Audio=module("a11y-world-keys"),module("a11y-world"),module("a11y-world-audio")
+local checks=0
+local function check(ok,message) checks=checks+1; assert(ok,message) end
+local function near(a,b) return math.abs(a-b)<0.0001 end
+local function fixture()
+    local clock,context,queue,held=0,nil,{},{}
+    local actor={context="A/player",position={0,0,0},entity="player",name="Player",combat=false}
+    local spoken,acted,cues,loops={},{},{},{}
+    local items={
+        {id="door",entity="door",name="Door",kind="doors",position={0,0,2},visible=true},
+        {id="upper",entity="upper",name="Upper",kind="enemies",position={0,6,0},visible=true},
+        {id="hidden",name="Hidden",kind="items",position={0,0,1},visible=false},
+    }
+    local route={reached=true,cost=2,straight=true}; local blocked=false; local saved
+    local host={time=function() return clock end,context=function() return actor end,
+        translate=function(s) return s end,speak=function(s) spoken[#spoken+1]=s end,
+        loadConfig=function() return {} end,saveConfig=function(c) saved=c end,
+        publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
+        poll=function() local e=table.remove(queue,1); if e then return table.unpack(e) end end,
+        held=function() return held end,scan=function() return items end,
+        surface=function(p) if not blocked then return {p[1],p[2]>3 and 6 or 0,p[3]} end end,
+        heights=function() return {6,0} end,
+        trace=function(a,b) return blocked and a or {b[1],a[2],b[3]} end,
+        path=function() return route end,
+        resolve=function(id) for _,i in ipairs(items) do if i.id==id and i.visible then return i end end end,
+        act=function(a,p,target,move) acted[#acted+1]={position=p,target=target,move=move}; return true end,
+        inspect=function() return true end,place=function() return "Place" end,description=function(i) return i.name end,
+        cue=function(name,gain,pan,pitch) cues[#cues+1]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
+        loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
+        audioActive=function() end,stopAudio=function() end,tone=function() end}
+    local nav=Core.new(host,Keys,Audio)
+    local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host}
+    function f.tick(dt) clock=clock+(dt or 0.02); nav.tick() end
+    function f.key(key,mods,repeatEvent)
+        if not context then f.tick(0) end
+        queue[#queue+1]={context,Keys.chord(key,mods),repeatEvent or false}; f.tick()
+    end
+    function f.hold(key,mods) held={Keys.chord(key,mods)}; f.tick() end
+    function f.unhold() held={}; f.tick() end
+    function f.block(value) blocked=value end
+    function f.route(value) route=value end
+    function f.actor(value) actor=value end
+    function f.saved() return saved end
+    f.tick(); return f
+end
+local f=fixture()
+check(f.nav.status().items==2,"hidden objects excluded")
+local marker=fixture(); marker.items[1].poi=true; marker.key("B")
+check(marker.nav.selected=="door","visible map marker remains a point of interest and an interactable")
+f.key("PAGEDOWN"); check(f.nav.selected=="door" and f.nav.cursor[3]==0,"review cursor does not move exploration cursor")
+f.key("HOME"); check(f.nav.cursor[3]==2,"explicit transfer moves exploration cursor")
+f.key("PERIOD"); check(f.nav.selected=="upper" and f.spoken[#f.spoken]:find("above 6.0",1,true),"overlapping floor is spoken as above")
+f.key("C"); f.key("COMMA",2); check(f.nav.cursor[2]==6,"Ctrl comma moves up a floor")
+f.route({reached=false,cost=0}); f.key("BACKSPACE"); check(#f.acted==0,"partial path never dispatches movement on another floor")
+f.key("PERIOD",2); check(f.nav.cursor[2]==0,"Ctrl period moves down a floor")
+f.route({reached=true,cost=2}); f.key("BACKSPACE"); check(#f.acted==1 and f.acted[1].move,"complete path dispatches explicit movement")
+f.key("M"); f.items[1].visible=false; f.key("I"); check(#f.acted==1,"stale target rechecked before interaction")
+f.items[1].visible=true; f.key("M"); f.key("I"); f.key("I",0,true); check(#f.acted==2,"activation repeat does not repeat action")
+f.key("C"); f.hold("W"); check(f.nav.cursor[3]>0 and near(f.nav.cursor[3],f.nav.config.speed*0.02),"continuous cursor uses seconds and metres")
+f.block(true); local z=f.nav.cursor[3]; f.tick(); check(near(f.nav.cursor[3],z),"continuous cursor stops at blocked ground")
+f.unhold(); f.block(false); f.key("C"); f.hold("W",1); check(near(f.nav.cursor[3],1.524),"secondary cursor moves a five-foot step")
+f.tick(0.02); check(near(f.nav.cursor[3],1.524),"held step respects initial repeat delay")
+f.unhold(); f.key("O",2); f.key("C"); f.block(true); f.hold("W"); check(near(f.nav.cursor[3],1.524),"grid cursor may inspect blocked cells")
+f.unhold(); f.key("BACKSPACE"); check(#f.acted==2,"blocked grid cell cannot move actor")
+f.key("COMMA",2); check(f.nav.cursor[2]==0,"cannot switch to unseen or blocked floor")
+f.block(false); f.key("COMMA",2); check(f.nav.cursor[2]==6,"floor browsing works in step overlay")
+f.key("M",2); local before=f.nav.cursor[3]; f.hold("W"); check(f.nav.cursor[3]==before,"settings do not move world cursor")
+f.unhold(); f.key("RIGHT"); check(f.saved() and f.nav.config.primary=="steps","settings persist")
+f.key("ESCAPE"); check(not f.nav.menu,"escape closes settings")
+f.key("A",3); f.hold("W"); check(not f.nav.enabled and f.nav.cursor[3]==before,"navigation focus off yields movement")
+f.unhold(); f.key("A",3); check(f.nav.enabled,"focus can be restored")
+f.actor(nil); f.tick(); check(not f.nav.status().active,"menu/loading/no actor releases world ownership")
+local list,map=Keys.build(); check(list and map and not map[Keys.chord("SPACE")],"Space keeps vanilla gameplay semantics")
+check(not Keys.build({move={Keys.chord("RETURN")}}),"conflicting binding rejected")
+local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight","reachable route plays original review cue")
+check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
+a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")
+check(a.loops[0].name=="walltones/1/north" and a.loops[4].name=="up","original wall and slope assets selected")
+local ru=module("a11y-world-ru")
+for _,entry in ipairs(Keys.defaults) do check(type(ru[entry.label])=="string","Russian binding label: "..entry.label) end
+-- Parser coverage uses the game's Lua dialect, including injected bootstrap chunks.
+for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do check(loadfile(root.."/lua/"..name..".lua")~=nil,"parse "..name) end
+print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

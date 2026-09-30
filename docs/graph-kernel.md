@@ -486,7 +486,7 @@ or expose information unavailable to the player.
 `NewGameSettings.xaml`, the `DMSettingsMoreInfo` explanation, and ordinary
 ordinary `MessageBox` confirmations, including the main-menu quit prompt. This is
 the difficulty portion of the new-game flow. The initial character-creation
-recipe is described below; name editing and guardian customization remain pending.
+recipe and the remaining keyboard creation steps are described below.
 
 The preset is an adjustable graph entry with its current game-localized title.
 While it is focused, the graph passes Left/Right to BG3's original keyboard
@@ -548,11 +548,9 @@ Bindings are rebuilt each inspection, and changing section invalidates queued
 actions from the previous page. Ordinary confirmation dialogs take priority.
 
 Visible spell, passive, and equipment subtabs are reachable through their real
-ListBoxItems. Their descriptions and tooltip owners are readable. Ability
-allocation and editing selections inside these subpages remain unimplemented,
-with an explicit selection-editing announcement.
-Player appearance, naming, and controller layouts release ownership. This is
-an initial choice-page recipe, not coverage of the full character-creation flow.
+ListBoxItems. Their descriptions and tooltip owners are readable. The September
+29 extension below adds the remaining keyboard creation controls. Controller
+layouts still release graph ownership.
 
 The staged fixtures in `tests/graph-new-game.lua` check browsing versus selection,
 disabled choices, visible descriptions, section transitions, stale actions,
@@ -637,6 +635,87 @@ current appearance values were captured. The inspection did not select new
 appearance values, randomize, or activate Venture Forth. Those actions have
 fixture coverage; user keyboard/speech confirmation and race-specific extra
 tabs remain live-test work. The Lua adapter was deployed and hot-reloaded.
+
+### Remaining keyboard creation steps: September 29
+
+`a11y-graph-abilities.lua` maps point-buy rows to their real Increase/Decrease
+buttons, including native bounds and sounds. Remaining points are a separate
+readable entry. Bonus columns use their authored Select/DeselectAbilityBonus
+buttons and boxed MultiBinding parameters. Reset and Recommended retain their
+native commands and enabled state. Description rows omit position counts.
+
+The skills overlay is a separate graph context and modal boundary. Race, class,
+and expertise columns expose visible checkboxes and their selected/allowed
+counters. All skill labels, roll bonuses, and grant sources remain readable in
+the description zone, including granted skills whose checkbox is hidden.
+Space opens the corresponding skill label's tooltip; Escape invokes the native
+Confirm toggle. Old parent actions cannot execute behind the popup.
+
+Spell/cantrip selection and preparation use the actual Select/Deselect buttons.
+Passive and equipment rows use their authored ContentControl interaction
+handlers. `Ext.Graph.ClickControl` raises typed MouseLeftButtonDown/Up events
+for non-button controls, retaining the game's command parameters and sounds;
+it rejects disabled/detached controls and ButtonBase objects. ButtonBase still
+uses `Activate` and its virtual OnClick. Lua re-resolves controls and model
+enabled state before every action. Selector model identity enters the context
+so a rebuilt page rejects stale actions even when labels remain the same.
+
+The appearance adapter is shared by player and guardian. It also maps identity,
+voice preview, genitals, draconic scales, and their real toggle/color controls.
+`Graph.Read` now handles ToggleButton.IsChecked's Nullable<bool> storage for
+the appearance-only toggle whose state has no model binding. UI-local visible
+panels identify Appearance and Naming because CharacterCreationStep can remain
+Origin while either is open.
+
+`a11y-graph-character-completion.lua` exposes the native name field, name
+validity, Continue/Back, and the ready/waiting page with CancelReady. While the
+name field has graph focus, only Tab and Escape are captured; typing, Space,
+cursor movement, selection, clipboard shortcuts and Enter stay with the game.
+Tab leaves editing. Completion always requires explicit activation of the
+game's enabled button. Standard confirmation popups keep their existing modal
+priority. Loading then releases graph ownership to the passive loading reader.
+
+Validation: the native runtime builds and all nine offline suites pass, including
+174 new-game/character checks. Fixtures cover native action routing, disabled
+limits, tooltip ownership, stale contexts, popup boundaries, native name keys,
+and the ready-stage back action. The game was closed during this extension;
+in-game speech, sounds, selection effects, race/class variants, and the complete
+transition into gameplay still require live testing. Camera rotation/zoom and
+multiplayer invitations remain on the game's native input path.
+
+September 30 crash correction: the first live New Game load produced an access
+violation in `Graph.Read` while the appearance adapter read
+`displayGenitalsToggle.IsChecked`. The extender dump's Lua stack and matching
+native symbols identified the new Nullable<bool> branch dereferencing address
+`0x1`. Noesis stores this small value inline in its ValueStorage slot (that
+value means present and unchecked), including complex values' selected storage
+slots. `GraphValue.h` now copies the slot bytes into the SDK Nullable<bool>
+instead of treating those bytes as a pointer. The native `graph-value` regression
+suite covers the captured crash value, indeterminate state, and both SDK boolean
+states. All ten offline suites pass; a new live launch is still required.
+
+### Escape menu: September 30
+
+The keyboard `GameMenu` uses the menu adapter with initial focus on Resume.
+Arrows browse the real buttons; Enter invokes their native handlers and sounds.
+Escape invokes `CloseGameMenu` through Resume. The eight main actions are
+separate from the multiplayer slots and version-information Tab zones.
+Repeated icon-only invite buttons use the authored localized tooltip label and
+distinct identities. Save/Load explanations are available on Space only while
+those controls are disabled, matching their ToolTipService condition.
+
+Settings, difficulty, and confirmation dialogs take priority over a still-visible
+GameMenu; old menu actions cannot execute behind them. Save/load browsers and
+multiplayer-management screens are separate surfaces, not made accessible by
+this menu recipe. The existing unsupported-overlay rule still yields to them.
+
+The live read-only capture found all eight menu buttons and three invite slots.
+Offline coverage checks default focus, disabled actions/tooltips, duplicate
+slots, native Resume, and nested-screen priority (186 new-game/character/menu
+checks). After Lua deployment and hot reload, the live console recorded Russian
+menu labels, opening/closing Options, restoration of the Options menu entry, and
+Resume dispatch followed by graph detachment. Heard output and the other actions
+remain unconfirmed; save, quit, and invitations were not activated by diagnostics.
 
 ## Donor and permitted differences
 

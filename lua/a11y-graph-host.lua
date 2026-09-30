@@ -6,7 +6,7 @@ local SETTINGS = {
     AudioOptions = true, InterfaceOptions = true, AccessibilityOptions = true, KeybindingOptions = true,
     Options_c = true,
 }
-local MENUS = { MainMenu = true, MainMenu_c = true }
+local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
 local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true }
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
@@ -36,7 +36,7 @@ local function api() return Ext.Graph end
 -- ticks: Noesis can recycle the same control for another model.
 local inspectionCache
 local function read(object, name)
-    if object == nil then return nil end
+    if type(object) ~= "userdata" and type(object) ~= "table" then return nil end
     local kind = tostring(object.Type or "")
     -- These reflected types are unsupported by Graph.Read. Labels are rendered
     -- in the visual tree; MessageBox toggles have a readable model binding.
@@ -118,9 +118,11 @@ local function current()
     local all = widgets()
     local candidate, priority = nil, 0
     local function rank(widget)
-        if widget.name == "MessageBox" then return 4 end
-        if widget.name == "DMSettingsMoreInfo" then return 3 end
-        if widget.name == "DMSettings" then return 2 end
+        if widget.name == "MessageBox" then return 6 end
+        if widget.name == "DMSettingsMoreInfo" then return 5 end
+        if widget.name == "DMSettings" then return 4 end
+        if SETTINGS[widget.name] then return 4 end
+        if widget.name == "GameMenu" then return 3 end
         if CHARACTER[widget.name] then return 2 end
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
         return 0
@@ -190,6 +192,7 @@ local function inspectUncached(widget)
         return newGameAdapter.inspect(widget)
     end
     local root, name = widget.object, widget.name
+    local gameMenu = name == "GameMenu"
     local settings = SETTINGS[name] == true
     local model = read(root, "DataContext")
     local tab = model and tostring(read(model, "ActiveOptionsID") or name) or name
@@ -201,6 +204,7 @@ local function inspectUncached(widget)
         entries = {}, title = nil, back = nil }
     local bindings, rows, order, buttons, editing = {}, {}, {}, {}, false
     local menuText, menuWarnings, hasPrimary = {}, {}, false
+    local inviteCount, playerCount = 0, 0
     local byModel, optionsList, realized = {}, nil, 0
     local options = settings and read(model, "Options") or nil
     local controllerTemplate = tostring(read(root, "Name") or ""):match("_c$") ~= nil
@@ -306,6 +310,17 @@ local function inspectUncached(widget)
             editing = true
         end
         local id = read(object, "Name")
+        if gameMenu and id == "PlayerSlot" then
+            local tip = read(object, "ToolTip")
+            local title = tip and text(read(tip, "Content"))
+            if title then
+                playerCount = playerCount + 1
+                local key = "player/" .. playerCount
+                menuText[#menuText + 1] = { key = key, label = title, stop = "multiplayer", speechPosition = false }
+                bindings[key] = { passive = true, control = object, tooltipControl = object }
+            end
+            return true
+        end
         if not settings then
             -- Explicit MainMenu.xaml surfaces; decorative art and hidden
             -- panels never become a generic text-reader fallback.
@@ -347,17 +362,26 @@ local function inspectUncached(widget)
         if (id == nil or id == "") and type(parameter) == "string" then id = "command/" .. parameter end
         if kind:find("Button", 1, true) and type(id) == "string" and id ~= "" then
             local title = label(object)
+            if gameMenu and id == "inviteButton" then
+                title = text("h5bacb1e0geecag4473g9aa1g3f3ed207377e")
+                inviteCount = inviteCount + 1
+                id = id .. "/" .. inviteCount
+            end
             if title then
                 local key = "button/" .. id
                 if not bindings[key] then
                     local stop = settings and (TABS[id] and "tabs" or "actions")
                         or (ACCOUNT_BUTTONS[id] and "account" or "menu")
+                    if gameMenu and (id:match("^inviteButton/") or id == "CrossplayManagementBtn") then stop = "multiplayer" end
                     local enabled = read(object, "IsEnabled") ~= false
                     buttons[#buttons + 1] = { key = key, label = title, stop = stop,
                         enabled = enabled, selected = TABS[id] and not enabled or nil, role = "Button" }
-                    bindings[key] = { control = object }
+                    bindings[key] = { control = object, noTooltip = gameMenu and enabled
+                        and (id == "SaveGameButton" or id == "LoadGameButton") }
+                    if gameMenu and id == "ResumeButton" then hasPrimary = true; snapshot.initialKey = key end
                     if not settings and MENU_PRIMARY[id] then hasPrimary = true end
                     if parameter == "CloseWidget" then snapshot.back = key end
+                    if gameMenu and parameter == "CloseGameMenu" then snapshot.back = key end
                     if TABS[id] and not enabled then snapshot.title = title end
                 end
                 return true
@@ -393,21 +417,25 @@ local function inspectUncached(widget)
             -- This is the authored tooltip of the visible warning icon.
             button.value = text("h61df9aeag7c90g43cbgaac8g1c3d458ebcee")
         end
-        if button.stop ~= "tabs" and button.stop ~= "account" then
+        if button.stop ~= "tabs" and button.stop ~= "account" and button.stop ~= "multiplayer" then
             add(button)
             if not settings and not snapshot.initialKey and button.enabled then snapshot.initialKey = button.key end
         end
     end
     for _, button in ipairs(buttons) do if button.stop == "account" then add(button) end end
     for _, entry in ipairs(menuText) do if entry.stop == "account" then add(entry) end end
+    for _, entry in ipairs(menuText) do if entry.stop == "multiplayer" then add(entry) end end
+    for _, button in ipairs(buttons) do if button.stop == "multiplayer" then add(button) end end
     for _, entry in ipairs(menuText) do if entry.stop == "information" then add(entry) end end
     if not settings then
-        if not hasPrimary then return nil, "main menu opening" end
+        if not hasPrimary then return nil, gameMenu and "game menu opening" or "main menu opening" end
         -- The game's main buttons appear 100 ms apart. Wait for their entry
         -- set to settle before taking input or choosing initial focus.
         snapshot.attachDelay = 250
         snapshot.stopTitles = { account = text("hc019bff0g8d60g4131gb9dag0c716bfaf7f6") or H.translate("Larian account"),
-            information = H.translate("Information"), menu = H.translate("Main menu") }
+            information = H.translate("Information"), menu = H.translate(gameMenu and "Game menu" or "Main menu"),
+            multiplayer = H.translate("Multiplayer") }
+        if gameMenu then snapshot.title = H.translate("Game menu") end
     end
     if #snapshot.entries == 0 then return nil, "empty screen: " .. name end
     return snapshot, bindings
@@ -499,6 +527,7 @@ function H.tooltip(context, key, target)
     if not snapshot or snapshot.context ~= context then return nil end
     local binding = bindings[key]
     if not binding then return nil end
+    if binding.noTooltip then return nil end
     local title
     for _, entry in ipairs(snapshot.entries) do if entry.key == key then title = entry.label; break end end
     if not title then return nil end
@@ -598,7 +627,7 @@ function H.perform(context, key, action, direction, large)
         local previous = direction and bindings[direction]
         -- Text need not accept native keyboard focus. Still leave the previous
         -- button's hover, so its save preview closes when the graph moves away.
-        api().FocusControl(binding.control, nil, binding.control,
+        api().FocusControl(widget.object, binding.control, binding.control,
             previous and (previous.hover or previous.control or previous.container))
         return true
     end
@@ -620,13 +649,24 @@ function H.perform(context, key, action, direction, large)
                 previous and (previous.hover or previous.control or previous.container))
             return true
         end
+        if binding.mouseClick or binding.adjustButtons then
+            -- Non-focusable authored Grids still need scrolling and exactly
+            -- one hover event. Keep keyboard focus on the widget itself.
+            api().FocusControl(widget.object, control, binding.hover or control,
+                previous and (previous.hover or previous.control or previous.container))
+            return true
+        end
         return api().FocusControl(control or binding.container, binding.container,
             binding.hover or control or binding.container,
             previous and (previous.hover or previous.control or previous.container))
     end
-    if not control or read(control, "IsEnabled") == false
+    if not control or binding.enabled == false or read(control, "IsEnabled") == false
         or (binding.model and read(binding.model, "Enabled") == false) then return false end
     if action == "activate" then
+        if binding.mouseClick then
+            if binding.enabled == false or not api().ClickControl then return false end
+            return api().ClickControl(control)
+        end
         if binding.selection then return api().SetControlValue(control, "IsSelected", true) end
         if binding.tab then return api().SelectTab(binding.owner, control, binding.tab) end
         return api().Activate(control)

@@ -49,6 +49,20 @@ Tab cycles between main actions, the Larian account panel (button first), and
 information such as the game version and legal notice. Arrows read within each
 group. Space on Continue reads its visible save preview.
 
+The keyboard new-game flow now includes difficulty, character choices, ability
+point buy and bonuses, skills, class-specific selections, appearance, naming,
+guardian creation, and final confirmation. Tab changes zones; arrows browse;
+Enter selects; Space reads tooltips. Left/Right adjust scores and appearance
+carousels. In the name field, type normally and use Tab to leave editing.
+The latest extension passes offline tests; full in-game validation is pending.
+
+World navigation now has a WotR-access port with separate exploration and review
+cursors, its keyboard layout, scanner, floor browsing and original navigation
+sounds. Ctrl+Shift+A toggles focus; Ctrl+M opens spoken settings. See the
+[world navigation controls and validation limits](docs/world-navigation.md).
+This port requires the rebuilt native runtime and updated bootstraps. Its offline
+checks pass; live game actions and heard audio remain unverified.
+
 ## Playing it
 
 Download

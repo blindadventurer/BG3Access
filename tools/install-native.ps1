@@ -85,6 +85,16 @@ New-Item -ItemType Directory -Force $loose | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $root 'lua') -Filter '*.lua' | ForEach-Object {
     Copy-Verified $_.FullName (Join-Path $loose $_.Name)
 }
+$audioSource = Join-Path $root 'assets\world-navigation\audio'
+$audioLoose = Join-Path $loose 'audio\world'
+New-Item -ItemType Directory -Force $audioLoose | Out-Null
+Get-ChildItem -LiteralPath $audioSource -Recurse -File | ForEach-Object {
+    $audioRelative = $_.FullName.Substring($audioSource.Length + 1)
+    $audioTarget = Join-Path $audioLoose $audioRelative
+    New-Item -ItemType Directory -Force (Split-Path $audioTarget) | Out-Null
+    Copy-Verified $_.FullName $audioTarget
+}
+Copy-Verified (Join-Path $root 'assets\world-navigation\LICENSE-wotr.txt') (Join-Path $audioLoose 'LICENSE-wotr.txt')
 
 # Retire only this mod's legacy autostart entries; retain old files for rollback.
 $task = Get-ScheduledTask -TaskName 'BG3Access Speech' -ErrorAction SilentlyContinue

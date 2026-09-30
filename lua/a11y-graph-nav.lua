@@ -209,8 +209,11 @@ function M.new(host, K, T)
         -- own pressed events and sounds. Let the real keys reach those handlers;
         -- the next snapshot reads and announces the resulting selection.
         local nativeAdjust = n.reader.depth() == 0 and entry and entry.nativeAdjust and entry.enabled ~= false
+        local nativeEdit = n.reader.depth() == 0 and entry and entry.nativeEdit and entry.enabled ~= false
         for _, key in ipairs(BASE_KEYS) do
-            if not (nativeAdjust and (key == "LEFT" or key == "RIGHT")) then keys[#keys + 1] = key end
+            if (not nativeEdit or key == "TAB") and not (nativeAdjust and (key == "LEFT" or key == "RIGHT")) then
+                keys[#keys + 1] = key
+            end
         end
         if n.snapshot.back or n.reader.depth() > 0 then keys[#keys + 1] = "ESCAPE" end
         if not host.publish(n.context, keys) then detach("input policy unavailable") end
@@ -232,6 +235,7 @@ function M.new(host, K, T)
         local before = n.state.curKey.key
         local entry = entryFor(before)
         if not entry then return end
+        if entry.nativeEdit and entry.enabled ~= false and key ~= "TAB" and key ~= "ESCAPE" then return false end
         local action, direction
         if key == "UP" or key == "DOWN" then
             n.graph:move(key == "UP" and "up" or "down")

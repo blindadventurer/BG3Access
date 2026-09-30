@@ -90,6 +90,10 @@ New-Item -ItemType Directory -Force (Join-Path $dst "Lua\A11y") | Out-Null
 Copy-Item (Join-Path $src "Config.json") $dst -Force
 Copy-Item (Join-Path $src "Lua\Bootstrap*.lua") (Join-Path $dst "Lua") -Force
 Copy-Item (Join-Path $luaS "*.lua") (Join-Path $dst "Lua\A11y") -Force
+$audioDst = Join-Path $dst "Audio\world"
+New-Item -ItemType Directory -Force $audioDst | Out-Null
+Copy-Item (Join-Path $root "assets\world-navigation\audio\*") $audioDst -Recurse -Force
+Copy-Item (Join-Path $root "assets\world-navigation\LICENSE-wotr.txt") $audioDst -Force
 
 $files = Get-ChildItem $dst -Recurse -File
 if ($Quiet) {

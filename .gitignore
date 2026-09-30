@@ -9,6 +9,7 @@ tools/lslib/
 # Staged copy: build-mod.ps1 and graft-mod.ps1 copy lua/*.lua here before packing.
 # The source of truth is lua/.
 BG3Access/Mods/BG3Access/ScriptExtender/Lua/A11y/
+BG3Access/Mods/BG3Access/ScriptExtender/Audio/
 
 # Build output
 *.pak

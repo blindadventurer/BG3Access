@@ -1,0 +1,92 @@
+-- Adapted from Wrath Access's exploration bindings (Bradley Renshaw, 2026).
+-- Altered port for BG3; see assets/world-navigation/LICENSE-wotr.txt.
+local M = {}
+M.scan = { A=4,B=5,C=6,D=7,E=8,F=9,G=10,H=11,I=12,J=13,K=14,L=15,M=16,
+    N=17,O=18,P=19,Q=20,R=21,S=22,T=23,U=24,V=25,W=26,X=27,Y=28,Z=29,
+    RETURN=40,ESCAPE=41,BACKSPACE=42,TAB=43,SPACE=44,MINUS=45,EQUALS=46,
+    LEFTBRACKET=47,RIGHTBRACKET=48,BACKSLASH=49,SEMICOLON=51,APOSTROPHE=52,
+    COMMA=54,PERIOD=55,SLASH=56,F1=58,F2=59,F3=60,F4=61,F5=62,F6=63,
+    F7=64,F8=65,F9=66,F10=67,F11=68,F12=69,HOME=74,PAGEUP=75,DELETE=76,
+    END=77,PAGEDOWN=78,RIGHT=79,LEFT=80,DOWN=81,UP=82,KP_ENTER=88,KP_5=93 }
+function M.chord(key, modifiers) return assert(M.scan[key],key)+(modifiers or 0)*512 end
+function M.label(chord)
+    local key,mods=chord%512,math.floor(chord/512)
+    local name="Key "..key
+    for k,v in pairs(M.scan) do if v==key then name=k; break end end
+    return (mods&2~=0 and "Ctrl+" or "")..(mods&1~=0 and "Shift+" or "")
+        ..(mods&4~=0 and "Alt+" or "")..name
+end
+local function bind(id,label,keys,mods,repeatable,held)
+    local chords={}; for _,key in ipairs(keys) do chords[#chords+1]=M.chord(key,mods) end
+    return {id=id,label=label,chords=chords,repeatable=repeatable==true,held=held==true}
+end
+M.defaults={
+    bind("toggle","Navigation focus",{"A"},3), bind("settings","Navigation settings",{"M"},2),
+    bind("forward","Move cursor forward",{"W","UP"},0,false,true),
+    bind("backward","Move cursor backward",{"S","DOWN"},0,false,true),
+    bind("left","Move cursor left",{"A","LEFT"},0,false,true),
+    bind("right","Move cursor right",{"D","RIGHT"},0,false,true),
+    bind("stepForward","Step cursor forward",{"W","UP"},1,false,true),
+    bind("stepBackward","Step cursor backward",{"S","DOWN"},1,false,true),
+    bind("stepLeft","Step cursor left",{"A","LEFT"},1,false,true),
+    bind("stepRight","Step cursor right",{"D","RIGHT"},1,false,true),
+    bind("turnLeft","Turn listener left",{"Q"},0,false,true),
+    bind("turnRight","Turn listener right",{"E"},0,false,true),
+    bind("turnStepLeft","Turn left 45 degrees",{"Q"},1),
+    bind("turnStepRight","Turn right 45 degrees",{"E"},1),
+    bind("next","Next scanner item",{"PAGEDOWN"},0,true),
+    bind("previous","Previous scanner item",{"PAGEUP"},0,true),
+    bind("categoryNext","Next scanner category",{"PAGEDOWN"},2,true),
+    bind("categoryPrevious","Previous scanner category",{"PAGEUP"},2,true),
+    bind("subcategoryNext","Next scanner subcategory",{"PAGEDOWN"},1,true),
+    bind("subcategoryPrevious","Previous scanner subcategory",{"PAGEUP"},1,true),
+    bind("reviewToCursor","Move cursor to review target",{"HOME","SLASH"}),
+    bind("position","Announce cursor position",{"K","KP_5"}),
+    bind("partyPosition","Announce character position",{"K"},1),
+    bind("interactReview","Interact with review target",{"I"}),
+    bind("interactCursor","Interact at cursor",{"RETURN","KP_ENTER"}),
+    bind("move","Move to cursor",{"BACKSPACE"}), bind("recenter","Recenter on character",{"C"}),
+    bind("where","Where am I",{"Z"}), bind("describe","Describe review target",{"X"}),
+    bind("describePlace","Describe current place",{"X"},1),
+    bind("enemies","Review enemies",{"PERIOD"},0,true),
+    bind("enemiesPrevious","Review previous enemy",{"PERIOD"},1,true),
+    bind("allies","Review allies",{"COMMA"},0,true),
+    bind("alliesPrevious","Review previous ally",{"COMMA"},1,true),
+    bind("neutrals","Review neutral characters",{"N"},0,true),
+    bind("neutralsPrevious","Review previous neutral character",{"N"},1,true),
+    bind("objects","Review interactables",{"M"},0,true),
+    bind("objectsPrevious","Review previous interactable",{"M"},1,true),
+    bind("markers","Review points of interest",{"B"},0,true),
+    bind("markersPrevious","Review previous point of interest",{"B"},1,true),
+    bind("exits","Review exits",{"V"},0,true),
+    bind("exitsPrevious","Review previous exit",{"V"},1,true),
+    bind("unexplored","Review unexplored openings",{"L"},0,true),
+    bind("unexploredPrevious","Review previous unexplored opening",{"L"},1,true),
+    bind("upFloor","Follow surface up",{"COMMA"},2),
+    bind("downFloor","Follow surface down",{"PERIOD"},2),
+    bind("ping","Ping review target",{"SEMICOLON"}),
+    bind("overlay","Cycle navigation overlay",{"O"},2),
+    bind("wallMode","Cycle wall tones",{"F1"},2),
+    bind("sonarMode","Cycle sonar",{"F2"},2),
+    bind("holdWalls","Play wall tones while held",{"F1"},1,false,true),
+    bind("holdSonar","Play sonar while held",{"F2"},1,false,true),
+    bind("inspectReview","Inspect review target",{"Y"}),
+    bind("inspectCursor","Inspect target under cursor",{"APOSTROPHE"}),
+}
+function M.build(overrides)
+    local result,map={},{}
+    for _,entry in ipairs(M.defaults) do
+        local copy={id=entry.id,label=entry.label,repeatable=entry.repeatable,held=entry.held,chords={}}
+        local keys=overrides and overrides[entry.id] or entry.chords
+        if type(keys)~="table" or #keys==0 then keys=entry.chords end
+        for _,key in ipairs(keys) do
+            if type(key)~="number" or key%1~=0 or key<0 or key>=4096 or key%512<4 or key%512>=224 or map[key] then
+                return nil,"Conflicting or invalid key binding"
+            end
+            map[key]=copy; copy.chords[#copy.chords+1]=key
+        end
+        result[#result+1]=copy
+    end
+    return result,map
+end
+return M

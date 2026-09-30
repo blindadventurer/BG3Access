@@ -13,13 +13,17 @@ local COLLECTIONS = {
     SelectableHairHighlightColorsListBox = "SelectableHighlightColours", SelectableHairGreyingColorsListBox = "SelectableGrayingColours",
     SelectableBeardColorsListBox = "SelectableHairColours", SelectableHornColorsListBox = "SelectableHornColours",
     SelectableHornTipColorsListBox = "SelectableHornTipColours",
+    SelectableGenitalsListBox = "SelectableGenitals", scalesList = "SelectableScales",
+    SelectablePassiveColorsListBox = "SelectablePassiveColours",
 }
 local BODY = { femaleBtn = "Female", maleBtn = "Male", femaleStrongBtn = "FemaleStrong", maleStrongBtn = "MaleStrong" }
 local ACTIONS = { randomNew = true, randomPrev = true, randomNext = true,
     nextBodyType = true, avatarGameplay = true, ventureForth = true, ExitCC = true,
-    HearVoice = true }
+    HearVoice = true, backToGameplayPage = true, toNamingPage = true,
+    randomCarouselPrev = true, randomCarouselNext = true }
 local ACTION_LABELS = {
     randomPrev = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467", randomNext = "hfbb465c0g5acbg4bf1g9fbagcaf67a9dc6c6",
+    randomCarouselPrev = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467", randomCarouselNext = "hfbb465c0g5acbg4bf1g9fbagcaf67a9dc6c6",
     ExitCC = "hb8f17a12gded0g4ed7g8897gfa821f15093c",
 }
 
@@ -46,7 +50,8 @@ function M.new(host)
     end
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
-        if widget.name ~= "CharacterCreation" or tostring(read(model, "CharacterCreationStep")) ~= "Companion" then
+        local companion = tostring(read(model, "CharacterCreationStep")) == "Companion"
+        if widget.name ~= "CharacterCreation" then
             return nil, "guardian editor not active"
         end
         local page, panel, tabList, header, popup, popupConfirm
@@ -157,7 +162,12 @@ function M.new(host)
         walk(scanRoot, function(o, _, parent)
             local kind, id = class(o), read(o, "Name")
             if kind:match("ScrollBar$") then return true end -- FocusControl scrolls the actual fields into view
-            if kind:find("TextBox", 1, true) then unsupported = "guardian text entry"; return true end
+            if kind:find("TextBox", 1, true) then
+                if id ~= "characterName" then unsupported = "unknown appearance text entry"; return true end
+                add(controls, "field/name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("Character name"),
+                    { control = o }, { nativeEdit = true, value = read(o, "Text"), speechPosition = false })
+                return true
+            end
             if id == "IdentityContainer" then
                 local previous, nextButton
                 walk(o, function(child)
@@ -201,11 +211,19 @@ function M.new(host)
                     add(controls, "field/" .. id, heading, { control = o },
                         { value = words(o)[1] or modelName(read(o, "DataContext")), activate = true }); return true
                 end
-                if id == "heteroChromiaToggle" or id == "ColorOptionTickBoxToggleButton" then
+                if id == "heteroChromiaToggle" or id == "ColorOptionTickBoxToggleButton"
+                    or id == "displayGenitalsToggle" or id == "linesToggleButton" then
                     local dc = read(o, "DataContext")
                     local value = id == "heteroChromiaToggle" and read(model, "HeterochromiaEnabled")
                     if id == "ColorOptionTickBoxToggleButton" then value = read(dc, "Value") end
+                    if id == "displayGenitalsToggle" then value = read(o, "IsChecked") end
+                    if id == "linesToggleButton" then
+                        value = read(read(model, "AppearancePassive"), "EmptyMaterialSelected") == false
+                    end
                     local label = words(o)[1] or display(read(dc, "Text"))
+                    if id == "displayGenitalsToggle" or id == "linesToggleButton" then
+                        label = words(parent)[1]; siblingLabels[tostring(parent)] = true
+                    end
                     if id == "heteroChromiaToggle" then
                         label = words(parent)[1] or text("h6f4a0631g9994g44ffg9468gaec6c6a62838")
                         siblingLabels[tostring(parent)] = true
@@ -235,13 +253,14 @@ function M.new(host)
         end
         if unsupported then return nil, unsupported end
         if #controls == 0 and #actions == 0 then return nil, "guardian controls opening" end
-        local pageKey = "Guardian/" .. activeTab .. (popup and "/picker" or "")
+        local pageKey = (companion and "Guardian/" or "Appearance/") .. activeTab .. (popup and "/picker" or "")
         local snapshot = { key = pageKey, context = pageKey .. ":" .. tostring(root) .. ":" .. tostring(model)
             .. ":" .. tostring(read(model, "SelectedRace")) .. ":" .. tostring(read(model, "BodyTypeAndShape"))
             .. ":" .. tostring(popup) .. ":" .. table.concat(choiceModels, "|"), entries = {},
-            title = popup and heading or header or host.translate("Guardian"),
+            title = popup and heading or header or host.translate(companion and "Guardian" or "Appearance"),
             modal = popup ~= nil, initialKey = initial or (controls[1] and controls[1].key) or (tabs[1] and tabs[1].key),
-            back = popup and "button/confirm" or (bindings["button/avatarGameplay"] and "button/avatarGameplay" or nil),
+            back = popup and "button/confirm" or (bindings["button/avatarGameplay"] and "button/avatarGameplay"
+                or bindings["button/backToGameplayPage"] and "button/backToGameplayPage" or nil),
             stopTitles = { tabs = host.translate("Sections"), choices = activeLabel or host.translate("Choices"),
                 description = host.translate("Description"), actions = host.translate("Actions") } }
         for _, group in ipairs({ tabs, controls, info, actions }) do

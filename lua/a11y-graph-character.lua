@@ -22,6 +22,8 @@ local ACTION_LABELS = { -- authored tooltips for icon-only buttons
     PrevRandom = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467",
     NextRandom = "hfbb465c0g5acbg4bf1g9fbagcaf67a9dc6c6",
 }
+local SPELL_BUTTONS = { SelectSelectableSpell = false, SelectAvailableSpell = false,
+    DeselectAddedSpell = true, DeselectPreparedSpell = true, SelectSpell = false, DeselectSpell = true }
 -- DataTemplates.xaml's AbilityDisplayName and StatsDisplayName(Wrap).
 local ABILITY_NAMES = {
     Strength = "hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f", Dexterity = "hc30ef867gedecg4c22ga387g648ea8224248",
@@ -32,7 +34,7 @@ local STAT_NAMES = { statInitiative = "h8c8cc7e3gdaf7g46d2g9d3bg04a31d8f0599",
     statHealth = "hc410bc67g130dg4ccdgbb36g42bb0a72c08e", statMovement = "hb827daf0gcc2eg4d22g99b8g23e9219cfca1" }
 
 function M.new(host)
-    local guardian
+    local guardian, abilities, completion
     local read, text, walk, class = host.read, host.text, host.walk, host.class
     local function display(value)
         local s = text(value)
@@ -72,20 +74,35 @@ function M.new(host)
         local root, model = widget.object, read(widget.object, "DataContext")
         if widget.name ~= "CharacterCreation" then return nil, "character creation controller template" end
         local step = tostring(read(model, "CharacterCreationStep") or "")
-        if step == "Companion" then
+        -- Appearance and Naming are UI-local flowPage selections; the model's
+        -- CharacterCreationStep may still say Origin on both pages.
+        local visibleStage
+        walk(root, function(o)
+            local id = read(o, "Name")
+            if id == "NamingContent" then visibleStage = "Naming"; return true end
+            if id == "appearancePanel" and visibleStage ~= "Naming" then visibleStage = "Appearance"; return true end
+            if id == "gameplayPanel" or id == "gameplaySubPanel" then return true end
+        end, 12000, 64)
+        if step == "Companion" or visibleStage == "Appearance" then
             if not guardian then
                 if not _G.GuardianGraph then return nil, "guardian adapter unavailable" end
                 guardian = _G.GuardianGraph.new(host)
             end
             return guardian.inspect(widget)
         end
-        if step == "Naming" or step == "Finish" or step == "Appearance" then
-            return nil, "character creation stage pending: " .. step
+        if visibleStage == "Naming" or step == "Naming" or step == "Finish" then
+            if not completion then
+                if not _G.CharacterCompletionGraph then return nil, "character completion adapter unavailable" end
+                completion = _G.CharacterCompletionGraph.new(host)
+            end
+            return completion.inspect(widget, step == "Finish" and "Finish" or "Naming")
         end
         local tabs, choices, info, actions, bindings = {}, {}, {}, {}, {}
         local activeTab, gameplayPage, subpage = "originTab", false, ""
         local selectedChoice, unsupported
         local detailRoots, detailSeen, selectedSubtab = {}, {}, nil
+        local abilityPanel, abilityResult, selectionModel
+        local selectionControls, selectionNumber = {}, 0
         local function bind(entry, binding, destination)
             if bindings[entry.key] then error("Duplicate character creation identity: " .. entry.key) end
             bindings[entry.key] = binding; destination[#destination + 1] = entry
@@ -105,6 +122,8 @@ function M.new(host)
                 return result
             end
             walk(panel, function(object, _, parent)
+                if abilityResult and abilityResult.covered[tostring(object)] then return true end
+                if selectionControls[tostring(object)] then return true end
                 if detailSeen[tostring(object)] then return true end
                 detailSeen[tostring(object)] = true
                 local kind, id = class(object), read(object, "Name")
@@ -244,8 +263,12 @@ function M.new(host)
         end
         walk(root, function(object)
             local kind, id = class(object), read(object, "Name")
+            if id == "abilityPanel" then abilityPanel = object end
             if id == "gamePlayPage" then gameplayPage = true end
-            if id == "gameplaySubPanel" then subpage = tostring(read(object, "Tag") or "") end
+            if id == "gameplaySubPanel" then
+                subpage = tostring(read(object, "Tag") or "")
+                selectionModel = read(object, "DataContext")
+            end
             if id == "appearancePage" or id == "namingPage" or id == "readyInfoPage" then return true end
             if kind:find("TextBox", 1, true) and (read(object, "IsKeyboardFocused") == true
                 or read(object, "IsFocused") == true) then unsupported = "character creation text editing"; return true end
@@ -264,6 +287,39 @@ function M.new(host)
             if PANELS[id] or id == "MissingRequirementsError" or id == "InvalidAppearanceError" then
                 detailRoots[#detailRoots + 1] = { object, id }
             end
+            local dc = read(object, "DataContext")
+            local dcKind = dc and class(dc) or ""
+            local enhancement = kind == "ContentControl" and
+                (dcKind == "ls.VMCharacterCreationPassive" or dcKind == "ls.VMCharacterCreationEquipment")
+            if (SPELL_BUTTONS[id] ~= nil and kind:find("Button", 1, true)) or enhancement then
+                selectionNumber = selectionNumber + 1
+                local spell = not enhancement and read(dc, "Spell")
+                local title = enhancement and words(object, "text")[1] or modelName(spell)
+                title = title or modelName(dc)
+                if not title then unsupported = "character selection label not ready"; return true end
+                local identity = read(dc, "Id") or read(spell, "Id") or read(spell, "SpellId")
+                if type(identity) ~= "string" or identity == "" then identity = title end
+                local key = "selection/" .. (enhancement and dcKind or id) .. "/" .. identity
+                if bindings[key] then key = key .. "/" .. selectionNumber end
+                local enabled = read(object, "IsEnabled") ~= false and read(dc, "Enabled") ~= false
+                    and read(dc, "NotAvailable") ~= true
+                local tooltip = object
+                if enhancement then
+                    walk(object, function(child)
+                        if read(child, "Name") == "text" and read(child, "ToolTip") then tooltip = child; return true end
+                    end, 512, 24)
+                else
+                    walk(object, function(child)
+                        if read(child, "ToolTip") then tooltip = child; return true end
+                    end, 512, 24)
+                end
+                bind({ key = key, label = title, stop = "choices", activate = true, enabled = enabled,
+                    selected = enhancement and read(dc, "Value") == 1 or read(dc, "Selected") == true or SPELL_BUTTONS[id] == true },
+                    { control = object, mouseClick = enhancement, enabled = enabled, tooltipControl = tooltip,
+                        tooltipLabel = tooltipLabel }, choices)
+                selectionControls[tostring(object)] = true
+                return true
+            end
             if ACTIONS[id] and kind:find("Button", 1, true) then
                 local title = caption(object) or text(ACTION_LABELS[id])
                 if not title then unsupported = "character action label not ready: " .. id; return true end
@@ -275,21 +331,38 @@ function M.new(host)
         end, 12000, 64)
         if unsupported then return nil, unsupported end
         if not gameplayPage then return nil, "character gameplay page not visible" end
+        if abilityPanel then
+            if not abilities then
+                if not _G.AbilitiesGraph then return nil, "abilities adapter unavailable" end
+                abilities = _G.AbilitiesGraph.new(host)
+            end
+            abilityResult, unsupported = abilities.inspect(abilityPanel)
+            if not abilityResult then return nil, unsupported end
+            choices = abilityResult.choices
+            if abilityResult.popup then tabs, info, actions, bindings = {}, {}, {}, {} end
+            for _, e in ipairs(abilityResult.info) do info[#info + 1] = e end
+            for _, e in ipairs(abilityResult.actions) do actions[#actions + 1] = e end
+            for key, binding in pairs(abilityResult.bindings) do bindings[key] = binding end
+        end
         -- Prefer the most specific authored panels, then pick up summary and
         -- subpage content. Each visible object contributes only once.
-        for i = #detailRoots, 1, -1 do scanDetails(detailRoots[i][1], detailRoots[i][2]) end
-        if #choices == 0 then
+        if not (abilityResult and abilityResult.popup) then
+            for i = #detailRoots, 1, -1 do scanDetails(detailRoots[i][1], detailRoots[i][2]) end
+        end
+        if #choices == 0 and not abilityResult then
             bind({ key = "pending-section", label = host.translate("Selection editing in this section is not supported yet"),
                 stop = "description" }, { passive = true, control = root }, info)
         end
         local page = (selectedSubtab or activeTab) .. "/" .. subpage
+        if abilityResult and abilityResult.popup then page = page .. "/skills" end
         local snapshot = { key = "CharacterCreation/" .. page,
-            context = "CharacterCreation:" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page,
-            title = host.translate("Character creation"), entries = {},
+            context = "CharacterCreation:" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page .. ":" .. tostring(selectionModel),
+            title = abilityResult and abilityResult.popup and abilityResult.title or host.translate("Character creation"), entries = {},
             stopTitles = { tabs = host.translate("Sections"), choices = host.translate("Choices"),
                 description = host.translate("Description"), actions = host.translate("Actions") },
             initialKey = selectedChoice or (choices[1] and choices[1].key) or (tabs[1] and tabs[1].key),
-            back = bindings["button/ExitCC"] and "button/ExitCC" or nil }
+            modal = abilityResult and abilityResult.popup or false,
+            back = abilityResult and abilityResult.back or (bindings["button/ExitCC"] and "button/ExitCC" or nil) }
         for _, group in ipairs({ tabs, choices, info, actions }) do
             for _, entry in ipairs(group) do
                 if entry.stop == "description" then entry.speechPosition = false end

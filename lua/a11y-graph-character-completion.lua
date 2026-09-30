@@ -1,0 +1,80 @@
+-- Naming and the post-confirmation waiting page share the game's footer buttons.
+local M = {}
+local ACTIONS = { namingToGameplay = true, namingToCompanion = true, CancelReady = true, ExitCC = true }
+function M.new(host)
+    local read, text, walk, class = host.read, host.text, host.walk, host.class
+    local function inspect(widget, step)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local entries, actions, bindings, seen = {}, {}, {}, {}
+        local ready, unsupported
+        local function words(o)
+            local parts = {}
+            walk(o, function(child)
+                if class(child) == "TextBlock" then
+                    local line = host.renderedText(child)
+                    if line then parts[#parts + 1] = line end
+                    return true
+                end
+            end, 2048, 32)
+            return parts
+        end
+        local function add(key, label, binding, fields)
+            if not label then unsupported = "character completion label not ready"; return end
+            local e = fields or {}
+            e.key, e.label, e.speechPosition = key, label, false
+            e.enabled = read(binding.control, "IsEnabled") ~= false
+            bindings[key] = binding
+            local destination = e.stop == "actions" and actions or entries
+            destination[#destination + 1] = e
+        end
+        walk(root, function(o)
+            local id, kind = read(o, "Name"), class(o)
+            if id == "gamePlayPage" or id == "appearancePage" then return true end
+            if (step == "Naming" and id == "NamingContent") or (step == "Finish" and id == "readyInfoPage") then
+                ready = true
+                walk(o, function(child)
+                    if read(child, "Name") == "characterName" and class(child):find("TextBox", 1, true) then
+                        local valid = read(read(model, "Validity"), "Name") ~= false
+                        add("name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("Character name"),
+                            { control = child }, { value = read(child, "Text"), nativeEdit = true, stop = "choices",
+                                reason = not valid and host.translate("Invalid name") or nil })
+                        return true
+                    end
+                    if class(child) == "TextBlock" then
+                        local line = host.renderedText(child)
+                        if line and not seen[line] then
+                            seen[line] = true
+                            add("text/" .. (#entries + 1), line, { passive = true, control = child, document = true },
+                                { stop = "description" })
+                        end
+                        return true
+                    end
+                end, 4000, 40)
+                return true
+            end
+            if kind:find("Button", 1, true) and ACTIONS[id] then
+                local label = words(o)[1]
+                if id == "ExitCC" then label = label or text("hb8f17a12gded0g4ed7g8897gfa821f15093c") end
+                add("button/" .. id, label, { control = o }, { activate = true, stop = "actions" })
+                return true
+            end
+        end, 12000, 64)
+        if not ready or unsupported then return nil, unsupported or "character completion page opening" end
+        -- Text editing is a separate Tab zone. Its native cursor keys and Space
+        -- pass through; Tab moves to the real Continue/Back controls.
+        local ordered = {}
+        for _, e in ipairs(entries) do if e.nativeEdit then ordered[#ordered + 1] = e end end
+        for _, e in ipairs(entries) do if not e.nativeEdit then ordered[#ordered + 1] = e end end
+        for _, e in ipairs(actions) do ordered[#ordered + 1] = e end
+        local key = "CharacterCreation/" .. step
+        return { key = key, context = key .. ":" .. tostring(root) .. ":" .. tostring(model), entries = ordered,
+            title = host.translate("Character creation"), initialKey = bindings.name and "name" or (ordered[1] and ordered[1].key),
+            back = bindings["button/CancelReady"] and "button/CancelReady"
+                or bindings["button/namingToGameplay"] and "button/namingToGameplay" or nil,
+            stopTitles = { choices = host.translate("Character name"), description = host.translate("Description"),
+                actions = host.translate("Actions") } }, bindings
+    end
+    return { inspect = inspect }
+end
+return M

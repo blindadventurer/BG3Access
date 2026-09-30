@@ -42,6 +42,12 @@ foreach ($f in $files) {
     Copy-Item $f $dstDir -Force
     Write-Host "pushed $(Split-Path $f -Leaf)"
 }
+if (-not $Name -or $Name -like 'a11y-world*') {
+    $audioDst = Join-Path $dstDir 'audio\world'
+    New-Item -ItemType Directory -Force $audioDst | Out-Null
+    Copy-Item (Join-Path (Split-Path $PSScriptRoot) 'assets\world-navigation\audio\*') $audioDst -Recurse -Force
+    Copy-Item (Join-Path (Split-Path $PSScriptRoot) 'assets\world-navigation\LICENSE-wotr.txt') $audioDst -Force
+}
 
 if (-not (Get-Process bg3_dx11, bg3 -ErrorAction SilentlyContinue)) {
     Write-Host "BG3 is not running - files staged, nothing sent to the console."
@@ -90,4 +96,19 @@ if (-not $NoReload -and (-not $Name -or $Name -eq "a11y-nav-server")) {
     # Left in the client context, because that is where everything else is typed.
     & $send -Line "client" | Out-Null
     Start-Sleep -Milliseconds 300
+}
+if (-not $NoReload -and (-not $Name -or $Name -eq 'a11y-world-server')) {
+    & $send -Line 'server' | Out-Null
+    Start-Sleep -Milliseconds 300
+    $worldServerLines = @(
+        'if Mods.BG3Access.WorldServer then Mods.BG3Access.WorldServer.stop() end',
+        'Mods.BG3Access.WorldServer = load(Ext.IO.LoadFile("A11y/a11y-world-server.lua"))()',
+        'Mods.BG3Access.WorldServer.listen()'
+    )
+    foreach ($line in $worldServerLines) {
+        & $send -Line $line | Out-Null
+        Write-Host "  server > $line"
+        Start-Sleep -Milliseconds 400
+    }
+    & $send -Line 'client' | Out-Null
 }

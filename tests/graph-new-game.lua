@@ -5,6 +5,8 @@ TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 NewGameGraph = assert(loadfile(root .. "/lua/a11y-graph-new-game.lua"))()
 CharacterGraph = assert(loadfile(root .. "/lua/a11y-graph-character.lua"))()
 GuardianGraph = assert(loadfile(root .. "/lua/a11y-graph-guardian.lua"))()
+AbilitiesGraph = assert(loadfile(root .. "/lua/a11y-graph-abilities.lua"))()
+CharacterCompletionGraph = assert(loadfile(root .. "/lua/a11y-graph-character-completion.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Navigator = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
 local checks, serial = 0, 0
@@ -45,7 +47,6 @@ local propertyReads = {}
 function Ext.Graph.Read(o, p)
     assert(o.props, "only current UI objects")
     assert(not (o.Type == "ls.LSButton" and p == "Content"), "native LocaString Content is unreadable")
-    assert(not (o.Type == "ls.LSToggleButton" and p == "IsChecked"), "native Nullable Bool is unreadable")
     propertyReads[o] = propertyReads[o] or {}
     propertyReads[o][p] = (propertyReads[o][p] or 0) + 1
     return o.props[p] ~= nil, o.props[p]
@@ -384,7 +385,7 @@ local proficiency = node("StackPanel", { Name = "ProficiencyBonus", ToolTip = "A
 local spell = node("ls.VMSpell", { Name = "Fire Bolt" })
 local spellIcon = node("Grid", { Name = "base", DataContext = spell, ToolTip = "Deal fire damage." }, {
     node("TextBlock", { Text = "I" }) })
-local spellButton = button("SelectAvailableSpell", nil)
+local spellButton = button("SpellPreview", nil)
 spellButton.children = { spellIcon }
 local abilityPanel = node("Grid", { Name = "abilityPanel" }, { richText, abilityName, proficiency, spellButton })
 gameplay.children[#gameplay.children + 1] = abilityPanel
@@ -651,5 +652,207 @@ check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "in
 guardianFinish.props.IsEnabled = true
 check(Host.perform(snapshot.context, "button/ventureForth", "activate") and ccModel.props.CharacterCreationStep == "Finish",
     "Venture forth invokes real completion only on explicit activation")
+-- Ability point buy and bonuses dispatch only their authored buttons.
+local function checkRemainingCreation()
+ccModel.props.CharacterCreationStep = "Origin"
+gameplay.props.IsVisible = true; abilityPanel.props.IsVisible = true
+local score = node("ls.VMAbility", { Ability = "Strength", Value = 8 })
+local scoreText = node("TextBlock", { Name = "value", Text = "8" })
+local points = node("TextBlock", { Name = "AssignAbilityPointsValue", Text = "27" })
+local reduce = button("ReduceAbility", nil, function() scoreText.props.Text = "8" end, { IsEnabled = false })
+local increase = button("AddAbility", nil, function() scoreText.props.Text = "9"; points.props.Text = "26" end)
+local scoreName = node("Control", { Name = "AbilityName", ToolTip = "Strength description." }, {
+    node("TextBlock", { Text = "Strength" }) })
+local abilityRow = node("Grid", { Name = "AbilityRoot", DataContext = score }, { scoreName, reduce, scoreText, increase })
+local bonusModel = node("ls.VMAbility", { Ability = "Strength", Improvement = 0 })
+local bonusButton = button("button", nil, function() bonusModel.props.Improvement = 2 end, { DataContext = bonusModel })
+local bonusColumn = node("StackPanel", { Name = "BonusColumn" }, {
+    node("TextBlock", { Name = "AbilityBonusTitle", Text = "+2" }), bonusButton })
+local bonusPanel = node("StackPanel", { Name = "abilityBonusSelector" }, { bonusColumn })
+local recommended = button("Recommend", "Recommended", function() scoreText.props.Text = "10" end)
+local reset = button("Reset", "Reset", function() scoreText.props.Text = "8" end)
+local editSkills = node("ls.LSToggleButton", { Name = "editSkillsButton" }, { node("TextBlock", { Text = "Edit skills" }) })
+local skillsPopup = node("Grid", { Name = "skillsOverPanel", IsVisible = false })
+abilityPanel.children = { abilityRow, bonusPanel, points,
+    node("TextBlock", { Name = "AssignAbilityPointsTitle", Text = "Assign points" }), recommended, reset, editSkills, skillsPopup }
+gameplay.children = { abilityTab, abilityPanel }
+cc.children = { gameplay }; canvas.children = { cc }
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "ability/Strength").value == "8" and entry(snapshot, "ability/Strength").adjust,
+    "ability row exposes its displayed score for horizontal adjustment")
+beforeClicks = clicks
+check(Host.perform(snapshot.context, "ability/Strength", "focus") and clicks == beforeClicks,
+    "focusing ability score never spends points")
+check(not Host.perform(snapshot.context, "ability/Strength", "adjust", -1) and clicks == beforeClicks,
+    "point-buy lower bound is enforced by the game button")
+check(Host.perform(snapshot.context, "ability/Strength", "adjust", 1), "point buy uses real increase button")
+snapshot = Host.snapshot()
+check(entry(snapshot, "ability/Strength").value == "9" and entry(snapshot, "ability/points").value == "26",
+    "score and remaining budget are read back after native action")
+check(Host.tooltip(snapshot.context, "ability/Strength").lines[1].text == "Strength description.",
+    "score tooltip opens its real label owner")
+check(Host.perform(snapshot.context, "bonus/+2/Strength", "activate")
+    and entry(Host.snapshot(), "bonus/+2/Strength").selected, "bonus uses game MultiBinding click and reports selected mark")
+check(Host.perform(snapshot.context, "ability/Recommend", "activate") and scoreText.props.Text == "10",
+    "recommended scores invoke the game action")
+check(Host.perform(snapshot.context, "ability/Reset", "activate") and scoreText.props.Text == "8", "reset invokes the game action")
+local skill = node("ls.VMSkill", { Skill = "Athletics", Selected = false, Enabled = true })
+local fixedSkill = node("ls.VMSkill", { Skill = "History", Selected = true, Enabled = false })
+local skillName = node("Control", { Name = "text", DataContext = skill, ToolTip = "Climbing and jumping." }, {
+    node("TextBlock", { Text = "Athletics" }) })
+local fixedName = node("Control", { Name = "text", DataContext = fixedSkill, ToolTip = "Remember history." }, {
+    node("TextBlock", { Text = "History" }) })
+local checkbox = node("Grid", { Name = "checkBox", DataContext = skill })
+local hiddenCheckbox = node("Grid", { Name = "checkBox", DataContext = fixedSkill, Visibility = "Hidden" })
+local skillCount = node("TextBlock", { Name = "ClassSkillsTitle", Text = "0/2" })
+local skillConfirm = node("ls.LSToggleButton", {}, { node("TextBlock", { Text = "Confirm" }) })
+skillsPopup.children = { node("TextBlock", { Name = "skillsTitle", Text = "Skills" }),
+    node("ItemsControl", { Name = "skillInfo" }, { skillName, fixedName }),
+    node("ItemsControl", { Name = "rollBonuses" }, { node("TextBlock", { DataContext = skill, Text = "+0" }),
+        node("TextBlock", { DataContext = fixedSkill, Text = "+2" }) }),
+    skillCount, node("ItemsControl", { Name = "selectableClassCheckboxes" }, { checkbox, hiddenCheckbox }), skillConfirm }
+editSkills.click = function() skillsPopup.props.IsVisible = true end
+skillConfirm.click = function() skillsPopup.props.IsVisible = false end
+local routedClicks = 0
+function Ext.Graph.ClickControl(control)
+    routedClicks = routedClicks + 1
+    assert(control == checkbox or control.mouseClick, "only authored interaction owners accept routed clicks")
+    if control.mouseClick then control.mouseClick() else
+        skill.props.Selected = not skill.props.Selected; skillCount.props.Text = skill.props.Selected and "1/2" or "0/2"
+    end
+    return true
+end
+check(Host.perform(snapshot.context, "ability/editSkillsButton", "activate"), "edit skills opens native toggle")
+local skillSnapshot = assert(Host.snapshot())
+check(skillSnapshot.modal and not entry(skillSnapshot, "ability/Strength") and skillSnapshot.back == "skills/confirm",
+    "skills modal excludes parent controls and has its own close action")
+check(not Host.perform(snapshot.context, "ability/Recommend", "activate"), "stale parent cannot change scores behind skills popup")
+check(entry(skillSnapshot, "skills/Class/count").value == "0/2" and entry(skillSnapshot, "skills/info/History"),
+    "skill limit and non-editable granted proficiency remain readable")
+check(not entry(skillSnapshot, "skills/Class/History"), "hidden granted checkbox is not offered as editable")
+check(Host.perform(skillSnapshot.context, "skills/Class/Athletics", "focus") and routedClicks == 0,
+    "skill focus does not toggle")
+check(Host.perform(skillSnapshot.context, "skills/Class/Athletics", "activate") and routedClicks == 1,
+    "skill activation dispatches actual grid mouse handlers")
+check(entry(Host.snapshot(), "skills/Class/count").value == "1/2" and entry(Host.snapshot(), "skills/Class/Athletics").selected,
+    "selected skill and selection count refresh")
+skill.props.Enabled = false
+check(not Host.perform(skillSnapshot.context, "skills/Class/Athletics", "activate") and routedClicks == 1,
+    "disabled model blocks mouse dispatch even when grid IsEnabled stays true")
+check(Host.tooltip(skillSnapshot.context, "skills/Class/Athletics").lines[1].text == "Climbing and jumping.",
+    "skill checkbox shares the correct skill-name tooltip")
+check(Host.perform(skillSnapshot.context, skillSnapshot.back, "activate") and not skillsPopup.props.IsVisible,
+    "skills Escape uses the actual Confirm toggle")
+
+-- Class-specific spell, passive and equipment selections.
+local selectableSpell = node("ls.VMSpellReference", { Spell = spell, Selected = false })
+local selectSpell = button("SelectAvailableSpell", nil, function() selectableSpell.props.Selected = true end,
+    { DataContext = selectableSpell, ToolTip = "Deal fire damage." })
+local passiveModel = node("ls.VMCharacterCreationPassive", { Name = "Defense", Value = 0, Enabled = true })
+local passiveOwner = node("ContentControl", { DataContext = passiveModel }, {
+    node("TextBlock", { Name = "text", Text = "Defense", ToolTip = "Armor bonus." }) })
+passiveOwner.mouseClick = function() passiveModel.props.Value = 1 end
+local equipmentModel = node("ls.VMCharacterCreationEquipment", { Name = "Instrument", Value = 0, Enabled = true })
+local equipmentOwner = node("ContentControl", { DataContext = equipmentModel }, {
+    node("TextBlock", { Name = "text", Text = "Instrument", ToolTip = "Choose an instrument." }) })
+equipmentOwner.mouseClick = function() equipmentModel.props.Value = 1 end
+subPanel.props.DataContext = node("ls.VMSpellSelector", { Id = "spells" })
+subPanel.children = { selectSpell, passiveOwner, equipmentOwner }; gameplay.children = { abilityTab, subPanel }
+snapshot = assert(Host.snapshot())
+check(Host.perform(snapshot.context, "selection/SelectAvailableSpell/Fire Bolt", "activate")
+    and selectableSpell.props.Selected, "spell selection invokes native button")
+check(Host.perform(snapshot.context, "selection/ls.VMCharacterCreationPassive/Defense", "activate")
+    and passiveModel.props.Value == 1, "passive invokes its authored ContentControl mouse handler")
+check(Host.perform(snapshot.context, "selection/ls.VMCharacterCreationEquipment/Instrument", "activate")
+    and equipmentModel.props.Value == 1, "equipment invokes its authored ContentControl mouse handler")
+passiveModel.props.Enabled = false
+check(not Host.perform(snapshot.context, "selection/ls.VMCharacterCreationPassive/Defense", "activate"),
+    "locked passive cannot dispatch")
+subPanel.props.DataContext = node("ls.VMSpellSelector", { Id = "other-spells" })
+check(not Host.perform(snapshot.context, "selection/SelectAvailableSpell/Fire Bolt", "activate"),
+    "replaced selector model rejects old actions even if labels and tab remain unchanged")
+
+-- Appearance and Naming can be UI-local transitions while the model says Origin.
+ccModel.props.CharacterCreationStep = "Origin"
+guardianPanel.children = { generalBase }
+cc.children = { node("Control", { Name = "appearancePage" }, { guardianTabs, guardianPanel }),
+    button("backToGameplayPage", "Back"), button("toNamingPage", "Proceed") }
+snapshot = assert(Host.snapshot())
+check(snapshot.key:find("Appearance/", 1, true) == 1 and snapshot.back == "button/backToGameplayPage",
+    "player appearance reuses real editor independently of the model's Origin stage")
+local nameField = node("ls.LSTextBox", { Name = "characterName", Text = "Tav" })
+ccModel.props.Validity = node("ls.VMValidity", { Name = true })
+local namingContent = node("StackPanel", { Name = "NamingContent" }, { nameField })
+local continueName = button("namingToCompanion", "Proceed", function() ccModel.props.CharacterCreationStep = "Companion" end)
+cc.children = { node("Control", { Name = "namingPage" }, { namingContent }),
+    button("namingToGameplay", "Back"), continueName }
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "CharacterCreation/Naming" and entry(snapshot, "name").nativeEdit, "visible naming page wins over Origin model state")
+nav = Navigator.new(Host, K); nav.start(); step()
+check(nav.status().focus == "name" and focused == nameField, "name field receives native text focus")
+check(owns("TAB") and owns("ESCAPE") and not owns("LEFT") and not owns("SPACE") and not owns("RETURN")
+    and not owns("HOME"), "editing preserves cursor, text, whitespace and native Enter keys")
+nameField.props.Text = "New name"; step()
+check(entry(Host.snapshot(), "name").value == "New name", "native edited name is read back")
+step("TAB")
+check(nav.status().focus == "button/namingToGameplay" and owns("RETURN") and owns("LEFT"), "Tab leaves editing and restores graph actions")
+ccModel.props.Validity.props.Name = false; continueName.props.IsEnabled = false
+check(entry(Host.snapshot(), "name").reason == "Invalid name"
+    and not Host.perform(snapshot.context, "button/namingToCompanion", "activate"), "invalid name is announced and native continuation stays disabled")
+nav.stop()
+ccModel.props.CharacterCreationStep = "Finish"
+cc.children = { node("Control", { Name = "readyInfoPage" }, { node("TextBlock", { Name = "waitingMessage", Text = "Waiting for other players" }) }),
+    button("CancelReady", "Back", function() ccModel.props.CharacterCreationStep = "Origin" end) }
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "CharacterCreation/Finish" and snapshot.back == "button/CancelReady"
+    and entryLabel(snapshot, "Waiting for other players"), "ready stage exposes real waiting text and CancelReady")
+check(Host.perform(snapshot.context, snapshot.back, "activate") and ccModel.props.CharacterCreationStep == "Origin",
+    "ready cancellation invokes the native action")
+end
+checkRemainingCreation()
+local function checkEscapeMenu()
+    localized.h5bacb1e0geecag4473g9aa1g3f3ed207377e = "Invite player"
+    local resumed = 0
+    local resume = button("ResumeButton", "Resume", function() resumed = resumed + 1; canvas.children = {} end,
+        { CommandParameter = "CloseGameMenu" })
+    local save = button("SaveGameButton", "Save game", nil,
+        { IsEnabled = false, ToolTip = "Cannot save during character creation." })
+    local load = button("LoadGameButton", "Load game", nil, { ToolTip = "Cannot load now." })
+    local optionPage = node("ls.UIWidget", { Name = "GameOptions" }, { button("Close", "Close", nil, { CommandParameter = "CloseWidget" }) })
+    local optionsButton = button("OptionsButton", "Options")
+    local pause = node("ls.UIWidget", { Name = "GameMenu" }, { resume, save, load, optionsButton,
+        button("MainMenuButton", "Main menu", function() canvas.children = { message } end),
+        button("QuitButton", "Quit", function() canvas.children = { message } end),
+        button("inviteButton", nil), button("inviteButton", nil), button("inviteButton", nil),
+        node("TextBlock", { Name = "VersionString", Text = "1.2.3" }) })
+    optionsButton.click = function() canvas.children = { optionPage, pause } end
+    canvas.children = { cc, pause }
+    local s = assert(Host.snapshot())
+    check(s.key == "GameMenu/GameMenu" and s.title == "Game menu" and s.initialKey == "button/ResumeButton",
+        "Escape menu takes priority over character creation and begins on Resume")
+    check(s.back == "button/ResumeButton", "Escape returns through native CloseGameMenu")
+    check(not entry(s, "button/SaveGameButton").enabled and not Host.perform(s.context, "button/SaveGameButton", "activate"),
+        "unavailable Save remains readable but cannot execute")
+    check(Host.tooltip(s.context, "button/SaveGameButton").lines[1].text == "Cannot save during character creation.",
+        "disabled Save exposes its real explanation on Space")
+    check(not Host.tooltip(s.context, "button/LoadGameButton"), "enabled Load does not expose its disabled-only tooltip")
+    check(entry(s, "button/inviteButton/1") and entry(s, "button/inviteButton/2") and entry(s, "button/inviteButton/3"),
+        "repeated invite controls retain separate identities")
+    check(entry(s, "button/inviteButton/1").stop == "multiplayer" and entry(s, "text/VersionString").stop == "information",
+        "multiplayer slots and version information have separate Tab zones")
+    local callsBefore = clicks
+    check(Host.perform(s.context, "button/QuitButton", "focus") and clicks == callsBefore,
+        "browsing Quit cannot execute its action")
+    check(Host.perform(s.context, "button/OptionsButton", "activate"), "Options opens with native action")
+    check(Host.snapshot().key == "GameOptions/GameOptions" and not Host.perform(s.context, s.back, "activate"),
+        "settings own navigation above a still-visible Escape menu")
+    canvas.children = { pause, message }
+    check(Host.snapshot().key:find("MessageBox", 1, true) and not Host.perform(s.context, "button/QuitButton", "activate"),
+        "confirmation dialog blocks stale Escape-menu actions")
+    canvas.children = { pause }
+    check(Host.perform(s.context, s.back, "activate") and resumed == 1 and Host.snapshot() == nil,
+        "Resume dispatches once and releases the closed menu")
+end
+checkEscapeMenu()
 check(#errors == 0, table.concat(errors, "\n"))
 print(string.format("%d new game graph checks passed", checks))

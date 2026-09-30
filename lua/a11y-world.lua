@@ -1,0 +1,382 @@
+-- Altered Lua port of Wrath Access's exploration cursor, scanner and overlays.
+-- Original design/code: Bradley Renshaw (2026), zlib; license in assets/world-navigation/.
+-- Game queries/actions are injected: this module owns no engine pointers.
+local M={}
+local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
+    volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
+    primary="continuous",units="metres",bindings={}}
+local categories={
+    {id="all",label="Everything",subs={"all"}},
+    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals"}},
+    {id="objects",label="Interactables",subs={"all","doors","containers","objects","exits"}},
+    {id="items",label="Items",subs={"all","items"}},
+    {id="hazards",label="Hazards",subs={"all","hazards","traps"}},
+    {id="markers",label="Points of interest",subs={"all","markers","unexplored"}},
+}
+local characterKinds={enemies=true,allies=true,neutrals=true}
+local objectKinds={doors=true,containers=true,objects=true,exits=true}
+local function copy(p) return {p[1],p[2],p[3]} end
+local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
+local function same(a,b) return a and b and distance(a,b)<0.001 end
+local function matches(kind,cat)
+    return cat=="all" or cat==kind or cat=="characters" and characterKinds[kind]
+        or cat=="objects" and objectKinds[kind] or cat=="hazards" and (kind=="hazards" or kind=="traps")
+        or cat=="markers" and (kind=="markers" or kind=="unexplored")
+end
+local function itemMatches(item,cat) return matches(item.kind,cat) or cat=="markers" and item.poi==true end
+function M.new(host,keys,audio)
+    local n={enabled=true,items={},view={},selected=nil,category=1,subcategory=1,held={},
+        facing=0,overlay="continuous",lastScan=-math.huge,lastTime=nil,stepAt=0,serial=0,menu=nil}
+    n.config={}
+    local saved=host.loadConfig() or {}
+    for key,value in pairs(defaults) do n.config[key]=value end
+    for key,value in pairs(saved) do
+        if type(value)==type(defaults[key]) then n.config[key]=value end
+    end
+    for key,bounds in pairs({speed={0.5,15},step={0.15,5},range={5,100},sonarRange={2,50},wallRange={1,12},volume={0,1}}) do
+        local value=n.config[key]
+        n.config[key]=type(value)=="number" and value==value and math.max(bounds[1],math.min(bounds[2],value)) or defaults[key]
+    end
+    for _,key in ipairs({"walls","sonar"}) do
+        if n.config[key]~="off" and n.config[key]~="moving" and n.config[key]~="continuous" then n.config[key]="continuous" end
+    end
+    if n.config.primary~="continuous" and n.config.primary~="steps" then n.config.primary="continuous" end
+    if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
+    n.overlay=n.config.primary
+    n.bindings,n.keymap=keys.build(n.config.bindings)
+    if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
+    n.audio=audio.new(host)
+    local function T(text) return host.translate(text) end
+    local function speak(text,interrupt) if text and text~="" then host.speak(text,interrupt~=false) end end
+    local function length(value)
+        return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,T(n.config.units))
+    end
+    local function spatial(point,reference)
+        reference=reference or n.cursor
+        local dx,dz=point[1]-reference[1],point[3]-reference[3]
+        local yaw=(math.atan(dx,dz)*180/math.pi)%360
+        local names={"north","northeast","east","southeast","south","southwest","west","northwest"}
+        local horizontal=math.sqrt(dx*dx+dz*dz)
+        local bearing=horizontal<0.1 and T("here") or T(names[math.floor((yaw+22.5)/45)%8+1])
+        local dy=point[2]-reference[2]
+        local vertical=math.abs(dy)>0.8 and (", "..T(dy>0 and "above" or "below").." "..length(math.abs(dy))) or ""
+        return bearing..", "..length(horizontal)..vertical
+    end
+    local function selected()
+        for _,item in ipairs(n.items) do if item.id==n.selected then return item end end
+    end
+    local function rebuild()
+        n.view={}; local cat=categories[n.category]; local sub=cat.subs[n.subcategory]
+        for _,item in ipairs(n.items) do
+            if itemMatches(item,cat.id) and (sub=="all" or itemMatches(item,sub)) then n.view[#n.view+1]=item end
+        end
+    end
+    local function refresh(now,force)
+        if not force and now-n.lastScan<0.4 then return end
+        n.lastScan=now
+        local found=host.scan(n.cursor,n.config.range,n.actor)
+        n.scanAvailable=found~=nil; n.items=found or {}
+        local unique,out={},{}
+        for _,item in ipairs(n.items) do
+            if item.visible==true and item.id and item.position and not unique[item.id] then
+                unique[item.id]=true; item.distance=distance(n.cursor,item.position); out[#out+1]=item
+            end
+        end
+        n.items=out
+        table.sort(n.items,function(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end)
+        if n.selected and not unique[n.selected] then n.selected=nil end
+        rebuild()
+    end
+    local function describe(item,index,count)
+        if not item then speak(T("Nothing selected")); return end
+        local text=item.name..", "..T(item.kind)..", "..spatial(item.position)
+        if item.health then text=text..", "..T("health").." "..item.health end
+        if index then text=text..", "..index..T(" of ")..count end
+        speak(text); n.audio.review(item,n)
+    end
+    local function browse(dir,group)
+        refresh(host.time(),true)
+        if not n.scanAvailable then speak(T("World visibility unavailable")); return end
+        local list=n.view
+        if group then list={}; for _,item in ipairs(n.items) do if itemMatches(item,group) then list[#list+1]=item end end end
+        if #list==0 then speak(T("No objects in this category")); return end
+        local index
+        for i,item in ipairs(list) do if item.id==n.selected then index=i; break end end
+        index=index and ((index-1+dir)%#list+1) or (dir>0 and 1 or #list)
+        n.selected=list[index].id; describe(list[index],index,#list)
+    end
+    local function cursorItem()
+        local best,gap
+        for _,item in ipairs(n.items) do
+            local d=distance(n.cursor,item.position)
+            local reach=math.min(2.5,item.radius or 0.7)
+            if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach and (not gap or d<gap) then best,gap=item,d end
+        end
+        return best
+    end
+    local function save() host.saveConfig(n.config) end
+    local function release()
+        host.release(); n.held={}; n.wasMoving=false; n.stepAt=0; n.serial=n.serial+1
+    end
+    local function recenter()
+        n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
+    end
+    local function surface(point,maxDelta)
+        local p=host.surface(point)
+        if not p or math.abs(p[2]-point[2])>(maxDelta or 0.6) then return nil end
+        return p
+    end
+    local function walk()
+        local ground=surface(n.cursor,0.4)
+        if not ground then speak(T("Unexplored or blocked")); return end
+        local route=host.path(n.actor.position,ground,n.actor.entity)
+        if not route or not route.reached then speak(T("No path to cursor")); return end
+        local ok,reason=host.act(n.actor,ground,nil,true)
+        speak(ok and T("Moving") or T(reason or "Movement unavailable"))
+        release()
+    end
+    local function interact(item)
+        if not item then speak(T("Nothing under the cursor")); return end
+        -- Resolve the entity, visibility and position again immediately before acting.
+        local fresh=host.resolve(item.id,n.actor)
+        if not fresh or fresh.visible~=true then speak(T("Target no longer available")); return end
+        local ok,reason=host.act(n.actor,fresh.position,fresh.entity,false)
+        speak(ok and (fresh.entity and T("Interacting with ")..fresh.name or T("Action at cursor")) or T(reason or "Interaction unavailable"))
+        release()
+    end
+    local rows={
+        {key="primary",label="Primary cursor mode",values={"continuous","steps"}},
+        {key="speed",label="Cursor speed",delta=0.3048,min=0.5,max=15},
+        {key="step",label="Cursor step size",delta=0.3048,min=0.15,max=5},
+        {key="units",label="Distance units",values={"metres","feet"}},
+        {key="wallSlide",label="Slide along walls",boolean=true},
+        {key="walls",label="Wall tones",values={"off","moving","continuous"}},
+        {key="sonar",label="Sonar",values={"off","moving","continuous"}},
+        {key="slope",label="Slope tone",boolean=true},
+        {key="volume",label="Navigation audio volume",delta=0.1,min=0,max=1},
+        {key="sonarRange",label="Sonar range",delta=1,min=2,max=50},
+        {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
+        {key="range",label="Scanner range",delta=5,min=5,max=100},
+    }
+    local function menuRows()
+        local out={}; for _,row in ipairs(rows) do out[#out+1]=row end
+        for _,binding in ipairs(n.bindings) do out[#out+1]={binding=binding,label=binding.label} end
+        out[#out+1]={reset=true,label="Restore navigation defaults"}; return out
+    end
+    local function menuSpeak()
+        local list=menuRows(); local row=list[n.menu.index]
+        if not row then return end
+        local value=""
+        if row.binding then
+            local labels={}; for _,chord in ipairs(row.binding.chords) do labels[#labels+1]=keys.label(chord) end
+            value=table.concat(labels,", ")
+        elseif row.key then
+            local v=n.config[row.key]; value=type(v)=="boolean" and T(v and "on" or "off")
+                or type(v)=="number" and string.format("%.2f",v) or T(v)
+        end
+        speak(T(row.label)..(value~="" and ", "..value or "")..", "..n.menu.index..T(" of ")..#list)
+    end
+    local function menuKey(chord,repeated)
+        local key=chord%512; local list=menuRows(); local row=list[n.menu.index]
+        if n.menu.capture then
+            if repeated then return end
+            if key==keys.scan.ESCAPE then n.menu.capture=nil; release(); menuSpeak(); return end
+            if key>=224 then return end
+            local override={}; for id,v in pairs(n.config.bindings) do override[id]=v end
+            override[n.menu.capture]={chord}
+            local bindings,map=keys.build(override)
+            if not bindings then speak(T("Conflicting or invalid key binding")); return end
+            n.config.bindings=override; n.bindings,n.keymap=bindings,map
+            n.menu.capture=nil; release(); save(); menuSpeak(); return
+        end
+        if key==keys.scan.ESCAPE then n.menu=nil; release(); speak(T("Navigation settings closed")); return end
+        if repeated and (key==keys.scan.RETURN or key==keys.scan.KP_ENTER or key==keys.scan.SPACE) then return end
+        if key==keys.scan.UP or key==keys.scan.DOWN then
+            n.menu.index=(n.menu.index-1+(key==keys.scan.UP and -1 or 1))%#list+1; menuSpeak()
+        elseif key==keys.scan.HOME or key==keys.scan.END then
+            n.menu.index=key==keys.scan.HOME and 1 or #list; menuSpeak()
+        elseif key==keys.scan.SPACE then
+            speak(T(row.binding and "Press Enter, then the new key or chord. Escape cancels." or "Use Left and Right to change this setting. Escape closes settings."))
+        elseif (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated and row.binding then
+            n.menu.capture=row.binding.id; release(); speak(T("Press the new key or chord. Escape cancels."))
+        elseif (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated and row.reset then
+            for k,v in pairs(defaults) do n.config[k]=v end
+            n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()); n.overlay=n.config.primary; save(); release(); menuSpeak()
+        elseif row.key and (key==keys.scan.LEFT or key==keys.scan.RIGHT or key==keys.scan.RETURN and row.boolean) then
+            local dir=key==keys.scan.LEFT and -1 or 1
+            if row.boolean then n.config[row.key]=not n.config[row.key]
+            elseif row.values then
+                local index=1; for i,v in ipairs(row.values) do if v==n.config[row.key] then index=i; break end end
+                n.config[row.key]=row.values[(index-1+dir)%#row.values+1]
+            else n.config[row.key]=math.max(row.min,math.min(row.max,n.config[row.key]+dir*row.delta)) end
+            if row.key=="primary" then n.overlay=n.config.primary end
+            save(); menuSpeak()
+        end
+    end
+    function n.action(id)
+        if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak(T(n.enabled and "Navigation focus on" or "Navigation focus off")); return end
+        if not n.enabled then return end
+        if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
+        if id=="next" or id=="previous" then browse(id=="next" and 1 or -1)
+        elseif id=="categoryNext" or id=="categoryPrevious" then
+            n.category=(n.category-1+(id=="categoryNext" and 1 or -1))%#categories+1
+            n.subcategory=1; n.selected=nil; rebuild(); speak(T(categories[n.category].label)); browse(1)
+        elseif id=="subcategoryNext" or id=="subcategoryPrevious" then
+            local subs=categories[n.category].subs
+            n.subcategory=(n.subcategory-1+(id=="subcategoryNext" and 1 or -1))%#subs+1
+            n.selected=nil; rebuild(); speak(T(subs[n.subcategory])); browse(1)
+        elseif id=="recenter" then recenter(); speak(T("Cursor at character")..", "..spatial(n.cursor,n.actor.position))
+        elseif id=="position" then speak(T("Cursor")..", "..spatial(n.cursor,n.actor.position))
+        elseif id=="partyPosition" then speak(n.actor.name..", "..spatial(n.actor.position))
+        elseif id=="reviewToCursor" then
+            local item=selected(); if item then n.cursor=copy(item.position); n.audio.lastHeight=nil; speak(T("Cursor on ")..item.name) else speak(T("Nothing selected")) end
+        elseif id=="move" then walk()
+        elseif id=="interactReview" then interact(selected())
+        elseif id=="interactCursor" then
+            refresh(host.time(),true)
+            local item=cursorItem()
+            if item then interact(item)
+            else
+                local ground=surface(n.cursor,0.4)
+                if not ground then speak(T("Unexplored or blocked")); return end
+                local ok,reason=host.act(n.actor,ground,nil,false)
+                speak(T(ok and "Action at cursor" or reason or "Interaction unavailable")); release()
+            end
+        elseif id=="where" or id=="describePlace" then speak(host.place(n.cursor,n.actor) or T("Location unknown"))
+        elseif id=="describe" then
+            local item=selected(); speak(item and host.description(item) or T("Nothing selected"))
+        elseif id=="inspectReview" or id=="inspectCursor" then
+            local item=id=="inspectReview" and selected() or cursorItem()
+            if not item or not host.inspect(item) then speak(T("Inspection unavailable")) end
+            release()
+        elseif id=="upFloor" or id=="downFloor" then
+            local dir=id=="upFloor" and 1 or -1; local best
+            for _,height in ipairs(host.heights(n.cursor[1],n.cursor[3]) or {}) do
+                if (height-n.cursor[2])*dir>0.2 and (not best or (height-best)*dir<0) then
+                    local sample=surface({n.cursor[1],height,n.cursor[3]},0.3)
+                    if sample then best=sample[2] end
+                end
+            end
+            if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; speak(T(dir>0 and "Surface above" or "Surface below")..", "..spatial(n.cursor,n.actor.position))
+            else speak(T(dir>0 and "No walkable surface above" or "No walkable surface below")) end
+        elseif id=="ping" then local item=selected(); if item then n.audio.review(item,n) else speak(T("Nothing selected")) end
+        elseif id=="overlay" then
+            n.overlay=n.overlay=="continuous" and "steps" or n.overlay=="steps" and "off" or "continuous"
+            n.audio.stop(); speak(T("Navigation overlay")..", "..T(n.overlay))
+        elseif id=="wallMode" or id=="sonarMode" then
+            local key=id=="wallMode" and "walls" or "sonar"
+            n.config[key]=n.config[key]=="off" and "moving" or n.config[key]=="moving" and "continuous" or "off"
+            save(); speak(T(id=="wallMode" and "Wall tones" or "Sonar")..", "..T(n.config[key]))
+        elseif id=="turnStepLeft" or id=="turnStepRight" then
+            n.facing=((math.floor(n.facing/45)+(id=="turnStepLeft" and -1 or 1))*45)%360
+            speak(T("Facing").." "..spatial({n.cursor[1]+math.sin(n.facing*math.pi/180),n.cursor[2],n.cursor[3]+math.cos(n.facing*math.pi/180)}))
+        else
+            local previous=id:match("^(.-)Previous$")
+            local group=previous or id
+            if matches(group,"all") and (characterKinds[group] or objectKinds[group] or group=="markers" or group=="unexplored") then browse(previous and -1 or 1,group) end
+        end
+    end
+    local function movement(dt,now)
+        if n.overlay=="off" then return false end
+        local held=n.held
+        local turning=(held.turnRight and 1 or 0)-(held.turnLeft and 1 or 0)
+        if turning~=0 then
+            local old=math.floor((n.facing+22.5)/45)%8; n.facing=(n.facing+turning*90*dt)%360
+            if old~=math.floor((n.facing+22.5)/45)%8 then
+                n.audio.cue("compass_north",n.cursor,{n.cursor[1],n.cursor[2],n.cursor[3]+6},n.facing,n.config.volume)
+            end
+        end
+        local secondary=held.stepForward or held.stepBackward or held.stepLeft or held.stepRight
+        local dx=(held[secondary and "stepRight" or "right"] and 1 or 0)-(held[secondary and "stepLeft" or "left"] and 1 or 0)
+        local dz=(held[secondary and "stepForward" or "forward"] and 1 or 0)-(held[secondary and "stepBackward" or "backward"] and 1 or 0)
+        if dx==0 and dz==0 then n.stepAt=0; return false end
+        local stepped=(n.overlay=="steps")~=not not secondary
+        if stepped and now<n.stepAt then return true end
+        local r=(stepped and math.floor((n.facing+22.5)/45)*45 or n.facing)*math.pi/180
+        dx,dz=dx*math.cos(r)+dz*math.sin(r),-dx*math.sin(r)+dz*math.cos(r)
+        local scale=stepped and n.config.step or n.config.speed*dt/math.sqrt(dx*dx+dz*dz)
+        local from=n.cursor
+        local intended={from[1]+dx*scale,from[2],from[3]+dz*scale}
+        if stepped then
+            n.stepAt=now+(n.stepAt==0 and 0.35 or 0.1)
+            intended[1]=n.gridOrigin[1]+math.floor((intended[1]-n.gridOrigin[1])/n.config.step+0.5)*n.config.step
+            intended[3]=n.gridOrigin[3]+math.floor((intended[3]-n.gridOrigin[3])/n.config.step+0.5)*n.config.step
+            local ground=surface(intended,0.6)
+            n.cursor=ground or intended
+        else
+            local traced=host.trace(from,intended)
+            if traced and same(traced,from) and n.config.wallSlide and dx~=0 and dz~=0 then
+                traced=host.trace(from,{intended[1],from[2],from[3]})
+                if same(traced,from) then traced=host.trace(from,{from[1],from[2],intended[3]}) end
+            end
+            n.cursor=traced or from
+        end
+        if stepped then
+            refresh(now,true); local item=cursorItem()
+            speak(item and item.name or T(surface(n.cursor,0.4) and "Walkable" or "Unexplored or blocked"))
+        end
+        return not same(from,n.cursor)
+    end
+    local function publish()
+        local chords={}
+        if n.menu then
+            if n.menu.capture then
+                for mods=0,7 do for key=4,103 do chords[#chords+1]=key+mods*512 end end
+            else for _,key in ipairs({"UP","DOWN","LEFT","RIGHT","RETURN","KP_ENTER","ESCAPE","SPACE","HOME","END"}) do chords[#chords+1]=keys.chord(key) end end
+        else
+            for _,binding in ipairs(n.bindings) do
+                if n.enabled or binding.id=="toggle" then for _,chord in ipairs(binding.chords) do chords[#chords+1]=chord end end
+            end
+        end
+        n.context="world/"..n.actor.context.."/"..n.serial
+        host.publish(n.context,chords)
+    end
+    function n.tick()
+        local actor=host.context()
+        if not actor then
+            if n.actor then release(); n.audio.stop() end
+            n.actor=nil; n.menu=nil; n.lastTime=nil; return
+        end
+        local now=host.time()
+        if not n.actor or actor.context~=n.actor.context then
+            release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil
+        else n.actor=actor end
+        local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
+        publish()
+        local context=n.context
+        for _=1,96 do
+            local eventContext,chord,repeated=host.poll()
+            if not eventContext then break end
+            if eventContext==context then
+                if n.menu then menuKey(chord,repeated)
+                else
+                    local binding=n.keymap[chord]
+                    if binding and not binding.held and (not repeated or binding.repeatable) then n.action(binding.id) end
+                end
+                if n.context~=context or not n.actor or context~="world/"..n.actor.context.."/"..n.serial then break end
+            end
+        end
+        n.held={}
+        for _,chord in ipairs(host.held() or {}) do
+            local binding=n.keymap[chord]; if binding then n.held[binding.id]=true end
+        end
+        if n.enabled and not n.menu then
+            local moved=movement(dt,now); refresh(now,false)
+            if n.wasMoving and not moved then
+                local item=cursorItem(); if item then describe(item) end
+                if n.actor.combat then
+                    local route=host.path(n.actor.position,n.cursor,n.actor.entity)
+                    speak(route and route.reached and (T("Path length")..", "..length(route.cost)
+                        ..(n.actor.movement and ", "..T("Remaining movement")..", "..length(n.actor.movement) or "")) or T("No path to cursor"))
+                end
+            end
+            n.wasMoving=moved; n.audio.tick(n,now,moved)
+        else n.audio.stop() end
+    end
+    function n.stop() release(); n.audio.stop(); n.actor=nil; n.menu=nil end
+    function n.status() return {active=n.actor~=nil and n.enabled,cursor=n.cursor,selected=n.selected,
+        facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable} end
+    n.spatial=spatial; n.refresh=function() refresh(host.time(),true) end
+    return n
+end
+return M

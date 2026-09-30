@@ -32,6 +32,12 @@ target_include_directories(graph-input-tests PRIVATE "${CLIENT}")
 add_test(NAME graph-input COMMAND graph-input-tests)
 set_tests_properties(graph-input PROPERTIES TIMEOUT 15)
 
+add_executable(graph-value-tests graph-value-tests.cpp)
+target_include_directories(graph-value-tests PRIVATE "${CLIENT}"
+    "${ROOT}/external/bg3se/External/NoesisGUI-NativeSDK-win-3.1.7-Indie/Include")
+add_test(NAME graph-value COMMAND graph-value-tests)
+set_tests_properties(graph-value PROPERTIES TIMEOUT 15)
+
 add_test(NAME graph-ui COMMAND lua-check "${ROOT}/tests/graph-ui.lua" "${ROOT}")
 set_tests_properties(graph-ui PROPERTIES TIMEOUT 15)
 
@@ -46,3 +52,12 @@ set_tests_properties(startup-reader PROPERTIES TIMEOUT 15)
 
 add_test(NAME gameplay-reader COMMAND lua-check "${ROOT}/tests/gameplay-reader.lua" "${ROOT}")
 set_tests_properties(gameplay-reader PROPERTIES TIMEOUT 15)
+
+add_executable(navigation-tests navigation-tests.cpp)
+target_include_directories(navigation-tests PRIVATE "${CLIENT}")
+add_test(NAME navigation-native COMMAND navigation-tests "${ROOT}/assets/world-navigation/audio")
+set_tests_properties(navigation-native PROPERTIES TIMEOUT 15)
+add_test(NAME world-navigation COMMAND lua-check "${ROOT}/tests/world-navigation.lua" "${ROOT}")
+set_tests_properties(world-navigation PROPERTIES TIMEOUT 15)
+add_test(NAME world-host COMMAND lua-check "${ROOT}/tests/world-host.lua" "${ROOT}")
+set_tests_properties(world-host PROPERTIES TIMEOUT 15)

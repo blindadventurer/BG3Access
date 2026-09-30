@@ -443,6 +443,7 @@ local function onKey(e)
         M.altDown = (keyPressed(e) == true)
         return
     end
+    if _G.WorldUI and _G.WorldUI.owns() then return end
 
     if keyPressed(e) ~= true then return end
     if M.editing and EDIT_KEYS[k] then return end
@@ -590,6 +591,12 @@ M.HUD_WIDGETS = {
     PinnedTooltips = true, PinnedTooltips_c = true,
     Notification = true, Notification_c = true, ModDownloadingWidget = true,
     MouseCursor = true, Cursor = true,
+    -- Persistent keyboard HUD widgets observed on the live TUT_Avernus_C world
+    -- tree. Their UIWidget containers remain visible even when their content
+    -- (target information, passive rolls, fades, or previews) is empty.
+    OverheadInfo = true, TurnModeInfo = true, TargetInfo = true, PassiveRoll = true,
+    NotificationWidget = true, DragAndDropPreview = true, ScreenFade = true,
+    CrossplayOverlay = true,
 }
 function M.supportsScreen(name)
     for _, group in ipairs({ M.READER_SCREENS, M.MODAL_NAMES, M.PANEL_NAMES,
@@ -8940,7 +8947,8 @@ local function readerTick()
         -- The world list, kept true as the player walks through it rather than as of the last
         -- key they pressed. Silent: it rebuilds, it never speaks.
         if M.ticks % 15 == 0 then soft(function() nav.scanTick() end) end
-        local saidTarget = soft(function() return nav.targetTick() end)
+        local worldOwns = _G.WorldUI and _G.WorldUI.owns()
+        local saidTarget = not worldOwns and soft(function() return nav.targetTick() end)
         -- What the game writes under the world cursor, for the same reason: the player is
         -- aiming in order to hear where the aim landed, and the game has already worked out
         -- the verb, the distance and whether the move is even possible.
@@ -8949,7 +8957,7 @@ local function readerTick()
         -- rewrites both, and the cursor's version - "Урон:, Атака основной рукой, Недостаточно
         -- движения" - arrived second and overwrote the one that names who is being aimed at.
         -- The speech bridge carries one line per tick (E6), so second means instead of.
-        if not saidTarget then soft(function() nav.cursorTick() end) end
+        if not saidTarget and not worldOwns then soft(function() nav.cursorTick() end) end
         if M.ticks % 30 == 0 then
             -- Before anything that reads the world: a level change invalidates the index, and
             -- an index from the level before is what sends a character through a door they

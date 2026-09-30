@@ -79,6 +79,10 @@ if (Get-Process bg3_dx11, bg3 -ErrorAction SilentlyContinue) {
 
 New-Item -ItemType Directory -Force $luaDst | Out-Null
 Copy-Item (Join-Path $luaSrc "*.lua") $luaDst -Force
+$audioDst = Join-Path $modDir "ScriptExtender\Audio\world"
+New-Item -ItemType Directory -Force $audioDst | Out-Null
+Copy-Item (Join-Path $root "assets\world-navigation\audio\*") $audioDst -Recurse -Force
+Copy-Item (Join-Path $root "assets\world-navigation\LICENSE-wotr.txt") $audioDst -Force
 $copied = (Get-ChildItem $luaDst -Filter *.lua | Measure-Object).Count
 Write-Host "staged $copied lua modules -> $luaDst"
 
