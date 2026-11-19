@@ -698,4 +698,11 @@
   <content contentuid="BG3AccessYouAreThere" version="1">Вы на месте</content>
   <content contentuid="BG3AccessYouAreThereActionButtonA" version="1">Вы на месте, действие — кнопка A</content>
   <content contentuid="BG3AccessYouc76ec14b" version="1">вы </content>
+  <content contentuid="BG3AccessDialogue" version="1">Диалог</content>
+  <content contentuid="BG3AccessDialogueReplies" version="1">Ответы</content>
+  <content contentuid="BG3AccessDialogueActions" version="1">Действия в диалоге</content>
+  <content contentuid="BG3AccessDialogueBonuses" version="1">Бонусы</content>
+  <content contentuid="BG3AccessDialogueSkillCheck" version="1">Проверка навыка</content>
+  <content contentuid="BG3AccessDialogueTarget" version="1">Класс сложности [1]</content>
+  <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Результат броска: [2]</content>
 </contentList>

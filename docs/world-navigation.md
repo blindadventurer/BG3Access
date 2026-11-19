@@ -51,7 +51,10 @@ BG3's existing action. Dialogue, context menus, text editing, UI graphs, control
 input and background windows release world input. Focus loss, reload, scene or
 character changes and a 500 ms expired native lease discard pending commands.
 
-The scanner uses the controlled character's server viewshed. A missing or stale
+The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
+through the game's `ServerSightAggregatedData` to visible entity handles. Network
+peer identities and their local player slots are checked against character
+ownership. A missing or stale
 snapshot is reported as unavailable. It does not fall back to the level's full
 entity list. Entity and place names come from the existing game localization
 readers. Mod-owned words and settings labels have English and Russian vocabulary.
@@ -64,18 +67,31 @@ reporting the nearest encountered hazard of each surface type with the game's
 surface name and description. It excludes invisible surface types. It does not
 yet group every disconnected surface region or enumerate authored hazard volumes.
 
-Terrain exploration remembers sight tiles for the current character and scene in
-the current Lua session. It does not reconstruct all previously explored ground
+Terrain exploration remembers checked ground for the current character and scene
+in the current Lua session. The live player does not carry an AI ground viewshed;
+those components belong to gameplay lights and are not used as player visibility.
+When that observer viewshed is absent, new ground requires a fresh entity sight
+snapshot, the character's game-owned sight range, and an unobstructed game physics
+ray at one metre above each ground point. Sight-through scenery is filtered using
+the game's physics flags. Floor and ceiling hits remain blockers between levels.
+This is a conservative physical visibility check, not the renderer's fog mask:
+opaque scenery and items can limit discovery. It does not reconstruct all previously explored ground
 from the save or combine remote party vision. Continuous browsing stops at a wall
 or the boundary of known ground. Unexplored markers identify the last known point
 along eight directions. Height remains part of surface sampling, object distance,
 speech and route endpoint validation. A horizontal match on another floor is
-never treated as a successful path. Spoken path length is geometric length;
+never treated as a successful path. Coordinate path queries use a 0.25 m proximity
+setting instead of the entity query's 3.5 m interaction stand-off, and the result
+must still be complete and end within 0.6 m in full 3D. Spoken path length is geometric length;
 remaining movement comes from the game's resource value. The controller applies
 actual difficult-terrain, jump and action costs.
 
 The copied WotR WAVs provide category sonar, route-result pings, compass feedback,
-four directional wall loops and slope sounds. Sonar uses stereo pan, distance
+four directional wall loops and slope sounds. Wall tones report navigation or
+physical obstacles; visibility boundaries alone do not count as walls. In
+while-moving mode they remain active while a movement key presses against a wall.
+Short movement taps queued between ticks also advance the cursor once.
+Sonar uses stereo pan, distance
 attenuation and pitch for relative height. Wall distance controls volume; ascent
 and descent use different loops and pitch. Turning changes this navigation audio
 listener. BG3's ambient/audio listener stays game-controlled. These cues use a
@@ -83,14 +99,58 @@ native WinMM stereo mixer rather than WotR's Unity/OpenAL backend.
 
 `WorldUI.status()` and the bootstrap report include cursor, selected identity,
 scanner availability, sight readiness, known tile count and native audio status.
-The client action adapter scopes a temporary picking target around the existing
-game input controller's Interact/Examine callback. It does not use Osiris coordinate
-movement or placement. Aiming a spell prevents the movement-only command.
+The client action adapter scopes a temporary 3D picking target while calling the
+game's task target preparation and activation functions. It does not use Osiris
+coordinate movement or placement. Aiming a spell prevents the movement-only
+command.
+
+The September 30 gameplay test confirms that this direct callback adapter still
+does not start walking or interaction tasks. Even valid ground commands return
+`press=257 release=1` while `newTask=0 preview=-1 running=-1`; consumption of the
+input event is not successful activation. The adapter presses and releases in
+one Lua tick and restores picking before the game can update its task preview.
+Inspection of the matching game executable shows that Action1 press starts task
+preparation, while selection and entry into the running task happen in the
+controller update. Action1 release clears the mouse press and hold time.
+
+Further executable inspection identified a native activation route that does
+not require an OS pointer or screen coordinates. `CharacterTask::GetPriority`
+prepares targets using the scoped picking state. The adapter then uses
+`GetExecutePriority` and `CanExecute` to choose the game's eligible action,
+excluding dummy tasks and restricting movement-only commands to MoveTo.
+`InputController::SetRunningTask(task, false)` is client virtual slot 15 (the
+verified build's thunk RVA 0x4245940 leads to 0x1b3ef90). It checks
+`CanForceExecute` and the existing task's exit gate, creates a replacement of the
+chosen type in the controller's task array, installs the prepared instance, and
+snapshots the starting data. The next normal controller update calls the task's
+`Enter` and `Update` functions. The adapter does not assign Ready/RunningTask or
+call Enter directly. Installed/readiness diagnostics are distinct from actual
+movement or interaction completion. CharacterTask's AP-description method also
+needed to move before IsReady to match the executable's slots 34 and 35.
+
+Walking to an object needs its approach point, rather than a route to its exact
+transform centre. Read-only queries for the Illithid Pod and Nursery returned
+complete entity-target routes, while precise coordinate routes to their centres
+failed. Walking to an object now uses the endpoint of that complete approach
+route as a movement-only destination. Review reachability uses the same query.
+Ground cursor routes retain the strict coordinate checks; object approaches
+still reject partial paths and endpoints on another floor. Neither query result
+alone proves that the character has moved.
 
 Validation includes the native release build, the game's Lua dialect, visibility
 and stale-reply checks, separate cursors, blocked/partial routes, overlapping
-floors, settings, key ownership and decoding/mixing every copied WAV. These checks
-do not prove game behavior. Live confirmation remains required for the actual
-viewshed attachment, movement/interaction/examination callbacks, gameplay menu
-transitions and heard audio in a multi-floor location. Nothing has been deployed
-or the game started as part of this port.
+floors, settings, key ownership and decoding/mixing every copied WAV. Live
+read-only probes verified the sight GUID mapping, the peer/player-slot mismatch,
+and physics occlusion on the Nautiloid. After reloading both Lua modules, a
+read-only check of the production bridge delivered 13 visible entity entries;
+the client scanner resolved all 13, and a nearby ground trace advanced while
+obstructed and lower-floor samples remained unavailable. This did not move the
+party or inject keyboard actions. The navigation port has been deployed;
+automated checks and deployment hashes do not prove heard speech or audio.
+Movement/interaction/examination callbacks and multi-floor gameplay still require
+live confirmation.
+
+`Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
+command, controller and cursor records, including path completion and endpoint
+checks, terrain rejection reasons and audio state. These distinguish input
+delivery and query results from actions actually completed in the game.

@@ -2,22 +2,41 @@
 local M={channel="A11yWorldSight"}
 local function soft(fn) local ok,value=pcall(fn); if ok then return value end end
 local function uuid(entity) return soft(function() return tostring(entity.Uuid.EntityUuid) end) end
+local function owns(owner,user)
+    if type(owner)~="number" or type(user)~="number" then return false end
+    if owner==user then return true end
+    -- Network messages identify the peer with player index zero; characters
+    -- identify a particular local player slot. Only that peer owns those slots.
+    local peer=user>>16
+    return peer>0 and peer<0xffff and user&0xffff==0 and owner>>16==peer
+end
 function M.snapshot(actor,user,sequence)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
-    if owner~=user and partyUser~=user then return nil end
-    -- SightUuid may identify a separate sight entity. Use its actual component
-    -- when the controlled character doesn't carry the viewshed itself.
-    local sight=soft(function() return Ext.Entity.Get(actor.SightData.SightUuid) end)
-    local visible=soft(function() return actor.ServerViewshedParticipant.CanSee end)
-        or soft(function() return sight.ServerViewshedParticipant.CanSee end)
+    if not owns(owner,user) and not owns(partyUser,user) then return nil end
+    -- SightUuid is a sight identifier, not an entity UUID. The observer's
+    -- EntityViewshed contains sight GUIDs; the global aggregate maps those GUIDs
+    -- to the actual visible entity handles. CanSee is empty on the live player.
+    local visible=soft(function() return actor.SightEntityViewshed.Viewshed end)
+    local aggregate
+    if visible then
+        aggregate=soft(function()
+            local list=Ext.Entity.GetAllEntitiesWithComponent("ServerSightAggregatedData")
+            return list[1].ServerSightAggregatedData.Entities
+        end)
+        if not aggregate then return nil end
+    else
+        visible=soft(function() return actor.ServerViewshedParticipant.CanSee end)
+    end
     if not visible then return nil end
     local out={actor=uuid(actor),sequence=sequence,entities={},tiles={}}
     local actorId=out.actor
     out.entities[actorId]="allies"
     local count=0
-    for _,entity in pairs(visible) do
+    for _,entry in pairs(visible) do
+        local data=aggregate and aggregate[entry]
+        local entity=aggregate and data and data.Entity or not aggregate and entry
         local id=uuid(entity)
         if id then
             local kind
@@ -32,8 +51,12 @@ function M.snapshot(actor,user,sequence)
             if count>=4096 then break end
         end
     end
+    -- AiGridViewshed is present on gameplay lights in BG3, not on this player.
+    -- Never import a light's cells as if they were the observer's visible ground.
     local viewshed=soft(function() return actor.ServerAiGridViewshed.Viewshed end)
-        or soft(function() return sight.ServerAiGridViewshed.Viewshed end)
+    out.terrainAvailable=viewshed~=nil
+    out.sightRange=soft(function() return actor.SightData.Sight end)
+        or soft(function() return actor.Sight.Sight end)
     if viewshed then
         count=0
         for subgrid,rows in pairs(viewshed) do
@@ -56,8 +79,14 @@ function M.listen()
         if event.Channel~=M.channel then return end
         local request=soft(function() return Ext.Json.Parse(event.Payload) end)
         if type(request)~="table" or type(request.actor)~="string" or type(request.sequence)~="number" then return end
-        local snapshot=soft(function() return M.snapshot(Ext.Entity.Get(request.actor),event.UserID,request.sequence) end)
-        if snapshot then Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify(snapshot)) end
+        local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence)
+        if not ok then
+            M.error=tostring(snapshot)
+            if M.error~=M.reportedError then Ext.Utils.PrintError("[a11y] world sight: "..M.error); M.reportedError=M.error end
+        elseif snapshot then
+            M.error=nil
+            Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify(snapshot))
+        end
     end)
     M.netId=_G.A11Y_WORLD_SERVER
     return true

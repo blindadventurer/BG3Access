@@ -32,6 +32,19 @@ function M.new()
     function h.format(key, fallback, ...)
         return _G.Lang and _G.Lang.f(key, fallback, ...) or string.format(fallback, ...)
     end
+    function h.diagnostic(kind,data)
+        -- Keep user commands and their query results after the console closes.
+        -- No per-tile writes: the cursor records a changed outcome or a heartbeat.
+        local row={kind=kind,at=h.time(),data=data}
+        h.diagnostics=h.diagnostics or {}
+        h.diagnostics[#h.diagnostics+1]=row
+        while #h.diagnostics>100 do table.remove(h.diagnostics,1) end
+        soft(function()
+            local json=Ext.Json.Stringify(row)
+            if Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end
+            Ext.IO.SaveFile("A11y/world-diagnostics.json",Ext.Json.Stringify({rows=h.diagnostics}))
+        end)
+    end
     function h.speak(text,interrupt) _G.Nav.say(text,interrupt) end
     function h.loadConfig() return soft(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/world-navigation.json")) end) end
     function h.saveConfig(config) Ext.IO.SaveFile("A11y/world-navigation.json",Ext.Json.Stringify(config)) end
@@ -73,6 +86,9 @@ function M.new()
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
+        h.terrainAvailable=snapshot.terrainAvailable~=false
+        h.sightRange=type(snapshot.sightRange)=="number" and snapshot.sightRange==snapshot.sightRange
+            and math.max(0,math.min(100,snapshot.sightRange)) or nil
         for _,key in ipairs(snapshot.tiles) do
             if type(key)=="string" and not h.known[key] then h.known[key]=true; h.knownCount=h.knownCount+1 end
         end
@@ -94,7 +110,10 @@ function M.new()
         end)
     end
     function h.context()
-        local function blocked(reason) h.reason=reason; return nil end
+        local function blocked(reason)
+            if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
+            h.reason=reason; return nil
+        end
         if not api.CanOwnInput() then return blocked("game unfocused or controller input") end
         if _G.GraphUI and _G.GraphUI.owns() then return blocked("graph screen owns input") end
         if _G.Pad.editing then return blocked("text editing") end
@@ -112,15 +131,17 @@ function M.new()
         if flags:find("InDialog",1,true) then return blocked("character in dialogue") end
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
         if not level then return blocked("no character level") end
+        if h.reason then h.diagnostic("context",{reason="world HUD active"}) end
         h.reason=nil
         local scene=level.."/"..id
         if h.scene~=scene then
             h.scene=scene; h.visible={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
-            h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}
+            h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
         end
         local combat=component(entity,"CombatParticipant")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity)}
+            context=scene,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         local now=h.time()
         if now-h.requestedAt>=0.4 then
             h.sequence=h.sequence+1; h.requestedAt=now
@@ -132,37 +153,106 @@ function M.new()
         return h.actor
     end
     function h.surface(point)
-        local p,key=api.SampleSurface(point)
-        if not p or not h.known[key] then return nil end
+        local p,key,flags=api.SampleSurface(point)
+        local function rejected(reason,hit)
+            h.lastSurface={accepted=false,reason=reason,point=copy(point),sample=copy(p),flags=not p and flags or nil,
+                hit=hit and copy(hit.Position),physicsGroup=hit and tostring(hit.PhysicsGroup)}
+            return nil
+        end
+        if not p or not key then return rejected(key or "no walkable navigation tile") end
+        if not h.known[key] then
+            -- The live observer has entity sight but no AiGridViewshed (those
+            -- grids belong to lights). Admit new ground only with a fresh sight
+            -- reply, within the observer's range, and an unobstructed game
+            -- physics ray. Respect game sight-through flags while retaining
+            -- floor/ceiling hits when the requested surface is on another level.
+            if h.terrainAvailable~=false then return rejected("tile is outside observer ground viewshed") end
+            if not h.actor or not h.sightRange then return rejected("observer range unavailable") end
+            if h.time()-h.sightAt>1.2 then return rejected("observer sight expired") end
+            if distance(h.actor.position,p)>h.sightRange then return rejected("outside observer sight range") end
+            local origin=h.actor.position
+            local ok,hits=pcall(Ext.Level.RaycastAll,
+                {origin[1],origin[2]+1.0,origin[3]},{p[1],p[2]+1.0,p[3]},5,0xC10,0,0)
+            if not ok then return rejected("visibility physics query failed") end
+            for i,position in ipairs(hits.Positions) do
+                local group=tostring(hits.PhysicsGroup[i]); local normal=hits.Normals[i]
+                local transparent=group:find("CanSeeThrough",1,true)~=nil
+                local floor=normal and math.abs(normal[2])>0.7 and math.abs(p[2]-origin[2])>0.8
+                if not transparent or floor then
+                    return rejected("visibility ray is occluded",{Position=position,PhysicsGroup=group})
+                end
+            end
+            h.known[key]=true; h.knownCount=h.knownCount+1
+        end
+        h.lastSurface={accepted=true,point=copy(point),sample=copy(p),key=key}
         return copy(p)
     end
     function h.heights(x,z) return Ext.Level.GetHeightsAt(x,z) end
     function h.trace(from,to)
-        local d=distance(from,to); if d<0.001 then return copy(from) end
+        h.lastTrace={from=copy(from),to=copy(to),reason="complete"}
+        local d=distance(from,to); if d<0.001 then h.lastTrace.position=copy(from); return copy(from) end
         local steps=math.min(100,math.max(1,math.ceil(d/0.2))); local last=copy(from)
         for i=1,steps do
             local fraction=i/steps
             local p=h.surface({from[1]+(to[1]-from[1])*fraction,last[2],from[3]+(to[3]-from[3])*fraction})
-            if not p or math.abs(p[2]-last[2])>0.45 then return last end
+            if not p or math.abs(p[2]-last[2])>(h.actor and h.actor.stepHeight or 0.45)+0.02 then
+                h.lastTrace.reason=not p and h.lastSurface.reason or "surface height discontinuity"
+                h.lastTrace.surface=h.lastSurface; h.lastTrace.position=copy(last)
+                return last
+            end
             last=p
         end
+        h.lastTrace.position=copy(last)
         return last
     end
-    function h.path(from,to,entity)
+    function h.wallTrace(from,to)
+        local point=h.trace(from,to)
+        -- An unseen tile is a visibility boundary, not evidence of a wall.
+        local reason=h.lastTrace.reason
+        if reason=="blocked navigation tile" or reason=="surface height discontinuity" then return point end
+        if reason=="no navigation tile" or reason=="no walkable navigation tile" then
+            -- A missing grid tile can be a wall or open space beyond an edge.
+            -- Probe just beyond the last ground point; do not sound a void as a wall.
+            local d=distance(from,to)
+            if d>0.001 then
+                local reach=math.min(d,distance(from,point)+1)
+                local ok,hit=pcall(Ext.Level.RaycastClosest,
+                    {from[1],from[2]+0.6,from[3]},
+                    {from[1]+(to[1]-from[1])*reach/d,from[2]+0.6,from[3]+(to[3]-from[3])*reach/d},5,0xC10,0,0)
+                if ok and hit and math.abs(hit.Normal[2])<0.7 then return {hit.Position[1],from[2],hit.Position[3]} end
+            end
+        end
+        return nil
+    end
+    function h.path(from,to,entity,target)
+        local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
-        if not path then return nil end
+        if not path then h.lastPath={from=copy(from),to=copy(to),reason="path allocation failed"}; return nil end
         local ok,result=pcall(function()
+            -- Keep the game's entity approach calculation for an object.
+            -- Bare ground needs the precise coordinate query instead.
+            if target then path.Target=target
+            else path.CloseEnoughMin=0; path.CloseEnoughMax=0.25 end
             local found=Ext.Level.FindPath(path)
             local nodes={}; for _,node in ipairs(path.Nodes) do nodes[#nodes+1]=copy(node.Position) end
             local endpoint=nodes[#nodes]
-            local reached=found==true and path.DestinationReached==true and endpoint and distance(endpoint,to)<0.6
+            local gap=endpoint and distance(endpoint,to)
+            local atDestination=endpoint and (target and math.abs(endpoint[2]-to[2])<0.6 or not target and gap<0.6)
+            local reached=found==true and path.DestinationReached==true and atDestination
+            h.lastPath={from=copy(from),to=copy(to),found=found,destinationReached=path.DestinationReached,
+                searchComplete=path.SearchComplete,errorCause=path.ErrorCause,nodes=#nodes,endpoint=endpoint,gap=gap,
+                targetAdjusted=copy(path.TargetAdjusted),sourceAdjusted=copy(path.SourceAdjusted),
+                targetEntity=target and uuid(target),
+                closeEnoughMin=path.CloseEnoughMin,closeEnoughMax=path.CloseEnoughMax,reached=reached==true}
             local cost=0; local last=from
             for _,p in ipairs(nodes) do cost=cost+distance(last,p); last=p end
             -- Keep geometric distance separate from authoritative movement cost;
             -- the game controller owns difficult-terrain, jump and action costs.
-            return {reached=reached==true,cost=cost,nodes=nodes,straight=#nodes<=2 and reached==true}
+            return {reached=reached==true,cost=cost,nodes=nodes,destination=endpoint,straight=#nodes<=2 and reached==true}
         end)
         Ext.Level.ReleasePath(path)
+        if not ok then h.lastPath={from=copy(from),to=copy(to),reason=tostring(result)} end
+        h.lastPath.durationMs=(h.time()-began)*1000
         return ok and result or nil
     end
     local function record(entity,id,kind)
@@ -213,9 +303,10 @@ function M.new()
         for i=0,7 do
             local r=i*math.pi/4; local last=copy(center); local reached=false
             for d=0.5,math.min(range,20),0.5 do
-                local p,key,ground,cloud=api.SampleSurface({center[1]+math.sin(r)*d,last[2],center[3]+math.cos(r)*d})
+                local point={center[1]+math.sin(r)*d,last[2],center[3]+math.cos(r)*d}
+                local p,key,ground,cloud=api.SampleSurface(point)
                 if not p or math.abs(p[2]-last[2])>0.45 then break end
-                if not h.known[key] then reached=distance(center,last)>1; break end
+                if not h.surface(point) then reached=distance(center,last)>1; break end
                 last=copy(p)
                 for _,surfaceType in ipairs({tostring(ground),tostring(cloud)}) do
                     if hazardous[surfaceType] and (not surfaces[surfaceType] or distance(center,p)<surfaces[surfaceType].distance) then
@@ -242,13 +333,18 @@ function M.new()
     end
     function h.act(actor,point,target,moveOnly)
         if actor.context~=h.scene then return false,h.translate("TargetNoLongerAvailable", "Target no longer available") end
-        local ok=api.ActAt(actor.entity,point,target,moveOnly)
+        local ok,detail=api.ActAt(actor.entity,point,target,moveOnly)
+        h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
+            actor=actor.id,from=copy(actor.position),to=copy(point)})
         return ok,moveOnly and h.translate("MovementUnavailable", "Movement unavailable")
             or h.translate("InteractionUnavailable", "Interaction unavailable")
     end
     function h.inspect(item)
         local fresh=h.resolve(item.id,h.actor)
-        return fresh and fresh.entity and api.ActAt(h.actor.entity,fresh.position,fresh.entity,false,true) or false
+        if not fresh or not fresh.entity then return false end
+        local ok,detail=api.ActAt(h.actor.entity,fresh.position,fresh.entity,false,true)
+        h.diagnostic("controller-inspect",{accepted=ok,reason=detail,target=fresh.id})
+        return ok
     end
     function h.place(point)
         if not h.surface(point) then return h.translate("LocationUnknown", "Location unknown") end
@@ -265,8 +361,15 @@ function M.new()
     function h.status()
         local count=0; for _ in pairs(h.visible) do count=count+1 end
         local running,err=api.GetAudioStatus()
+        local controller=soft(function() return h.actor.entity.ClientCharacter.InputController end)
+        local task=controller and soft(function() return controller.RunningTask end)
+        local action=controller and {runningTask=task and soft(function() return tostring(task.TaskType) end),
+            taskReady=task and soft(function() return task.Ready end),
+            taskFlags=task and soft(function() return tostring(task.Flags) end),
+            newTaskStarted=soft(function() return controller.IsNewTaskStarted end)}
         return {sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
-            audio={running=running,error=err}}
+            terrainMode=h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
+            audio={running=running,error=err},action=action}
     end
     return h
 end

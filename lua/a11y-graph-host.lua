@@ -9,6 +9,8 @@ local SETTINGS = {
 local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
 local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true }
+local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
+    DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true }
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
     LogInTxt = "account", CreateAccountTxt = "account",
@@ -118,12 +120,15 @@ local function current()
     local all = widgets()
     local candidate, priority = nil, 0
     local function rank(widget)
-        if widget.name == "MessageBox" then return 6 end
-        if widget.name == "DMSettingsMoreInfo" then return 5 end
-        if widget.name == "DMSettings" then return 4 end
-        if SETTINGS[widget.name] then return 4 end
-        if widget.name == "GameMenu" then return 3 end
-        if CHARACTER[widget.name] then return 2 end
+        if widget.name == "MessageBox" then return 10 end
+        if widget.name == "DMSettingsMoreInfo" then return 9 end
+        if widget.name == "DMSettings" then return 8 end
+        if SETTINGS[widget.name] then return 8 end
+        if widget.name == "GameMenu" then return 7 end
+        if widget.name == "DialogueHistory" or widget.name == "DialogueHistory_c" then return 6 end
+        if widget.name == "ActiveRoll" or widget.name == "ActiveRoll_c" then return 5 end
+        if DIALOGUE[widget.name] then return 3 end
+        if CHARACTER[widget.name] then return 4 end
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
         return 0
     end
@@ -140,7 +145,16 @@ local function current()
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
-        if widget ~= candidate and rank(widget) == 0 and not PASSIVE[widget.name] then
+        local hud = DIALOGUE[candidate.name] and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+        if hud and widget.name == "WorldContextMenu" then
+            local opened = false
+            walk(widget.object, function(object)
+                local popup = read(object, "ContextMenu")
+                if popup and read(popup, "IsOpen") == true then opened = true; return true end
+            end, 256, 16)
+            if opened then return nil, "world context menu open" end
+        end
+        if widget ~= candidate and rank(widget) == 0 and not PASSIVE[widget.name] and not hud then
             local interactive = false
             walk(widget.object, function(object)
                 if interactive then return true end
@@ -173,8 +187,18 @@ local function label(object)
     return #words > 0 and table.concat(words, ", ") or nil
 end
 
-local newGameAdapter, characterAdapter
+local newGameAdapter, characterAdapter, dialogueAdapter
 local function inspectUncached(widget)
+    if DIALOGUE[widget.name] then
+        if not dialogueAdapter then
+            if not _G.DialogueGraph then return nil, "dialogue adapter unavailable" end
+            dialogueAdapter = _G.DialogueGraph.new({ read = read, text = text, renderedText = renderedText,
+                walk = walk, class = class, children = children, label = label,
+                translate = function(key, fallback) return H.translate(key, fallback) end,
+                format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+        end
+        return dialogueAdapter.inspect(widget)
+    end
     if CHARACTER[widget.name] then
         if not characterAdapter then
             if not _G.CharacterGraph then return nil, "character creation adapter unavailable" end
@@ -489,7 +513,7 @@ local function openNativeTooltip(object, tip)
     return api().SetControlValue(tip, "IsOpen", true)
 end
 local function tooltipOrigin(binding, kind, preview)
-    if kind == "document" then return binding.control end
+    if kind == "document" then return binding.documentControl or binding.control end
     if kind == "control" then return binding.tooltipControl or binding.control end
     return preview
 end
@@ -548,7 +572,7 @@ function H.tooltip(context, key, target)
                 origin = tostring(origin), target = path, tip = tip }
         end }, pages)
     local preview
-    if binding.model then
+    if binding.model and not binding.document then
         walk(widget.object, function(object)
             local name = read(object, "Name")
             if (name == "Preview" or name == "PreviewHolder" or name == "SelectedItemDescription")
@@ -631,7 +655,7 @@ function H.perform(context, key, action, direction, large)
             previous and (previous.hover or previous.control or previous.container))
         return true
     end
-    if binding.model and not binding.container then
+    if binding.model and not binding.container and not binding.noRealize then
         if not binding.list or not api().ScrollItemIntoView(binding.list, binding.model) then return false end
         return false, "pending" -- resolve new containers on the next client update
     end
@@ -641,6 +665,14 @@ function H.perform(context, key, action, direction, large)
         -- dispatches the game's hover event on the actual template/control.
         if binding.keybinding and not control then return false, "pending" end
         local previous = direction and bindings[direction]
+        if binding.hoverOnly then
+            if binding.list and binding.model then api().ScrollItemIntoView(binding.list, binding.model) end
+            -- A reply's MouseEnter only highlights it. Native ListBox focus
+            -- selects its row; keep focus on the widget and hover the button.
+            api().FocusControl(widget.object, nil, binding.hover or control,
+                previous and (previous.hover or previous.control or previous.container))
+            return true
+        end
         if binding.selection then
             -- Native focus on a selector can commit it. Only request its hover;
             -- selection belongs to Enter, through the real dependency property.
@@ -663,6 +695,7 @@ function H.perform(context, key, action, direction, large)
     if not control or binding.enabled == false or read(control, "IsEnabled") == false
         or (binding.model and read(binding.model, "Enabled") == false) then return false end
     if action == "activate" then
+        if binding.mousePress then return api().PressControl and api().PressControl(control) or false end
         if binding.mouseClick then
             if binding.enabled == false or not api().ClickControl then return false end
             return api().ClickControl(control)

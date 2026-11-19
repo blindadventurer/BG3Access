@@ -43,6 +43,7 @@ local ORDER = {
     { name = "a11y-graph-abilities", global = "AbilitiesGraph" },
     { name = "a11y-graph-character-completion", global = "CharacterCompletionGraph" },
     { name = "a11y-graph-character", global = "CharacterGraph" },
+    { name = "a11y-graph-dialogue", global = "DialogueGraph" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
     { name = "a11y-world-keys", global = "WorldKeys" },

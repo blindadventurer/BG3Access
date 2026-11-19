@@ -19,7 +19,7 @@ function M.new(host)
         return host.cue(name,(gain or 0.65)*volume*rear,pan,(pitch or 1)*height)
     end
     function a.review(item,state)
-        local route=host.path(state.actor.position,item.position,state.actor.entity)
+        local route=host.path(state.actor.position,item.position,state.actor.entity,item.entity)
         local name=route and route.reached and (route.straight and "review_straight" or "review_path") or "review_unreachable"
         if route and route.visible==false then name="review_los" end
         a.cue(name,state.cursor,item.position,state.facing,state.config.volume)
@@ -42,10 +42,10 @@ function M.new(host)
             if now-a.lastWalls>=0.08 then
                 local gain=0
                 if wall then
-                    local hit=host.trace(cursor,{cursor[1]+dir[1]*cfg.wallRange,cursor[2],cursor[3]+dir[2]*cfg.wallRange})
+                    local hit=(host.wallTrace or host.trace)(cursor,{cursor[1]+dir[1]*cfg.wallRange,cursor[2],cursor[3]+dir[2]*cfg.wallRange})
                     if hit then
                         local distance=math.sqrt((hit[1]-cursor[1])^2+(hit[3]-cursor[3])^2)
-                        gain=math.max(0,1-distance/cfg.wallRange)*cfg.volume*0.4*(i==2 and 0.55 or 1)
+                        gain=math.max(0,1-distance/cfg.wallRange)^2*cfg.volume*0.4*(i==2 and 0.55 or 1)
                     end
                 end
                 a.wallGains[i]=gain

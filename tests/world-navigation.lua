@@ -6,7 +6,7 @@ local function near(a,b) return math.abs(a-b)<0.0001 end
 local function fixture()
     local clock,context,queue,held=0,nil,{},{}
     local actor={context="A/player",position={0,0,0},entity="player",name="Player",combat=false}
-    local spoken,acted,cues,loops={},{},{},{}
+    local spoken,acted,cues,loops,diagnostics={},{},{},{},{}
     local items={
         {id="door",entity="door",name="Door",kind="doors",position={0,0,2},visible=true},
         {id="upper",entity="upper",name="Upper",kind="enemies",position={0,6,0},visible=true},
@@ -14,6 +14,7 @@ local function fixture()
     }
     local route={reached=true,cost=2,straight=true}; local blocked=false; local saved
     local host={time=function() return clock end,context=function() return actor end,
+        diagnostic=function(kind,data) diagnostics[#diagnostics+1]={kind=kind,data=data} end,
         translate=function(key, fallback) return fallback or key end,format=function(_, fallback, ...) return string.format(fallback, ...) end,speak=function(s) spoken[#spoken+1]=s end,
         loadConfig=function() return {} end,saveConfig=function(c) saved=c end,
         publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
@@ -30,7 +31,7 @@ local function fixture()
         loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         audioActive=function() end,stopAudio=function() end,tone=function() end}
     local nav=Core.new(host,Keys,Audio)
-    local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host}
+    local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics}
     function f.tick(dt) clock=clock+(dt or 0.02); nav.tick() end
     function f.key(key,mods,repeatEvent)
         if not context then f.tick(0) end
@@ -44,6 +45,19 @@ local function fixture()
     function f.saved() return saved end
     f.tick(); return f
 end
+local approach=fixture(); local approachTarget
+approach.host.path=function(_,_,_,target)
+    approachTarget=target; return {reached=true,cost=1,destination={0,0,1}}
+end
+approach.key("PAGEDOWN"); approach.key("HOME"); approach.key("BACKSPACE")
+check(approachTarget=="door" and #approach.acted==1 and approach.acted[1].position[3]==1
+    and approach.acted[1].move and not approach.acted[1].target,
+    "walking to an object uses its approach point without activating it")
+local staleApproach=fixture(); staleApproach.key("PAGEDOWN"); staleApproach.key("HOME")
+staleApproach.items[1].visible=false; local staleTarget
+staleApproach.host.path=function(_,_,_,target) staleTarget=target; return {reached=false} end
+staleApproach.key("BACKSPACE")
+check(not staleTarget and #staleApproach.acted==0,"stale objects cannot supply a movement target")
 local f=fixture()
 check(f.nav.status().items==2,"hidden objects excluded")
 local marker=fixture(); marker.items[1].poi=true; marker.key("B")
@@ -59,7 +73,15 @@ f.key("M"); f.items[1].visible=false; f.key("I"); check(#f.acted==1,"stale targe
 f.items[1].visible=true; f.key("M"); f.key("I"); f.key("I",0,true); check(#f.acted==2,"activation repeat does not repeat action")
 f.key("C"); f.hold("W"); check(f.nav.cursor[3]>0 and near(f.nav.cursor[3],f.nav.config.speed*0.02),"continuous cursor uses seconds and metres")
 f.block(true); local z=f.nav.cursor[3]; f.tick(); check(near(f.nav.cursor[3],z),"continuous cursor stops at blocked ground")
+check(f.diagnostics[#f.diagnostics].kind=="cursor-movement" and f.diagnostics[#f.diagnostics].data.detail.outcome=="blocked"
+    and f.diagnostics[#f.diagnostics].data.detail.held.forward,"diagnostics distinguish a held key blocked by terrain from missing input")
+local recorded=f.diagnostics[#f.diagnostics].data.state.cursor
 f.unhold(); f.block(false); f.key("C"); f.hold("W",1); check(near(f.nav.cursor[3],1.524),"secondary cursor moves a five-foot step")
+check(recorded[3]==z,"later cursor changes cannot rewrite the recorded blocked position")
+local tap=fixture(); tap.key("W")
+check(tap.nav.cursor[3]>0,"movement press and release between ticks still advances the cursor once")
+local tappedZ=tap.nav.cursor[3]; tap.tick()
+check(tap.nav.cursor[3]==tappedZ,"released movement taps do not continue moving on later ticks")
 f.tick(0.02); check(near(f.nav.cursor[3],1.524),"held step respects initial repeat delay")
 f.unhold(); f.key("O",2); f.key("C"); f.block(true); f.hold("W"); check(near(f.nav.cursor[3],1.524),"grid cursor may inspect blocked cells")
 f.unhold(); f.key("BACKSPACE"); check(#f.acted==2,"blocked grid cell cannot move actor")
@@ -77,6 +99,12 @@ local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight
 check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
 a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")
 check(a.loops[0].name=="walltones/1/north" and a.loops[4].name=="up","original wall and slope assets selected")
+local wall=fixture(); wall.nav.config.walls="moving"; wall.block(true); wall.hold("W")
+wall.tick(0.1)
+check(wall.loops[0].gain>0,"while-moving wall tones remain audible when a held movement key hits a wall")
+wall.unhold(); check(wall.loops[0].gain==0,"while-moving wall tones stop after movement input is released")
+wall.host.wallTrace=function() return nil end; wall.hold("W"); wall.tick(0.1)
+check(wall.loops[0].gain==0,"visibility boundaries do not masquerade as physical walls")
 local Fixture=assert(loadfile(root.."/tests/localization-fixture.lua"))()
 local ru=Fixture.read(root,"Russian")
 for _,entry in ipairs(Keys.defaults) do check(type(ru["BG3AccessWorldBinding"..entry.id])=="string","Russian binding label: "..entry.label) end

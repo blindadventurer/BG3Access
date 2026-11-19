@@ -46,6 +46,12 @@ function M.new(host,keys,audio)
     n.bindings,n.keymap=keys.build(n.config.bindings)
     if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
     n.audio=audio.new(host)
+    local function diagnose(kind,data)
+        if not host.diagnostic then return end
+        host.diagnostic(kind,{detail=data,state=n.status(),
+            actor=n.actor and {id=n.actor.id,name=n.actor.name,position=copy(n.actor.position),combat=n.actor.combat},
+            game=host.status and host.status(),surface=host.lastSurface,path=host.lastPath})
+    end
     local function T(key, fallback) return host.translate(key, fallback) end
     local function E(value) return T("World" .. value, value) end
     local function F(key, fallback, ...) return host.format(key, fallback, ...) end
@@ -129,10 +135,15 @@ function M.new(host,keys,audio)
         return p
     end
     local function walk()
-        local ground=surface(n.cursor,0.4)
-        if not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
-        local route=host.path(n.actor.position,ground,n.actor.entity)
+        local item=cursorItem()
+        local fresh=item and item.entity and host.resolve(item.id,n.actor)
+        if fresh and (fresh.visible~=true or not fresh.entity) then fresh=nil end
+        local ground=not fresh and surface(n.cursor,0.4)
+        if not fresh and not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
+        local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity)
         if not route or not route.reached then speak(T("NoPathToCursor", "No path to cursor")); return end
+        if fresh then ground=route.destination end
+        if not ground then speak(T("NoPathToCursor", "No path to cursor")); return end
         local ok,reason=host.act(n.actor,ground,nil,true)
         speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable")))
         release()
@@ -216,6 +227,7 @@ function M.new(host,keys,audio)
         end
     end
     function n.action(id)
+        diagnose("command",{action=id})
         if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak((n.enabled and T("NavigationFocusOn", "Navigation focus on") or T("NavigationFocusOff", "Navigation focus off"))); return end
         if not n.enabled then return end
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
@@ -346,6 +358,7 @@ function M.new(host,keys,audio)
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
         publish()
         local context=n.context
+        local pressedHeld={}
         for _=1,96 do
             local eventContext,chord,repeated=host.poll()
             if not eventContext then break end
@@ -353,7 +366,12 @@ function M.new(host,keys,audio)
                 if n.menu then menuKey(chord,repeated)
                 else
                     local binding=n.keymap[chord]
-                    if binding and not binding.held and (not repeated or binding.repeatable) then n.action(binding.id) end
+                    if binding and not binding.held and (not repeated or binding.repeatable) then
+                        n.action(binding.id); diagnose("command-result",{action=binding.id,chord=chord})
+                    elseif binding and binding.held and not repeated then
+                        pressedHeld[chord]=true
+                        diagnose("held-key",{action=binding.id,chord=chord})
+                    end
                 end
                 if n.context~=context or not n.actor or context~="world/"..n.actor.context.."/"..n.serial then break end
             end
@@ -362,8 +380,25 @@ function M.new(host,keys,audio)
         for _,chord in ipairs(host.held() or {}) do
             local binding=n.keymap[chord]; if binding then n.held[binding.id]=true end
         end
+        local tapped=false
+        if n.context==context and not n.menu then
+            -- A complete press/release can arrive between two game ticks. The
+            -- broker still queued that press; give it one frame of movement.
+            for chord in pairs(pressedHeld) do
+                local binding=n.keymap[chord]
+                if binding and not n.held[binding.id] then n.held[binding.id]=true; tapped=true end
+            end
+        end
         if n.enabled and not n.menu then
-            local moved=movement(dt,now); refresh(now,false)
+            local moved=movement(tapped and math.max(dt,1/60) or dt,now)
+            local attempting=n.held.forward or n.held.backward or n.held.left or n.held.right
+                or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
+            local outcome=attempting and (moved and "moving" or "blocked") or "idle"
+            if outcome~=n.lastMovementOutcome or attempting and now-(n.lastMovementDiagnostic or -math.huge)>=2 then
+                diagnose("cursor-movement",{outcome=outcome,held=n.held,dt=dt,trace=host.lastTrace})
+                n.lastMovementOutcome=outcome; n.lastMovementDiagnostic=now
+            end
+            refresh(now,false)
             if n.wasMoving and not moved then
                 local item=cursorItem(); if item then describe(item) end
                 if n.actor.combat then
@@ -372,12 +407,16 @@ function M.new(host,keys,audio)
                         ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"))
                 end
             end
-            n.wasMoving=moved; n.audio.tick(n,now,moved)
+            -- "While moving" includes pressing against a wall, so the cue
+            -- explaining the stop remains audible while movement is attempted.
+            n.wasMoving=moved; n.audio.tick(n,now,moved or not not attempting)
         else n.audio.stop() end
     end
     function n.stop() release(); n.audio.stop(); n.actor=nil; n.menu=nil end
-    function n.status() return {active=n.actor~=nil and n.enabled,cursor=n.cursor,selected=n.selected,
-        facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable} end
+    function n.status() return {active=n.actor~=nil and n.enabled,cursor=n.cursor and copy(n.cursor),selected=n.selected,
+        facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable,
+        category=categories[n.category].id,subcategory=categories[n.category].subs[n.subcategory],
+        audio={walls=n.config.walls,sonar=n.config.sonar,volume=n.config.volume}} end
     n.spatial=spatial; n.refresh=function() refresh(host.time(),true) end
     return n
 end

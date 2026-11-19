@@ -4,7 +4,7 @@ local BASE_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "TAB", "HOME", "END", "RETURN
 
 function M.new(host, K, T)
     T = T or _G.Tooltips
-    local n = { active = false, states = {}, serial = 0, lastScan = -math.huge }
+    local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, serial = 0, lastScan = -math.huge }
     local openTooltip
     local function trace(message) if host.trace then host.trace(message) end end
     local function clearTooltips()
@@ -124,6 +124,10 @@ function M.new(host, K, T)
         n.waitingFocus = nil
         n.waitingTooltip = nil
         n.pendingAttach = nil
+        n.pendingBrowse = nil
+        if reason == "no supported screen" or reason:find("startup screen", 1, true) or reason == "stopped" then
+            n.passiveSpeech = {}
+        end
         n.reader.clear()
         n.reason = reason
     end
@@ -131,6 +135,7 @@ function M.new(host, K, T)
     local function attach(snapshot)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
         local fresh = changed and not n.states[snapshot.key]
+        local reset = changed and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context
         local oldKey = n.lastKey
         local oldEntry = n.snapshot and oldKey and entryFor(oldKey)
         if changed then
@@ -140,21 +145,32 @@ function M.new(host, K, T)
             n.waitingTooltip = nil
             n.reader.clear()
             n.serial = n.serial + 1
-            n.state = n.states[snapshot.key] or K.newState()
+            n.state = (not reset and n.states[snapshot.key]) or K.newState()
             n.states[snapshot.key] = n.state
+            n.stateContexts[snapshot.key] = snapshot.context
             n.graph = K.newGraph(makeRender, n.state)
             oldKey = nil
         end
         n.snapshot = snapshot
         n.context = snapshot.context .. "/" .. n.serial
         if not n.graph:rerender() or not n.graph:current() then detach("empty graph"); return end
-        if fresh and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
+        if (fresh or reset) and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
         if n.pendingFocus then
             n.graph:focus(n.pendingFocus)
             n.pendingFocus = nil
         end
         n.active = true
         n.reason = nil
+        if snapshot.passiveScope then
+            local speech = snapshot.passiveSpeech
+            -- Keep only the last record per screen family, so history/roll
+            -- overlays do not make an unchanged conversation repeat on return.
+            local previous = n.passiveSpeech[snapshot.key]
+            if speech and (not previous or previous.scope ~= snapshot.passiveScope or previous.key ~= speech.key) then
+                host.speak(speech.text, false)
+                n.passiveSpeech[snapshot.key] = { scope = snapshot.passiveScope, key = speech.key }
+            elseif not speech then n.passiveSpeech[snapshot.key] = nil end
+        end
         local key = n.state.curKey.key
         local currentText = K.leafText(n.graph:current())
         if n.reader.depth() > 0 then
@@ -169,7 +185,10 @@ function M.new(host, K, T)
             trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
             local title = snapshot.title or (snapshot.settings and host.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options") or host.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu"))
-            focusAndAnnounce(nil, title)
+            if snapshot.quietAttach then
+                n.lastKey, n.lastText = key, currentText
+                n.pendingBrowse = true
+            else focusAndAnnounce(nil, title) end
         elseif n.waitingFocus then
             local pending = n.waitingFocus
             if pending.key ~= key then n.waitingFocus = nil
@@ -179,6 +198,8 @@ function M.new(host, K, T)
                 host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
                 n.lastKey, n.lastText = key, currentText
             else focusAndAnnounce(pending.from, pending.title, pending.deadline) end
+        elseif snapshot.quietUpdates then
+            n.lastKey, n.lastText = key, currentText
         elseif oldKey == key and n.lastText ~= currentText and oldEntry
             and oldEntry.label == entryFor(key).label and oldEntry.role == entryFor(key).role then
             -- Staying on one control is state feedback, not a fresh landing.
@@ -210,8 +231,10 @@ function M.new(host, K, T)
         -- the next snapshot reads and announces the resulting selection.
         local nativeAdjust = n.reader.depth() == 0 and entry and entry.nativeAdjust and entry.enabled ~= false
         local nativeEdit = n.reader.depth() == 0 and entry and entry.nativeEdit and entry.enabled ~= false
+        local nativeSpace = n.reader.depth() == 0 and entry and entry.stop == "line" and n.snapshot.nativeSpace
         for _, key in ipairs(BASE_KEYS) do
-            if (not nativeEdit or key == "TAB") and not (nativeAdjust and (key == "LEFT" or key == "RIGHT")) then
+            if (not nativeEdit or key == "TAB") and not (nativeAdjust and (key == "LEFT" or key == "RIGHT"))
+                and not (nativeSpace and key == "SPACE") then
                 keys[#keys + 1] = key
             end
         end
@@ -235,9 +258,15 @@ function M.new(host, K, T)
         local before = n.state.curKey.key
         local entry = entryFor(before)
         if not entry then return end
+        if key ~= "UP" and key ~= "DOWN" then n.pendingBrowse = nil end
         if entry.nativeEdit and entry.enabled ~= false and key ~= "TAB" and key ~= "ESCAPE" then return false end
         local action, direction
         if key == "UP" or key == "DOWN" then
+            if n.pendingBrowse then
+                n.pendingBrowse = nil
+                focusAndAnnounce(nil)
+                return false
+            end
             n.graph:move(key == "UP" and "up" or "down")
         elseif key == "LEFT" or key == "RIGHT" then
             if entry.nativeAdjust then return false end -- discard any formerly captured arrow
@@ -259,6 +288,7 @@ function M.new(host, K, T)
         elseif key == "ESCAPE" and n.snapshot.back then
             before, action = n.snapshot.back, "activate"
         elseif key == "SPACE" then
+            if n.snapshot.nativeSpace and entry.stop == "line" then return false end
             n.graph:tooltip()
         end
         if action then
@@ -282,6 +312,8 @@ function M.new(host, K, T)
             clearTooltips()
             n.waitingTooltip = nil
             focusAndAnnounce(before)
+        elseif n.snapshot.repeatNavigation and (key == "UP" or key == "DOWN" or key == "HOME" or key == "END" or key == "TAB") then
+            focusAndAnnounce(nil)
         end
         return false
     end
@@ -346,6 +378,7 @@ function M.new(host, K, T)
         if n.subscription then host.unsubscribe(n.subscription); n.subscription = nil end
         detach()
         n.states = {}
+        n.stateContexts = {}
     end
     function n.status()
         return { active = n.active, screen = n.snapshot and n.snapshot.key,

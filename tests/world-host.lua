@@ -1,8 +1,22 @@
 local root=assert(arg[1]); local checks=0
+_P=function() end
 local function check(ok,message) checks=checks+1; assert(ok,message) end
 local function module(name) return assert(loadfile(root.."/lua/"..name..".lua"))() end
-local now=1000; local widgets={{name="HotBar",visible=true}}; local keyboard=true
-local entities={}; local requests,reads,actions,files={},{},{},{}
+local now=1000; local keyboard=true
+local function node(kind,props,children) return {Type=kind,props=props or {},children=children or {}} end
+local popup=node("ls.ContextMenu",{IsOpen=false,HasItems=false})
+local contextWidget=node("ls.UIWidget",{Name="WorldContextMenu",IsVisible=true},
+    {node("ls.LSEntityObject",{Name="WorldContextEntity",ContextMenu=popup})})
+local hud={}
+for _,name in ipairs({"HudIndicator","OverheadInfo","Minimap","TurnModeInfo","TargetInfo","CombatLog",
+    "CombatantsOverlay","WorldTooltips","HotBar","PlayerPortraits","AlwaysOnTopOverlay","CursorText",
+    "PassiveRoll","Overlay","NotificationWidget","DragAndDropPreview","ScreenFade","ScreenFade","CrossplayOverlay"}) do
+    hud[#hud+1]=node("ls.UIWidget",{Name=name,IsVisible=true})
+end
+hud[#hud+1]=contextWidget
+local canvas=node("Canvas",{},hud)
+local inputContext,inputChords,inputQueue,spoken=nil,{}, {},{}
+local entities={}; local requests,reads,actions,files,reports={},{},{},{},{}
 local function entity(id,p,components)
     local e={Uuid={EntityUuid=id},Transform={Transform={Translate=p}},Level={LevelName="A"},
         ClientCharacter={Flags="Active"},_components=components or {}}
@@ -10,60 +24,101 @@ local function entity(id,p,components)
     entities[id]=e; return e
 end
 local player=entity("player",{0,0,0},{["ecl::Character"]=true})
-player.ServerCharacter={UserID=7}; player.ActionResources={Resources={movement={{Amount=9}}}}
+player.ServerCharacter={UserID=65537}; player.ActionResources={Resources={movement={{Amount=9}}}}
 local item=entity("item",{0,0,2},{["ecl::Item"]=true})
 local upper=entity("upper",{0,6,0},{["ecl::Character"]=true,["esv::Character"]=true})
 local hidden=entity("hidden",{0,0,1},{["ecl::Item"]=true})
-local sight=entity("sight",{0,0,0})
-player.SightData={SightUuid="sight"}
-sight.ServerViewshedParticipant={CanSee={item,upper}}
-sight.ServerAiGridViewshed={Viewshed={[3]={[0]={{X=0,Y=0},{X=0,Y=1}}}}}
+player.SightData={SightUuid="player-sight",Sight=18.5}
+player.ServerViewshedParticipant={CanSee={}}
+player.SightEntityViewshed={Viewshed={"item-sight","upper-sight","removed-sight"}}
+player.ServerAiGridViewshed={Viewshed={[3]={[0]={{X=0,Y=0},{X=0,Y=1}}}}}
+local aggregate={ServerSightAggregatedData={Entities={
+    ["item-sight"]={Entity=item,EntityUuid="item",IsCharacter=false},
+    ["upper-sight"]={Entity=upper,EntityUuid="upper",IsCharacter=true},
+    ["hidden-sight"]={Entity=hidden,EntityUuid="hidden",IsCharacter=false}}}}
 local path={InUse=true,DestinationReached=true,Nodes={{Position={0,0,2}}}}
 local released=0; local throwPath=false; local failPath=false
+local rayBlocked,rayFail,rayCalls=false,false,0
+local rayTransparent,rayFloor,rayOpaqueBehind=false,false,false
 local fire=false
 Ext={
     Utils={MonotonicTime=function() return now end,PrintWarning=function() end},
-    Entity={Get=function(id) reads[#reads+1]=id; return entities[id] end},
+    Entity={Get=function(id) reads[#reads+1]=id; return entities[id] end,
+        GetAllEntitiesWithComponent=function(kind) return kind=="ServerSightAggregatedData" and {aggregate} or {} end},
     StaticData={GetAll=function() return {"movement"} end,Get=function() return {Name="Movement"} end},
-    IO={LoadFile=function(name) files[#files+1]=name; if name:find(".wav",1,true) then return "wav" end end,SaveFile=function() end},
+    IO={LoadFile=function(name) files[#files+1]=name; if name:find(".wav",1,true) then return "wav" end end,
+        SaveFile=function(name,data) reports[name]=data end},
     Json={Stringify=function(t) return t end,Parse=function(t) return t end},
     Net={PostMessageToServer=function(channel,request) requests[#requests+1]=request end},
-    Navigation={CanOwnInput=function() return keyboard end,SetInputContext=function() end,ResetInput=function() end,
+    ClientUI={GetRoot=function() return canvas end},
+    Navigation={CanOwnInput=function() return keyboard end,
+        SetInputContext=function(context,chords) inputContext=context; inputChords=chords end,
+        ResetInput=function() inputContext=nil; inputChords={}; inputQueue={} end,
         SetAudioActive=function() end,StopAudio=function() end,SetTone=function() end,PlayCue=function() return true end,
         SetLoopCue=function() return true end,GetAudioStatus=function() return true,0 end,
-        PollInput=function() end,GetHeldInput=function() return {} end,
+        PollInput=function() local event=table.remove(inputQueue,1); if event then return table.unpack(event) end end,
+        GetHeldInput=function() return {} end,
         SampleSurface=function(p)
             local y=p[2]>3 and 6 or 0
-            return {p[1],y,p[3]},p[3]>2 and "3:0:99" or (y==6 and "4:0:0" or "3:0:0"),fire and "Fire" or "None","None"
+            local key=math.abs(p[1])>30 and "3:100:100" or p[3]>2 and "3:0:99" or (y==6 and "4:0:0" or "3:0:0")
+            return {p[1],y,p[3]},key,fire and "Fire" or "None","None"
         end,
         GetSurfaceTemplates=function() return {{SurfaceType="Fire",DisplayName={Handle="fire"},Description={Handle="burning"}}} end,
         ActAt=function(...) actions[#actions+1]={...}; return true end},
-    Level={GetHeightsAt=function() return {0,6} end,BeginPathfindingImmediate=function() return path end,
+    Level={GetHeightsAt=function() return {0,6} end,BeginPathfindingImmediate=function()
+            path.Target=nil; path.CloseEnoughMin=0.5; path.CloseEnoughMax=3.5; return path end,
+        RaycastAll=function(from,to,physics,include,exclude)
+            rayCalls=rayCalls+1
+            check(physics==5 and include==0xC10 and exclude==0,"visibility rays retain all scenery, item and floor hits for classification")
+            if rayFail then error("physics unavailable") end
+            local hits={Positions={},Normals={},PhysicsGroup={}}
+            if rayBlocked then
+                hits.Positions[1]=to; hits.Normals[1]=rayFloor and {0,1,0} or {1,0,0}
+                hits.PhysicsGroup[1]=rayTransparent and "PhysicsGroupFlags(Scenery,CanSeeThrough2)" or "PhysicsGroupFlags(Scenery)"
+            end
+            if rayOpaqueBehind then
+                hits.Positions[2]=to; hits.Normals[2]={1,0,0}; hits.PhysicsGroup[2]="PhysicsGroupFlags(Scenery)"
+            end
+            return hits
+        end,
         FindPath=function() if throwPath then error("path error") end; return not failPath end,
         ReleasePath=function(p) check(p==path,"release exact path allocation"); released=released+1 end},
     Loca={GetTranslatedString=function(handle) return "Localized "..handle end},
 }
 _G.Nav={me=function() return player end,positionOf=function(e) return e.Transform.Transform.Translate end,
     nameOf=function(e) return e.Uuid.EntityUuid end,compSet=function(e) return e._components end,
-    say=function() end,placeOf=function() return "Localized place" end,levelName=function() return "Localized level" end}
-_G.A11y={unmarkup=function(t) return t end}
+    say=function(text) spoken[#spoken+1]=text end,placeOf=function() return "Localized place" end,levelName=function() return "Localized level" end}
+_G.A11y=module("a11y-menu")
+_G.A11y.props=function(object) return object.props end
+_G.A11y.kids=function(object) return object.children,#object.children end
+_G.A11y.realType=function(object) return object.Type end
+_G.A11y.splitToString=function(kind) return kind,"" end
+_G.A11y.unmarkup=function(t) return t end
 _G.Lang={t=function(key, fallback) return fallback or key end,
     f=function(_, fallback, ...) return string.format(fallback, ...) end,lang="en"}
-local contextMenuOpen=false
-_G.Pad={findWidgets=function() return widgets end,readerScope=function() return "world" end,editing=false,
-    contextPopup=function() return contextMenuOpen end}
+_G.Pad=module("a11y-pad")
 _G.GraphUI={owns=function() return false end}
 Osi={IsEnemy=function(_,id) return id=="upper" and 1 or 0 end,IsAlly=function() return 0 end}
 local Server=module("a11y-world-server")
-local snapshot=Server.snapshot(player,7,1)
-check(snapshot and snapshot.entities.upper=="enemies" and snapshot.entities.item=="visible","server follows actual sight entity and relations")
+local snapshot=Server.snapshot(player,65536,1)
+check(snapshot and snapshot.entities.upper=="enemies" and snapshot.entities.item=="visible","server maps observer sight GUIDs to actual visible entities and relations")
 check(not snapshot.entities.hidden and #snapshot.tiles==2,"server sends visible entities and tiles only")
-check(not Server.snapshot(player,8,1),"another user's controlled character cannot be queried")
+check(not Server.snapshot(player,131072,1),"another peer's controlled character cannot be queried")
+check(not Server.snapshot(player,65538,1),"another explicit player slot cannot query this character")
+check(Server.snapshot(player,65537,1),"the owning player slot can query its character")
+check(not Server.snapshot(player,0xffff0000,1),"unassigned network user is rejected")
+local grid=player.ServerAiGridViewshed; player.ServerAiGridViewshed=nil
+local noGrid=Server.snapshot(player,65536,1)
+check(noGrid and not noGrid.terrainAvailable and #noGrid.tiles==0 and noGrid.sightRange==18.5,
+    "missing observer ground viewshed stays explicit and does not import a light's terrain")
+player.ServerAiGridViewshed=grid
 local Host=module("a11y-world-host"); local h=Host.new(); local actor=h.context()
+check(_G.Pad.readerScope(_G.Pad.findWidgets())=="world","actual gameplay classifier recognizes the complete live keyboard HUD")
 check(actor and actor.movement==9 and #requests==1,"adapter discovers controlled actor and game movement resource")
-contextMenuOpen=true
+check(not _G.Pad.contextPopup(_G.Pad.findWidgets()),"visible context-menu container with closed popup remains world HUD")
+popup.props.IsOpen=true
 check(not h.context() and h.reason=="context menu open","open context popup blocks world navigation")
-contextMenuOpen=false
+popup.props.IsOpen=false
 check(not h.surface({0,0,0}),"terrain is unavailable before the game sight snapshot")
 check(h.accept(snapshot),"matching sight snapshot accepted")
 local scan=h.scan({0,0,0},10,actor)
@@ -76,11 +131,29 @@ local ground=h.trace({0,0,0},{0,0,5}); check(ground[3]<=2,"trace stops at bounda
 check(not h.accept({actor="other",sequence=1,entities={},tiles={}}),"sight snapshot cannot cross actors")
 check(not h.accept({actor="player",sequence=0,entities={},tiles={}}),"old snapshot cannot overwrite newer sight")
 check(h.path({0,0,0},{0,0,2},player).reached,"complete 3D path accepted")
+check(path.CloseEnoughMin==0 and path.CloseEnoughMax==0.25,
+    "coordinate path requests disable the entity interaction stand-off before searching")
 check(not h.path({0,0,0},{0,6,2},player).reached,"horizontal overlap never promotes a failed floor endpoint")
+check(h.lastPath.destinationReached and h.lastPath.gap==6 and not h.lastPath.reached,
+    "path diagnostics distinguish a found route from an endpoint on the wrong floor")
 path.DestinationReached=false; check(not h.path({0,0,0},{0,0,2},player).reached,"partial destination rejected")
 throwPath=true; check(not h.path({0,0,0},{0,0,2},player) and released==4,"exception still releases path allocation")
+check(h.lastPath.reason:find("path error",1,true),"path query exceptions retain their actual rejection reason")
 throwPath=false; path.DestinationReached=true
+local approach=h.path({0,0,0},{0,0,4},player,item)
+check(approach.reached and approach.destination[3]==2 and path.Target==item,
+    "entity approach accepts the game's complete route to its stand-off point")
+check(path.CloseEnoughMin==0.5 and path.CloseEnoughMax==3.5,
+    "entity approach preserves the game's interaction distance")
+check(not h.path({0,0,0},{0,6,4},player,item).reached,
+    "entity approach does not accept an endpoint on another floor")
+path.DestinationReached=false
+check(not h.path({0,0,0},{0,0,4},player,item).reached,"partial object approaches are rejected")
+path.DestinationReached=true
 check(h.act(actor,{0,0,2},item,false) and #actions==1,"action uses native controller adapter")
+local actionReport=h.diagnostics[#h.diagnostics]
+check(actionReport.kind=="controller-action" and actionReport.data.accepted and actionReport.data.target=="item"
+    and reports["A11y/world-diagnostics.json"],"controller outcomes are saved with the freshly resolved target")
 item.ClientItem={Template={Description={Handle={Handle="description"}}}}
 check(h.description({id="item"})=="Localized description","description uses game template localization")
 check(h.place({0,0,0})=="Localized place","place adapter returns localized text, not the authored row")
@@ -91,12 +164,69 @@ fire=false; check(not h.resolve(hazard.id,actor),"expired hazardous surface rech
 h.cue("door",0.5,0,1); check(files[#files]:find("interactables/door.wav",1,true),"original category sound path loaded")
 now=2400; h.context(); check(not h.resolve("item",actor),"expired sight does not expose old entities")
 _G.Pad.editing=true; check(not h.context(),"text editing yields input"); _G.Pad.editing=false
-widgets={{name="WorldContextMenu",visible=true}}
 check(h.context(),"persistent context-menu widget with no open popup does not block navigation")
-contextMenuOpen=true; check(not h.context(),"open vanilla context menu yields input"); contextMenuOpen=false
-widgets={{name="HotBar",visible=true}}; player.ClientCharacter.Flags="InDialog"; check(not h.context(),"dialog flag yields even with HUD widgets")
+popup.props.IsOpen=true; check(not h.context() and h.status().reason=="context menu open","actual open context-menu popup yields input")
+popup.props.IsOpen=false; check(h.context(),"closing the popup restores world input while its container stays visible")
+local unknown=node("ls.UIWidget",{Name="UnrelatedMenu",IsVisible=true})
+canvas.children={table.unpack(hud)}; canvas.children[#canvas.children+1]=unknown
+check(not h.context(),"unrecognized screen still blocks navigation behind the HUD")
+unknown.props.IsVisible=false; check(h.context(),"hidden unsupported screen does not block the HUD")
+canvas.children=hud
+player.ClientCharacter.Flags="InDialog"; check(not h.context(),"dialog flag yields even with HUD widgets")
 player.ClientCharacter.Flags="Active"; keyboard=false; check(not h.context(),"controller and background mode yield input")
 keyboard=true; player.Level.LevelName="B"; h.context(); check(not h.surface({0,0,0}),"scene change forgets old terrain")
 check(not h.accept(snapshot),"delayed reply cannot cross a scene even for the same actor")
 check(h.status().audio.running==true,"native audio status is exposed for diagnosis")
+local fallback=Host.new(); fallback.context()
+local fresh=Server.snapshot(player,65536,1); fresh.tiles={}; fresh.terrainAvailable=false
+check(not fallback.surface({0,0,0}),"physics fallback does not probe ground before a fresh sight reply")
+check(fallback.accept(fresh),"fresh entity sight can authorize bounded physics terrain without ground viewshed")
+local priorRays=rayCalls
+check(fallback.surface({0,0,1}) and rayCalls>priorRays,"unobstructed nearby ground enables continuous cursor exploration")
+local cached=rayCalls; check(fallback.surface({0,0,1}) and rayCalls==cached,"previously seen terrain does not repeat visibility rays")
+rayBlocked=true; check(not fallback.surface({0,6,0}),"floor above the character is rejected when geometry occludes it")
+check(fallback.lastSurface.reason=="visibility ray is occluded" and fallback.lastSurface.hit[2]==7,
+    "terrain diagnostics preserve the blocking ray and full height")
+rayTransparent=true; rayFloor=true
+check(not fallback.surface({0,6,0}),"sight-through floor flags cannot expose the floor above through its ceiling")
+rayFloor=false; rayOpaqueBehind=true
+check(not fallback.surface({0,6,0}),"opaque geometry behind see-through scenery still blocks discovery")
+rayOpaqueBehind=false
+check(fallback.surface({0,0,4}),"scenery marked as sight-through does not create a false cursor boundary")
+rayTransparent=false
+rayBlocked=false; rayFail=true; check(not fallback.surface({0,6,0}),"failed physics query never reveals unknown ground")
+rayFail=false; priorRays=rayCalls
+check(not fallback.surface({100,0,100}) and rayCalls==priorRays,"ground outside actual sight range is rejected before tracing")
+check(not fallback.wallTrace({0,0,0},{100,0,100}),"visibility range boundaries do not generate wall tones")
+now=4000; check(not fallback.surface({0,6,0}),"stale sight cannot discover terrain through the physics fallback")
+check(fallback.surface({0,0,1}),"previously seen ground remains explored after sight expires")
+fallback.context(); fresh.sequence=2; check(fallback.accept(fresh),"next fresh sight reply restores ground discovery")
+check(fallback.surface({0,6,0}),"a visible upper floor remains a separate known subgrid")
+local originalSample=Ext.Navigation.SampleSurface
+player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5}}
+fallback.context()
+Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and 0.48 or 0,p[3]},"3:0:0" end
+check(fallback.trace({0,0,0},{1,0,0})[1]==1,
+    "continuous cursor accepts a step within the controlled character's game-owned step height")
+Ext.Navigation.SampleSurface=function() return nil,"no navigation tile" end
+Ext.Level.RaycastClosest=function() return nil end
+check(not fallback.wallTrace({0,0,0},{1,0,0}),"missing navigation tiles without a physical obstacle do not sound as walls")
+Ext.Level.RaycastClosest=function() return {Position={0.4,0.6,0},Normal={-1,0,0}} end
+check(fallback.wallTrace({0,0,0},{1,0,0})[1]==0.4,"physical walls at the edge of grid coverage still produce wall distance")
+Ext.Navigation.SampleSurface=originalSample
+local hiddenReads=#reads; local fallbackScan=fallback.scan({0,0,0},5,fallback.actor)
+local visibleItem=false; for _,entry in ipairs(fallbackScan) do if entry.id=="item" then visibleItem=true end end
+check(visibleItem,"scanner and terrain fallback share the fresh visible-entity snapshot")
+local queriedHidden=false; for i=hiddenReads+1,#reads do if reads[i]=="hidden" then queriedHidden=true end end
+check(not queriedHidden,"terrain fallback does not broaden the entity scanner to hidden objects")
+local Keys=module("a11y-world-keys")
+local nav=module("a11y-world").new(h,Keys,module("a11y-world-audio"))
+nav.tick()
+local toggle=Keys.chord("A",3); local registered=false
+for _,chord in ipairs(inputChords) do if chord==toggle then registered=true end end
+check(nav.status().active and registered,"live HUD registers Ctrl+Shift+A with the native input broker")
+inputQueue={{inputContext,toggle,false}}; nav.tick()
+check(not nav.status().active and spoken[#spoken]=="Navigation focus off","registered Ctrl+Shift+A toggles navigation off and speaks")
+nav.tick(); inputQueue={{inputContext,toggle,false}}; nav.tick()
+check(nav.status().active and spoken[#spoken]=="Navigation focus on","Ctrl+Shift+A remains registered to restore navigation")
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

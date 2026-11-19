@@ -698,4 +698,11 @@
   <content contentuid="BG3AccessYouAreThere" version="1">You are there</content>
   <content contentuid="BG3AccessYouAreThereActionButtonA" version="1">You are there, action - button A</content>
   <content contentuid="BG3AccessYouc76ec14b" version="1">you </content>
+  <content contentuid="BG3AccessDialogue" version="1">Dialogue</content>
+  <content contentuid="BG3AccessDialogueReplies" version="1">Replies</content>
+  <content contentuid="BG3AccessDialogueActions" version="1">Dialogue actions</content>
+  <content contentuid="BG3AccessDialogueBonuses" version="1">Bonuses</content>
+  <content contentuid="BG3AccessDialogueSkillCheck" version="1">Skill check</content>
+  <content contentuid="BG3AccessDialogueTarget" version="1">Difficulty class [1]</content>
+  <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Rolled [2]</content>
 </contentList>
