@@ -103,7 +103,15 @@ function M.new(host,keys,audio)
     local function lead(prefix,text) return prefix and (prefix..", "..text) or text end
     local function describe(item,index,count,prefix)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
-        local text=item.name..", "..E(item.kind)..", "..spatial(item.position)
+        local text=item.name..", "..E(item.kind)
+        -- State in the game's own words (open/closed, locked, empty), before the position so
+        -- it is heard with the name it belongs to.
+        if item.open then text=text..", "..T("h6a84976cg0c34g40e9gbe49g97a2a05ab2e9", "open")
+        elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
+        if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
+        if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
+        elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched") end
+        text=text..", "..spatial(item.position)
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(lead(prefix,text)); n.audio.review(item,n)

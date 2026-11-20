@@ -30,15 +30,23 @@ local item=entity("item",{0,0,2},{["ecl::Item"]=true,UseAction=true})
 local scenery=entity("scenery",{0,0,3},{["ecl::Item"]=true})
 local upper=entity("upper",{0,6,0},{["ecl::Character"]=true,["esv::Character"]=true})
 local hidden=entity("hidden",{0,0,1},{["ecl::Item"]=true})
+local door=entity("door",{1,0,0},{["ecl::Item"]=true,["eoc::item::DoorComponent"]=true,Door=true,["eoc::lock::LockComponent"]=true})
+local openDoor=entity("openDoor",{2,0,0},{["ecl::Item"]=true,["eoc::item::DoorComponent"]=true,Door=true})
+local chest=entity("chest",{1,0,1},{["ecl::Item"]=true,InventoryOwner=true})
+local looted=entity("looted",{1,0,2},{["ecl::Item"]=true,InventoryOwner=true,HasOpened=true})
 player.SightData={SightUuid="player-sight",Sight=18.5}
 player.ServerViewshedParticipant={CanSee={}}
-player.SightEntityViewshed={Viewshed={"item-sight","scenery-sight","upper-sight","removed-sight"}}
+player.SightEntityViewshed={Viewshed={"item-sight","scenery-sight","upper-sight","removed-sight","door-sight","openDoor-sight","chest-sight","looted-sight"}}
 player.ServerAiGridViewshed={Viewshed={[3]={[0]={{X=0,Y=0},{X=0,Y=1}}}}}
 local aggregate={ServerSightAggregatedData={Entities={
     ["item-sight"]={Entity=item,EntityUuid="item",IsCharacter=false},
     ["scenery-sight"]={Entity=scenery,EntityUuid="scenery",IsCharacter=false},
     ["upper-sight"]={Entity=upper,EntityUuid="upper",IsCharacter=true},
-    ["hidden-sight"]={Entity=hidden,EntityUuid="hidden",IsCharacter=false}}}}
+    ["hidden-sight"]={Entity=hidden,EntityUuid="hidden",IsCharacter=false},
+    ["door-sight"]={Entity=door,EntityUuid="door",IsCharacter=false},
+    ["openDoor-sight"]={Entity=openDoor,EntityUuid="openDoor",IsCharacter=false},
+    ["chest-sight"]={Entity=chest,EntityUuid="chest",IsCharacter=false},
+    ["looted-sight"]={Entity=looted,EntityUuid="looted",IsCharacter=false}}}}
 local path={InUse=true,DestinationReached=true,Nodes={{Position={0,0,2}}}}
 local released=0; local throwPath=false; local failPath=false
 local rayBlocked,rayFail,rayCalls=false,false,0
@@ -90,6 +98,7 @@ Ext={
 }
 _G.Nav={me=function() return player end,positionOf=function(e) return e.Transform.Transform.Translate end,
     nameOf=function(e) return e.Uuid.EntityUuid end,compSet=function(e) return e._components end,
+    contentsOf=function(e) return e==looted and {} or {{name="loot"}} end,
     say=function(text) spoken[#spoken+1]=text end,placeOf=function() return "Localized place" end,levelName=function() return "Localized level" end}
 _G.A11y=module("a11y-menu")
 _G.A11y.props=function(object) return object.props end
@@ -101,7 +110,8 @@ _G.Lang={t=function(key, fallback) return fallback or key end,
     f=function(_, fallback, ...) return string.format(fallback, ...) end,lang="en"}
 _G.Pad=module("a11y-pad")
 _G.GraphUI={owns=function() return false end}
-Osi={IsEnemy=function(_,id) return id=="upper" and 1 or 0 end,IsAlly=function() return 0 end}
+Osi={IsEnemy=function(_,id) return id=="upper" and 1 or 0 end,IsAlly=function() return 0 end,
+    IsOpened=function(id) return id=="openDoor" and 1 or 0 end,IsLocked=function(id) return id=="door" and 1 or 0 end}
 local Server=module("a11y-world-server")
 local snapshot=Server.snapshot(player,65536,1)
 check(snapshot and snapshot.entities.upper=="enemies" and snapshot.entities.item=="visible","server maps observer sight GUIDs to actual visible entities and relations")
@@ -128,6 +138,14 @@ local scan=h.scan({0,0,0},10,actor)
 local seen={}; for _,entry in ipairs(scan) do seen[entry.id]=true end
 check(seen.item and seen.upper and not seen.hidden,"scan includes visible items and upper floor only")
 check(not seen.scenery,"scan leaves out set dressing a sighted player cannot act on")
+check(snapshot.states.door.open==false and snapshot.states.door.locked and snapshot.states.openDoor.open
+    and not snapshot.states.openDoor.locked and not snapshot.states.chest and not snapshot.states.item,
+    "server reports door open/locked state from the game's own queries, for doors and locks only")
+local byId={}; for _,entry in ipairs(scan) do byId[entry.id]=entry end
+check(byId.door.kind=="doors" and byId.door.closed and byId.door.locked and not byId.door.open,"closed locked door keeps both states")
+check(byId.openDoor.open and not byId.openDoor.closed and not byId.openDoor.locked,"open door is open and nothing else")
+check(byId.chest.kind=="containers" and byId.chest.contents=="unsearched","never-opened container carries the game's not-explored mark")
+check(byId.looted.contents=="empty","opened container with nothing left is empty, as the game's tooltip says")
 local queriedHidden=false; for _,id in ipairs(reads) do if id=="hidden" then queriedHidden=true end end
 check(not queriedHidden,"scanner never resolves a hidden entity")
 check(h.surface({0,0,0}) and not h.surface({0,6,0}),"known-ground lookup distinguishes overlapping subgrids")

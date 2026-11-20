@@ -86,6 +86,7 @@ function M.new()
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
+        h.states=type(snapshot.states)=="table" and snapshot.states or {}
         h.terrainAvailable=snapshot.terrainAvailable~=false
         h.sightRange=type(snapshot.sightRange)=="number" and snapshot.sightRange==snapshot.sightRange
             and math.max(0,math.min(100,snapshot.sightRange)) or nil
@@ -135,7 +136,7 @@ function M.new()
         h.reason=nil
         local scene=level.."/"..id
         if h.scene~=scene then
-            h.scene=scene; h.visible={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            h.scene=scene; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
         end
         local combat=component(entity,"CombatParticipant")
@@ -270,12 +271,12 @@ function M.new()
             local isItem=components["ecl::Item"] or components.ClientItem
             if isItem and (components.InteractionDisabled or components["eoc::item_template::DestroyedComponent"]
                 or not (components.UseAction or components["eoc::item_template::CanMoveComponent"] or components.Ladder
-                    or components.IsDoor or components["eoc::item::PortalComponent"] or components.ItemPortal
+                    or components.IsDoor or components.Door or components["eoc::item::PortalComponent"] or components.ItemPortal
                     or components.LevelTransition or components.Trap or components.CanInteract
                     or components["eoc::inventory::OwnerComponent"] or components.InventoryOwner)) then
                 return nil
             end
-            if components.IsDoor then kind="doors"
+            if components.IsDoor or components.Door then kind="doors"
             elseif components["eoc::item::PortalComponent"] or components.ItemPortal or components.LevelTransition then kind="exits"
             elseif components.Trap then kind="traps"
             elseif components["eoc::inventory::OwnerComponent"] or components.InventoryOwner then kind="containers"
@@ -287,7 +288,24 @@ function M.new()
         end
         local name=_G.Nav.nameOf(entity) or h.translate("World" .. kind, kind)
         local health=component(entity,"Health")
+        local state=h.states and h.states[id]
+        -- The game's own container marks (WorldTooltips.xaml, ContainerState): "Empty" once
+        -- opened with nothing left, "*" while never opened. Opened and still holding loot is
+        -- unmarked. Contents are only trusted once opened: an unopened container may not have
+        -- replicated them to the client yet.
+        local contents
+        if kind=="containers" or kind=="corpses" then
+            if components.HasOpened or components["eoc::item::HasOpenedComponent"] then
+                local items=_G.Nav.contentsOf and soft(function() return _G.Nav.contentsOf(entity) end)
+                if type(items)=="table" and #items==0 then contents="empty" end
+            else
+                contents="unsearched"
+            end
+        end
         return {id=id,entity=entity,position=position,name=name,kind=kind,visible=true,
+            open=type(state)=="table" and state.open or nil,
+            closed=type(state)=="table" and state.open==false or nil,
+            locked=type(state)=="table" and state.locked==true or nil,contents=contents,
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
             health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
     end

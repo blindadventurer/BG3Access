@@ -30,7 +30,9 @@ function M.snapshot(actor,user,sequence)
         visible=soft(function() return actor.ServerViewshedParticipant.CanSee end)
     end
     if not visible then return nil end
-    local out={actor=uuid(actor),sequence=sequence,entities={},tiles={}}
+    -- states: what a sighted player sees of a door at a glance, open or shut, and whether a
+    -- lock holds it. Only the server answers these (Osi.IsOpened, Osi.IsLocked).
+    local out={actor=uuid(actor),sequence=sequence,entities={},states={},tiles={}}
     local actorId=out.actor
     out.entities[actorId]="allies"
     local count=0
@@ -41,8 +43,22 @@ function M.snapshot(actor,user,sequence)
         if id then
             local kind
             local names=soft(function() return entity:GetAllComponentNames() end) or {}
-            local isCharacter=false
-            for _,name in ipairs(names) do if name=="esv::Character" or name=="ServerCharacter" then isCharacter=true; break end end
+            local isCharacter,isDoor,hasLock=false,false,false
+            for _,name in ipairs(names) do
+                if name=="esv::Character" or name=="ServerCharacter" then isCharacter=true
+                elseif name=="eoc::item::DoorComponent" or name=="IsDoor" then isDoor=true
+                elseif name=="eoc::lock::LockComponent" or name=="Lock" then hasLock=true end
+            end
+            if not isCharacter and (isDoor or hasLock) then
+                local state={}
+                if isDoor then
+                    local open=soft(function() return Osi.IsOpened(id) end)
+                    if type(open)=="number" then state.open=open==1 end
+                end
+                local locked=soft(function() return Osi.IsLocked(id) end)
+                if type(locked)=="number" then state.locked=locked==1 end
+                if next(state) then out.states[id]=state end
+            end
             if isCharacter then
                 -- A corpse is neither enemy nor ally, so check death first;
                 -- otherwise every body would be listed as a neutral character.

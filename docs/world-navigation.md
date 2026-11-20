@@ -202,3 +202,24 @@ The memory chain behind `GetShroud` was reversed from bg3_dx11 v4.76.31.656 (NET
 handler); every link is checked for readable memory and the grid layout is validated before reading.
 Open: on platform levels (the Nautiloid) the explored area did not line up with world positions; the
 `frontier` diagnostic records the grid, the cursor's cell and `Ext.Navigation.GetSubgridInfo` to settle it.
+
+## Object state: doors and containers (2026-11-20)
+
+The scanner speaks the state a sighted player sees, in the game's own words:
+
+- **Doors:** open or closed, and locked. The server reads them with `Osi.IsOpened` and
+  `Osi.IsLocked` and sends them in the sight snapshot as `states[uuid] = {open, locked}`.
+  Locked is also sent for any other item carrying a lock component, such as a chest.
+- **Containers and corpses:** "empty" when opened with nothing left, "not searched" when
+  never opened. This mirrors the game's `ContainerState` in `WorldTooltips.xaml`, which shows
+  "Name - Empty" and "Name*". The client reads `HasOpened` and the contents; contents of a
+  never-opened container are not trusted, because they may not be replicated yet.
+
+Levers and switches have no general state in the game. Each lever puzzle keeps its own story
+database (for example `DB_SHA_Trials_ElevatorPosition`), and a lever that is used up is
+switched off with `SetCanInteract(item, 0)`, so it stops being offered. The server item flag
+`Activated` might be a general on/off state; that is unverified.
+
+Door detection accepts both `IsDoor` and `Door`: the client's component set turns
+`eoc::item::DoorComponent` into `Door`, so a check of `IsDoor` alone may have dropped doors
+(unconfirmed in game).
