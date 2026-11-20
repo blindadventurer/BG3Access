@@ -18,6 +18,18 @@ function Clone-Dependency([string]$Name, [string]$Url, [string]$Branch = '') {
     if ($Branch) { $cloneArgs += @('--branch', $Branch) }
     Run git ($cloneArgs + @($Url, $destination))
 }
+# Upstream pull-externals.bat pins some dependencies to a commit. An existing
+# clone is moved to that commit, so a merged upstream bump is not silently missed.
+function Pin-Dependency([string]$Name, [string]$Url, [string]$Commit) {
+    $destination = Join-Path $deps $Name
+    if (-not (Test-Path (Join-Path $destination '.git'))) { Run git @('clone', $Url, $destination) }
+    $git = @('-c', "safe.directory=$($destination -replace '\\', '/')", '-C', $destination)
+    $head = & git @git rev-parse HEAD
+    if ($head -eq $Commit) { return }
+    & git @git cat-file -e "$Commit^{commit}" 2>$null
+    if ($LASTEXITCODE -ne 0) { Run git ($git + @('fetch', '--quiet', 'origin', $Commit)) }
+    Run git ($git + @('checkout', '--quiet', '--detach', $Commit))
+}
 function Expand-Dependency([string]$Url, [string]$ArchiveName, [string]$Destination, [string]$Marker, [int]$Strip = 0) {
     if (Test-Path $Marker) { return }
     $archive = Join-Path $deps $ArchiveName
@@ -33,16 +45,18 @@ New-Item -ItemType Directory -Force $buildRoot | Out-Null
 if (-not $SkipSetup) {
     Clone-Dependency Detours https://github.com/microsoft/Detours v4.0.1
     Clone-Dependency glm https://github.com/g-truc/glm 1.0.3
-    Clone-Dependency imgui https://github.com/Norbyte/imgui
+    Pin-Dependency imgui https://github.com/Norbyte/imgui 0c44880d5f783e83d0e086a9dfc5d8caf055051a
     Clone-Dependency lua https://github.com/Norbyte/lua-dos
     Clone-Dependency optick https://github.com/Norbyte/optick
     Clone-Dependency protobuf https://github.com/protocolbuffers/protobuf v36.1
     Clone-Dependency tinycrypt https://github.com/intel/tinycrypt
     Clone-Dependency Vulkan https://github.com/KhronosGroup/Vulkan-Headers vulkan-sdk-1.4.357
-    if (-not (Test-Path (Join-Path $deps 'rapidjson\.git'))) {
-        Run git @('clone', 'https://github.com/tencent/rapidjson', (Join-Path $deps 'rapidjson'))
-        Run git @('-C', (Join-Path $deps 'rapidjson'), 'checkout', '--detach', '24b5e7a8b27f42fa16b96fc70aade9106cf7102f')
-    }
+    Pin-Dependency rapidjson https://github.com/tencent/rapidjson 24b5e7a8b27f42fa16b96fc70aade9106cf7102f
+    # Virtual texture tile codecs, compiled or included directly by BG3Extender.
+    Pin-Dependency bcdec https://github.com/iOrange/bcdec 80859ed3b7afb1c527a2a99d70c61457bea72d0c
+    Clone-Dependency FastLZ https://github.com/ariya/FastLZ 0.5.0
+    Clone-Dependency lz4 https://github.com/lz4/lz4 v1.10.0
+    Pin-Dependency stb https://github.com/nothings/stb 7023e273f1513b68b8d4086077c6faca555d50df
     $noesis = Join-Path $deps 'NoesisGUI-NativeSDK-win-3.1.7-Indie'
     Expand-Dependency 'https://bg3se-updates.norbyte.dev/Stuff/NoesisGUI-NativeSDK-win-3.1.7-Indie.zip' 'noesis.zip' $deps (Join-Path $noesis 'Include\NsGui\FrameworkElement.h')
     Expand-Dependency 'https://github.com/protocolbuffers/protobuf/releases/download/v36.1/protoc-36.1-win64.zip' 'protoc.zip' (Join-Path $deps 'protoc') (Join-Path $deps 'protoc\bin\protoc.exe')
