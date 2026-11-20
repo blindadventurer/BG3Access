@@ -11,6 +11,9 @@ local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
     DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true }
+local function lootWidget(name) return _G.LootGraph and _G.LootGraph.WIDGETS[name] or false end
+local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
+local tutorialPresent -- defined with the adapters below
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
     LogInTxt = "account", CreateAccountTxt = "account",
@@ -129,6 +132,9 @@ local function current()
         if widget.name == "ActiveRoll" or widget.name == "ActiveRoll_c" then return 5 end
         if DIALOGUE[widget.name] then return 3 end
         if CHARACTER[widget.name] then return 4 end
+        if lootWidget(widget.name) then return 4 end
+        -- A tutorial can stay in the tree with its content collapsed.
+        if tutorialWidget(widget.name) then return tutorialPresent(widget) and 6 or 0 end
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
         return 0
     end
@@ -145,7 +151,7 @@ local function current()
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
-        local hud = DIALOGUE[candidate.name] and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+        local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
         if hud and widget.name == "WorldContextMenu" then
             local opened = false
             walk(widget.object, function(object)
@@ -187,8 +193,25 @@ local function label(object)
     return #words > 0 and table.concat(words, ", ") or nil
 end
 
-local newGameAdapter, characterAdapter, dialogueAdapter
+local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter
+local function tutorialAdapterFor()
+    if not tutorialAdapter then
+        tutorialAdapter = _G.TutorialGraph.new({ read = read, walk = walk, class = class, label = label,
+            renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end })
+    end
+    return tutorialAdapter
+end
+tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 local function inspectUncached(widget)
+    if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
+    if lootWidget(widget.name) then
+        if not lootAdapter then
+            lootAdapter = _G.LootGraph.new({ read = read, text = text,
+                translate = function(key, fallback) return H.translate(key, fallback) end,
+                format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+        end
+        return lootAdapter.inspect(widget)
+    end
     if DIALOGUE[widget.name] then
         if not dialogueAdapter then
             if not _G.DialogueGraph then return nil, "dialogue adapter unavailable" end
@@ -655,6 +678,12 @@ function H.perform(context, key, action, direction, large)
             previous and (previous.hover or previous.control or previous.container))
         return true
     end
+    if binding.command then
+        -- View-model commands have no control to focus; Enter runs the command.
+        if action == "focus" then return true end
+        if action ~= "activate" or binding.enabled == false then return false end
+        return lootAdapter ~= nil and lootAdapter.execute(binding.owner, binding.command, binding.parameter)
+    end
     if binding.model and not binding.container and not binding.noRealize then
         if not binding.list or not api().ScrollItemIntoView(binding.list, binding.model) then return false end
         return false, "pending" -- resolve new containers on the next client update
@@ -726,6 +755,12 @@ function H.perform(context, key, action, direction, large)
         end
     end
     return false
+end
+
+-- Read-only helpers for passive readers (notifications) outside a screen inspection.
+function H.ui()
+    return { read = read, text = text, visible = visible, renderedText = renderedText,
+        walk = walk, class = class, children = children }
 end
 
 function H.publish(context, keys) return api().SetInputContext(context, keys) end

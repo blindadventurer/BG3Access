@@ -44,8 +44,11 @@ local ORDER = {
     { name = "a11y-graph-character-completion", global = "CharacterCompletionGraph" },
     { name = "a11y-graph-character", global = "CharacterGraph" },
     { name = "a11y-graph-dialogue", global = "DialogueGraph" },
+    { name = "a11y-graph-loot", global = "LootGraph" },
+    { name = "a11y-graph-tutorial", global = "TutorialGraph" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
+    { name = "a11y-notices", global = "Notices" },
     { name = "a11y-world-keys", global = "WorldKeys" },
     { name = "a11y-world-audio", global = "WorldAudio" },
     { name = "a11y-world", global = "WorldCore" },
@@ -191,6 +194,7 @@ end
 local speechWatch, speechTicks, speechLast
 local function stopLayer()
     if G.WorldUI then soft(G.WorldUI.stop) end
+    if G.Notices then soft(G.Notices.stop) end
     if G.GraphUI then soft(G.GraphUI.stop) end
     if G.StartupReader then soft(G.StartupReader.stop) end
     if speechWatch then
@@ -218,6 +222,10 @@ local function startLayer()
     if G.GraphUI then
         local graphOk, graphError = pcall(G.GraphUI.start)
         if not graphOk then Ext.Utils.PrintError("[a11y] graph start: " .. tostring(graphError)) end
+    end
+    if G.Notices then
+        local noticesOk, noticesError = pcall(G.Notices.start)
+        if not noticesOk then Ext.Utils.PrintError("[a11y] notices start: " .. tostring(noticesError)) end
     end
     if G.WorldUI then
         local worldOk, worldError = pcall(G.WorldUI.start)

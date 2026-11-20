@@ -46,6 +46,10 @@ set_tests_properties(graph-new-game PROPERTIES TIMEOUT 15)
 
 add_test(NAME graph-dialogue COMMAND lua-check "${ROOT}/tests/graph-dialogue.lua" "${ROOT}")
 set_tests_properties(graph-dialogue PROPERTIES TIMEOUT 15)
+add_test(NAME graph-loot COMMAND lua-check "${ROOT}/tests/graph-loot.lua" "${ROOT}")
+set_tests_properties(graph-loot PROPERTIES TIMEOUT 15)
+add_test(NAME graph-tutorial COMMAND lua-check "${ROOT}/tests/graph-tutorial.lua" "${ROOT}")
+set_tests_properties(graph-tutorial PROPERTIES TIMEOUT 15)
 
 add_test(NAME tooltips COMMAND lua-check "${ROOT}/tests/tooltips.lua" "${ROOT}")
 set_tests_properties(tooltips PROPERTIES TIMEOUT 15)

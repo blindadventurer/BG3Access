@@ -1,0 +1,155 @@
+-- Passive announcements, read from what the game shows on screen, so the game's own settings
+-- decide (subtitles off means no subtitle is spoken, as none is seen):
+--   NotificationWidget (Notification.xaml)
+--     Notifications   the banner (quest updates, items, experience, warnings); its DataContext
+--                     is CurrentPlayer.UIData.Notification, and the view model keeps the last one
+--                     after the banner is gone, so the visible rendered text is what is read.
+--     SideTutorials   the hint cards beside the minimap (NotificationLib SideTutorialsStyle).
+--   OverheadInfo (OverheadInfo.xaml, ContextName Overheads, ls:DCOverheads)
+--     InnerDialogSubtitle   the ambient subtitle above the hotbar: "Speaker: " (CurrentSpeaker)
+--                           and CurrentSubtitle, faded in and out by Opacity.
+--     CurrentPlayer.Overheads   one ContentPresenter per character, collapsed while off screen:
+--                           Dialogues (barks), Messages (status), Damages (TextBlock TextContent,
+--                           ls:OverheadMessage Text, faded by TextOpacity), the targeting text
+--                           (EntityOverheads.Target.Text) and PassiveRolls (OverheadPassives.xaml:
+--                           ResultText and "(SourceName)", the outcome only as an icon). The
+--                           death saving throw overhead is icons only.
+-- Nothing here takes input. A text is spoken when it appears and forgotten when it goes, so
+-- the same text shown again later is spoken again. A line the dialogue window shows is left to
+-- the dialogue reader. Keyboard mode only: the gamepad layer keeps its own readers.
+local M = {}
+M.INTERVAL = 250
+M.WIDGET = "NotificationWidget"
+M.REGIONS = { Notifications = true, SideTutorials = true }
+M.OVERHEADS = "OverheadInfo"
+M.SUBTITLE = "InnerDialogSubtitle"
+M.WATCHED = { NotificationWidget = true, OverheadInfo = true, Dialogue = true }
+
+function M.new(host)
+    local N = { shown = {}, lastScan = -math.huge }
+    local function clean(value)
+        if not value then return nil end
+        value = value:gsub("<[Bb][Rr]%s*/?>", ". "):gsub("<[^<>]->", "")
+            :gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+        return value ~= "" and not value:find("%[%d+%]") and value or nil
+    end
+    local function path(ui, object, dotted)
+        for part in dotted:gmatch("[^.]+") do
+            if not object then return nil end
+            object = ui.read(object, part)
+        end
+        return object
+    end
+    local function textsIn(ui, object, out)
+        ui.walk(object, function(child)
+            if ui.class(child):match("TextBlock$") then
+                local value = clean(ui.renderedText(child))
+                if value then out[#out + 1] = value end
+                return true
+            end
+        end, 4000, 48)
+    end
+    -- Everything visible over the characters on screen: barks, status messages, damage
+    -- numbers, the targeting text and passive rolls. A passive roll shows its outcome as an
+    -- icon (img_result), so the outcome comes from its view model once Finished.
+    local SUCCESS, FAILURE = "hc8aa88d2g41f9g49d5ga0fbgfd343e4c5353", "hd26939aeg1617g490ag8118g82040da0d566"
+    local function overheads(ui, widget, out)
+        ui.walk(widget, function(object)
+            if ui.read(object, "Name") == M.SUBTITLE then textsIn(ui, object, out); return true end
+            local kind = ui.class(object)
+            if kind:match("ContentPresenter$") then
+                local roll = ui.read(object, "DataContext")
+                local finished = roll and ui.read(roll, "Finished")
+                if finished ~= nil and ui.read(roll, "Successful") ~= nil then
+                    if finished ~= true then return true end
+                    local words = {}
+                    textsIn(ui, object, words)
+                    local success = ui.read(roll, "Successful")
+                    if type(success) == "boolean" then
+                        words[#words + 1] = ui.text(success and SUCCESS or FAILURE) or (success and "Success" or "Failure")
+                    end
+                    if #words > 0 then out[#out + 1] = table.concat(words, ". ") end
+                    return true
+                end
+            end
+            if kind:match("TextBlock$") then
+                local value = clean(ui.renderedText(object))
+                if value then out[#out + 1] = value end
+                return true
+            end
+        end, 12000, 64)
+    end
+    local function scan(ui)
+        local root = host.root()
+        local widgets, texts = {}, {}
+        if not root then return texts end
+        ui.walk(root, function(object)
+            if ui.class(object):match("UIWidget$") then
+                local name = ui.read(object, "Name")
+                if name and M.WATCHED[name] then widgets[name] = object end
+                return true
+            end
+        end, 256, 16)
+        if widgets[M.OVERHEADS] then overheads(ui, widgets[M.OVERHEADS], texts) end
+        local dialogue = widgets.Dialogue and ui.read(widgets.Dialogue, "DataContext")
+        local body = dialogue and clean(ui.text(path(ui, dialogue,
+            "CurrentPlayer.SelectedCharacter.PlayerCharacterProperties.ActiveDialogue.BodyText")))
+        if body then
+            local kept = {}
+            for _, value in ipairs(texts) do
+                if not value:find(body, 1, true) then kept[#kept + 1] = value end
+            end
+            texts = kept
+        end
+        local widget = widgets[M.WIDGET]
+        if widget then
+            ui.walk(widget, function(object)
+                if not M.REGIONS[ui.read(object, "Name")] then return end
+                textsIn(ui, object, texts)
+                return true
+            end, 4000, 48)
+        end
+        return texts
+    end
+    function N.tick()
+        local now = host.time()
+        if now - N.lastScan < M.INTERVAL then return end
+        N.lastScan = now
+        if not host.available() then N.shown = {}; return end
+        local ok, texts = pcall(scan, host.ui())
+        if not ok then host.log(texts); return end
+        -- A bark that repeats the subtitle beside it is said once, with the speaker.
+        local present, fresh = {}, {}
+        for _, value in ipairs(texts) do
+            if not present[value] then
+                present[value] = true
+                local repeated = false
+                for _, said in ipairs(fresh) do
+                    if said:find(value, 1, true) then repeated = true; break end
+                end
+                if not N.shown[value] and not repeated then fresh[#fresh + 1] = value end
+            end
+        end
+        N.shown = present
+        if #fresh > 0 then host.speak(table.concat(fresh, ". "), false) end
+    end
+    return N
+end
+
+local instance, subscription
+function M.start()
+    if subscription or not Ext.Graph or not _G.GraphHost then return false end
+    local H = _G.GraphHost
+    instance = M.new({
+        ui = H.ui, speak = H.speak, log = H.log, time = H.time,
+        root = function() return Ext.Graph.GetRoot() end,
+        available = function() return Ext.Graph.IsAvailable() and Ext.Graph.IsKeyboardMode() end,
+    })
+    subscription = Ext.Events.Tick:Subscribe(function() instance.tick() end)
+    return true
+end
+function M.stop()
+    if subscription then Ext.Events.Tick:Unsubscribe(subscription); subscription = nil end
+    instance = nil
+end
+return M

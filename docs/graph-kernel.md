@@ -741,3 +741,59 @@ Its deliberate omissions remain: unused `NextSuggestedMove`, and mixed menu/raw
 mode stitching within one stop. Mixed stops are rejected explicitly. Additional
 features should be driven by actual BG3 screens and checked against the other
 ports' tests.
+
+## Loot window
+
+`lua/a11y-graph-loot.lua` adapts the keyboard loot window, `Container.xaml` (`x:Name` `ContainerWidget`,
+ContextName `ContainerInventory`, `gui::DCContainerInventory`). Its slots are icons, so the adapter reads the view
+models: `CurrentPlayer.ContainerInventoryList[]` gives each open container's name,
+and `LootInventory.Slots[].Object` gives the item (`Name`, `Count`, `IsStolen`,
+`Description`, `Gold`, `Stats.Weight.Value`). Each container is one group; empty
+slots are skipped and an empty container says so. Enter runs
+`TakeItemCommand.ActionCommand(item)`, the slot's double-click action; the Take all
+entry runs `TakeAllAndCloseCommand`. Space opens the item's description, value and
+weight. Escape is left to the game, which closes the window. The persistent HUD
+does not count as an overlay. Ext.Graph has no parameterised command call, so the
+adapter uses SE's Noesis `CanExecute`/`Execute` bindings and refuses a command the
+game reports as unavailable.
+
+The view-model facts come from `ref/bg3` (`Game/Container.lua`, verified there on
+2026-09-24) and were checked against the current `Container.xaml` and
+`DataTemplates.xaml` on 2026-11-19. `tests/graph-loot.lua` covers the adapter against simulated objects;
+taking items in the running game still needs a live test. The controller panels
+(`Container_c`, `Loot_c`) remain with the legacy gamepad reader.
+
+## Tutorials and notifications
+
+`lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from
+`Tutorial.xaml` (`ModalTutorial`) and `TutorialPopup.xaml` (`TutorialPopup`). Both
+can stay in the tree with collapsed content, so they claim input only while a text
+is visible, and then rank above dialogue and loot. The title, step and rendered
+text (with the player's key names) are spoken when the window opens or turns a
+page. The text is one group; the buttons are another. The page icon buttons are named
+Previous page and Next page. Enter clicks the real button. In `ModalTutorial`, the
+game binds Escape to FinishTutorial, so the graph leaves Escape alone; in
+`TutorialPopup`, Escape presses its Close button.
+
+`lua/a11y-notices.lua` reads the `Notifications` banner and `SideTutorials` cards in
+`NotificationWidget` every 250 ms in keyboard mode. It speaks visible rendered text
+when it appears, without interrupting, and forgets it when it disappears, so a
+repeated notification is spoken again. It takes no input. `tests/graph-tutorial.lua`
+covers both against simulated objects; neither has been heard in the game yet.
+
+### Subtitles and overhead text (2026-11-20)
+
+Rule: speak only what a sighted player can see, so the game's own settings decide.
+
+- Dialogue lines are read from the visible TextBodyContainer. With subtitles off the game collapses
+  DialogueContainer and nothing is read; the speaker name is read only when the DisplaySpeaker
+  option fills the speakerName span.
+- `a11y-notices.lua` walks the visible OverheadInfo tree. `InnerDialogSubtitle` (the ambient
+  subtitle, faded by Opacity) is read as rendered, "Speaker: line". Every visible text over a
+  character on screen is read: barks, status messages, damage numbers, the targeting text, and
+  passive rolls once Finished, with Success/Failure from the roll's view model because the game
+  shows the outcome only as an icon. The death saving throw overhead is icons only and not read.
+  Characters off screen are collapsed, and so not read.
+- Each text is spoken once while it shows, without interrupting. A bark repeating the subtitle beside
+  it is said once, and a line the dialogue window shows (`ActiveDialogue.BodyText`) is left to the
+  dialogue reader.

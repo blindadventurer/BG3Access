@@ -706,4 +706,13 @@
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Проверка навыка</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Класс сложности [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Результат броска: [2]</content>
+  <content contentuid="BG3AccessLootItemCount" version="1">[1], количество [2]</content>
+  <content contentuid="BG3AccessLootValue" version="1">Стоимость в золоте: [1]</content>
+  <content contentuid="BG3AccessLootWeight" version="1">Вес: [1] кг</content>
+  <content contentuid="BG3AccessLootEmpty" version="1">Пусто</content>
+  <content contentuid="BG3AccessLootActions" version="1">Действия</content>
+  <content contentuid="BG3AccessTutorialTitle" version="1">Обучение</content>
+  <content contentuid="BG3AccessTutorialActions" version="1">Действия обучения</content>
+  <content contentuid="BG3AccessTutorialPrevious" version="1">Предыдущая страница</content>
+  <content contentuid="BG3AccessTutorialNext" version="1">Следующая страница</content>
 </contentList>

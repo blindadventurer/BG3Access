@@ -706,4 +706,13 @@
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Skill check</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Difficulty class [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Rolled [2]</content>
+  <content contentuid="BG3AccessLootItemCount" version="1">[1], quantity [2]</content>
+  <content contentuid="BG3AccessLootValue" version="1">Value in gold: [1]</content>
+  <content contentuid="BG3AccessLootWeight" version="1">Weight: [1] kg</content>
+  <content contentuid="BG3AccessLootEmpty" version="1">Empty</content>
+  <content contentuid="BG3AccessLootActions" version="1">Actions</content>
+  <content contentuid="BG3AccessTutorialTitle" version="1">Tutorial</content>
+  <content contentuid="BG3AccessTutorialActions" version="1">Tutorial actions</content>
+  <content contentuid="BG3AccessTutorialPrevious" version="1">Previous page</content>
+  <content contentuid="BG3AccessTutorialNext" version="1">Next page</content>
 </contentList>
