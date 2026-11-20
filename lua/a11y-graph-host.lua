@@ -15,6 +15,7 @@ local function lootWidget(name) return _G.LootGraph and _G.LootGraph.WIDGETS[nam
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 local tutorialPresent -- defined with the adapters below
+local journalWidget -- needs read, defined with it below
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
     LogInTxt = "account", CreateAccountTxt = "account",
@@ -79,6 +80,8 @@ local function renderedText(object)
     return _G.TooltipSource.renderedText({ read = read, text = text, visible = visible }, object)
 end
 local function class(object) return tostring(object.Type or "") end
+-- The controller journal shares the ContextName; only the keyboard page is adapted.
+journalWidget = function(widget) return _G.JournalGraph ~= nil and _G.JournalGraph.keyboard(widget, read) end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
@@ -136,6 +139,7 @@ local function current()
         if DIALOGUE[widget.name] then return 3 end
         if CHARACTER[widget.name] then return 4 end
         if lootWidget(widget.name) then return 4 end
+        if journalWidget(widget) then return 4 end
         -- A tutorial can stay in the tree with its content collapsed.
         if tutorialWidget(widget.name) then return tutorialPresent(widget) and 6 or 0 end
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
@@ -154,7 +158,8 @@ local function current()
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
-        local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+        local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)
+            or journalWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
         if hud and widget.name == "WorldContextMenu" then
             local opened = false
             walk(widget.object, function(object)
@@ -196,7 +201,17 @@ local function label(object)
     return #words > 0 and table.concat(words, ", ") or nil
 end
 
-local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter, savesAdapter
+local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter, savesAdapter, journalAdapter
+local function journalAdapterFor()
+    if not journalAdapter then
+        journalAdapter = _G.JournalGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
+            renderedText = renderedText, api = api,
+            translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+            log = function(message) H.log(message) end })
+    end
+    return journalAdapter
+end
 local function savesAdapterFor()
     if not savesAdapter then
         savesAdapter = _G.SaveGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
@@ -217,6 +232,7 @@ tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) e
 local function inspectUncached(widget)
     if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
+    if journalWidget(widget) then return journalAdapterFor().inspect(widget) end
     if lootWidget(widget.name) then
         if not lootAdapter then
             lootAdapter = _G.LootGraph.new({ read = read, text = text,
@@ -696,6 +712,11 @@ function H.perform(context, key, action, direction, large)
         if action == "focus" then return true end
         if action ~= "activate" or binding.enabled == false then return false end
         return lootAdapter ~= nil and lootAdapter.execute(binding.owner, binding.command, binding.parameter)
+    end
+    if binding.journal then
+        local previous = type(direction) == "string" and bindings[direction] or nil
+        return journalAdapterFor().perform(binding, action,
+            previous and (previous.hover or previous.control or previous.container))
     end
     if binding.save or binding.header then
         local previous = type(direction) == "string" and bindings[direction] or nil

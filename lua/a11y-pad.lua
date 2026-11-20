@@ -8878,6 +8878,15 @@ local function readerTick()
         M.lastScreen, M.lastFocus, M.lastSaid, M.lastTip = nil, nil, nil, nil
         M.tipWait, M.modalKey, M.edit, M.altDown = nil, nil, nil, false
         M.showInfo, M.editing = false, false
+        -- The graph reads the keyboard journal, but the book is still kept: the
+        -- world's quest commands answer from it after the journal closes.
+        for i = #ws, 1, -1 do
+            local w = ws[i]
+            if w.visible ~= false and M.JOURNAL_WIDGETS[str(w.name)] then
+                soft(function() M.journalRefresh(w.node, false) end)
+                break
+            end
+        end
         return
     end
     drain()

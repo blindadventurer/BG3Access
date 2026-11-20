@@ -812,6 +812,66 @@ loading, overwriting and naming a save in the running game still need a live
 test; the controller screens (`LoadGame_c`, `SaveGame_c`) remain with the legacy
 gamepad reader.
 
+## Quest journal
+
+`lua/a11y-graph-journal.lua` adapts the keyboard `JournalQuests.xaml` (`x:Name`
+`JournalQuest`, ContextName `JournalQuests`, `ls:DCJournalQuests`). The controller
+page `JournalQuests_c` shares the ContextName, so the host matches the keyboard
+widget by its `Name` as well; the controller page stays with the gamepad reader.
+The XAML and `JournalTemplates.xaml` were extracted on 2026-11-20 into the ignored
+`build/native/ui-reference`.
+
+Stops, in Tab order:
+
+| Stop | Entries |
+| --- | --- |
+| tabs | The journal header's Map, Quests, Inspiration, Dialogue and Tutorials buttons (`CustomEvent ToggleJournal*`). Quests is selected; its Command is null, so it is not activatable. The other pages are not graph screens yet. |
+| quests | The quest tree. Each category (`QuestCategory.Description`) is a header and a zone; quests are its children and a quest with `SubQuestViews` is a header of its own. |
+| objectives | The right panel as drawn for the selected item: its title, the `ObjectivesLabel` caption (or "Quest Completed!"), each objective with Complete when `IsCompleted`, and each step. |
+| actions | Hide Completed (checkbox, Current filter only), Show on Map (only when the quest has map markers) and Close (`CloseWidget`), which Escape presses. |
+
+The TreeView virtualizes with pixel scrolling, so the tree's order and expansion come
+from the view models (`CurrentPlayer.JournalItemContainers` → `QuestViews` →
+`SubQuestViews`, `IsExpanded`; shape recorded in `ref/bg3` `Game/Journal.lua`). The
+item style's filters are mirrored: the Archived list shows only disabled items, and
+Hide Completed removes disabled quests and categories with no quest in progress.
+A quest reads its title (`Item.Title`), Complete when `Item.IsDisabled`, and updated
+when `HasPlayerSeenLastUpdate` is false. Space reads any quest's objectives and steps
+from its view model, selected or not.
+
+The arrows move only the reader's cursor: the row under it is scrolled into view
+(`Ext.Graph.ScrollItemIntoView`, now accepting any `ItemsControl`) and the game's
+selection, keyboard focus and sounds stay as they were. An unrealized row is brought
+into view through its nearest realized owner: the tree for a category, the parent's
+`TreeViewItem` for a quest. Enter on a quest, header or not, clicks its row: the
+`MouseLeftButtonDown` raised on the template's root `Grid` plays the template's
+`UI_Shared_Select`, then reaches the `TreeViewItem`, which selects itself; its
+`IsSelected` binding runs `QuestsTreeViewSelectionChanged` and refills the right panel.
+If the row is still not selected afterwards, the host sets `IsSelected` on the
+`TreeViewItem` container directly (as for `ListBoxItem`), without the sound. The quest
+shown in the panel reads selected. Right on a collapsed header and Left on an expanded
+one, and Enter on a category, press its own arrow (`QuestCategoryExpander` or
+`Expander`, TwoWay with `IsExpanded`, whose Click also runs `ToggleJournalExpander`).
+Ctrl+Up/Down jump between categories.
+
+Sounds, from `JournalTemplates.xaml` and `JournalQuests.xaml`: the arrows are plain
+`ToggleButton`s with no sound, as with the mouse; Close (`UI_HUD_Panel_Close`), Hide
+Completed (`UI_HUD_Journal_HideCompleted`), Show on Map (`UI_Shared_Accept`) carry a `SoundID`, which
+`Activate` plays; the page buttons go through the same `Activate` path (their style is
+in the Core library, not extracted); the widget plays its own open and close sounds. The tree rows have no hover sound.
+
+The navigator's tree groups now nest: it keeps a stack of open groups and closes
+them until the entry's `parent`, so a sub-quest sits in its quest's group inside the
+category's group.
+
+The legacy gamepad reader still files the open journal into its quest book once a
+second while the graph owns the screen, so the world's quest commands keep the
+objectives after the journal closes.
+
+`tests/graph-journal.lua` covers the adapter and navigation against simulated objects.
+Whether the bubbled row click selects in Noesis, realization through a
+`TreeViewItem` owner, and the select sound in the running game still need a live test.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from

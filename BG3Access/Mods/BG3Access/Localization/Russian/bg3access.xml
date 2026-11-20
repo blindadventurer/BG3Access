@@ -726,4 +726,8 @@
   <content contentuid="BG3AccessSaveUnnamed" version="1">Сохранение без названия</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">Сохранений нет</content>
   <content contentuid="BG3AccessSaveList" version="1">Сохранения</content>
+  <content contentuid="BG3AccessJournalUpdated" version="1">обновлено</content>
+  <content contentuid="BG3AccessJournalEmpty" version="1">Заданий нет</content>
+  <content contentuid="BG3AccessJournalCategory" version="1">Раздел</content>
+  <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
 </contentList>

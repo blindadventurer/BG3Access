@@ -24,11 +24,14 @@ function M.new(host, K, T)
         local snapshot = n.snapshot
         if not snapshot then return nil end
         local b = K.newBuilder(n.state)
-        local stop, region, group
+        local stop, region, groups = nil, nil, {}
         for _, entry in ipairs(snapshot.entries) do
-            -- Tree groups: an expandable header, then its children (entry.parent).
-            -- The screen reports the expanded state; collapsed headers list no children.
-            if group and entry.parent ~= group then b:endGroup(); group = nil end
+            -- Tree groups: an expandable header, then its children (entry.parent), which
+            -- can be headers of their own. The screen reports the expanded state;
+            -- collapsed headers list no children. Close groups until the entry's parent.
+            while #groups > 0 and groups[#groups] ~= entry.parent do
+                b:endGroup(); groups[#groups] = nil
+            end
             if stop ~= entry.stop then stop, region = entry.stop, nil; b:beginStop(stop) end
             -- Regions are zones inside one stop: arrows run through them, Ctrl+Up/Down jumps.
             if region ~= entry.region then region = entry.region; b:setRegion(region) end
@@ -46,12 +49,12 @@ function M.new(host, K, T)
                 onTooltip = function() openTooltip(entry.key) end }
             if entry.expandable then
                 b:beginGroup(entry.key, vtable, entry.expanded == true)
-                group = entry.key
+                groups[#groups + 1] = entry.key
             else
                 b:add(entry.key, vtable)
             end
         end
-        if group then b:endGroup() end
+        for _ = 1, #groups do b:endGroup() end
         return b:build()
     end
 
