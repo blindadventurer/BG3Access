@@ -728,6 +728,12 @@
   <content contentuid="BG3AccessSaveList" version="1">Saves</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">updated</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">No quests</content>
+  <content contentuid="BG3AccessInventoryNew" version="1">new</content>
+  <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessInventoryWeight" version="1">Weight: [1] of [2]</content>
+  <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessInventoryPageUnsupported" version="1">This page cannot be used from the keyboard yet</content>
+  <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Category</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
 </contentList>

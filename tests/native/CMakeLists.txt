@@ -54,6 +54,8 @@ add_test(NAME graph-saves COMMAND lua-check "${ROOT}/tests/graph-saves.lua" "${R
 set_tests_properties(graph-saves PROPERTIES TIMEOUT 15)
 add_test(NAME graph-journal COMMAND lua-check "${ROOT}/tests/graph-journal.lua" "${ROOT}")
 set_tests_properties(graph-journal PROPERTIES TIMEOUT 15)
+add_test(NAME graph-inventory COMMAND lua-check "${ROOT}/tests/graph-inventory.lua" "${ROOT}")
+set_tests_properties(graph-inventory PROPERTIES TIMEOUT 15)
 
 add_test(NAME tooltips COMMAND lua-check "${ROOT}/tests/tooltips.lua" "${ROOT}")
 set_tests_properties(tooltips PROPERTIES TIMEOUT 15)

@@ -16,6 +16,7 @@ local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 local tutorialPresent -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
+local inventoryWidget -- needs read, defined with it below
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
     LogInTxt = "account", CreateAccountTxt = "account",
@@ -82,6 +83,8 @@ end
 local function class(object) return tostring(object.Type or "") end
 -- The controller journal shares the ContextName; only the keyboard page is adapted.
 journalWidget = function(widget) return _G.JournalGraph ~= nil and _G.JournalGraph.keyboard(widget, read) end
+-- The character panel (ContextName Alchemy) is matched by its keyboard x:Name too.
+inventoryWidget = function(widget) return _G.InventoryGraph ~= nil and _G.InventoryGraph.keyboard(widget, read) end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
@@ -140,6 +143,7 @@ local function current()
         if CHARACTER[widget.name] then return 4 end
         if lootWidget(widget.name) then return 4 end
         if journalWidget(widget) then return 4 end
+        if inventoryWidget(widget) then return 4 end
         -- A tutorial can stay in the tree with its content collapsed.
         if tutorialWidget(widget.name) then return tutorialPresent(widget) and 6 or 0 end
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
@@ -159,7 +163,7 @@ local function current()
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
         local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)
-            or journalWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+            or journalWidget(candidate) or inventoryWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
         if hud and widget.name == "WorldContextMenu" then
             local opened = false
             walk(widget.object, function(object)
@@ -202,6 +206,17 @@ local function label(object)
 end
 
 local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter, savesAdapter, journalAdapter
+local inventoryAdapter
+local function inventoryAdapterFor()
+    if not inventoryAdapter then
+        inventoryAdapter = _G.InventoryGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
+            renderedText = renderedText, api = api, time = function() return H.time() end,
+            translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+            log = function(message) H.log(message) end })
+    end
+    return inventoryAdapter
+end
 local function journalAdapterFor()
     if not journalAdapter then
         journalAdapter = _G.JournalGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
@@ -233,6 +248,7 @@ local function inspectUncached(widget)
     if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
     if journalWidget(widget) then return journalAdapterFor().inspect(widget) end
+    if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
     if lootWidget(widget.name) then
         if not lootAdapter then
             lootAdapter = _G.LootGraph.new({ read = read, text = text,
@@ -604,6 +620,8 @@ function H.tooltip(context, key, target)
     local binding = bindings[key]
     if not binding then return nil end
     if binding.noTooltip then return nil end
+    -- Adapters that cannot afford a per-row search on every scan find the tooltip owner here.
+    if binding.findTooltip and not binding.tooltipControl then binding.tooltipControl = binding.findTooltip() end
     local title
     for _, entry in ipairs(snapshot.entries) do if entry.key == key then title = entry.label; break end end
     if not title then return nil end
@@ -698,6 +716,11 @@ function H.perform(context, key, action, direction, large)
     if not snapshot or snapshot.context ~= context then return false end
     local binding = bindings[key]
     if not binding then return false end
+    if binding.inventory and not binding.passive then
+        local previous = type(direction) == "string" and bindings[direction] or nil
+        return inventoryAdapterFor().perform(binding, action,
+            previous and (previous.hover or previous.control or previous.container), key)
+    end
     if binding.passive then
         if action ~= "focus" then return false end
         local previous = direction and bindings[direction]

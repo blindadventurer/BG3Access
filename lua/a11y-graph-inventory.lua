@@ -1,0 +1,448 @@
+-- Keyboard character panel, inventory page, from the installed Game.pak (extracted 2026-11-20):
+--   CharacterPanel.xaml  x:Name CharacterPanel, ContextName Alchemy, ls:DCAlchemy.
+--     InventoryToggleButton, SpellbookToggleButton, AlchemyToggleButton, IllithidToggleButton
+--                         the page tabs (LSRadioButton, CustomEvent Toggle*); the checked one is
+--                         disabled by its style. Only the inventory page (CharacterSheetPage) is
+--                         adapted; the other pages offer their tabs and Close.
+--     NameStack, XPBar    the selected character's name and "Level N" (rendered).
+--     CloseButton         CloseRequestCommand, BoundEvent UICancel.
+--     InventoryLockToggle (DataTemplates_k InventoryLock) ToggleInventoryLockCommand.
+--     PopoutFilters       PopOutInventoryTemplate: shown while Equipment.ShowAvailableEquipment.
+--   CharacterSheetTemplates_k.xaml
+--     CharacterEquipmentTemplate  one LSButton per slot, DataContext the slot VM (SlotType,
+--                         Item, IsEnabled). Click: ShowAvailableEquipmentDelayedCommand(slot),
+--                         which opens the available-equipment popup; double click:
+--                         UnequipItemCommand(slot); its root Grid has a ContextMenuFillBehavior
+--                         (Context Equipment).
+--     CharacterInventoryTemplate  ListBox InventoryHolder over the filtered slots
+--                         (VMInventorySlot: Index, Object = ls.VMItem). The item container style
+--                         runs UseGameObject(Object) on double click and carries the item
+--                         ContextMenuFillBehavior (Context Inventory). The panel is an LSGrid,
+--                         not virtualized.
+--     PopOutInventoryTemplate  ListBox PopOutInventoryHolder; each item is an LSButton running
+--                         UseGameObject(Object) on a single click (equips it); the popup's
+--                         SmallCloseButton runs HideAvailableEquipmentCommand.
+--   CharacterSheetTemplates.xaml  WeightBarTemplate currentWeightText / maxWeightText;
+--                         SelectedEquipmentSlotTextBlockStyle names the slots.
+-- Backspace is the graph's right click: it raises ContextMenuOpening on the item's cell
+-- (Ext.Graph.OpenContextMenu), as Noesis does on a right button up, and the open ContextMenu
+-- becomes the screen until it closes. Its entries are MenuItems whose Header is a view model
+-- (Header text, IsTitle, IsEnabled; ref/bg3 Game/ContextMenu.lua, verified there 2026-09-24).
+local M = {}
+M.WIDGETS = { Alchemy = true }
+M.NAME = "CharacterPanel"
+
+local PAGES = {
+    { name = "InventoryToggleButton", handle = "h091222a8ga54fg4ac6g862dg4b260b2c37f0", panel = "CharacterSheetPage" },
+    { name = "SpellbookToggleButton", handle = "h15329947gc691g4323gac0fge3fbcecb92d9", panel = "SpellBookPanel" },
+    { name = "AlchemyToggleButton", handle = "h5fd98be2gf77dg4dedg9fbeg312c770c4aea", panel = "AlchemyPanel" },
+    { name = "IllithidToggleButton", handle = "h2d773583g5f0dg4737g93d5g324f4bcfe2ac", panel = "IllithidPanel" },
+}
+local PAGE, PANEL = {}, {}
+for i, page in ipairs(PAGES) do PAGE[page.name] = i; PANEL[page.panel] = i end
+local SLOTS = {
+    Helmet = "h58b71a66g5678g4147g937cg48c99e07c2d5", Breast = "h68f694c7g0fb3g4834gaac5gf97f2b38c8a7",
+    Cloak = "h964f4414g7c0bg4715g831eg39bf21ce2745", MeleeMainHand = "h0e518959g37d5g4e35gbf7egc6afda67a039",
+    MeleeOffHand = "h7cdae3b4g06abg4a48g8823ge88f2a4780f4", RangedMainHand = "hc329f807gcc38g44ecgb42eg48c2cb68decf",
+    RangedOffHand = "hfa1f065fgade6g4c9bg994dgb9878543c145", Ring = "hc30ca60cgaa5cg40c5gad5dgd3f1d5857138",
+    Underwear = "h0f579c48g7258g4366g96e7g01c5b072eacc", Boots = "h7391420agc641g4cc8gae1bgb575af1ddf56",
+    Gloves = "h9f02bd2dg175fg4d2eg9c98gc24da803a7da", Amulet = "hcfa38834g8bc7g4cfbg9ceag7fcea042f28f",
+    Ring2 = "h46199a04ga3a5g4e27g8d33g96a06b50041c", Wings = "h0aa05fd8gb25fg4ef7g8b8dga1aae9ff63dc",
+    Horns = "ha8c9326bg7634g4eb0gb4d0gef8807e3f0a9", Overhead = "hd3cef5d2g4c6bg47f5g8b25g8500cb389599",
+    MusicalInstrument = "hd29bbe68g0a7fg4861g8e94gf6e9ee63804d", VanityBody = "hfe9b6acfg7155g4caagaeecgb22782fb7b82",
+    VanityBoots = "h86ab2cacgaccbg4c70g9ceag21a59ecab424",
+    -- The light source slot's SlotType reads Max (verified 2026-11-20); the style names MAX Light Source.
+    Max = "haedaccc7gffa0g4a2fg99bcg6703ffbb8ad7", LightSource = "haedaccc7gffa0g4a2fg99bcg6703ffbb8ad7",
+}
+-- The panel's reading order: left column top-down, right column, then the weapons. The
+-- visual tree lists the right column first (DockPanel declaration order).
+local SLOT_ORDER = {}
+for i, slot in ipairs({ "Helmet", "Cloak", "Breast", "Gloves", "Boots", "Max", "LightSource", "VanityBody",
+    "VanityBoots", "Underwear", "Amulet", "Ring", "Ring2", "MusicalInstrument", "MeleeMainHand", "MeleeOffHand",
+    "RangedMainHand", "RangedOffHand" }) do SLOT_ORDER[slot] = i end
+local INVENTORY = "h283ce3cbg6733g4d4fgb15ag88eaac9d99fa"
+local EQUIPMENT = "h091222a8ga54fg4ac6g862dg4b260b2c37f0"
+local PARTY_GOLD = "ha6564037g4678g44cdga274gadc09cbef56f"
+local LOCK = "h1cc952dag4592g47e8gb4e7g2e3790f409e7"
+local CLOSE = "h6fefa28bg2149g4cacga071gd95b236b2d0b"
+local EMPTY = "h823595e6g550fg4614gb1ddgdcd323bb4c69"
+local MENU_WAIT = 1000 -- ms a requested context menu may take to open
+
+function M.keyboard(widget, read)
+    return M.WIDGETS[widget.name] == true and read(widget.object, "Name") == M.NAME
+end
+
+function M.new(host)
+    local read, text, walk, class = host.read, host.text, host.walk, host.class
+    local S = {}
+    local menuRequest -- { key, deadline }: the entry whose context menu Backspace asked for
+    local function id(object) return tostring(object) end
+    local function now() return host.time and host.time() or 0 end
+    local function enum(value)
+        if value == nil then return nil end
+        return tostring(value):match("([%w_]+)$")
+    end
+    local function number(value)
+        value = tonumber(value)
+        if not value then return nil end
+        if value == math.floor(value) then return string.format("%d", value) end
+        return string.format("%.1f", value)
+    end
+    local function find(root, test, cap)
+        local found
+        -- A row past the scan cap is simply not found.
+        pcall(walk, root, function(object)
+            if found then return true end
+            if test(object) then found = object; return true end
+        end, cap or 400, 32)
+        return found
+    end
+    local function itemName(item)
+        return item and text(read(item, "Name")) or host.translate("Item", "item")
+    end
+    local function itemLabel(item)
+        local name = itemName(item)
+        local count = tonumber(read(item, "Count")) or 1
+        return count > 1 and host.format("LootItemCount", "%s, quantity %s", name, count) or name
+    end
+    local function itemStates(item)
+        local states = {}
+        if read(item, "IsNew") == true then states[#states + 1] = host.translate("InventoryNew", "new") end
+        if read(item, "IsStolen") == true then states[#states + 1] = host.translate("Stolen", "stolen") end
+        return #states > 0 and table.concat(states, ", ") or nil
+    end
+    local function itemDetails(item)
+        local details = {}
+        local description = text(read(item, "Description"))
+        if description and not description:find("%[%d+%]") then details[#details + 1] = description end
+        local gold = number(read(item, "Gold"))
+        if gold then details[#details + 1] = host.format("LootValue", "Value in gold: %s", gold) end
+        local stats = read(item, "Stats")
+        local weight = stats and read(stats, "Weight")
+        weight = weight and number(read(weight, "Value"))
+        if weight then details[#details + 1] = host.format("LootWeight", "Weight: %s kg", weight) end
+        return #details > 0 and table.concat(details, ". ") or nil
+    end
+    -- The element carrying an open ContextMenu inside owner (the owner included).
+    local function openMenu(owner)
+        local menu
+        find(owner, function(object)
+            local candidate = read(object, "ContextMenu")
+            if candidate and read(candidate, "IsOpen") == true then menu = candidate; return true end
+        end, 600)
+        return menu
+    end
+    local function tooltipFinder(owner)
+        return function() return find(owner, function(object) return read(object, "ToolTip") ~= nil end, 600) end
+    end
+
+    -- The open context menu as its own screen: a title per IsTitle entry, the entries, Close.
+    local function menuSnapshot(widget, menu, title, ownerKey)
+        -- Every menu is new: it opens on its first entry, not where the last menu was left.
+        local snapshot = { key = "InventoryMenu", title = title, entries = {}, stopTitles = {}, resetFocus = true,
+            context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) }
+        local bindings = {}
+        local items = {}
+        walk(menu, function(object)
+            if class(object):find("MenuItem", 1, true) then items[#items + 1] = object; return true end
+        end, 4000, 48)
+        local seen, section = {}, nil
+        for i, item in ipairs(items) do
+            local header = read(item, "Header")
+            local label = header and text(read(header, "Header")) or host.label(item)
+            if label and not seen[label] then
+                seen[label] = true
+                local heading = header and read(header, "IsTitle") == true
+                -- An indented entry belongs to the title above it ("Give to" > a companion).
+                if heading then section = label
+                elseif section and header and read(header, "IsIndented") == true then
+                    label = host.format("InventoryMenuSubItem", "%s: %s", section, label)
+                else section = nil end
+                local enabled = read(item, "IsEnabled") ~= false and not (header and read(header, "IsEnabled") == false)
+                local key = "menu/" .. i
+                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, stop = "menu",
+                    role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
+                    activate = not heading }
+                bindings[key] = heading and { inventory = true, passive = true, control = item }
+                    or { inventory = true, menuItem = item, enabled = enabled }
+                snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
+            end
+        end
+        if #snapshot.entries == 0 then return nil end
+        snapshot.entries[#snapshot.entries + 1] = { key = "menu/close", label = text(CLOSE) or "Close",
+            stop = "menu", role = "Button", speechRole = false, enabled = true, activate = true }
+        bindings["menu/close"] = { inventory = true, menuClose = menu }
+        snapshot.back = "menu/close"
+        snapshot.initialKey = snapshot.initialKey or snapshot.entries[1].key
+        return snapshot, bindings
+    end
+
+    function S.inspect(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local player = model and read(model, "CurrentPlayer")
+        local character = player and read(player, "SelectedCharacter")
+        if not character then return nil, "character panel model unavailable" end
+
+        local tabs, page, buttons, texts = {}, nil, {}, {}
+        local inventory, popup = { containers = {} }, { containers = {} }
+        local slots = {}
+        local owner = {} -- id(object) -> "inventory" / "popup" / "xp"
+        walk(root, function(object, _, parent)
+            local name, kind = read(object, "Name"), class(object)
+            local area = parent and owner[id(parent)]
+            if area then owner[id(object)] = area end
+            if PANEL[name] then
+                page = page or PANEL[name]
+                if name ~= "CharacterSheetPage" then return true end
+            end
+            if name == "CharacterInfoPanel" or name == "CSPaperdoll" then return true end
+            if PAGE[name] then tabs[PAGE[name]] = object; return true end
+            if name == "CloseButton" or name == "InventoryLockToggle" then buttons[name] = object; return true end
+            if name == "NameStack" or name == "currentWeightText" or name == "maxWeightText" then
+                texts[name] = host.label(object); return true
+            end
+            if name == "XPBar" then owner[id(object)] = "xp"; return end
+            if area == "xp" then
+                if not texts.level and kind:find("TextBlock", 1, true) then texts.level = host.renderedText(object) end
+                return true
+            end
+            if name == "InventoryHolder" then inventory.list = object; owner[id(object)] = "inventory"; return end
+            if name == "EquipmentInvHolder" then popup.root = object; owner[id(object)] = "popup"; return end
+            if area == "popup" then
+                if name == "PopOutInventoryHolder" then popup.list = object; return end
+                if name == "EquipmentFilterHeader" then popup.title = host.renderedText(object); return true end
+            end
+            if (area == "inventory" or area == "popup") and kind:find("ListBoxItem", 1, true) then
+                local slot = read(object, "DataContext")
+                local target = area == "inventory" and inventory or popup
+                if slot then target.containers[#target.containers + 1] = { container = object, slot = slot } end
+                return true
+            end
+            if area == "popup" and not popup.close and kind:find("Button", 1, true) then popup.close = object; return true end
+            if kind:find("LSButton", 1, true) then
+                local slot = read(object, "DataContext")
+                if slot and read(slot, "SlotType") ~= nil then
+                    slots[#slots + 1] = { button = object, slot = slot }
+                    return true
+                end
+            end
+        end, 20000, 96)
+
+        local name = texts.NameStack or text(read(character, "Name")) or text(INVENTORY) or "Inventory"
+        local context = table.concat({ widget.name, id(root), id(model), id(character), tostring(page) }, ":")
+
+        -- A context menu Backspace asked for owns the screen while it is open.
+        local entriesByKey = {}
+        local function menuFor(key, ownerObject, title)
+            if not menuRequest or menuRequest.key ~= key then return nil end
+            local menu = openMenu(ownerObject)
+            if menu then
+                menuRequest.opened = true
+                return menuSnapshot(widget, menu, title, key)
+            end
+            if menuRequest.opened or now() > menuRequest.deadline then menuRequest = nil end
+        end
+
+        local snapshot = { key = "Inventory", title = name, entries = {}, context = context,
+            stopTitles = { equipment = text(EQUIPMENT), items = text(INVENTORY), actions = nil } }
+        local bindings, used = {}, {}
+        local function add(row, binding)
+            row.role = row.role or "Button"
+            row.speechRole = row.speechRole or false
+            if row.enabled == nil then row.enabled = true end
+            if used[row.key] then
+                local n = 2
+                while used[row.key .. "/" .. n] do n = n + 1 end
+                row.key = row.key .. "/" .. n
+            end
+            used[row.key] = true
+            binding.inventory = true
+            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            entriesByKey[row.key] = row
+            return row.key
+        end
+
+        for i, tab in ipairs(PAGES) do
+            local control = tabs[i]
+            if control then
+                local current = page == i or read(control, "IsChecked") == true
+                add({ key = "tab/" .. tab.name, label = text(tab.handle) or host.label(control) or tab.name,
+                    stop = "tabs", selected = current or nil, activate = not current }, { control = control })
+            end
+        end
+
+        -- The grid generates its cells a frame after the panel opens: wait, so the first item
+        -- gets the initial focus (otherwise the screen opens on an equipment slot).
+        if page == 1 and inventory.list and #inventory.containers == 0 and read(inventory.list, "HasItems") == true then
+            return nil, "character panel opening"
+        end
+        if page == 1 then
+            -- The available-equipment popup sits over the page; Escape closes it.
+            if popup.root and (popup.list or popup.close) then
+                local available = { key = "InventoryAvailable", title = popup.title or name, entries = {},
+                    context = context .. ":available:" .. id(popup.root), stopTitles = {} }
+                local availableBindings = {}
+                for i, row in ipairs(popup.containers) do
+                    local item = read(row.slot, "Object")
+                    if item then
+                        local button = find(row.container, function(object)
+                            return class(object):find("Button", 1, true) ~= nil
+                        end)
+                        local key = "available/" .. tostring(read(item, "EntityUUID") or i)
+                        local menu, menuBindings = menuFor(key, row.container, itemName(item))
+                        if menu then return menu, menuBindings end
+                        available.entries[#available.entries + 1] = { key = key, label = itemLabel(item),
+                            stop = "available", role = "Button", speechRole = false, enabled = button ~= nil,
+                            reason = itemStates(item), activate = true, secondary = true }
+                        availableBindings[key] = { inventory = true, control = button, container = row.container,
+                            list = popup.list, model = row.slot, description = itemDetails(item),
+                            findTooltip = tooltipFinder(row.container) }
+                        available.initialKey = available.initialKey or key
+                    end
+                end
+                if #available.entries == 0 then
+                    available.entries[1] = { key = "available/empty", label = text(EMPTY) or "Empty",
+                        stop = "available", role = "Text", speechRole = false, enabled = true }
+                    availableBindings["available/empty"] = { inventory = true, passive = true, control = popup.root }
+                end
+                if popup.close then
+                    available.entries[#available.entries + 1] = { key = "available/close", label = text(CLOSE) or "Close",
+                        stop = "available", role = "Button", speechRole = false, enabled = true, activate = true }
+                    availableBindings["available/close"] = { inventory = true, control = popup.close }
+                    available.back = "available/close"
+                end
+                available.initialKey = available.initialKey or available.entries[1].key
+                return available, availableBindings
+            end
+
+            -- Summary: what the panel shows around the paperdoll.
+            local summary = {}
+            if texts.level then summary[#summary + 1] = texts.level end
+            local gold = number(read(player, "PartyGold"))
+            if gold then summary[#summary + 1] = host.format("InventoryGold", "%s: %s", text(PARTY_GOLD) or "Party Gold", gold) end
+            if texts.currentWeightText and texts.maxWeightText then
+                summary[#summary + 1] = host.format("InventoryWeight", "Weight: %s of %s",
+                    texts.currentWeightText, texts.maxWeightText)
+            end
+            for i, line in ipairs(summary) do
+                add({ key = "summary/" .. i, label = line, stop = "summary", role = "Text" },
+                    { passive = true, control = root })
+            end
+
+            for _, row in ipairs(slots) do row.slotType = enum(read(row.slot, "SlotType")) or "?" end
+            for i, row in ipairs(slots) do row.order = (SLOT_ORDER[row.slotType] or 100) * 1000 + i end
+            table.sort(slots, function(a, b) return a.order < b.order end)
+            for _, row in ipairs(slots) do
+                local slotType = row.slotType
+                local item = read(row.slot, "Item")
+                local slotName = text(SLOTS[slotType]) or slotType
+                local label = item and host.format("InventorySlotItem", "%s: %s", slotName, itemLabel(item))
+                    or host.format("InventorySlotItem", "%s: %s", slotName, text(EMPTY) or "Empty")
+                local key = "slot/" .. slotType
+                local menu, menuBindings
+                if item then menu, menuBindings = menuFor(key, row.button, itemName(item)) end
+                if menu then return menu, menuBindings end
+                add({ key = key, label = label, stop = "equipment", reason = item and itemStates(item) or nil,
+                    enabled = read(row.button, "IsEnabled") ~= false and read(row.slot, "IsEnabled") ~= false,
+                    activate = true, secondary = item ~= nil },
+                    { control = row.button, slot = true, description = item and itemDetails(item) or nil,
+                      findTooltip = item and tooltipFinder(row.button) or nil })
+            end
+
+            local items = 0
+            for i, row in ipairs(inventory.containers) do
+                local item = read(row.slot, "Object")
+                if item then
+                    items = items + 1
+                    local key = "item/" .. tostring(read(item, "EntityUUID") or read(row.slot, "Index") or i)
+                    local menu, menuBindings = menuFor(key, row.container, itemName(item))
+                    if menu then return menu, menuBindings end
+                    key = add({ key = key, label = itemLabel(item), stop = "items", reason = itemStates(item),
+                        activate = true, secondary = true },
+                        { item = item, owner = model, container = row.container, list = inventory.list,
+                          model = row.slot, description = itemDetails(item),
+                          findTooltip = tooltipFinder(row.container) })
+                    snapshot.initialKey = snapshot.initialKey or key
+                end
+            end
+            if items == 0 then
+                add({ key = "items/empty", label = text(EMPTY) or "Empty", stop = "items", role = "Text" },
+                    { passive = true, control = inventory.list or root })
+            end
+            if buttons.InventoryLockToggle then
+                local lock = buttons.InventoryLockToggle
+                add({ key = "button/lock", label = text(LOCK) or host.label(lock) or "Lock inventory", stop = "actions",
+                    role = "TickBox", speechRole = true, value = read(lock, "IsChecked") == true, activate = true,
+                    enabled = read(lock, "IsEnabled") ~= false }, { control = lock })
+            end
+        elseif page then
+            add({ key = "page/unsupported", label = host.translate("InventoryPageUnsupported",
+                "This page cannot be used from the keyboard yet"), stop = "page", role = "Text" },
+                { passive = true, control = root })
+        end
+        if buttons.CloseButton then
+            snapshot.back = add({ key = "button/close", label = text(CLOSE) or "Close", stop = "actions",
+                activate = true }, { control = buttons.CloseButton })
+        end
+        if #snapshot.entries == 0 then return nil, "character panel opening" end
+        snapshot.initialKey = snapshot.initialKey or (slots[1] and "slot/" .. (enum(read(slots[1].slot, "SlotType")) or "?"))
+            or snapshot.entries[1].key
+        if not entriesByKey[snapshot.initialKey] then snapshot.initialKey = snapshot.entries[1].key end
+        return snapshot, bindings
+    end
+
+    -- Arrows only scroll the row into view; Enter does what the game's click does (a double
+    -- click for an inventory item, UseGameObject); Backspace raises the right click's
+    -- ContextMenuOpening on the row's cell and opens the menu Noesis names, if the game did not.
+    function S.perform(binding, action, previous, key)
+        local api = host.api()
+        if binding.menuClose then
+            if action == "focus" then return true end
+            return api.SetControlValue(binding.menuClose, "IsOpen", false)
+        end
+        if binding.menuItem then
+            if action == "focus" then
+                api.FocusControl(binding.menuItem, nil, binding.menuItem, previous)
+                return true
+            end
+            if action ~= "activate" or binding.enabled == false then return false end
+            local item = binding.menuItem
+            if class(item):find("Button", 1, true) then return api.Activate(item) end
+            return api.ClickControl(item)
+        end
+        if action == "focus" then
+            if binding.list and binding.model then api.ScrollItemIntoView(binding.list, binding.model) end
+            return true
+        end
+        if action == "secondary" then
+            local source = binding.container or binding.control
+            if not source or not api.OpenContextMenu then return false end
+            -- The cell under the pointer: the deepest element with a ContextMenu, else the row.
+            local cell = find(source, function(object) return read(object, "ContextMenu") ~= nil end, 600) or source
+            local handled, target = api.OpenContextMenu(cell)
+            if host.log then host.log("context menu opening handled=" .. tostring(handled) .. " target=" .. tostring(target)) end
+            if not handled then
+                local menu = target and read(target, "ContextMenu")
+                if not menu then return false end
+                if not api.SetControlValue(menu, "PlacementTarget", target) then return false end
+                if not api.SetControlValue(menu, "IsOpen", true) then return false end
+            end
+            menuRequest = { key = key, deadline = now() + MENU_WAIT }
+            return true
+        end
+        if action ~= "activate" then return false end
+        if binding.item then
+            local command = read(binding.owner, "UseGameObject")
+            if not command then return false end
+            local ok, can = pcall(function() return command:CanExecute(binding.item) end)
+            if ok and can == false then return false end
+            return (pcall(function() command:Execute(binding.item) end))
+        end
+        local control = binding.control
+        if not control or read(control, "IsEnabled") == false then return false end
+        return api.Activate(control)
+    end
+    return S
+end
+return M

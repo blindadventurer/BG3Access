@@ -872,6 +872,45 @@ objectives after the journal closes.
 Whether the bubbled row click selects in Noesis, realization through a
 `TreeViewItem` owner, and the select sound in the running game still need a live test.
 
+## Character panel inventory
+
+`lua/a11y-graph-inventory.lua` adapts the keyboard `CharacterPanel.xaml` (`x:Name`
+`CharacterPanel`, ContextName `Alchemy`, `ls:DCAlchemy`); the controller `CharacterPanel_c`
+stays with the gamepad reader. The XAML and `CharacterSheetTemplates_k.xaml`,
+`CharacterSheetTemplates.xaml` and `DataTemplates*.xaml` were extracted on 2026-11-20 into the
+ignored `build/native/ui-reference`.
+
+| Stop | Entries |
+| --- | --- |
+| tabs | Equipment, Spellbook, Alchemy and Illithid Powers (`CustomEvent Toggle*`), under the game's tooltip names. Only the inventory page is adapted; another page shows its tabs, a "not available yet" line and Close. |
+| summary | The rendered `Level N`, party gold (`CurrentPlayer.PartyGold`) and the weight bar's rendered `currentWeightText` / `maxWeightText`. |
+| equipment | One entry per slot button (DataContext the slot VM: `SlotType`, `Item`, `IsEnabled`), named by `SelectedEquipmentSlotTextBlockStyle`, with the worn item or Empty. Enter presses the slot (`ShowAvailableEquipmentDelayedCommand`). |
+| items | The realized `InventoryHolder` rows (the `LSGrid` panel does not virtualize), so the game's filter and sort apply. Name, quantity, new, stolen. Enter runs `UseGameObject(item)`, the double click. |
+| actions | Lock Inventory (checkbox) and Close, which Escape presses. |
+
+While the available-equipment popup (`EquipmentInvHolder`) is shown it is the screen: its
+header, the `PopOutInventoryHolder` items (Enter presses the item's button, which equips it)
+and Close (`HideAvailableEquipmentCommand`). Space reads an item's native tooltip, found on
+demand (`findTooltip`), else its description, value and weight. Arrows only scroll a row into
+view. Party members switch with the game's own `[`, `]` and F1-F4, which the graph leaves alone.
+
+**Backspace is the graph's right click.** An entry with `secondary = true` owns Backspace and
+the navigator performs the `secondary` action. On an item or a worn slot it calls the new
+`Ext.Graph.OpenContextMenu(element)`: it raises `ContextMenuOpening` with
+`ContextMenuEventArgs` on the cell (the deepest element carrying a `ContextMenu`), as Noesis'
+`Mouse::OpenContextMenu` does on a right button up, so Larian's `ContextMenuFillBehavior`
+(FillCommand `ContextActionMenuFill`) sees the same event. It returns `handled` and the
+`targetElement`; when the game did not handle it, the adapter opens that element's
+`ContextMenu` (`PlacementTarget`, `IsOpen`). No OS mouse input is used. The open menu then
+becomes the screen: `MenuItem` entries read from their Header view model (`Header`, `IsTitle`,
+`IsEnabled`), Enter raises a click on the entry (`ClickControl`), and Close or Escape sets
+`IsOpen` false. A requested menu that does not open within a second is forgotten.
+
+`tests/graph-inventory.lua` covers the adapter, Backspace and both menu paths against
+simulated objects. Still unverified in the running game: whether the raised event fills and
+opens the game's menu, whether `ClickControl` on a `MenuItem` runs its entry, the slot popup,
+and `UseGameObject` from the graph.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from

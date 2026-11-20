@@ -260,6 +260,10 @@ function M.new(host, K, T)
             end
         end
         if n.snapshot.back or n.reader.depth() > 0 then keys[#keys + 1] = "ESCAPE" end
+        -- Backspace is the graph's right click: owned only where the entry has one.
+        if n.reader.depth() == 0 and entry and entry.secondary and entry.enabled ~= false and not nativeEdit then
+            keys[#keys + 1] = "BACKSPACE"
+        end
         -- Ctrl+Up/Down is owned only where the current stop has zones to jump between.
         local ctrlKeys
         if n.reader.depth() == 0 and entry and entry.region and not nativeEdit then ctrlKeys = { "UP", "DOWN" } end
@@ -329,6 +333,8 @@ function M.new(host, K, T)
             end
         elseif key == "RETURN" or key == "KP_ENTER" then
             if entry.activate and entry.enabled ~= false then action = "activate" end
+        elseif key == "BACKSPACE" then
+            if entry.secondary and entry.enabled ~= false then action = "secondary" end
         elseif key == "ESCAPE" and n.snapshot.back then
             before, action = n.snapshot.back, "activate"
         elseif key == "SPACE" then

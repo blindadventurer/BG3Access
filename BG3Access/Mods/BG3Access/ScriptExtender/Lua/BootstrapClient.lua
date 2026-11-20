@@ -48,6 +48,7 @@ local ORDER = {
     { name = "a11y-graph-tutorial", global = "TutorialGraph" },
     { name = "a11y-graph-saves", global = "SaveGraph" },
     { name = "a11y-graph-journal", global = "JournalGraph" },
+    { name = "a11y-graph-inventory", global = "InventoryGraph" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
     { name = "a11y-notices", global = "Notices" },
