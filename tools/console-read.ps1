@@ -14,6 +14,11 @@ param([int]$Lines = 40)
 
 $ErrorActionPreference = "Stop"
 
+# The game console buffer holds proper UTF-16 (the extender sets code page 65001), but
+# PS 5.1 encodes its own stdout in the OEM code page, so Russian came out as '?'.
+# Set this before FreeConsole below: without a console the setter can throw.
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+
 Add-Type @"
 using System;
 using System.Text;

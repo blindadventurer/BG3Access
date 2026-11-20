@@ -19,13 +19,16 @@ Add-Type @"
 using System;
 using System.Runtime.InteropServices;
 
-[StructLayout(LayoutKind.Explicit)]
+// CharSet.Unicode everywhere: the ANSI default picks WriteConsoleInputA with a one-byte
+// char, which turned every Russian letter into '?'. The extender's console runs at
+// code page 65001, so UTF-16 key events reach Lua as UTF-8.
+[StructLayout(LayoutKind.Explicit, CharSet=CharSet.Unicode)]
 public struct INPUT_RECORD {
     [FieldOffset(0)] public ushort EventType;
     [FieldOffset(4)] public KEY_EVENT_RECORD KeyEvent;
 }
 
-[StructLayout(LayoutKind.Sequential)]
+[StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
 public struct KEY_EVENT_RECORD {
     [MarshalAs(UnmanagedType.Bool)] public bool bKeyDown;
     public ushort wRepeatCount;
@@ -41,7 +44,7 @@ public class ConIn {
     [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Auto)]
     public static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec,
                                            uint disp, uint flags, IntPtr tmpl);
-    [DllImport("kernel32.dll", SetLastError=true)]
+    [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
     public static extern bool WriteConsoleInput(IntPtr h, INPUT_RECORD[] buf, uint len, out uint written);
     [DllImport("kernel32.dll", SetLastError=true)] public static extern bool CloseHandle(IntPtr h);
 }
@@ -54,16 +57,6 @@ $lines = @()
 if ($File) { $lines = Get-Content -Path $File -Encoding UTF8 }
 if ($Line) { $lines += $Line }
 if ($lines.Count -eq 0) { Write-Error "nothing to send" }
-
-# The console input buffer is ANSI: anything non-ASCII arrives as '?' and a Lua string
-# literal containing it dies with "unfinished string near <eof>". Fail loudly instead of
-# sending a line that cannot parse. Russian text belongs inside the .lua file, which is
-# read as UTF-8 by Ext.IO.LoadFile.
-foreach ($l in $lines) {
-    if ($l -match '[^\x00-\x7F]') {
-        Write-Error "non-ASCII in console line (would be mangled to '?'): $l"
-    }
-}
 
 $null = [ConIn]::FreeConsole()
 if (-not [ConIn]::AttachConsole([uint32]$proc.Id)) {
