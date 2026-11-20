@@ -14,6 +14,7 @@ Ext = {
 local menu = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
 assert(menu.unmarkup('<LSTag Tooltip="Test">Words</LSTag><br>More...') == 'Words. More…')
 assert(menu.unmarkup(nil) == nil and menu.unmarkup('<LSTag></LSTag>') == nil)
+assert(menu.unmarkup('Shadowheart: *Inspect the tank.*') == 'Shadowheart: Inspect the tank.')
 assert(menu.say(nil) == nil and menu.say("") == nil and #calls == 0)
 assert(menu.say("Hello") == 1 and calls[1][2] == true)
 assert(menu.say("Привет", false) == 2 and calls[2][1] == "Привет" and calls[2][2] == false)

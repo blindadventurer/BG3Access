@@ -110,6 +110,13 @@ canvas.children = { hotbar, widget }
 local snapshot = assert(Host.snapshot())
 check(snapshot.key == "Dialogue", "keyboard dialogue recognized over persistent HUD")
 check(entry(snapshot, "line").label == "Lae'zel: We must reach the helm.", "speaker and rendered span spacing preserved")
+active.props.SpeakerName = "Lae'zel"
+local speakerSpan = body.props.Inlines[1]
+body.props.Inlines = { body.props.Inlines[2] }
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "line").label == "We must reach the helm.", "no speaker name when the game does not show one")
+body.props.Inlines = { speakerSpan, body.props.Inlines[1] }
+snapshot = assert(Host.snapshot())
 check(entry(snapshot, "reply/0").label == "[GITHYANKI] Who are you?", "visible race tags preserved")
 check(entry(snapshot, "reply/3").label == "Continue.", "Continue is a legitimate reply")
 check(not entry(snapshot, "reply/1") and not entry(snapshot, "reply/2"), "hidden and unreadable replies filtered without shifting identity")

@@ -23,7 +23,13 @@ function M.new(ui)
             local word = rendered(child)
             if word then out[#out + 1] = word; return true end
         end, 4096, 64) end
-        return #out > 0 and table.concat(out, ". ") or nil
+        if #out == 0 then return nil end
+        -- Join as sentences without doubling the punctuation a text already ends with.
+        local joined = out[1]
+        for i = 2, #out do
+            joined = joined .. (joined:find("[%.!?…:]$") and " " or ". ") .. out[i]
+        end
+        return joined
     end
     function D.inspect(widget)
         local history = widget.name == "DialogueHistory" or widget.name == "DialogueHistory_c"
@@ -99,9 +105,12 @@ function M.new(ui)
         elseif not roll then
             local body = landmarks.TextBodyContainer
             local line = rendered(body)
-            passive("line", line or title, "line", body)
             local active = landmarks.AnswersContainer and read(landmarks.AnswersContainer, "DataContext")
                 or landmarks.DialogueContainer and read(landmarks.DialogueContainer, "DataContext")
+            -- Only what the game shows: the line is collapsed with subtitles off
+            -- (ShowSubtitles, ActiveDialogue.ShowSubtitle), and its speakerName span is
+            -- filled only with the DisplaySpeaker option.
+            passive("line", line or title, "line", body)
             snapshot.passiveSpeech = line and { key = token(active) .. token(line), text = line } or nil
             snapshot.passiveScope = "dialogue/" .. token(root) .. token(active)
             signature[#signature + 1] = token(active) .. token(line)

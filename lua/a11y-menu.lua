@@ -72,6 +72,9 @@ end
 function M.unmarkup(s)
     if type(s) ~= "string" then return nil end
     s = s:gsub("<[Bb][Rr]%s*/?>", ". "):gsub("<[^<>]->", "")
+    -- The game marks narration and actions as *text* and shows them in italics; a screen
+    -- reader would say "star" around them.
+    s = s:gsub("%*+", "")
     s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
     s = s:gsub("%.%.%.", "…"):gsub("%.%s*%.", ".")
     if s ~= "" then return s end
