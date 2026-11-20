@@ -24,9 +24,14 @@ function M.new(host, K, T)
         local snapshot = n.snapshot
         if not snapshot then return nil end
         local b = K.newBuilder(n.state)
-        local stop
+        local stop, region, group
         for _, entry in ipairs(snapshot.entries) do
-            if stop ~= entry.stop then stop = entry.stop; b:beginStop(stop) end
+            -- Tree groups: an expandable header, then its children (entry.parent).
+            -- The screen reports the expanded state; collapsed headers list no children.
+            if group and entry.parent ~= group then b:endGroup(); group = nil end
+            if stop ~= entry.stop then stop, region = entry.stop, nil; b:beginStop(stop) end
+            -- Regions are zones inside one stop: arrows run through them, Ctrl+Up/Down jumps.
+            if region ~= entry.region then region = entry.region; b:setRegion(region) end
             local parts = { K.part(entry.label, "label") }
             if entry.value ~= nil then
                 parts[#parts + 1] = K.part(spokenValue(entry.value), "value")
@@ -37,9 +42,16 @@ function M.new(host, K, T)
             if entry.selected then parts[#parts + 1] = K.part(host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "selected"), "selected") end
             if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("Unavailableba691ba0", "unavailable"), "enabled") end
             if entry.reason then parts[#parts + 1] = K.part(entry.reason, "reason") end
-            b:add(entry.key, { announcements = parts, speaksOwnPosition = entry.speechPosition == false,
-                onTooltip = function() openTooltip(entry.key) end })
+            local vtable = { announcements = parts, speaksOwnPosition = entry.speechPosition == false,
+                onTooltip = function() openTooltip(entry.key) end }
+            if entry.expandable then
+                b:beginGroup(entry.key, vtable, entry.expanded == true)
+                group = entry.key
+            else
+                b:add(entry.key, vtable)
+            end
         end
+        if group then b:endGroup() end
         return b:build()
     end
 
@@ -63,6 +75,9 @@ function M.new(host, K, T)
         if not title and entry and previous and entry.stop ~= previous.stop then
             local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
             if group and line and group ~= entry.label then line = group .. ". " .. line end
+        elseif not title and entry and previous and entry.region and entry.region ~= previous.region then
+            local zone = n.snapshot.regionTitles and n.snapshot.regionTitles[entry.region]
+            if zone and line and zone ~= entry.label then line = zone .. ". " .. line end
         end
         traceValue(entry)
         if line then host.speak(line, true) end
@@ -207,6 +222,9 @@ function M.new(host, K, T)
             -- not repeat on each adjustment or native value update.
             local current, parts = entryFor(key), {}
             if oldEntry.value ~= current.value then parts[#parts + 1] = spokenValue(current.value) end
+            if current.expandable and (oldEntry.expanded == true) ~= (current.expanded == true) then
+                parts[#parts + 1] = K.hooks.expandedStateText(current.expanded == true)
+            end
             if (oldEntry.selected == true) ~= (current.selected == true) then
                 parts[#parts + 1] = (current.selected and host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "selected") or host.translate("NotSelected", "not selected"))
             end
@@ -239,10 +257,13 @@ function M.new(host, K, T)
             end
         end
         if n.snapshot.back or n.reader.depth() > 0 then keys[#keys + 1] = "ESCAPE" end
-        if not host.publish(n.context, keys) then detach("input policy unavailable") end
+        -- Ctrl+Up/Down is owned only where the current stop has zones to jump between.
+        local ctrlKeys
+        if n.reader.depth() == 0 and entry and entry.region and not nativeEdit then ctrlKeys = { "UP", "DOWN" } end
+        if not host.publish(n.context, keys, ctrlKeys) then detach("input policy unavailable") end
     end
 
-    local function operate(key, shift)
+    local function operate(key, shift, ctrl)
         if n.reader.depth() > 0 then
             local depth = n.reader.depth()
             n.reader.key(key)
@@ -260,6 +281,18 @@ function M.new(host, K, T)
         if not entry then return end
         if key ~= "UP" and key ~= "DOWN" then n.pendingBrowse = nil end
         if entry.nativeEdit and entry.enabled ~= false and key ~= "TAB" and key ~= "ESCAPE" then return false end
+        if ctrl then
+            if (key == "UP" or key == "DOWN") and entry.region then
+                n.pendingBrowse = nil
+                n.graph:moveRegion(key == "UP" and -1 or 1)
+                if n.state.curKey.key ~= before then
+                    clearTooltips()
+                    n.waitingTooltip = nil
+                    focusAndAnnounce(before)
+                end
+            end
+            return false
+        end
         local action, direction
         if key == "UP" or key == "DOWN" then
             if n.pendingBrowse then
@@ -271,7 +304,15 @@ function M.new(host, K, T)
         elseif key == "LEFT" or key == "RIGHT" then
             if entry.nativeAdjust then return false end -- discard any formerly captured arrow
             direction = key == "LEFT" and -1 or 1
-            if entry.adjust and entry.enabled ~= false then action = "adjust"
+            if entry.expandable or entry.parent then
+                -- Trees follow the screen's real state: Right on a collapsed header and
+                -- Left on an expanded one press its control; otherwise descend/ascend.
+                direction = nil
+                if entry.expandable and entry.expanded ~= (key == "RIGHT") then
+                    action = key == "RIGHT" and "expand" or "collapse"
+                elseif key == "RIGHT" then n.graph:treeRight()
+                else n.graph:treeLeft() end
+            elseif entry.adjust and entry.enabled ~= false then action = "adjust"
             else n.graph:move(direction == -1 and "left" or "right") end
         elseif key == "HOME" or key == "END" then
             n.graph:moveToEdge(key == "HOME" and "up" or "down")
@@ -320,7 +361,7 @@ function M.new(host, K, T)
 
     function n.tick()
         local ok, err = pcall(function()
-            local context, key, shift = host.poll()
+            local context, key, shift, ctrl = host.poll()
             local now = host.time()
             if key or now - n.lastScan >= 100 then
                 local snapshot, reason = host.snapshot()
@@ -351,7 +392,7 @@ function M.new(host, K, T)
             end
             if not n.active then return end
             if key and context == n.context then
-                if operate(tostring(key), shift) then return end
+                if operate(tostring(key), shift, ctrl) then return end
             end
             local pending = n.waitingTooltip
             if pending then

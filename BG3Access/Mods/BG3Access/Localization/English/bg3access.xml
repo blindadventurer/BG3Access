@@ -715,4 +715,15 @@
   <content contentuid="BG3AccessTutorialActions" version="1">Tutorial actions</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Previous page</content>
   <content contentuid="BG3AccessTutorialNext" version="1">Next page</content>
+  <content contentuid="BG3AccessLoadGame" version="1">Load game</content>
+  <content contentuid="BG3AccessSaveGame" version="1">Save game</content>
+  <content contentuid="BG3AccessSaveName" version="1">Save name</content>
+  <content contentuid="BG3AccessSaveEntry" version="1">[1], [2], [3]</content>
+  <content contentuid="BG3AccessSaveEntryShort" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessSaveDetail" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessSaveHonourMode" version="1">Honour mode</content>
+  <content contentuid="BG3AccessSavePlaythrough" version="1">Playthrough</content>
+  <content contentuid="BG3AccessSaveUnnamed" version="1">Unnamed save</content>
+  <content contentuid="BG3AccessSavesEmpty" version="1">No saves</content>
+  <content contentuid="BG3AccessSaveList" version="1">Saves</content>
 </contentList>

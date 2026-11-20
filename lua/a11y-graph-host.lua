@@ -13,6 +13,7 @@ local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
     DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true }
 local function lootWidget(name) return _G.LootGraph and _G.LootGraph.WIDGETS[name] or false end
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
+local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 local tutorialPresent -- defined with the adapters below
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
@@ -126,6 +127,8 @@ local function current()
         if widget.name == "MessageBox" then return 10 end
         if widget.name == "DMSettingsMoreInfo" then return 9 end
         if widget.name == "DMSettings" then return 8 end
+        -- The save name popup sits over the save list; both cover the game or main menu.
+        if savesWidget(widget.name) then return _G.SaveGraph.POPUP[widget.name] and 9 or 8 end
         if SETTINGS[widget.name] then return 8 end
         if widget.name == "GameMenu" then return 7 end
         if widget.name == "DialogueHistory" or widget.name == "DialogueHistory_c" then return 6 end
@@ -193,7 +196,16 @@ local function label(object)
     return #words > 0 and table.concat(words, ", ") or nil
 end
 
-local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter
+local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter, savesAdapter
+local function savesAdapterFor()
+    if not savesAdapter then
+        savesAdapter = _G.SaveGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
+            renderedText = renderedText, api = api,
+            translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+    end
+    return savesAdapter
+end
 local function tutorialAdapterFor()
     if not tutorialAdapter then
         tutorialAdapter = _G.TutorialGraph.new({ read = read, walk = walk, class = class, label = label,
@@ -204,6 +216,7 @@ end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 local function inspectUncached(widget)
     if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
+    if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
     if lootWidget(widget.name) then
         if not lootAdapter then
             lootAdapter = _G.LootGraph.new({ read = read, text = text,
@@ -684,6 +697,11 @@ function H.perform(context, key, action, direction, large)
         if action ~= "activate" or binding.enabled == false then return false end
         return lootAdapter ~= nil and lootAdapter.execute(binding.owner, binding.command, binding.parameter)
     end
+    if binding.save or binding.header then
+        local previous = type(direction) == "string" and bindings[direction] or nil
+        return savesAdapterFor().perform(binding, action,
+            previous and (previous.hover or previous.control or previous.container))
+    end
     if binding.model and not binding.container and not binding.noRealize then
         if not binding.list or not api().ScrollItemIntoView(binding.list, binding.model) then return false end
         return false, "pending" -- resolve new containers on the next client update
@@ -763,7 +781,14 @@ function H.ui()
         walk = walk, class = class, children = children }
 end
 
-function H.publish(context, keys) return api().SetInputContext(context, keys) end
+function H.publish(context, keys, ctrlKeys)
+    if ctrlKeys then
+        -- An SE build without Ctrl ownership rejects the third argument; keep the screen working.
+        local ok, published = pcall(api().SetInputContext, context, keys, ctrlKeys)
+        if ok then return published end
+    end
+    return api().SetInputContext(context, keys)
+end
 function H.poll() return api().PollInput() end
 function H.release() if Ext.Graph then api().ResetInput() end end
 function H.subscribe(fn) return Ext.Events.Tick:Subscribe(fn) end

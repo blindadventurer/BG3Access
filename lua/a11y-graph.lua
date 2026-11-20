@@ -295,6 +295,11 @@ function Builder:beginGroup(key, vtable, expanded)
 		if node then
 			node.expandable = true
 			node.expanded = expanded and true or false
+			-- The header is a single-item row of the enclosing level, so Up/Down
+			-- reach it and it numbers among its sibling headers.
+			local row = { key = nil, items = { node }, stop = node.stopKey, parent = node.parent }
+			self.rows[#self.rows + 1] = row
+			self:_chain(row)
 		end
 	end
 	self.parents[#self.parents + 1] = node or { id = id(key), focusable = false }

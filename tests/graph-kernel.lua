@@ -475,6 +475,31 @@ end
 -- ============================================================ §5.3 tree semantics
 
 do
+	-- Group headers chain vertically like rows; children number within their group.
+	local st = K.newState()
+	local g = K.newGraph(function()
+		local b = K.newBuilder(st)
+		b:beginStop("s")
+		b:beginGroup("g1", vt("First"), true)
+		b:add("a", vt("A"))
+		b:add("b", vt("B"))
+		b:endGroup()
+		b:beginGroup("g2", vt("Second"), false)
+		b:add("c", vt("C"))
+		b:endGroup()
+		return (b:build())
+	end, st)
+	g:rerender()
+	check("a header starts the stop", g.state.curKey.key, "g1")
+	g:move("down"); g:move("down"); g:move("down")
+	check("Down runs through children into the next header", g.state.curKey.key, "g2")
+	check("headers number among headers", g:node("g2").positionIndex .. "/" .. g:node("g2").positionCount, "2/2")
+	check("children number within their group", g:node("b").positionIndex .. "/" .. g:node("b").positionCount, "2/2")
+	g:move("up")
+	check("Up returns to the previous group's last child", g.state.curKey.key, "b")
+end
+
+do
 	local st = K.newState()
 	local g = K.newGraph(function()
 		local b = K.newBuilder(st)

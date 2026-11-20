@@ -119,11 +119,20 @@ No game assets are included in the source change.
 | Shift + Left / Right | Use the slider's large step |
 | Tab / Shift + Tab | Cycle groups and restore their remembered focus |
 | Home / End | First / last entry in the group |
+| Ctrl + Up / Down | Previous / next zone (region) inside the group, where a screen has zones |
+| Right / Left on a tree header | Expand / collapse it through the screen's own control; on an expanded header Right enters its first child |
+| Left on a tree child | Go to its header |
 | Enter / keypad Enter | Activate the current button or checkbox |
 | Escape | Invoke the screen's actual close command when one is available |
 | Space | Open the focused entry's tooltip reader |
 
-Ctrl/Alt/system shortcuts and ordinary text keys pass through. Focused text fields
+Ctrl/Alt/system shortcuts and ordinary text keys pass through, except Ctrl+Up/Down
+while focus is in a stop with zones: entries carry `region`, the navigator calls
+`setRegion` while building and `Graph:moveRegion` on the chord, and announces the
+zone's `regionTitles` name when focus crosses into it. The navigator publishes those
+two keys through `SetInputContext`'s optional third argument (the keys owned with
+Ctrl held); `PollInput` returns Ctrl as a fourth value. Any other Ctrl chord, and
+any chord with Alt or the system key, still reaches BG3. Focused text fields
 and the actual key-binding capture overlay yield all graph ownership. The
 keybindings page itself remains accessible, with a graph node for each binding
 button. Unrecognized interactive
@@ -762,6 +771,46 @@ The view-model facts come from `ref/bg3` (`Game/Container.lua`, verified there o
 `DataTemplates.xaml` on 2026-11-19. `tests/graph-loot.lua` covers the adapter against simulated objects;
 taking items in the running game still needs a live test. The controller panels
 (`Container_c`, `Loot_c`) remain with the legacy gamepad reader.
+
+## Save and load screens
+
+`lua/a11y-graph-saves.lua` adapts the keyboard `LoadGame.xaml` (ContextName
+`LoadSaveGames`), `SaveGame.xaml` (`Savegames`), both `ls:DCSavegames`, and the
+name popup `SaveGameInputSaveNameDialog.xaml` (`SaveGamePopup`, ContextName
+`NewSavegamePopup`). The save rows' Runs render nothing readable, so labels come
+from the save view models: title, place (`LevelName`) and time; Space adds the
+save type, play time, date and difficulty under the game's own captions.
+
+The list follows what a sighted player sees. Each playthrough is a focusable header
+(`ProtagonistName`) that reports the real `Expander.IsExpanded`; only an expanded
+playthrough lists its saves, and the graph never expands or collapses one on its own.
+Right on a collapsed header and Left on an expanded one press the header's arrow
+(`ExpanderButton`); Right on an expanded header enters its first save, and Left on a
+save returns to its header. Enter on a header presses its name button
+(`SelectPlaythroughCommand`), as a click does. Saves are counted within their
+character. All headers and saves are one group with a zone per character: Up/Down
+run through the visible list, Ctrl+Up/Down jump between characters. Focusing a save
+selects its real `ListBoxItem` (as the game's own arrow keys do), whose TwoWay
+`IsSelected` moves the list's `SelectedItem` and so the widget's `SelectedSave`; an
+unrealized playthrough is scrolled into view first.
+Enter on a save presses the screen's own Load button (`DoLoad`) or, when saving,
+Overwrite, which asks through the game's message box. On the load screen a save
+the game will not load carries its reason from `SavePresenterTemplate`. Saving
+starts on New save; the name popup's text box is a native edit, so typing and
+Enter (`DoSaveWithName`) reach the game, and the game's feedback (name exists,
+storage full) is read on the field. Escape presses Cancel. The screens rank above
+the game menu and main menu; the popup ranks above the save list. While
+`RefreshSaveGames` shows the spinner the graph releases input.
+
+The navigator renders entries with `expandable`/`expanded` as kernel groups
+(`beginGroup`) and entries with `parent` as their children. Group headers are
+chained as rows of their level, so Up/Down reach them and positions count among
+sibling headers and, separately, within each group.
+
+`tests/graph-saves.lua` covers the adapter against simulated objects. Selection,
+loading, overwriting and naming a save in the running game still need a live
+test; the controller screens (`LoadGame_c`, `SaveGame_c`) remain with the legacy
+gamepad reader.
 
 ## Tutorials and notifications
 

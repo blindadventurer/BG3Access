@@ -715,4 +715,15 @@
   <content contentuid="BG3AccessTutorialActions" version="1">Действия обучения</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Предыдущая страница</content>
   <content contentuid="BG3AccessTutorialNext" version="1">Следующая страница</content>
+  <content contentuid="BG3AccessLoadGame" version="1">Загрузить игру</content>
+  <content contentuid="BG3AccessSaveGame" version="1">Сохранить игру</content>
+  <content contentuid="BG3AccessSaveName" version="1">Название сохранения</content>
+  <content contentuid="BG3AccessSaveEntry" version="1">[1], [2], [3]</content>
+  <content contentuid="BG3AccessSaveEntryShort" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessSaveDetail" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessSaveHonourMode" version="1">Режим доблести</content>
+  <content contentuid="BG3AccessSavePlaythrough" version="1">Прохождение</content>
+  <content contentuid="BG3AccessSaveUnnamed" version="1">Сохранение без названия</content>
+  <content contentuid="BG3AccessSavesEmpty" version="1">Сохранений нет</content>
+  <content contentuid="BG3AccessSaveList" version="1">Сохранения</content>
 </contentList>

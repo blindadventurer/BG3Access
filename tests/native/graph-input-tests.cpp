@@ -12,9 +12,9 @@ int main() {
         keys[40] = keys[41] = keys[43] = keys[81] = keys[82] = true;
         auto time = Input::Time{};
         auto press = [&](int key, bool repeat = false, bool shift = false, bool other = false) {
-            return input.Process(key, true, repeat, shift, other, time);
+            return input.Process(key, true, repeat, shift, other, false, time);
         };
-        auto release = [&](int key) { return input.Process(key, false, false, false, false, time); };
+        auto release = [&](int key) { return input.Process(key, false, false, false, false, false, time); };
         Check(!press(82), "inactive input must pass through");
         input.Publish("main/1", keys, time);
         Check(!press(82, true), "do not capture an already-held game key");
@@ -67,8 +67,8 @@ int main() {
         press(82); release(82);
         input.Publish("settings/6", keys, time);
         Check(input.Poll(time).has_value(), "lease renewal retains current commands");
-        Check(!input.Process(-1, true, false, false, false, time), "invalid key rejected");
-        Check(!input.Process(512, true, false, false, false, time), "out-of-range key rejected");
+        Check(!input.Process(-1, true, false, false, false, false, time), "invalid key rejected");
+        Check(!input.Process(512, true, false, false, false, false, time), "out-of-range key rejected");
         input.ControllerInput();
         Check(!input.Available(), "controller input disables keyboard UI discovery");
         Check(!input.KeyboardMode() && !input.Publish("main/7", keys, time), "controller input yields to game and legacy reader");
@@ -90,6 +90,24 @@ int main() {
         Check(!input.Poll(time), "changing the owned key set discards queued adjustment");
         Check(release(79), "previously captured release stays consumed after returning to native input");
         Check(!press(79) && !release(79), "next fresh preset arrow is delivered to the game");
+        // Ctrl+Up/Down jump between zones only where a screen publishes them.
+        auto zoneKeys = Input::Keys{};
+        zoneKeys[81] = zoneKeys[82] = true;
+        input.Publish("saves/1", keys, zoneKeys, time);
+        Check(press(81, false, false, true), "published Ctrl arrow captured");
+        auto jump = input.Poll(time);
+        Check(jump && jump->Key == 81 && jump->Ctrl && !jump->Shift, "Ctrl preserved");
+        Check(press(81, true, false, true) && input.Poll(time)->Ctrl, "Ctrl arrow repeats");
+        release(81);
+        Check(!press(40, false, false, true), "unpublished Ctrl chord passes through");
+        release(40);
+        Check(press(82) && !input.Poll(time)->Ctrl, "plain arrow is not a Ctrl jump");
+        release(82);
+        Check(!input.Process(81, true, false, false, true, true, time), "Ctrl+Alt passes through");
+        input.Process(81, false, false, false, true, true, time);
+        input.Publish("saves/1", keys, time);
+        Check(!press(81, false, false, true), "dropping the Ctrl keys returns the chord to BG3");
+        release(81);
         std::cout << "Graph input ownership, lifetime, repeat and overflow checks passed\n";
         return 0;
     } catch (std::exception const& error) {
