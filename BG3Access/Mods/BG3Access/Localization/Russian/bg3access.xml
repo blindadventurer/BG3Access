@@ -679,6 +679,7 @@
   <content contentuid="BG3AccessWorldmetres" version="1">м</content>
   <content contentuid="BG3AccessWorldmoving" version="1">при движении</content>
   <content contentuid="BG3AccessWorldneutrals" version="1">нейтральные персонажи</content>
+  <content contentuid="BG3AccessWorldcorpses" version="1">трупы</content>
   <content contentuid="BG3AccessWorldnorth" version="1">север</content>
   <content contentuid="BG3AccessWorldnortheast" version="1">северо-восток</content>
   <content contentuid="BG3AccessWorldnorthwest" version="1">северо-запад</content>

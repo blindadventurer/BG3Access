@@ -679,6 +679,7 @@
   <content contentuid="BG3AccessWorldmetres" version="1">metres</content>
   <content contentuid="BG3AccessWorldmoving" version="1">moving</content>
   <content contentuid="BG3AccessWorldneutrals" version="1">neutrals</content>
+  <content contentuid="BG3AccessWorldcorpses" version="1">corpses</content>
   <content contentuid="BG3AccessWorldnorth" version="1">north</content>
   <content contentuid="BG3AccessWorldnortheast" version="1">northeast</content>
   <content contentuid="BG3AccessWorldnorthwest" version="1">northwest</content>

@@ -268,7 +268,8 @@ function M.new()
             elseif components["eoc::inventory::OwnerComponent"] or components.InventoryOwner then kind="containers"
             elseif components.CanInteract or components.UseAction then kind="objects"
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
-            elseif components["ecl::Character"] or components.ClientCharacter then kind="neutrals"
+            elseif components["ecl::Character"] or components.ClientCharacter then
+                kind=component(entity,"Death") and "corpses" or "neutrals"
             else return nil end
         end
         local name=_G.Nav.nameOf(entity) or h.translate("World" .. kind, kind)
@@ -291,6 +292,40 @@ function M.new()
         if not kind or h.time()-h.sightAt>1.2 or not actor or actor.context~=h.scene then return nil end
         local entity=Ext.Entity.Get(id); return entity and record(entity,id,kind) or nil
     end
+    -- The fog-of-war frontier (a11y-world-frontier), cached for key-press bursts. Walkable
+    -- ground is the AI grid only: unexplored ground is never given away as seen.
+    function h.frontier(center,range,actor)
+        local now=h.time()
+        local cache=h.frontierCache
+        if cache and now-cache.at<2 and distance(cache.center,center)<2 and cache.range==range then return cache.openings end
+        local openings={}
+        local ok,shroud,reason=pcall(api.GetShroud)
+        if not ok then shroud,reason=nil,tostring(shroud) end
+        if shroud and _G.WorldFrontier then
+            openings=_G.WorldFrontier.compute(shroud,function(point)
+                local p=api.SampleSurface(point); return p and copy(p) or nil
+            end,center,range)
+        end
+        -- Where the party stands on the shroud grid, for checking its coordinates live.
+        local probe={reason=reason,openings=#openings}
+        if shroud and (not h.frontierLogged or now-h.frontierLogged>10) then
+            local col=math.floor((center[1]-shroud.MinX)*shroud.Scale); local row=math.floor((shroud.MaxZ-center[3])*shroud.Scale)
+            local value=col>=0 and row>=0 and col<shroud.Width and row<shroud.Height
+                and shroud.Cells:byte(row*shroud.Width+col+1) or nil
+            local explored=0
+            for i=1,#shroud.Cells do if shroud.Cells:byte(i)>=128 then explored=explored+1 end end
+            probe.grid={scale=shroud.Scale,min={shroud.MinX,shroud.MinZ},max={shroud.MaxX,shroud.MaxZ},
+                size={shroud.Width,shroud.Height},explored=explored}
+            probe.cursor={position=copy(center),cell={col,row},value=value}
+            probe.subgrid=soft(function()
+                local s=api.GetSubgridInfo(center)
+                return s and {translate=copy(s.Translate),platform=copy(s.RelativePlatformPosition),active=s.IsActive}
+            end)
+        end
+        if not h.frontierLogged or now-h.frontierLogged>10 then h.frontierLogged=now; h.diagnostic("frontier",probe) end
+        h.frontierCache={at=now,center=copy(center),range=range,openings=openings}
+        return openings
+    end
     function h.scan(center,range,actor)
         if h.time()-h.sightAt>1.2 then return nil end
         local out={}; local surfaces={}; h.surfaces={}; h.markers={}
@@ -298,15 +333,20 @@ function M.new()
             local item=h.resolve(id,actor)
             if item and distance(center,item.position)<=range then out[#out+1]=item end
         end
-        -- Report the edge of already seen ground without probing unseen geometry.
-        -- The marker is the last known walkable point, not a hidden destination.
+        -- Unexplored openings come from the game's own fog of war (a11y-world-frontier).
+        for _,opening in ipairs(h.frontier(center,range,actor)) do
+            local marker={id=opening.id,position=opening.position,name=h.translate("UnexploredBoundary", "Unexplored boundary"),
+                kind="unexplored",visible=true,cells=opening.cells}
+            out[#out+1]=marker; h.markers[marker.id]=marker
+        end
+        -- Hazardous surfaces on the seen ground around the cursor (eight bearings).
         for i=0,7 do
-            local r=i*math.pi/4; local last=copy(center); local reached=false
+            local r=i*math.pi/4; local last=copy(center)
             for d=0.5,math.min(range,20),0.5 do
                 local point={center[1]+math.sin(r)*d,last[2],center[3]+math.cos(r)*d}
                 local p,key,ground,cloud=api.SampleSurface(point)
                 if not p or math.abs(p[2]-last[2])>0.45 then break end
-                if not h.surface(point) then reached=distance(center,last)>1; break end
+                if not h.surface(point) then break end
                 last=copy(p)
                 for _,surfaceType in ipairs({tostring(ground),tostring(cloud)}) do
                     if hazardous[surfaceType] and (not surfaces[surfaceType] or distance(center,p)<surfaces[surfaceType].distance) then
@@ -322,10 +362,6 @@ function M.new()
                         surfaces[surfaceType]=entry
                     end
                 end
-            end
-            if reached then
-                local marker={id="frontier/"..i,position=last,name=h.translate("UnexploredBoundary", "Unexplored boundary"),kind="unexplored",visible=true}
-                out[#out+1]=marker; h.markers[marker.id]=marker
             end
         end
         for _,entry in pairs(surfaces) do out[#out+1]=entry; h.surfaces[entry.id]=entry end

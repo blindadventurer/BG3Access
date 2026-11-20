@@ -49,6 +49,7 @@ local ORDER = {
     { name = "a11y-world-keys", global = "WorldKeys" },
     { name = "a11y-world-audio", global = "WorldAudio" },
     { name = "a11y-world", global = "WorldCore" },
+    { name = "a11y-world-frontier", global = "WorldFrontier" },
     { name = "a11y-world-host", global = "WorldHost" },
     { name = "a11y-world-ui", global = "WorldUI" },
 }

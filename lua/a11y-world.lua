@@ -7,13 +7,13 @@ local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     primary="continuous",units="metres",bindings={}}
 local categories={
     {id="all",label="Everything",subs={"all"}},
-    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals"}},
+    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses"}},
     {id="objects",label="Interactables",subs={"all","doors","containers","objects","exits"}},
     {id="items",label="Items",subs={"all","items"}},
     {id="hazards",label="Hazards",subs={"all","hazards","traps"}},
     {id="markers",label="Points of interest",subs={"all","markers","unexplored"}},
 }
-local characterKinds={enemies=true,allies=true,neutrals=true}
+local characterKinds={enemies=true,allies=true,neutrals=true,corpses=true}
 local objectKinds={doors=true,containers=true,objects=true,exits=true}
 local function copy(p) return {p[1],p[2],p[3]} end
 local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
@@ -76,7 +76,10 @@ function M.new(host,keys,audio)
     local function rebuild()
         n.view={}; local cat=categories[n.category]; local sub=cat.subs[n.subcategory]
         for _,item in ipairs(n.items) do
-            if itemMatches(item,cat.id) and (sub=="all" or itemMatches(item,sub)) then n.view[#n.view+1]=item end
+            -- A subcategory is one kind; "objects" and "hazards" are also category names that
+            -- would take in every interactable or trap.
+            local inSub=sub=="all" or item.kind==sub or sub=="markers" and item.poi==true
+            if itemMatches(item,cat.id) and inSub then n.view[#n.view+1]=item end
         end
     end
     local function refresh(now,force)
@@ -95,23 +98,42 @@ function M.new(host,keys,audio)
         if n.selected and not unique[n.selected] then n.selected=nil end
         rebuild()
     end
-    local function describe(item,index,count)
-        if not item then speak(T("NothingSelected", "Nothing selected")); return end
+    -- prefix (a category name) is said in the same utterance, so the first object does not
+    -- interrupt it.
+    local function lead(prefix,text) return prefix and (prefix..", "..text) or text end
+    local function describe(item,index,count,prefix)
+        if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
         local text=item.name..", "..E(item.kind)..", "..spatial(item.position)
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
-        speak(text); n.audio.review(item,n)
+        speak(lead(prefix,text)); n.audio.review(item,n)
     end
-    local function browse(dir,group)
-        refresh(host.time(),true)
-        if not n.scanAvailable then speak(T("WorldVisibilityUnavailable", "World visibility unavailable")); return end
+    local function browse(dir,group,prefix,scanned)
+        if not scanned then refresh(host.time(),true) end
+        if not n.scanAvailable then speak(lead(prefix,T("WorldVisibilityUnavailable", "World visibility unavailable"))); return end
         local list=n.view
         if group then list={}; for _,item in ipairs(n.items) do if itemMatches(item,group) then list[#list+1]=item end end end
-        if #list==0 then speak(T("NoObjectsInThisCategory", "No objects in this category")); return end
+        if #list==0 then speak(lead(prefix,T("NoObjectsInThisCategory", "No objects in this category"))); return end
         local index
         for i,item in ipairs(list) do if item.id==n.selected then index=i; break end end
         index=index and ((index-1+dir)%#list+1) or (dir>0 and 1 or #list)
-        n.selected=list[index].id; describe(list[index],index,#list)
+        n.selected=list[index].id; describe(list[index],index,#list,prefix)
+    end
+    -- Steps a category or subcategory, passing over the ones with nothing in range. When all
+    -- are empty it stays where it was and says so.
+    local function switch(field,count,dir)
+        refresh(host.time(),true)
+        local start=n[field]
+        for _=1,count do
+            n[field]=(n[field]-1+dir)%count+1
+            if field=="category" then n.subcategory=1 end
+            rebuild()
+            if #n.view>0 or not n.scanAvailable then return true end
+        end
+        n[field]=start
+        if field=="category" then n.subcategory=1 end
+        rebuild()
+        return false
     end
     local function cursorItem()
         local best,gap
@@ -233,12 +255,14 @@ function M.new(host,keys,audio)
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
         if id=="next" or id=="previous" then browse(id=="next" and 1 or -1)
         elseif id=="categoryNext" or id=="categoryPrevious" then
-            n.category=(n.category-1+(id=="categoryNext" and 1 or -1))%#categories+1
-            n.subcategory=1; n.selected=nil; rebuild(); speak(T("WorldCategory" .. categories[n.category].id, categories[n.category].label)); browse(1)
+            n.selected=nil
+            switch("category",#categories,id=="categoryNext" and 1 or -1)
+            browse(1,nil,T("WorldCategory" .. categories[n.category].id, categories[n.category].label),true)
         elseif id=="subcategoryNext" or id=="subcategoryPrevious" then
             local subs=categories[n.category].subs
-            n.subcategory=(n.subcategory-1+(id=="subcategoryNext" and 1 or -1))%#subs+1
-            n.selected=nil; rebuild(); speak(E(subs[n.subcategory])); browse(1)
+            n.selected=nil
+            switch("subcategory",#subs,id=="subcategoryNext" and 1 or -1)
+            browse(1,nil,E(subs[n.subcategory]),true)
         elseif id=="recenter" then recenter(); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
         elseif id=="position" then speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position))
         elseif id=="partyPosition" then speak(n.actor.name..", "..spatial(n.actor.position))

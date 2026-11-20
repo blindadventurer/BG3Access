@@ -53,6 +53,24 @@ approach.key("PAGEDOWN"); approach.key("HOME"); approach.key("BACKSPACE")
 check(approachTarget=="door" and #approach.acted==1 and approach.acted[1].position[3]==1
     and approach.acted[1].move and not approach.acted[1].target,
     "walking to an object uses its approach point without activating it")
+-- Category switching: the name and the first object in one utterance; empty ones passed over.
+local cats=fixture()
+local function said() return cats.spoken[#cats.spoken] or "" end
+cats.key("PAGEDOWN",2)
+check(said():find("^Characters, Upper, enemies"),"next category names itself with its first object: "..said())
+cats.key("PAGEDOWN",2)
+check(said():find("^Interactables, Door"),"objects category: "..said())
+cats.key("PAGEDOWN",2)
+check(said():find("^Everything, "),"empty Items, Hazards and Points of interest are skipped: "..said())
+cats.key("PAGEUP",2)
+check(said():find("^Interactables, Door"),"previous category skips empty ones too: "..said())
+cats.key("PAGEDOWN",1)
+check(said():find("^doors, Door"),"subcategory names itself with its first object: "..said())
+cats.key("PAGEDOWN",1)
+check(said():find("^all, Door"),"empty subcategories are skipped: "..said())
+for _,item in ipairs(cats.items) do item.visible=false end
+cats.key("PAGEDOWN",2)
+check(said():find("No objects in this category",1,true),"with nothing in range the category stays and says so: "..said())
 local staleApproach=fixture(); staleApproach.key("PAGEDOWN"); staleApproach.key("HOME")
 staleApproach.items[1].visible=false; local staleTarget
 staleApproach.host.path=function(_,_,_,target) staleTarget=target; return {reached=false} end

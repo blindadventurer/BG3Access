@@ -2,7 +2,7 @@
 local M={}
 function M.new(host)
     local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0}}
-    local sounds={enemies="units-enemy",allies="units-ally",neutrals="units-neutral",doors="door",
+    local sounds={enemies="units-enemy",allies="units-ally",neutrals="units-neutral",corpses="loot-corpse",doors="door",
         containers="loot-chest",items="loot-single",objects="mechanism",exits="transition",
         hazards="hazard-zone",traps="trap",markers="unknown",unexplored="unknown"}
     local function spatial(from,to,facing)

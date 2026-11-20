@@ -51,6 +51,13 @@ BG3's existing action. Dialogue, context menus, text editing, UI graphs, control
 input and background windows release world input. Focus loss, reload, scene or
 character changes and a 500 ms expired native lease discard pending commands.
 
+Characters are sorted into enemies, allies, neutrals and corpses. A dead
+character is neither an enemy nor an ally to the game, so death is checked first
+(`Osi.IsDead` on the server, the `Death` component in the client fallback);
+corpses have their own subcategory under Characters and use the corpse sonar
+sound, and the neutral list holds only living characters. Corpses have no
+review shortcut yet; reach them with the category and subcategory keys.
+
 The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
 through the game's `ServerSightAggregatedData` to visible entity handles. Network
 peer identities and their local player slots are checked against character
@@ -147,10 +154,49 @@ the client scanner resolved all 13, and a nearby ground trace advanced while
 obstructed and lower-floor samples remained unavailable. This did not move the
 party or inject keyboard actions. The navigation port has been deployed;
 automated checks and deployment hashes do not prove heard speech or audio.
-Movement/interaction/examination callbacks and multi-floor gameplay still require
-live confirmation.
+
+The November 19 gameplay test on the Nautiloid confirmed movement through the
+running-task path. Each Backspace command installed MoveTo and the character
+arrived at the route endpoint, including one route that climbed about 4.7 m to
+an upper level. Looting a corpse installed Loot (type 20). Using items with a
+`UseAction` component did not work: only MoveTo reported a non-negative priority,
+so the character walked toward the item instead of using it. Examination is not implemented;
+`ActAt` refuses it before preparing a target.
+
+A read-only probe recorded the game's own picking state while the OS pointer
+hovered targets. `PlayerPickingHelperInner2.Flags` is a hit kind. An item hover
+sets `Flags=1`, `Item`, `Tooltip` and `PlaceableEntity`, while
+`PlaceableObject` stays empty. A corpse hover sets `Flags=2` and only
+`DeadCharacter`. Both hit slots hold the same hit. The adapter previously
+zeroed `Flags`, filled only the first slot, and left `Tooltip` empty.
+
+The executable explains the item-use failure. ItemUse's `GetPriority` (slot 9)
+reads the `PlayerPickingHelper` through `PickingHelperManager.PlayerHelpers` and
+returns -1 unless `Inner[0].Item` equals `Inner[0].Tooltip`. Dialog's
+`GetPriority` takes its target only from `Inner[0].Tooltip`, and refuses when
+bit `0x2` of `field_154_Flags` is set. Neither reads the hit-kind flag. The
+adapter now builds the observed item and corpse layouts, and gives living
+characters `Character` and `Tooltip`. These functions were located in the
+Ghidra project's June 4 executable by byte patterns taken from the running
+September 21 build (Steam build 25605617); the project's addresses do not match
+the running game. Item use and dialogue with the corrected layout, examination,
+and lower-floor routes still require live confirmation.
 
 `Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
 command, controller and cursor records, including path completion and endpoint
 checks, terrain rejection reasons and audio state. These distinguish input
 delivery and query results from actions actually completed in the game.
+
+## Unexplored openings from the game's fog of war (2026-11-20)
+
+L and the "unexplored" scanner subcategory read the game's own explored layer, the client shroud grid
+(`Ext.Navigation.GetShroud()`: one byte per cell, 0 shrouded, 255 explored, row 0 at `MaxZ`; 8 m cells on
+the Nautiloid). `a11y-world-frontier.lua` keeps the unexplored cells that have walkable AI-grid ground and
+touch explored walkable ground, groups touching cells into openings and places each on its walkable probe
+nearest the cursor. It is the FrontierModel of WrathAccess and WH40KRTAccess. Fog over walls or sealed
+pockets is never offered; results are cached for 2 s.
+
+The memory chain behind `GetShroud` was reversed from bg3_dx11 v4.76.31.656 (NETMSG_SHROUD_UPDATE
+handler); every link is checked for readable memory and the grid layout is validated before reading.
+Open: on platform levels (the Nautiloid) the explored area did not line up with world positions; the
+`frontier` diagnostic records the grid, the cursor's cell and `Ext.Navigation.GetSubgridInfo` to settle it.

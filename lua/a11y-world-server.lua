@@ -44,7 +44,10 @@ function M.snapshot(actor,user,sequence)
             local isCharacter=false
             for _,name in ipairs(names) do if name=="esv::Character" or name=="ServerCharacter" then isCharacter=true; break end end
             if isCharacter then
-                kind=soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
+                -- A corpse is neither enemy nor ally, so check death first;
+                -- otherwise every body would be listed as a neutral character.
+                kind=soft(function() return Osi.IsDead(id)==1 end) and "corpses"
+                    or soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
                     or soft(function() return Osi.IsAlly(actorId,id)==1 end) and "allies" or "neutrals"
             end
             out.entities[id]=kind or "visible"; count=count+1
