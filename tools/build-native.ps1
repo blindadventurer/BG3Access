@@ -86,17 +86,47 @@ Run cmake @('-S', (Join-Path $root 'external\prism'), '-B', $prismBuild, '-G', '
 Run cmake @('--build', $prismBuild, '--parallel', '4')
 if ($SetupOnly) { return }
 
-Push-Location (Join-Path $seRoot 'BG3Extender')
+# Replace $Destination only when $Source differs, so an unchanged generated file keeps
+# its timestamp and msbuild does not recompile its includers or relink (LTCG) the DLL.
+function Update-IfChanged([string]$Source, [string]$Destination) {
+    if ((Test-Path -LiteralPath $Destination) -and
+        (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Destination).Hash) { return }
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    Write-Host "Regenerated $Destination"
+}
+
+# The BG3Extender PreBuildEvent repeats these steps, but protoc and ResourceBundler
+# rewrite their outputs unconditionally, which made every no-change build recompile
+# 14 files and relink (~35 s). msbuild runs with that event disabled; the steps run
+# here instead, writing outputs only when their content changed.
+$extender = Join-Path $seRoot 'BG3Extender'
+$generated = Join-Path $buildRoot 'generated'
+$bundler = Join-Path $seRoot 'x64\Release\ResourceBundler.exe'
+if (-not (Test-Path -LiteralPath $bundler)) {
+    Push-Location $seRoot
+    try { Run msbuild @('BG3Tools.sln', '/t:ResourceBundler', '/p:Configuration=Game Release', '/p:Platform=x64', '/nologo', '/consoleloggerparameters:Summary;ErrorsOnly') } finally { Pop-Location }
+}
+Push-Location $extender
 try {
     Run python @('make_enumerations.py')
+    Run python @('make_events.py')
     Run python @('make_property_map.py')
+    $protoOut = Join-Path $generated 'proto'
+    New-Item -ItemType Directory -Force $protoOut | Out-Null
     foreach ($proto in @('Osiris/Debugger/osidebug.proto', 'Lua/Debugger/LuaDebug.proto', 'Extender/Shared/ExtenderProtocol.proto')) {
-        Run (Join-Path $deps 'protoc/bin/protoc.exe') @('--cpp_out=.', $proto)
+        Run (Join-Path $deps 'protoc/bin/protoc.exe') @("--cpp_out=$protoOut", $proto)
+        $stem = $proto -replace '\.proto$', ''
+        foreach ($suffix in @('.pb.h', '.pb.cc')) {
+            Update-IfChanged (Join-Path $protoOut "$stem$suffix") (Join-Path $extender "$stem$suffix")
+        }
     }
+    $bundle = Join-Path $generated 'Lua.bundle'
+    Run $bundler @((Join-Path $extender 'LuaScripts'), $bundle)
+    Update-IfChanged $bundle (Join-Path $extender 'Lua.bundle')
 } finally { Pop-Location }
 
 Push-Location $seRoot
 try {
-    Run msbuild @('BG3Tools.sln', '/t:BG3Extender', '/p:Configuration=Game Release', '/p:Platform=x64', '/p:PostBuildEventUseInBuild=false', '/m:2', '/nologo', '/consoleloggerparameters:Summary;ErrorsOnly')
+    Run msbuild @('BG3Tools.sln', '/t:BG3Extender', '/p:Configuration=Game Release', '/p:Platform=x64', '/p:PreBuildEventUseInBuild=false', '/p:PostBuildEventUseInBuild=false', '/m:2', '/nologo', '/consoleloggerparameters:Summary;ErrorsOnly')
 } finally { Pop-Location }
 Write-Host "Built SE and Prism. Deployment is a separate step."
