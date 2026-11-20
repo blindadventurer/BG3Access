@@ -1,7 +1,12 @@
 -- Unexplored openings, as a sighted player reads them off the map's fog of war.
 --
 -- The game's explored layer is the client shroud grid (Ext.Navigation.GetShroud: one byte
--- per cell, 0 shrouded, 255 explored, row 0 at MaxZ). A frontier cell is a shroud cell that
+-- per cell, 0 shrouded, 255 explored). The grid lives in AI-grid tile units, not metres:
+-- a tile is floor(2 * world), so with Scale cells per tile, column = (2x - MinX) * Scale and
+-- row = (2z - MinZ) * Scale (row 0 at MinZ). Reversed on bg3_dx11 v4.76.31.656: the server
+-- reveal (FUN_1441f55a0) converts a position with FUN_140e4fe00 (floor(2x), floor(2z)) and
+-- FUN_1441f4d70 maps a cell back to tile = cell / Scale + 0.5 / Scale + Min.
+-- A frontier cell is a shroud cell that
 -- is still unexplored, has walkable ground, and touches (8-way) an explored cell with walkable
 -- ground: ground the party could step onto today and push the fog back. Fog over walls,
 -- chasms or sealed pockets has no explored walkable neighbour and is never offered.
@@ -10,6 +15,7 @@
 local M = {}
 M.EXPLORED = 128   -- the soft edge of the shroud counts as explored from this value
 M.SAMPLES = 3      -- walkability probes per cell side (3x3 inside each cell)
+M.TILE = 0.5       -- metres per AI-grid tile, the shroud's unit
 
 local function key(c, r) return c .. ":" .. r end
 
@@ -19,15 +25,15 @@ local function key(c, r) return c .. ":" .. r end
 function M.compute(shroud, sample, center, range)
     local scale, w, h, cells = shroud.Scale, shroud.Width, shroud.Height, shroud.Cells
     if not scale or scale <= 0 or not cells or #cells < w * h then return {} end
-    local size = 1 / scale
+    local size = M.TILE / scale -- metres per cell
     local function value(c, r)
         if c < 0 or r < 0 or c >= w or r >= h then return nil end
         return cells:byte(r * w + c + 1)
     end
     local function cellOf(x, z)
-        return math.floor((x - shroud.MinX) * scale), math.floor((shroud.MaxZ - z) * scale)
+        return math.floor((x / M.TILE - shroud.MinX) * scale), math.floor((z / M.TILE - shroud.MinZ) * scale)
     end
-    local reach = math.ceil(range * scale) + 1
+    local reach = math.ceil(range / size) + 1
     local cc, cr = cellOf(center[1], center[3])
     -- Walkable ground in a cell: the probes that land on the AI grid, at the cursor's height.
     local walk = {}
@@ -36,10 +42,10 @@ function M.compute(shroud, sample, center, range)
         local known = walk[k]
         if known ~= nil then return known or nil end
         local points = {}
-        local x0, z1 = shroud.MinX + c * size, shroud.MaxZ - r * size
+        local x0, z0 = shroud.MinX * M.TILE + c * size, shroud.MinZ * M.TILE + r * size
         for i = 1, M.SAMPLES do
             for j = 1, M.SAMPLES do
-                local p = sample({ x0 + (i - 0.5) * size / M.SAMPLES, center[2], z1 - (j - 0.5) * size / M.SAMPLES })
+                local p = sample({ x0 + (i - 0.5) * size / M.SAMPLES, center[2], z0 + (j - 0.5) * size / M.SAMPLES })
                 if p then points[#points + 1] = p end
             end
         end

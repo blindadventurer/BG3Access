@@ -156,11 +156,14 @@ function M.new(host,keys,audio)
         if not p or math.abs(p[2]-point[2])>(maxDelta or 0.6) then return nil end
         return p
     end
-    local function walk()
-        local item=cursorItem()
+    local function walk(target)
+        local item=target or cursorItem()
         local fresh=item and item.entity and host.resolve(item.id,n.actor)
         if fresh and (fresh.visible~=true or not fresh.entity) then fresh=nil end
-        local ground=not fresh and surface(n.cursor,0.4)
+        -- An unexplored opening is walked to on the game's own path, though its ground is
+        -- not yet seen; the host checks it is still walkable navigation ground.
+        local opening=not fresh and item and item.kind=="unexplored" and host.resolve(item.id,n.actor)
+        local ground=not fresh and (opening and copy(opening.position) or surface(n.cursor,0.4))
         if not fresh and not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
         local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity)
         if not route or not route.reached then speak(T("NoPathToCursor", "No path to cursor")); return end
@@ -172,6 +175,8 @@ function M.new(host,keys,audio)
     end
     local function interact(item)
         if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
+        -- There is nothing to use at an opening; acting on it means going there.
+        if item.kind=="unexplored" then return walk(item) end
         -- Resolve the entity, visibility and position again immediately before acting.
         local fresh=host.resolve(item.id,n.actor)
         if not fresh or fresh.visible~=true then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end

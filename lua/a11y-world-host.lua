@@ -262,6 +262,19 @@ function M.new()
         if components["eoc::inventory::MemberComponent"] and component(entity,"InventoryMember")
             and soft(function() return entity.InventoryMember.Inventory end)~=nil then return nil end
         if kind=="visible" then
+            -- A sighted player can only act on an item the game lets them hover and use:
+            -- one with a use action, one they can move or pick up, a container, door,
+            -- ladder or exit. Wall growths, set dressing and an item's destroyed husk
+            -- (Nautiloid, 2026-11-20: salt tubers 5-12 m up the walls, an unnamed object
+            -- on the player, the exploded brine pool) offer nothing, so they are not listed.
+            local isItem=components["ecl::Item"] or components.ClientItem
+            if isItem and (components.InteractionDisabled or components["eoc::item_template::DestroyedComponent"]
+                or not (components.UseAction or components["eoc::item_template::CanMoveComponent"] or components.Ladder
+                    or components.IsDoor or components["eoc::item::PortalComponent"] or components.ItemPortal
+                    or components.LevelTransition or components.Trap or components.CanInteract
+                    or components["eoc::inventory::OwnerComponent"] or components.InventoryOwner)) then
+                return nil
+            end
             if components.IsDoor then kind="doors"
             elseif components["eoc::item::PortalComponent"] or components.ItemPortal or components.LevelTransition then kind="exits"
             elseif components.Trap then kind="traps"
@@ -280,6 +293,13 @@ function M.new()
     end
     function h.resolve(id,actor)
         local marker=h.markers[id]
+        if marker and marker.kind=="unexplored" then
+            -- An opening lies at the edge of the fog, beyond what the party sees now, so the
+            -- sight gate of h.surface does not apply: a sighted player can click it on the map
+            -- or at the edge of the screen. It stays valid while the AI grid has walkable ground.
+            if actor and actor.context==h.scene and api.SampleSurface(marker.position) then return marker end
+            return nil
+        end
         if marker and actor and actor.context==h.scene and h.time()-h.sightAt<=1.2 and h.surface(marker.position) then return marker end
         local surface=h.surfaces[id]
         if surface and actor and actor.context==h.scene and h.time()-h.sightAt<=1.2 then
@@ -309,7 +329,9 @@ function M.new()
         -- Where the party stands on the shroud grid, for checking its coordinates live.
         local probe={reason=reason,openings=#openings}
         if shroud and (not h.frontierLogged or now-h.frontierLogged>10) then
-            local col=math.floor((center[1]-shroud.MinX)*shroud.Scale); local row=math.floor((shroud.MaxZ-center[3])*shroud.Scale)
+            -- The grid is in AI tile units (0.5 m); see a11y-world-frontier.
+            local tile=_G.WorldFrontier and _G.WorldFrontier.TILE or 0.5
+            local col=math.floor((center[1]/tile-shroud.MinX)*shroud.Scale); local row=math.floor((center[3]/tile-shroud.MinZ)*shroud.Scale)
             local value=col>=0 and row>=0 and col<shroud.Width and row<shroud.Height
                 and shroud.Cells:byte(row*shroud.Width+col+1) or nil
             local explored=0

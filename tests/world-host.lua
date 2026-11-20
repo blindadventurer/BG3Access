@@ -25,15 +25,18 @@ local function entity(id,p,components)
 end
 local player=entity("player",{0,0,0},{["ecl::Character"]=true})
 player.ServerCharacter={UserID=65537}; player.ActionResources={Resources={movement={{Amount=9}}}}
-local item=entity("item",{0,0,2},{["ecl::Item"]=true})
+local item=entity("item",{0,0,2},{["ecl::Item"]=true,UseAction=true})
+-- Set dressing: an item with no use action that cannot be moved, as a sighted player cannot act on it.
+local scenery=entity("scenery",{0,0,3},{["ecl::Item"]=true})
 local upper=entity("upper",{0,6,0},{["ecl::Character"]=true,["esv::Character"]=true})
 local hidden=entity("hidden",{0,0,1},{["ecl::Item"]=true})
 player.SightData={SightUuid="player-sight",Sight=18.5}
 player.ServerViewshedParticipant={CanSee={}}
-player.SightEntityViewshed={Viewshed={"item-sight","upper-sight","removed-sight"}}
+player.SightEntityViewshed={Viewshed={"item-sight","scenery-sight","upper-sight","removed-sight"}}
 player.ServerAiGridViewshed={Viewshed={[3]={[0]={{X=0,Y=0},{X=0,Y=1}}}}}
 local aggregate={ServerSightAggregatedData={Entities={
     ["item-sight"]={Entity=item,EntityUuid="item",IsCharacter=false},
+    ["scenery-sight"]={Entity=scenery,EntityUuid="scenery",IsCharacter=false},
     ["upper-sight"]={Entity=upper,EntityUuid="upper",IsCharacter=true},
     ["hidden-sight"]={Entity=hidden,EntityUuid="hidden",IsCharacter=false}}}}
 local path={InUse=true,DestinationReached=true,Nodes={{Position={0,0,2}}}}
@@ -124,6 +127,7 @@ check(h.accept(snapshot),"matching sight snapshot accepted")
 local scan=h.scan({0,0,0},10,actor)
 local seen={}; for _,entry in ipairs(scan) do seen[entry.id]=true end
 check(seen.item and seen.upper and not seen.hidden,"scan includes visible items and upper floor only")
+check(not seen.scenery,"scan leaves out set dressing a sighted player cannot act on")
 local queriedHidden=false; for _,id in ipairs(reads) do if id=="hidden" then queriedHidden=true end end
 check(not queriedHidden,"scanner never resolves a hidden entity")
 check(h.surface({0,0,0}) and not h.surface({0,6,0}),"known-ground lookup distinguishes overlapping subgrids")

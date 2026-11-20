@@ -3,7 +3,8 @@ local F = assert(loadfile(root .. "/lua/a11y-world-frontier.lua"))()
 local checks = 0
 local function check(ok, message) checks = checks + 1; assert(ok, message) end
 
--- 10x10 cells of 8 m (scale 0.125) over x 0..80, z 0..80; row 0 is the north edge (z 80).
+-- 10x10 cells over tiles 0..80 (scale 0.125 cells per tile; a tile is 0.5 m, so cells are
+-- 4 m and the grid covers x 0..40 m, z 0..40 m). Row 0 is at MinZ, as in the game.
 local W, H = 10, 10
 local values = {}
 for i = 1, W * H do values[i] = 0 end
@@ -15,8 +16,8 @@ local function shroud()
     for i = 1, #values do bytes[i] = string.char(values[i]) end
     return { Scale = 0.125, MinX = 0, MinZ = 0, MaxX = 80, MaxZ = 80, Width = W, Height = H, Cells = table.concat(bytes) }
 end
-local function rowOf(z) return math.floor((80 - z) / 8) end
-local function colOf(x) return math.floor(x / 8) end
+local function rowOf(z) return math.floor(z / 4) end
+local function colOf(x) return math.floor(x / 4) end
 -- Walkable: the corridor (rows 4-5, every column) and a sealed pocket at (8, 8).
 local samples = 0
 local function sample(p)
@@ -24,9 +25,9 @@ local function sample(p)
     local r, c = rowOf(p[3]), colOf(p[1])
     if r == 4 or r == 5 or (r == 8 and c == 8) then return { p[1], 0, p[3] } end
 end
-local center = { 28, 0, 44 } -- inside explored cell (3, 4)
+local center = { 14, 0, 18 } -- inside explored cell (3, 4)
 
-local openings = F.compute(shroud(), sample, center, 40)
+local openings = F.compute(shroud(), sample, center, 20)
 check(#openings == 2, "two openings: the corridor's unexplored ends, got " .. #openings)
 local ids = {}
 for _, o in ipairs(openings) do ids[o.id] = o end
@@ -42,17 +43,25 @@ end
 
 -- Fog pushed back: exploring the west end moves that opening one cell further west.
 set(1, 4, 255); set(1, 5, 255)
-openings = F.compute(shroud(), sample, center, 40)
+openings = F.compute(shroud(), sample, center, 20)
 ids = {}
 for _, o in ipairs(openings) do ids[o.id] = o end
 check(ids["frontier/0:4"] and ids["frontier/5:4"] and not ids["frontier/1:4"], "the opening follows the edge of the fog")
 
 -- Range: a far opening is left out.
-openings = F.compute(shroud(), sample, center, 12)
+openings = F.compute(shroud(), sample, center, 6)
 check(#openings == 0, "openings beyond the scanner range are left out, got " .. #openings)
 
 -- Nothing explored nearby (or no data): no openings, no errors.
 check(#F.compute({ Scale = 0.125, MinX = 0, MinZ = 0, MaxX = 80, MaxZ = 80, Width = W, Height = H,
     Cells = string.rep("\0", W * H) }, sample, center, 40) == 0, "an unexplored level offers nothing")
-check(#F.compute({}, sample, center, 40) == 0, "missing shroud data offers nothing")
+check(#F.compute({}, sample, center, 20) == 0, "missing shroud data offers nothing")
+-- Live Nautiloid grid (2026-11-20): Scale 0.125, Min (-592, -957) tiles. The party at
+-- (42.7, -423.9) must land inside the explored patch (columns 78-94, rows 5-22).
+do
+    local live = { Scale = 0.125, MinX = -592, MinZ = -957, MaxX = 663, MaxZ = 140, Width = 157, Height = 138 }
+    local c = math.floor((42.7 / F.TILE - live.MinX) * live.Scale)
+    local r = math.floor((-423.9 / F.TILE - live.MinZ) * live.Scale)
+    check(c == 84 and r == 13, "a world position maps to its tile-unit shroud cell, got " .. c .. ":" .. r)
+end
 print("world-frontier: " .. checks .. " checks passed")

@@ -53,6 +53,19 @@ approach.key("PAGEDOWN"); approach.key("HOME"); approach.key("BACKSPACE")
 check(approachTarget=="door" and #approach.acted==1 and approach.acted[1].position[3]==1
     and approach.acted[1].move and not approach.acted[1].target,
     "walking to an object uses its approach point without activating it")
+-- An unexplored opening lies beyond the party's sight, at the edge of the fog. Walking to it
+-- (Backspace with the cursor on it) or pressing I on it goes there on the game's path, even
+-- though its ground is not yet seen; I never tries to "use" it.
+for _,keyName in ipairs({"BACKSPACE","I"}) do
+    local fog=fixture()
+    fog.items[#fog.items+1]={id="frontier/1:1",name="Unexplored boundary",kind="unexplored",position={9,0,0},visible=true}
+    fog.block(true)
+    fog.key("L"); if keyName=="BACKSPACE" then fog.key("HOME") end
+    fog.key(keyName)
+    local a=fog.acted[1]
+    check(a and a.move and not a.target and a.position[1]==9,
+        keyName.." walks to an unexplored opening beyond sight: "..tostring(fog.spoken[#fog.spoken]))
+end
 -- Category switching: the name and the first object in one utterance; empty ones passed over.
 local cats=fixture()
 local function said() return cats.spoken[#cats.spoken] or "" end

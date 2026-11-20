@@ -190,8 +190,10 @@ delivery and query results from actions actually completed in the game.
 ## Unexplored openings from the game's fog of war (2026-11-20)
 
 L and the "unexplored" scanner subcategory read the game's own explored layer, the client shroud grid
-(`Ext.Navigation.GetShroud()`: one byte per cell, 0 shrouded, 255 explored, row 0 at `MaxZ`; 8 m cells on
-the Nautiloid). `a11y-world-frontier.lua` keeps the unexplored cells that have walkable AI-grid ground and
+(`Ext.Navigation.GetShroud()`: one byte per cell, 0 shrouded, 255 explored). The grid is in AI-grid tile
+units of 0.5 m, not metres: column = (2x - MinX) * Scale, row = (2z - MinZ) * Scale, row 0 at `MinZ`
+(4 m cells on the Nautiloid). The server reveal converts positions with floor(2x), floor(2z); reading the
+bounds as metres put the explored area hundreds of metres from the party. `a11y-world-frontier.lua` keeps the unexplored cells that have walkable AI-grid ground and
 touch explored walkable ground, groups touching cells into openings and places each on its walkable probe
 nearest the cursor. It is the FrontierModel of WrathAccess and WH40KRTAccess. Fog over walls or sealed
 pockets is never offered; results are cached for 2 s.
