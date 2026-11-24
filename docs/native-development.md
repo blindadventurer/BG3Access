@@ -38,16 +38,16 @@ responsibilities, provenance, and first integration milestone.
 
 | Path | Upstream | Baseline |
 | --- | --- | --- |
-| `external/bg3se` | Norbyte/bg3se | `main`, `dc2530ab929ac8f6474a3032ee35f863f182c8ee` |
+| `external/bg3se` | glos-access/bg3se (fork of Norbyte/bg3se) | `merge-upstream-2026-11` |
 | `external/prism` | ethindp/prism | `v0.18.2`, `f237af67d0460a6dad312cc446623856ad823c50` |
 
-Checked on 2026-09-26. SE has no upstream `master`; `main` is its development branch.
 Submodule updates use the parent repository's recorded commits. Prism's optional
-Godot submodule is unnecessary. Our native speech changes are committed locally in
-SE as `d8c863e93c7a9ae3faa2c10383755bcb57665fa9`, recorded by the parent submodule
-reference. Before publishing the parent, push that commit to our maintained fork
-and update the submodule URL. The current URL still names Norbyte's upstream, which
-does not contain our local commit. No hosted fork has been created.
+Godot submodule is unnecessary. Our native changes (speech, graph UI host, world
+navigation, input injection) live on the `merge-upstream-2026-11` branch of the
+[glos-access/bg3se](https://github.com/glos-access/bg3se) fork, which is Norbyte's
+`main` merged with our commits. The fork's `upstream` remote is Norbyte/bg3se; SE has
+no upstream `master`, `main` is its development branch. Push an SE commit to the fork
+before committing the parent's submodule reference to it, or clones cannot check it out.
 
 ## Build
 
