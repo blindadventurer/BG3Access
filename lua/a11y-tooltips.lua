@@ -15,6 +15,11 @@ end
 -- Keep references on the paragraph containing their anchor, with a trailing
 -- list only for references whose label cannot be attached. Do not globally
 -- deduplicate spoken text: identical values on different rows are meaningful.
+-- M.links, when the host sets it, mines raw markup (<LSTag> glossary terms) for
+-- references the host can open; rendered text has no markup and gains none.
+---@type (fun(raw: string): table[])|nil
+M.links = nil
+
 function M.page(title, blocks, extras)
     local page = { title = M.clean(title), lines = {}, refs = {} }
     local claimed = {}
@@ -24,8 +29,14 @@ function M.page(title, blocks, extras)
         for line in (text or ""):gmatch("[^\n]+") do
             lines[#lines + 1] = { text = line, refs = {} }
         end
+        local blockRefs = block.refs or {}
+        local mined = M.links and type(block.text) == "string" and M.links(block.text) or nil
+        if mined and #mined > 0 then
+            blockRefs = { table.unpack(blockRefs) }
+            for _, ref in ipairs(mined) do blockRefs[#blockRefs + 1] = ref end
+        end
         local localSeen = {}
-        for _, ref in ipairs(block.refs or {}) do
+        for _, ref in ipairs(blockRefs) do
             local id = ref.id or ref
             if ref.label and ref.target and not localSeen[id] then
                 localSeen[id], claimed[id] = true, true

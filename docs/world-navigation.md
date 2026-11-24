@@ -15,7 +15,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Keys | Action |
 | --- | --- |
 | Ctrl+Shift+A | Toggle navigation focus; off returns world keys to vanilla/legacy handling |
-| Ctrl+M | Spoken navigation settings and key rebinding |
+| Ctrl+Shift+M | Spoken navigation settings and key rebinding |
 | WASD or arrows | Move the exploration cursor continuously |
 | Shift+WASD or Shift+arrows | Move the cursor by cells; default cell size is 5 feet |
 | Q / E | Turn the navigation listener left / right |
@@ -29,14 +29,27 @@ at the exploration cursor, and I requests the action on the review target.
 | C | Recenter cursor on the controlled character |
 | Z / X / Shift+X | Current location / review description / cursor location |
 | Period / comma / N | Review enemies / allies / neutral characters |
-| M / B / V / L | Review interactables / points of interest / exits / unexplored boundaries |
+| M / B / V | Review interactables / points of interest / exits of the cursor's room |
 | Shift plus a review shortcut | Review the previous entry in that group |
 | Ctrl+comma / Ctrl+period | Browse the next walkable surface above / below |
 | Semicolon | Ping the review target's route |
-| Ctrl+O | Cycle continuous cursor, cell cursor and overlay off |
-| Ctrl+F1 / Ctrl+F2 | Cycle wall tones / sonar: off, while moving, continuous |
+| Ctrl+Shift+O | Cycle continuous cursor, cell cursor and overlay off |
+| Ctrl+Shift+F1 / Ctrl+Shift+F2 | Cycle wall tones / sonar: off, while moving, continuous |
 | Shift+F1 / Shift+F2, held | Play wall tones / sonar while held |
 | Y / apostrophe | Request game examination of review / cursor target |
+| Tab | Open the action bar (combat HUD, `docs/combat.md`) |
+| R / Shift+R | Character status / turn order |
+| U | Fight summary |
+| L / Shift+L | Combat log: one line older / newer |
+| O | While aiming: hit chance and damage breakdown |
+
+While an action is readied (aiming), period and comma also aim at the creature they
+announce and add the game's preview; I uses the action on it, Enter uses it at the
+cursor and Backspace cancels it. In combat with nothing readied, I on an enemy attacks
+it with the main hand, and the first Backspace
+plans the walk (cost and what is left) and the second, on the same spot, walks.
+The game's own Tab, R, U, L and O, and the other actions on keys this layer owns,
+are moved to Ctrl+key by `tools/rebind-vanilla.ps1` (run by `just install`).
 
 When the cell cursor is primary, Shift uses continuous movement instead. Cells
 belong to this accessibility overlay; BG3 still uses free-form movement. A cell
@@ -187,9 +200,53 @@ command, controller and cursor records, including path completion and endpoint
 checks, terrain rejection reasons and audio state. These distinguish input
 delivery and query results from actions actually completed in the game.
 
+## Fog, rooms and exits, aligned with WrathAccess and WH40KRTAccess (2026-11-20)
+
+Known ground is the game's own explored layer (the shroud grid below), not a physics
+line-of-sight test from the character. The old test refused ground behind any prop or door
+frame, so the cursor stuck and wall tones fell silent. As in WrathAccess, fog does not stop
+the cursor: it glides onto any walkable AI-grid ground, `fog_enter`/`fog_exit` play when it
+crosses the fog boundary, and wall tones report walls under the fog as well. Hazards are still
+only reported on explored ground. A blocked diagonal carries on along the free axis; tangent
+sliding stays the opt-in "Slide along walls". Gliding is silent apart from earcons
+(`object_enter`/`object_exit` on an object's footprint); on settling the object under the
+cursor is named only when it changed. Home stands the cursor on walkable ground at the target.
+
+A cell step reads, joined by "; ": bearing and distance from the party; "walkable",
+"walkable, up/down X", "edge, drop X" (over 0.6 m) or "not walkable"; "fog of war"; the names
+of what is in the cell.
+
+Rooms (`a11y-world-rooms.lua`) are a Lua port of WH40KRTAccess's RoomSegmenter (from
+WrathAccess's RoomMap). The host samples the AI grid into a 0.5 m raster over the explored
+area of the level at the party's height (one layer, plus or minus 8 m), segments it in a
+coroutine a few milliseconds per frame (about 0.5 s of game time on the Nautiloid) and rebuilds
+when the explored area grows. Two BG3 changes to the thresholds: a doorway may be up to 5 m
+wide (Nautiloid passages are 4-5 m), and a split also needs a constriction, narrower than 0.6 of
+the wider space, because a corridor's own cross-section otherwise read as a doorway every few
+metres. Stairs need a 0.5 rise/run and a 1.5 m climb; the organic floor read as stairs at 0.35.
+Room numbers are stable: the first build numbers rooms by centroid (south to north, west to
+east); afterwards each room keeps up to 16 floor points, a rebuilt room takes the number whose
+points it covers most, and only uncovered rooms get the next free number. The numbers are kept
+per level in `Script Extender/A11y/rooms-<level>.json`, so they survive reloads. Rooms are classed as in WH40KRTAccess: "Room 4, corridor", then
+", 40% unexplored" or ", unexplored". The room is said when the cursor glides into another one
+(not on fogged ground), with K, and with Z, which also says "unexplored" on a fogged spot.
+
+Doors and exits are not Interactables: M lists containers and usable objects only, and doors,
+ladders and gaps are under V and the Exits category (Ctrl+Page Up/Down). V cycles the exits of the cursor's room, nearest first: doors, ladders and transitions in or
+within 1.5 m of the room, with ", leads to Room 4, corridor" or ", leads to unexplored room",
+and the gaps to neighbouring rooms that have no door within 2.5 m, as "Exit to Room 4,
+corridor" or "Exit to unexplored room" (the destination's middle still under fog). With none:
+"No exits from this room", or "No room map yet". I or Backspace on a gap walks there.
+
+Unexplored openings now cover the whole level instead of the scanner radius, and are named
+"Unexplored space", plus the room they open into when its middle has been seen. Unlike the two
+reference mods, openings the game cannot route to are left out: on the Nautiloid the fog
+search also found walkable ground 30 m under the deck and a sealed area, and neither was a
+lead. Openings only join across heights the party can step between (2.5 m).
+
 ## Unexplored openings from the game's fog of war (2026-11-20)
 
-L and the "unexplored" scanner subcategory read the game's own explored layer, the client shroud grid
+The "Unexplored" scanner category (Ctrl+Page Up/Down; no letter shortcut, L is the combat log) reads the game's own explored layer, the client shroud grid
 (`Ext.Navigation.GetShroud()`: one byte per cell, 0 shrouded, 255 explored). The grid is in AI-grid tile
 units of 0.5 m, not metres: column = (2x - MinX) * Scale, row = (2z - MinZ) * Scale, row 0 at `MinZ`
 (4 m cells on the Nautiloid). The server reveal converts positions with floor(2x), floor(2z); reading the

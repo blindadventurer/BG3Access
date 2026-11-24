@@ -1,0 +1,329 @@
+-- Turn-based combat by keyboard: announcements, aiming and the keys that answer.
+-- Design: docs/combat.md (copied from WH40KRTAccess). Game reads and commands are injected
+-- (a11y-combat-host.lua), so this module owns no engine objects and runs in offline tests.
+--
+-- World navigation stays the player's layer in combat. This module hooks into it:
+--   review(item)   a creature chosen with period/comma while an action is readied is aimed
+--                  at; the game's preview for it is spoken a moment later, after the name.
+--   action(id,ctx) the combat keys, and I / Enter / Backspace while aiming.
+--   tick()         turn changes, the combat log, a readied action, the pending preview.
+local M = {}
+
+local CREATURES = { enemies = true, allies = true, neutrals = true }
+-- The game needs a few frames to rebuild its preview for a newly aimed target.
+local PREVIEW_DELAY = 0.12
+local POLL = 0.2
+-- A level change refills the log with old lines; more than this at once is not news.
+local LOG_BURST = 8
+
+function M.new(host)
+    local c = { armed = nil, aim = nil, pending = nil, logSeen = nil, logAt = 0, logCursor = nil,
+        lastPoll = -math.huge, state = nil, turnKey = nil, plan = nil }
+    local function T(key, fallback) return host.translate(key, fallback) end
+    local function F(key, fallback, ...) return host.format(key, fallback, ...) end
+    local function say(text, interrupt) if text and text ~= "" then host.speak(text, interrupt ~= false) end end
+    local function join(parts) local out = {}; for _, p in ipairs(parts) do if p and p ~= "" then out[#out + 1] = p end end; return table.concat(out, ", ") end
+    local function number(v)
+        if type(v) ~= "number" then return tostring(v) end
+        return v == math.floor(v) and string.format("%d", v) or string.format("%.1f", v)
+    end
+    local function metres(v) return F("CombatMetres", "%s m", number(v)) end
+
+    local function healthText(h)
+        if not h or not h.hp then return nil end
+        if h.hp <= 0 then return T("CombatDown", "down") end
+        return F("CombatHealth", "%s of %s health", number(h.hp), number(h.max))
+    end
+    -- What the character has left this turn, in the order the hotbar shows it.
+    local function resources(s)
+        local r = s.resources or {}
+        local parts = {}
+        if (r.action or 0) > 0 then parts[#parts + 1] = r.action > 1 and F("CombatActions", "%s actions", number(r.action)) or T("CombatAction", "action") end
+        if (r.bonus or 0) > 0 then parts[#parts + 1] = T("CombatBonusAction", "bonus action") end
+        if (r.reaction or 0) > 0 then parts[#parts + 1] = T("CombatReaction", "reaction") end
+        if r.movement then parts[#parts + 1] = F("CombatMovementLeft", "%s movement", metres(r.movement)) end
+        if #parts == 0 then parts[1] = T("CombatNothingLeft", "nothing left") end
+        return join(parts)
+    end
+
+    -- The game's preview of the readied action on the aimed creature, short form.
+    local function previewText(p, full)
+        if not p then return T("CombatNoPreview", "No preview for this target") end
+        local parts = {}
+        if p.hit and p.hit > 0 then parts[#parts + 1] = F("CombatHitChance", "%s%% to hit", number(p.hit)) end
+        if full and p.base and p.base ~= p.hit then parts[#parts + 1] = F("CombatBaseChance", "base %s%%", number(p.base)) end
+        if full then
+            for _, a in ipairs(p.advantages or {}) do parts[#parts + 1] = F("CombatAdvantageFrom", "advantage: %s", a) end
+            for _, d in ipairs(p.disadvantages or {}) do parts[#parts + 1] = F("CombatDisadvantageFrom", "disadvantage: %s", d) end
+            for _, m in ipairs(p.modifiers or {}) do parts[#parts + 1] = m end
+        end
+        if p.max and p.max > 0 then
+            parts[#parts + 1] = p.min == p.max and F("CombatDamageExact", "%s damage", number(p.max))
+                or F("CombatDamage", "%s to %s damage", number(p.min), number(p.max))
+        end
+        if p.lethal then parts[#parts + 1] = T("CombatCanKill", "can kill") end
+        if p.aoo then parts[#parts + 1] = T("CombatProvokes", "provokes attacks of opportunity") end
+        -- The game's own reason when it will not do it ("Out of range", "Not in line of sight").
+        if p.canExecute == false then
+            local reasons = {}
+            for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
+            parts[#parts + 1] = #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
+        elseif full then
+            for _, line in ipairs(p.info or {}) do parts[#parts + 1] = line end
+        end
+        if #parts == 0 then return T("CombatNoPreview", "No preview for this target") end
+        return join(parts)
+    end
+    c.previewText = previewText
+
+    local function clearAim()
+        if c.aim then host.aim(nil) end
+        c.aim, c.pending = nil, nil
+    end
+
+    -- Called by the world scanner each time a creature is announced.
+    function c.review(item)
+        if not c.armed or not item then return end
+        -- Moving the scanner off creatures releases the aim; the hover follows the pointer again.
+        if not item.entity or not CREATURES[item.kind] and item.kind ~= "corpses" then clearAim(); return end
+        c.aim = { id = item.id, entity = item.entity, name = item.name }
+        host.aim(item.entity)
+        c.pending = { id = item.id, at = host.time() }
+    end
+
+    -- Use is the player's click on the aimed target; the game decides costs, range and the rest.
+    -- Out of turn a click does nothing, so say why instead.
+    local function notMyTurn()
+        local s = c.state
+        if s and s.inCombat and not s.myTurn then say(T("CombatNotYourTurn", "Not your turn")); return true end
+    end
+    -- The readied action stays readied afterwards, as for a second attack.
+    local function useOnAim(ctx)
+        local item = ctx and ctx.item
+        if not item or not item.entity or not c.aim or c.aim.id ~= item.id then
+            say(T("CombatNoTarget", "No target")); return
+        end
+        if notMyTurn() then return end
+        -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click.
+        local p = host.preview()
+        if p and p.canExecute == false then say(previewText(p, false)); return end
+        local ok, reason = host.useOn(item.entity)
+        say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
+    end
+    -- I on an enemy with nothing readied attacks it, as a click on an enemy does: hover first,
+    -- and once the game has built its preview, click, or say the game's reason it cannot.
+    local function attack(ctx)
+        local item = ctx and ctx.item
+        if not c.fighting or not item or item.kind ~= "enemies" or not item.entity then return false end
+        if notMyTurn() then return true end
+        host.hover(item.entity)
+        -- The hover on an enemy makes the game ready its default attack; that is not aiming.
+        c.hoverUntil = host.time() + 1.5
+        c.attackPending = { entity = item.entity, name = item.name, at = host.time() }
+        return true
+    end
+    local function attackNow(pending)
+        local p = host.preview()
+        if p and p.canExecute == false then say(previewText(p, false)); return end
+        local ok, reason = host.useOn(pending.entity)
+        say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
+    end
+
+    -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
+    local function planMove(ctx)
+        local s = c.state
+        if not s or not s.inCombat or not ctx or not ctx.cursor or not ctx.route then return false end
+        local key = string.format("%.1f/%.1f/%.1f", ctx.cursor[1], ctx.cursor[2], ctx.cursor[3])
+        if c.plan == key then c.plan = nil; return false end
+        local route = ctx.route()
+        if not route or not route.reached then c.plan = nil; say(T("NoPathToCursor", "No path to cursor")); return true end
+        local left = s.resources and s.resources.movement
+        local text
+        if left and route.cost > left + 0.05 then
+            text = F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))
+            c.plan = nil
+        else
+            text = F("CombatMovePlan", "Reachable, costs %s", metres(route.cost))
+            if left then text = text .. ", " .. F("CombatMoveAfter", "%s left after", metres(math.max(0, left - route.cost))) end
+            c.plan = key
+        end
+        say(text)
+        return true
+    end
+
+    local function status()
+        local s = host.state()
+        if not s or not s.actor then say(T("CombatNoCharacter", "No character")); return end
+        local parts = { s.actor.name, healthText(s.actor.health) }
+        if s.inCombat then parts[#parts + 1] = resources(s) end
+        for _, condition in ipairs(s.actor.conditions or {}) do parts[#parts + 1] = condition end
+        say(join(parts))
+    end
+
+    local function order()
+        local s = host.state()
+        if not s or not s.inCombat then say(T("CombatNotInCombat", "Not in combat")); return end
+        local parts = {}
+        for _, who in ipairs(host.order() or {}) do
+            local bits = { who.name }
+            if who.enemy then bits[#bits + 1] = T("CombatEnemy", "enemy") end
+            if who.current then bits[#bits + 1] = T("CombatActingNow", "acting now") end
+            local h = healthText(who.health); if h then bits[#bits + 1] = h end
+            parts[#parts + 1] = table.concat(bits, " ")
+        end
+        say(#parts > 0 and table.concat(parts, "; ") or T("CombatOrderUnknown", "Turn order unavailable"))
+    end
+
+    local function summary()
+        local s = host.state()
+        if not s or not s.inCombat then say(T("CombatNotInCombat", "Not in combat")); return end
+        local list = host.order() or {}
+        local enemies, allies = 0, 0
+        for _, who in ipairs(list) do
+            if not who.health or not who.health.hp or who.health.hp > 0 then
+                if who.enemy then enemies = enemies + 1 else allies = allies + 1 end
+            end
+        end
+        local parts = { F("CombatCounts", "enemies: %s, your side: %s", enemies, allies) }
+        local near = host.nearestEnemy and host.nearestEnemy()
+        if near then parts[#parts + 1] = F("CombatNearest", "nearest %s, %s", near.name, metres(near.distance)) end
+        if s.round then parts[#parts + 1] = F("CombatRound", "round %s", number(s.round)) end
+        say(join(parts))
+    end
+
+    -- L reads the newest log line, then each press goes one older; Shift+L goes newer.
+    local function logStep(dir)
+        local lines = host.logLines and host.logLines() or {}
+        if #lines == 0 then say(T("CombatLogEmpty", "Combat log is empty")); return end
+        if not c.logCursor or c.logCursor > #lines then c.logCursor = #lines + 1 end
+        local nextIndex = c.logCursor + (dir < 0 and -1 or 1)
+        if nextIndex < 1 then say(F("CombatLogFirst", "First line. %s", lines[1])); c.logCursor = 1; return end
+        if nextIndex > #lines then say(F("CombatLogLast", "Newest line. %s", lines[#lines])); c.logCursor = #lines; return end
+        c.logCursor = nextIndex
+        say(lines[nextIndex])
+    end
+
+    -- Returns true when the key was handled here (the world then does nothing more).
+    function c.action(id, ctx)
+        if id == "combatStatus" then status(); return true end
+        if id == "combatOrder" then order(); return true end
+        if id == "combatSummary" then summary(); return true end
+        if id == "combatLog" then logStep(-1); return true end
+        if id == "combatLogNewer" then logStep(1); return true end
+        if id == "combatHud" then
+            if not host.openHud() then say(T("CombatHudUnavailable", "Action bar unavailable")) end
+            return true
+        end
+        if id == "aimDetails" then
+            if not c.armed then say(T("CombatNotAiming", "No action readied")); return true end
+            local prefix = c.aim and c.aim.name and (c.aim.name .. ", ") or ""
+            say(c.armed.name .. ", " .. prefix .. previewText(host.preview(), true))
+            return true
+        end
+        if c.armed then
+            if id == "interactReview" then useOnAim(ctx); return true end
+            if id == "interactCursor" then
+                if not ctx or not ctx.cursor then return false end
+                if notMyTurn() then return true end
+                local ok, reason = host.useAt(ctx.cursor)
+                say(ok and F("CombatUsingAtCursor", "%s at the cursor", c.armed.name) or reason or T("CombatActionRefused", "The game refused the action"))
+                return true
+            end
+            if id == "move" then
+                clearAim(); host.cancel(); c.armed = nil
+                say(T("CombatActionCancelled", "Action cancelled")); return true
+            end
+            return false
+        end
+        if id == "interactReview" then return attack(ctx) end
+        if id == "move" then return planMove(ctx) end
+        if id ~= "move" then c.plan = nil end
+        return false
+    end
+
+    local function announceTurn(s)
+        local key = s.inCombat and table.concat(s.acting or {}, "|") or nil
+        if key == c.turnKey then return end
+        c.turnKey = key
+        if not key or key == "" then return end
+        if s.partyTurn and not s.myTurn then
+            -- The selected character is done; the others' portraits are still active.
+            say(F("CombatPartyTurn", "Your turn: %s", table.concat(s.acting, ", ")), false)
+        elseif s.myTurn and s.actor and #s.acting > 1 then
+            -- Party members next in initiative share one turn; any of them can act until Space.
+            say(F("CombatYourTurnShared", "Your turn: %s. %s: %s", table.concat(s.acting, ", "), s.actor.name, resources(s)), false)
+        elseif s.myTurn and s.actor then
+            say(join({ F("CombatYourTurn", "Your turn, %s", s.actor.name), resources(s) }), false)
+        else
+            local first = s.acting[1]
+            local enemy = s.actingEnemy and (", " .. T("CombatEnemy", "enemy")) or ""
+            say(F("CombatTurnOf", "%s's turn", first) .. enemy, false)
+        end
+    end
+
+    -- Outside a fight the log is only followed, so a fight starts with nothing old to read.
+    local function readLog(speaking)
+        local count, fresh = host.logSince(c.logSeen)
+        if not count then return end
+        if c.logSeen == nil or count < c.logSeen then c.logSeen = count; return end -- baseline / log restarted
+        if count > c.logSeen then c.logSeen = count; c.logCursor = nil end
+        -- Lines can arrive after their entry (the host retries entries still without text).
+        if speaking and #fresh > 0 and #fresh <= LOG_BURST then for _, line in ipairs(fresh) do say(line, false) end end
+    end
+
+    local tickBody
+    function c.tick()
+        if host.frame then host.frame(true) end
+        local ok, err = pcall(tickBody)
+        if host.frame then host.frame(false) end
+        if not ok then error(err, 0) end
+    end
+    function tickBody()
+        local now = host.time()
+        if now - c.lastPoll >= POLL then
+            c.lastPoll = now
+            local s = host.state()
+            if s then
+                local was = c.fighting
+                c.state, c.fighting = s, s.inCombat == true
+                if s.inCombat and not was then say(T("CombatBegins", "Combat"), false)
+                elseif was and not s.inCombat then
+                    c.turnKey = nil; c.plan = nil
+                    say(T("CombatEnds", "Combat over"), false)
+                end
+                announceTurn(s)
+                readLog(s.inCombat)
+            end
+            local armed = host.armed()
+            local before = c.armed
+            if armed and not before and c.hoverUntil and now < c.hoverUntil then armed = nil end
+            if armed and (not before or before.key ~= armed.key) then
+                c.armed = armed
+                c.plan = nil
+                say(F("CombatAiming", "Aiming %s", armed.name))
+                -- A creature already aimed at keeps the aim for the new action.
+                if c.aim then host.aim(c.aim.entity); c.pending = { id = c.aim.id, at = now } end
+            elseif not armed and before then
+                c.armed = nil
+                clearAim()
+            end
+        end
+        if c.attackPending and now - c.attackPending.at >= PREVIEW_DELAY then
+            local pending = c.attackPending; c.attackPending = nil
+            attackNow(pending)
+        end
+        if c.pending and c.armed and now - c.pending.at >= PREVIEW_DELAY then
+            c.pending = nil
+            say(previewText(host.preview(), false), false)
+        end
+    end
+
+    function c.stop() clearAim(); c.armed = nil; c.plan = nil end
+    function c.status()
+        return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
+            turn = c.turnKey, logSeen = c.logSeen }
+    end
+    return c
+end
+
+return M

@@ -173,9 +173,20 @@ Disabled settings remain readable and never borrow a previous setting's preview.
 The source can follow authored string tooltip content and rendered contextual
 cards associated with the correct owner. Supported graph screens can request a
 card through its reflected Inline/PlacementTarget and IsOpen properties, waiting
-for the native layout before reading. Raw-only LSTag references whose inline
-tree does not exist and gameplay/pinned-tooltip screens remain unsupported.
+for the native layout before reading. Pinned gameplay tooltips remain unsupported.
 Native tooltip materialization still needs live validation.
+
+Glossary terms (`<LSTag Tooltip="Advantage">`) are read without the popup.
+`tools/build-glossary-index.ps1` turns the `TagTooltip` triggers of
+`Public/Game/GUI/Library/Tooltips.xaml` into `a11y-glossarydata.lua`: 63 terms, each a
+title and body handle. `a11y-glossary.lua` resolves those through the game's
+localization, and typed `Spell`, `Status` and `Passive` links through the stats entry's
+DisplayName and Description; a typed description with unfilled `[1]` arguments is not
+offered. Live stat terms (ArmourClass, abilities, skills) and `ActionResource` stay on
+the game's own card. The host sets `Tooltips.links`, so raw descriptions (combat
+actions, inventory and loot items) gain links from their markup, and the Noesis source
+marks a rendered `TagTooltip` inline as a glossary link. Glossary pages link onward
+through their own markup. Spoken results still need in-game validation.
 Tests simulate recursive references, choice visibility, stale owners, delayed
 content, context changes, and input isolation; they do not prove in-game tooltip
 behavior. No native ABI changes are required by this implementation.

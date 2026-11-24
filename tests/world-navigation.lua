@@ -8,7 +8,7 @@ local function fixture()
     local actor={context="A/player",position={0,0,0},entity="player",name="Player",combat=false}
     local spoken,acted,cues,loops,diagnostics={},{},{},{},{}
     local items={
-        {id="door",entity="door",name="Door",kind="doors",position={0,0,2},visible=true},
+        {id="door",entity="door",name="Door",kind="doors",position={0,0,2},visible=true,roomExit=true},
         {id="upper",entity="upper",name="Upper",kind="enemies",position={0,6,0},visible=true},
         {id="hidden",name="Hidden",kind="items",position={0,0,1},visible=false},
     }
@@ -58,9 +58,13 @@ check(approachTarget=="door" and #approach.acted==1 and approach.acted[1].positi
 -- though its ground is not yet seen; I never tries to "use" it.
 for _,keyName in ipairs({"BACKSPACE","I"}) do
     local fog=fixture()
-    fog.items[#fog.items+1]={id="frontier/1:1",name="Unexplored boundary",kind="unexplored",position={9,0,0},visible=true}
+    fog.items[#fog.items+1]={id="frontier/1:1",name="Unexplored boundary",kind="unexplored",marker=true,position={9,0,0},visible=true}
     fog.block(true)
-    fog.key("L"); if keyName=="BACKSPACE" then fog.key("HOME") end
+    -- Unexplored is its own scanner category, the last one: one step back from Everything.
+    fog.key("PAGEUP",2)
+    check((fog.spoken[#fog.spoken] or ""):find("^Unexplored, Unexplored boundary"),
+        "the Unexplored category names itself with its first opening: "..tostring(fog.spoken[#fog.spoken]))
+    if keyName=="BACKSPACE" then fog.key("HOME") end
     fog.key(keyName)
     local a=fog.acted[1]
     check(a and a.move and not a.target and a.position[1]==9,
@@ -72,15 +76,13 @@ local function said() return cats.spoken[#cats.spoken] or "" end
 cats.key("PAGEDOWN",2)
 check(said():find("^Characters, Upper, enemies"),"next category names itself with its first object: "..said())
 cats.key("PAGEDOWN",2)
-check(said():find("^Interactables, Door"),"objects category: "..said())
+check(said():find("^Exits, Door"),"a door is under Exits, not Interactables: "..said())
 cats.key("PAGEDOWN",2)
 check(said():find("^Everything, "),"empty Items, Hazards and Points of interest are skipped: "..said())
 cats.key("PAGEUP",2)
-check(said():find("^Interactables, Door"),"previous category skips empty ones too: "..said())
+check(said():find("^Exits, Door"),"previous category skips empty ones too: "..said())
 cats.key("PAGEDOWN",1)
-check(said():find("^doors, Door"),"subcategory names itself with its first object: "..said())
-cats.key("PAGEDOWN",1)
-check(said():find("^all, Door"),"empty subcategories are skipped: "..said())
+check(said():find("^all, Door"),"a category with one subcategory stays on it: "..said())
 for _,item in ipairs(cats.items) do item.visible=false end
 cats.key("PAGEDOWN",2)
 check(said():find("No objects in this category",1,true),"with nothing in range the category stays and says so: "..said())
@@ -89,6 +91,9 @@ staleApproach.items[1].visible=false; local staleTarget
 staleApproach.host.path=function(_,_,_,target) staleTarget=target; return {reached=false} end
 staleApproach.key("BACKSPACE")
 check(not staleTarget and #staleApproach.acted==0,"stale objects cannot supply a movement target")
+local onlyV=fixture(); onlyV.key("M")
+check((onlyV.spoken[#onlyV.spoken] or ""):find("No objects in this category",1,true),"M does not list doors or exits; only V does")
+onlyV.key("V"); check(onlyV.nav.selected=="door","V lists the door of the cursor's room")
 local f=fixture()
 check(f.nav.status().items==2,"hidden objects excluded")
 local marker=fixture(); marker.items[1].poi=true; marker.key("B")
@@ -100,8 +105,8 @@ f.key("C"); f.key("COMMA",2); check(f.nav.cursor[2]==6,"Ctrl comma moves up a fl
 f.route({reached=false,cost=0}); f.key("BACKSPACE"); check(#f.acted==0,"partial path never dispatches movement on another floor")
 f.key("PERIOD",2); check(f.nav.cursor[2]==0,"Ctrl period moves down a floor")
 f.route({reached=true,cost=2}); f.key("BACKSPACE"); check(#f.acted==1 and f.acted[1].move,"complete path dispatches explicit movement")
-f.key("M"); f.items[1].visible=false; f.key("I"); check(#f.acted==1,"stale target rechecked before interaction")
-f.items[1].visible=true; f.key("M"); f.key("I"); f.key("I",0,true); check(#f.acted==2,"activation repeat does not repeat action")
+f.key("V"); f.items[1].visible=false; f.key("I"); check(#f.acted==1,"stale target rechecked before interaction")
+f.items[1].visible=true; f.key("V"); f.key("I"); f.key("I",0,true); check(#f.acted==2,"activation repeat does not repeat action")
 f.key("C"); f.hold("W"); check(f.nav.cursor[3]>0 and near(f.nav.cursor[3],f.nav.config.speed*0.02),"continuous cursor uses seconds and metres")
 f.block(true); local z=f.nav.cursor[3]; f.tick(); check(near(f.nav.cursor[3],z),"continuous cursor stops at blocked ground")
 check(f.diagnostics[#f.diagnostics].kind=="cursor-movement" and f.diagnostics[#f.diagnostics].data.detail.outcome=="blocked"
@@ -114,11 +119,11 @@ check(tap.nav.cursor[3]>0,"movement press and release between ticks still advanc
 local tappedZ=tap.nav.cursor[3]; tap.tick()
 check(tap.nav.cursor[3]==tappedZ,"released movement taps do not continue moving on later ticks")
 f.tick(0.02); check(near(f.nav.cursor[3],1.524),"held step respects initial repeat delay")
-f.unhold(); f.key("O",2); f.key("C"); f.block(true); f.hold("W"); check(near(f.nav.cursor[3],1.524),"grid cursor may inspect blocked cells")
+f.unhold(); f.key("O",3); f.key("C"); f.block(true); f.hold("W"); check(near(f.nav.cursor[3],1.524),"grid cursor may inspect blocked cells")
 f.unhold(); f.key("BACKSPACE"); check(#f.acted==2,"blocked grid cell cannot move actor")
 f.key("COMMA",2); check(f.nav.cursor[2]==0,"cannot switch to unseen or blocked floor")
 f.block(false); f.key("COMMA",2); check(f.nav.cursor[2]==6,"floor browsing works in step overlay")
-f.key("M",2); local before=f.nav.cursor[3]; f.hold("W"); check(f.nav.cursor[3]==before,"settings do not move world cursor")
+f.key("M",3); local before=f.nav.cursor[3]; f.hold("W"); check(f.nav.cursor[3]==before,"settings do not move world cursor")
 f.unhold(); f.key("RIGHT"); check(f.saved() and f.nav.config.primary=="steps","settings persist")
 f.key("ESCAPE"); check(not f.nav.menu,"escape closes settings")
 f.key("A",3); f.hold("W"); check(not f.nav.enabled and f.nav.cursor[3]==before,"navigation focus off yields movement")

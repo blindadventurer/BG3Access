@@ -170,4 +170,69 @@ clock = 1200; delayed.tick()
 check(delayed.depth() == 1 and said[#said] == "No tooltip", "unavailable native card times out with Back still usable")
 delayed.key("SPACE"); delayed.clear(); clock = 1400; ready = true; delayed.tick()
 check(delayed.depth() == 0, "context cleanup cancels a delayed nested tooltip")
-print(string.format("%d tooltip page, history and Noesis-source checks passed", count))
+-- Glossary links: <LSTag> markup in raw descriptions and TagTooltip inlines read the
+-- game's own title and body handles instead of waiting for its popup.
+local G = assert(loadfile(root .. "/lua/a11y-glossary.lua"))()
+local data = assert(loadfile(root .. "/lua/a11y-glossarydata.lua"))()
+check(data.terms.Advantage and data.terms.SavingThrow and data.terms.Concentration and not data.terms.ArmourClass,
+    "generated glossary keeps rule terms and leaves live stat terms to the game's popup")
+local LOCA = {
+    hAdvTitle = "Advantage", hAdvBody = "Roll twice; see <LSTag Tooltip=\"Disadvantage\">Disadvantage</LSTag>.",
+    hDisTitle = "Disadvantage", hDisBody = "Roll twice, keep the lower.",
+    hBurnName = "Burning", hBurnBody = "Takes [1] each turn.", hBlessName = "Bless", hBlessBody = "Adds a d4.",
+}
+local STATS = { BURNING = { DisplayName = "hBurnName", Description = "hBurnBody" },
+    Target_Bless = { DisplayName = "hBlessName", Description = "hBlessBody" } }
+local env = {
+    terms = { Advantage = { "hAdvTitle", "hAdvBody" }, Disadvantage = { "hDisTitle", "hDisBody" } },
+    translate = function(h) return LOCA[h] end,
+    stat = function(name) return STATS[name] end,
+    pages = T,
+}
+local raw = "Gain <LSTag Tooltip=\"Advantage\">advantage</LSTag> and <LSTag Type=\"Status\" Tooltip=\"BURNING\">Burning</LSTag>"
+    .. " and <LSTag Tooltip=\"ArmourClass\">AC</LSTag>, <LSTag Type='Spell' Tooltip='Target_Bless'>Bless</LSTag>,"
+    .. " <LSTag Tooltip=\"Advantage\">advantage</LSTag> again, <LSTag Type=\"Text\" TagInfo=\"Warning\">careful</LSTag>."
+local tags = G.tags(raw, T.clean)
+check(#tags == 4 and tags[1].label == "advantage" and tags[2].target.tagType == "Status"
+    and tags[4].target.tag == "Target_Bless", "markup yields one link per term, in reading order, either quote style")
+check(G.resolvable(env, "Advantage") and G.resolvable(env, "BURNING", "Status")
+    and not G.resolvable(env, "ArmourClass") and not G.resolvable(env, "Gold", "ActionResource"),
+    "only terms readable from data are offered")
+T.links = function(text)
+    local out = {}
+    for _, ref in ipairs(G.tags(text, T.clean)) do
+        if G.resolvable(env, ref.target.tag, ref.target.tagType) then out[#out + 1] = ref end
+    end
+    return out
+end
+local described = T.page("Shove", { { text = raw } })
+check(described.lines[1].text:find("^Gain advantage and Burning and AC, Bless, advantage again, careful%.$")
+    and #described.lines[1].refs == 3, "raw descriptions keep their words and gain followable glossary links")
+local adv = G.page(env, described.lines[1].refs[1].target)
+check(adv and adv.title == "Advantage" and adv.lines[1].text == "Roll twice; see Disadvantage."
+    and #adv.lines[1].refs == 1, "a glossary page uses the game's title and body and links onward")
+local dis = G.page(env, adv.lines[1].refs[1].target)
+check(dis and dis.title == "Disadvantage" and dis.lines[1].text == "Roll twice, keep the lower.",
+    "glossary pages chain through their own links")
+check(G.page(env, described.lines[1].refs[2].target) == nil,
+    "a typed description with unfilled game arguments is not spoken with holes")
+local bless = G.page(env, described.lines[1].refs[3].target)
+check(bless and bless.title == "Bless" and bless.lines[1].text == "Adds a d4.", "spell links read the stats entry")
+check(#T.page("Plain", { { text = "Rendered advantage." } }).refs == 0, "rendered text without markup gains no links")
+T.links = nil
+
+local glossarySource = Source.new({
+    read = function(o, p) return o.props[p] end, text = text,
+    children = function(o) return o.children end,
+    visible = function(o) return o.props.Visibility ~= "Collapsed" end,
+    glossary = function(tag, kind) return G.resolvable(env, tag, kind) end,
+}, T)
+local term = object({ Text = "advantage", TagTooltip = "Advantage" })
+local stat = object({ Text = "Armour Class", TagTooltip = "ArmourClass", ToolTip = object({ Content = "Live card" }) })
+local line = object({ Text = "Gain advantage against Armour Class.", Inlines = { term, stat } })
+local glossaryPage = glossarySource.capture(object({}, { line }), "Spell")
+local first, second = glossaryPage.lines[1].refs[1], glossaryPage.lines[1].refs[2]
+check(first.target.glossary and first.target.tag == "Advantage" and not first.target.path,
+    "a rendered glossary term needs no native popup or tree path")
+check(second.target.path and not second.target.glossary, "live stat terms still follow the game's own card")
+print(string.format("%d tooltip page, history, Noesis-source and glossary checks passed", count))

@@ -14,6 +14,8 @@ local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
 local function lootWidget(name) return _G.LootGraph and _G.LootGraph.WIDGETS[name] or false end
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
+-- The combat HUD is a mod screen over the always-present HotBar: only while opened with Tab.
+local function combatWidget(widget) return _G.CombatGraph ~= nil and _G.CombatGraph.keyboard(widget) end
 local tutorialPresent -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
 local inventoryWidget -- needs read, defined with it below
@@ -81,6 +83,37 @@ local function renderedText(object)
     return _G.TooltipSource.renderedText({ read = read, text = text, visible = visible }, object)
 end
 local function class(object) return tostring(object.Type or "") end
+-- Glossary links (<LSTag>): the game's own handles and stats, see a11y-glossary.lua.
+local function handleText(handle)
+    if type(handle) ~= "string" then return nil end
+    return text((handle:gsub(";%d+$", "")))
+end
+local glossaryEnv = {
+    terms = _G.GlossaryData and _G.GlossaryData.terms,
+    translate = handleText,
+    stat = function(name)
+        local ok, stat = pcall(function() return Ext.Stats.Get(name) end)
+        if not ok or not stat then return nil end
+        local function field(key)
+            local okField, value = pcall(function() return stat[key] end)
+            return okField and type(value) == "string" and value or nil
+        end
+        return { DisplayName = field("DisplayName"), Description = field("Description") }
+    end,
+    pages = _G.Tooltips,
+}
+local function glossaryTerm(tag, kind)
+    return _G.Glossary ~= nil and _G.Glossary.resolvable(glossaryEnv, tag, kind)
+end
+if _G.Tooltips and _G.Glossary then
+    _G.Tooltips.links = function(raw)
+        local out = {}
+        for _, ref in ipairs(_G.Glossary.tags(raw, _G.Tooltips.clean)) do
+            if glossaryTerm(ref.target.tag, ref.target.tagType) then out[#out + 1] = ref end
+        end
+        return out
+    end
+end
 -- The controller journal shares the ContextName; only the keyboard page is adapted.
 journalWidget = function(widget) return _G.JournalGraph ~= nil and _G.JournalGraph.keyboard(widget, read) end
 -- The character panel (ContextName Alchemy) is matched by its keyboard x:Name too.
@@ -144,6 +177,7 @@ local function current()
         if lootWidget(widget.name) then return 4 end
         if journalWidget(widget) then return 4 end
         if inventoryWidget(widget) then return 4 end
+        if combatWidget(widget) then return 4 end
         -- A tutorial can stay in the tree with its content collapsed.
         if tutorialWidget(widget.name) then return tutorialPresent(widget) and 6 or 0 end
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
@@ -163,7 +197,7 @@ local function current()
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
         local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)
-            or journalWidget(candidate) or inventoryWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
         if hud and widget.name == "WorldContextMenu" then
             local opened = false
             walk(widget.object, function(object)
@@ -206,7 +240,16 @@ local function label(object)
 end
 
 local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter, savesAdapter, journalAdapter
-local inventoryAdapter
+local inventoryAdapter, combatAdapter
+local function combatAdapterFor()
+    if not combatAdapter then
+        combatAdapter = _G.CombatGraph.new({ read = read, text = text, walk = walk,
+            translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+            speak = function(line) H.speak(line, true) end })
+    end
+    return combatAdapter
+end
 local function inventoryAdapterFor()
     if not inventoryAdapter then
         inventoryAdapter = _G.InventoryGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
@@ -245,6 +288,7 @@ local function tutorialAdapterFor()
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 local function inspectUncached(widget)
+    if combatWidget(widget) then return combatAdapterFor().inspect(widget) end
     if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
     if journalWidget(widget) then return journalAdapterFor().inspect(widget) end
@@ -613,6 +657,10 @@ function H.clearTooltips()
     end
 end
 function H.tooltip(context, key, target)
+    -- A glossary link needs no live control: the reader is discarded on a screen change.
+    if target and target.glossary then
+        return _G.Glossary and _G.Glossary.page(glossaryEnv, target) or nil
+    end
     local widget = current()
     if not widget then return nil end
     local snapshot, bindings = inspect(widget)
@@ -632,7 +680,7 @@ function H.tooltip(context, key, target)
     end
     local origin, originKind
     local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
-        label = binding.tooltipLabel, openTooltip = openNativeTooltip,
+        label = binding.tooltipLabel, openTooltip = openNativeTooltip, glossary = glossaryTerm,
         opened = function(path, tip)
             for i = #openedTooltips, 1, -1 do
                 if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end
@@ -716,6 +764,7 @@ function H.perform(context, key, action, direction, large)
     if not snapshot or snapshot.context ~= context then return false end
     local binding = bindings[key]
     if not binding then return false end
+    if binding.combat then return combatAdapterFor().perform(binding, action, key) end
     if binding.inventory and not binding.passive then
         local previous = type(direction) == "string" and bindings[direction] or nil
         return inventoryAdapterFor().perform(binding, action,

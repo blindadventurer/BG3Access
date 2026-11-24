@@ -1,0 +1,431 @@
+-- BG3 adapter for a11y-combat.lua. Facts (docs/combat.md, live 2026-11-20 unless noted):
+--   HotBar widget, gui::DCHotBar: CurrentPlayer.SelectedCharacter, CurrentPlayer.UIData
+--     (ActiveSlot, ActiveTask, HitChanceDesc, DamagePreviewWithResistances); commands
+--     UseSlotCommand(slot), ActionCancelCommand, TargetGameobjectCommand(character VM)
+--     (the last verified in ref/bg3 Game/Combat.lua, 2026-09-24).
+--   CombatantsOverlay widget: Combatants[] (Order, CurrentCombatant = character VM with Name,
+--     EntityUUID, IsCurrentTurn), CurrentCombat.
+--   Minimap widget: Data.CombatLog.EntryGroups[] (CtxTransText: Text template "[1] ...",
+--     Params[].Text) (ref/bg3 Game/CombatLog.lua, 2026-09-24).
+--   The preview follows the picking helper's hover: rewritten after every PickingHelper system
+--     update (Ext.Entity.OnSystemPostUpdate) while aiming. Verified: 85% / 2-7 on an imp.
+-- Engine objects expire at the end of a tick, so nothing below keeps one between calls.
+local M = {}
+local function soft(fn, ...) local ok, v = pcall(fn, ...); if ok then return v end end
+
+function M.new()
+    local h = {}
+    local function prop(o, name) if not o then return nil end return soft(function() return o:GetProperty(name) end) end
+    local function list(o, name)
+        local coll, out = prop(o, name), {}
+        if not coll then return out end
+        local n = soft(function() return #coll end) or 0
+        for i = 1, math.min(n, 4096) do local v = soft(function() return coll[i] end); if v ~= nil then out[#out + 1] = v end end
+        return out
+    end
+    local function unmarkup(s) return _G.A11y and _G.A11y.unmarkup and _G.A11y.unmarkup(s) or s end
+    local function text(v)
+        if v == nil then return nil end
+        local s = tostring(v)
+        if s:find("^h%x+g%x+g") then s = soft(function() return Ext.Loca.GetTranslatedString(s) end) or "" end
+        if s == "" or s:find("^ResStr_") then return nil end
+        return unmarkup(s)
+    end
+
+    function h.time() return Ext.Utils.MonotonicTime() / 1000 end
+    function h.translate(key, fallback) return _G.Lang and _G.Lang.t(key, fallback) or fallback or key end
+    function h.format(key, fallback, ...) return _G.Lang and _G.Lang.f(key, fallback, ...) or string.format(fallback, ...) end
+    function h.speak(line, interrupt) _G.Nav.say(line, interrupt) end
+
+    -- Open game widgets by name: the children of ContentRoot (UIWidget elements).
+    -- Engine objects expire with the tick, so a found widget is reused only inside one combat
+    -- tick (h.frame brackets it); other callers search afresh.
+    local found
+    function h.frame(open) found = open and {} or nil end
+    local function widget(name)
+        if not found then return h.findWidget(name) end
+        if found[name] ~= nil then return found[name] or nil end
+        local el = h.findWidget(name)
+        found[name] = el or false
+        return el
+    end
+    function h.findWidget(name)
+        local root = soft(Ext.UI.GetRoot)
+        local queue, head = { root }, 1
+        while head <= #queue and head <= 2048 do
+            local el = queue[head]; head = head + 1
+            if el then
+                local kind = tostring(soft(function() return el.Type end) or "")
+                if kind:match("UIWidget$") then
+                    local id = text(prop(el, "ContextName")) or text(prop(el, "Name"))
+                    if id == name then return el end
+                else
+                    for i = 1, (soft(function() return el.VisualChildrenCount end) or 0) do
+                        queue[#queue + 1] = soft(function() return el:VisualChild(i) end)
+                    end
+                end
+            end
+        end
+    end
+    local function dc(name) return prop(widget(name), "DataContext") end
+    local function run(owner, command, parameter)
+        local cmd = prop(owner, command)
+        if not cmd then return false end
+        local can = soft(function() return cmd:CanExecute(parameter) end)
+        if can == false then return false end
+        return pcall(function() cmd:Execute(parameter) end) == true
+    end
+
+    -- Action resources by name, from the static ActionResource definitions.
+    local resourceNames
+    local function resourcesOf(entity)
+        if not resourceNames then
+            resourceNames = {}
+            for _, id in ipairs(soft(function() return Ext.StaticData.GetAll("ActionResource") end) or {}) do
+                local def = soft(function() return Ext.StaticData.Get(id, "ActionResource") end)
+                if def then resourceNames[tostring(id)] = def.Name end
+            end
+        end
+        local out = {}
+        soft(function()
+            for id, entries in pairs(entity.ActionResources.Resources) do
+                local name = resourceNames[tostring(id)]
+                local amount = entries[1] and entries[1].Amount
+                if name == "ActionPoint" then out.action = amount
+                elseif name == "BonusActionPoint" then out.bonus = amount
+                elseif name == "ReactionActionPoint" then out.reaction = amount
+                elseif name == "Movement" then out.movement = amount end
+            end
+        end)
+        return out
+    end
+    local function health(entity)
+        local hp = soft(function() return entity.Health.Hp end)
+        if type(hp) ~= "number" then return nil end
+        return { hp = hp, max = soft(function() return entity.Health.MaxHp end) }
+    end
+    local function entityOf(vm)
+        local uuid = prop(vm, "EntityUUID")
+        return uuid and soft(Ext.Entity.Get, tostring(uuid)), uuid and tostring(uuid)
+    end
+    local function nameOf(vm, entity)
+        return text(prop(vm, "Name")) or (entity and _G.Nav.nameOf(entity)) or h.translate("CombatSomeone", "someone")
+    end
+    local function team(entity) return soft(function() return tostring(entity.TurnBased.CombatTeam) end) end
+    local function isPartyEntity(entity) return soft(function() return entity.PartyMember end) ~= nil end
+
+    local function selected()
+        local player = prop(dc("HotBar"), "CurrentPlayer")
+        local vm = prop(player, "SelectedCharacter")
+        local entity, uuid = entityOf(vm)
+        return player, vm, entity, uuid
+    end
+
+    -- The fight comes from the character's own components (proven in a11y-nav's controller-era
+    -- M.combat): CombatParticipant.CombatHandle is set while in a fight and its CombatState
+    -- lists everyone; TurnBased.IsActiveCombatTurn says whose turn it is. Live 2026-11-20 the
+    -- CombatantsOverlay widget was not found during a fight, so it only lends its order.
+    local function uuidOf(e) return soft(function() return tostring(e.Uuid.EntityUuid) end) end
+    local function roster(me)
+        local handle = soft(function() return me.CombatParticipant.CombatHandle end)
+        if not handle then return nil end
+        local out = {}
+        local parts = soft(function() return handle.CombatState.Participants end)
+        local n = tonumber(parts and soft(function() return #parts end)) or 0
+        for i = 1, math.min(n, 256) do
+            local e = soft(function() return parts[i] end)
+            -- Scenery joins fights too (no CanFight); it is not a combatant to read out.
+            local flags = e and tostring(soft(function() return e.CombatParticipant.Flags end) or "") or ""
+            if e and flags:find("CanFight", 1, true) then out[#out + 1] = e end
+        end
+        return out
+    end
+    local function overlayOrder()
+        local order = {}
+        for _, combatant in ipairs(list(dc("CombatantsOverlay"), "Combatants")) do
+            local uuid = prop(prop(combatant, "CurrentCombatant"), "EntityUUID")
+            if uuid then order[tostring(uuid)] = tonumber(prop(combatant, "Order")) end
+        end
+        return order
+    end
+    local function active(e) return soft(function() return e.TurnBased.IsActiveCombatTurn end) == true end
+    local function isEnemy(e, mine) return not isPartyEntity(e) and team(e) ~= mine end
+    local function entityName(e) return _G.Nav.nameOf(e) or h.translate("CombatSomeone", "someone") end
+
+    -- nil while the HUD is hidden (game menu, map): a fight does not end because a menu opened.
+    -- Whose turn it is as the HUD shows it (live 2026-11-20): UIData.CurrentPartyCharactersInTurn
+    -- lists the party members sharing the turn, and each one's IsCurrentTurn turns false once it
+    -- has ended its turn (TurnBased.IsActiveCombatTurn stays true then). Enemies come from
+    -- TurnBased.
+    function h.state()
+        if not widget("HotBar") then return nil end
+        local player, vm, entity = selected()
+        if not entity then return nil end
+        local fighters = roster(entity)
+        local s = { inCombat = fighters ~= nil, acting = {} }
+        s.actor = { name = nameOf(vm, entity), entity = entity, health = health(entity) }
+        s.resources = resourcesOf(entity)
+        if not fighters then return s end
+        local inTurn = list(prop(player, "UIData"), "CurrentPartyCharactersInTurn")
+        for _, cvm in ipairs(inTurn) do
+            if prop(cvm, "IsCurrentTurn") == true then s.acting[#s.acting + 1] = nameOf(cvm, (entityOf(cvm))) end
+        end
+        s.partyTurn = #inTurn > 0
+        s.myTurn = s.partyTurn and prop(vm, "IsCurrentTurn") == true
+        if not s.partyTurn then
+            local mine = team(entity)
+            for _, e in ipairs(fighters) do
+                if active(e) then
+                    s.acting[#s.acting + 1] = entityName(e)
+                    if isEnemy(e, mine) then s.actingEnemy = true end
+                end
+            end
+        end
+        return s
+    end
+
+    function h.order()
+        local out = {}
+        local _, _, me = selected()
+        local fighters = me and roster(me)
+        if not fighters then return out end
+        local mine, order = team(me), overlayOrder()
+        for _, e in ipairs(fighters) do
+            local initiative = tonumber(soft(function() return e.CombatParticipant.InitiativeRoll end)) or 0
+            out[#out + 1] = { name = entityName(e), order = order[uuidOf(e) or ""], initiative = initiative,
+                current = active(e), health = health(e), enemy = isEnemy(e, mine), entity = e }
+        end
+        -- The overlay's order when it has one, otherwise initiative, highest first.
+        table.sort(out, function(x, y)
+            if x.order and y.order then return x.order < y.order end
+            if x.order or y.order then return x.order ~= nil end
+            return x.initiative > y.initiative
+        end)
+        return out
+    end
+
+    function h.nearestEnemy()
+        local _, _, me = selected()
+        local from = me and _G.Nav.positionOf(me)
+        if not from then return nil end
+        local best
+        for _, who in ipairs(h.order()) do
+            local p = who.enemy and who.entity and _G.Nav.positionOf(who.entity)
+            if p and (not who.health or (who.health.hp or 1) > 0) then
+                local d = math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2)
+                if not best or d < best.distance then best = { name = who.name, distance = d } end
+            end
+        end
+        return best
+    end
+
+    -- The readied action: { key, name } (the slot and its level), or nil.
+    function h.armed()
+        local player = prop(dc("HotBar"), "CurrentPlayer")
+        local slot = prop(prop(player, "UIData"), "ActiveSlot")
+        if not slot then return nil end
+        -- Hovering a creature or a body makes the game preview its default attack in a slot that
+        -- is not on any bar (SlotIndex -1, live 2026-11-20). Only a slot the player readied counts.
+        if tonumber(prop(slot, "SlotIndex")) == -1 then return nil end
+        local content = prop(slot, "Content")
+        local name = text(prop(content, "Name")) or h.translate("CombatAction", "action")
+        local id = tostring(prop(content, "PrototypeID") or name)
+        return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name,
+            targeting = tostring(prop(content, "TargetingType") or "") }
+    end
+
+    local function strings(o, name)
+        local out = {}
+        for _, entry in ipairs(list(o, name)) do
+            local t = text(prop(entry, "Text")) or text(prop(entry, "Name")) or text(prop(entry, "Description"))
+                or text(entry)
+            if t then out[#out + 1] = t end
+        end
+        return out
+    end
+    function h.preview()
+        local player = prop(dc("HotBar"), "CurrentPlayer")
+        local ui = prop(player, "UIData")
+        if not ui then return nil end
+        local task, hit, damage = prop(ui, "ActiveTask"), prop(ui, "HitChanceDesc"), prop(ui, "DamagePreviewWithResistances")
+        local info = {}
+        for _, entry in ipairs(list(task, "Info")) do
+            local t = text(prop(entry, "Text"))
+            -- Unfilled templates ("[1]") are the game's own formatting, not text.
+            if t and not t:find("%[%d+%]") then info[#info + 1] = t end
+        end
+        return { canExecute = prop(task, "CanExecute"), lethal = prop(task, "LethalOutcome") == true,
+            aoo = prop(task, "AoOWarning") == true, info = info,
+            hit = tonumber(prop(hit, "TotalHitChance")), base = tonumber(prop(hit, "BaseHitChance")),
+            advantages = strings(hit, "Advantages"), disadvantages = strings(hit, "Disadvantages"),
+            modifiers = strings(hit, "Modifiers"),
+            min = tonumber(prop(damage, "Min")), max = tonumber(prop(damage, "Max")) }
+    end
+
+    -- The hover override. The game rebuilds the hover from the physical pointer in the
+    -- PickingHelper system each frame; writing after it makes the preview, and a click,
+    -- name the aimed creature. Mirrors ActAt's hit construction (ClientNavigation.inl).
+    -- aimTarget is an entity or a point ({x, y, z}); aimUntil ends a temporary aim (a click
+    -- with nothing aimed before).
+    local aimTarget, aimIsPoint, aimUntil, aimSub
+    local function writeAim()
+        local ph = Ext.ClientUI.GetPickingHelper(1)
+        if not ph or not ph.Activated or not aimTarget then return end
+        if aimUntil and h.time() > aimUntil then
+            aimTarget, aimUntil = nil, nil; ph.TargetOverride = nil; return
+        end
+        local entity = not aimIsPoint and aimTarget or nil
+        local p = aimIsPoint and aimTarget or _G.Nav.positionOf(entity); if not p then return end
+        local inner = ph.Inner
+        inner.Position = p; inner.WorldPosition = p; inner.PlaceablePosition = p; inner.SceneryPosition = p
+        inner.Normal = { 0, 1, 0 }; inner.WorldNormal = { 0, 1, 0 }
+        inner.PlaceableNormal = { 0, 1, 0 }; inner.SceneryNormal = { 0, 1, 0 }
+        inner.PlaceableObject = entity; inner.PlaceableEntity = entity
+        inner.field_154_Flags = inner.field_154_Flags | 1
+        local dead = entity and soft(function() return entity.Death end) ~= nil
+        for i = 1, 2 do
+            local hit = inner.Inner[i]
+            hit.GameObject = entity; hit.Item = nil
+            if not entity then
+                hit.Character = nil; hit.Tooltip = nil; hit.DeadCharacter = nil; hit.Flags = 0
+            elseif dead then
+                hit.DeadCharacter = entity; hit.DeadCharacterPosition = p; hit.Character = nil; hit.Tooltip = nil; hit.Flags = 2
+            else
+                hit.Character = entity; hit.Tooltip = entity; hit.CharacterPosition = p; hit.TooltipPosition = p
+                hit.DeadCharacter = nil; hit.Flags = 0
+            end
+        end
+        ph.TargetOverride = p
+    end
+    local function setAim(target, isPoint, untilTime)
+        aimTarget, aimIsPoint, aimUntil = target, isPoint == true, untilTime
+        if target and not aimSub then
+            aimSub = Ext.Entity.OnSystemPostUpdate("PickingHelper", function()
+                local ok, err = pcall(writeAim)
+                if not ok and h.aimError ~= tostring(err) then
+                    h.aimError = tostring(err); Ext.Utils.PrintError("[combat] aim: " .. h.aimError)
+                end
+            end)
+        elseif not target and aimSub then
+            soft(Ext.Entity.Unsubscribe, aimSub); aimSub = nil
+            soft(function() Ext.ClientUI.GetPickingHelper(1).TargetOverride = nil end)
+        end
+    end
+    function h.aim(entity) setAim(entity, false, nil) end
+
+    -- Using an action is the player's left click (live 2026-11-20: installing the Spell task
+    -- through ActAt left it ready and unused; an SDL mouse button event was ignored). The hover
+    -- names the target through the override above; then the left button ("left2", bound to the
+    -- game event Action1) is pressed and, a frame later, released through the game's own raw
+    -- input injection queue (Ext.Input.InjectRawInput -> InputManager.InputInjects). The OS
+    -- cursor does not move. One frame first lets a new aim reach the hover.
+    local CLICK_HOLD = 1.0
+    -- Diagnostic trace (A11y/combat-trace.txt): clicks and every combat log group as it appears
+    -- or changes, with its depth and entry types, to see what an attack logs.
+    local traceRows = {}
+    local function trace(line)
+        traceRows[#traceRows + 1] = string.format("%.2f %s", h.time(), line)
+        while #traceRows > 400 do table.remove(traceRows, 1) end
+        soft(function() Ext.IO.SaveFile("A11y/combat-trace.txt", table.concat(traceRows, "\n")) end)
+    end
+    h.trace = trace
+    local function inject(pressed)
+        local ok, err = pcall(Ext.Input.InjectRawInput, "left2", pressed, 1)
+        if not ok then Ext.Utils.PrintError("[combat] click: " .. tostring(err)) end
+        return ok
+    end
+    local function click(target, isPoint)
+        if not Ext.Input or not Ext.Input.InjectRawInput then return false, "no click injection in this extender build" end
+        soft(function()
+            local a, p = h.armed(), h.preview()
+            trace(string.format("click %s armed=%s canExecute=%s info=%s", isPoint and "point" or entityName(target),
+                tostring(a and a.key), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
+        end)
+        if aimTarget ~= target then setAim(target, isPoint, h.time() + CLICK_HOLD)
+        elseif aimUntil then aimUntil = h.time() + CLICK_HOLD end
+        Ext.OnNextTick(function()
+            Ext.OnNextTick(function()
+                if inject(true) then Ext.OnNextTick(function() inject(false) end) end
+            end)
+        end)
+        return true
+    end
+    -- A short hover with nothing readied, so the game previews its default attack.
+    function h.hover(entity) if entity then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
+    function h.useOn(entity)
+        if not entity then return false end
+        return click(entity, false)
+    end
+    function h.useAt(point)
+        if not point then return false end
+        return click({ point[1], point[2], point[3] }, true)
+    end
+    function h.cancel() return run(dc("HotBar"), "ActionCancelCommand", nil) end
+
+    -- The combat log as plain lines (Data.CombatLog on the shared player view model).
+    local function groups() return list(prop(prop(dc("Minimap"), "Data"), "CombatLog"), "EntryGroups") end
+    local function render(group)
+        local ctx = prop(group, "CtxTransText")
+        local template = tostring(prop(ctx, "Text") or "")
+        if template:find("^h%x+g%x+g") then template = soft(function() return Ext.Loca.GetTranslatedString(template) end) or "" end
+        if template == "" then return nil end
+        local params = list(ctx, "Params")
+        local line = template:gsub("%[(%d+)%]", function(n)
+            local p = params[tonumber(n)]
+            return p and tostring(prop(p, "Text") or "") or ""
+        end)
+        line = unmarkup(line):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+        return line ~= "" and line or nil
+    end
+    -- An entry can appear before its text is filled in; it is retried for a few seconds.
+    local logPending = {}
+    local logSigs = {}
+    local function traceLog(all)
+        for i = math.max(1, #all - 11), #all do
+            local g = all[i]
+            local types = {}
+            for _, e in ipairs(list(g, "Entries")) do types[#types + 1] = tostring(soft(function() return e.Type end) or "?") end
+            local sig = string.format("#%d depth=%s entries=[%s] %s", i, tostring(prop(g, "ChildDepth")),
+                table.concat(types, ","), tostring(render(g)))
+            if logSigs[i] ~= sig then logSigs[i] = sig; trace(sig) end
+        end
+    end
+    function h.logSince(seen)
+        if not widget("Minimap") then return nil end
+        local all = groups()
+        if seen then soft(traceLog, all) end
+        local now = h.time()
+        if not seen or #all < seen then logPending = {} end
+        if seen and #all > seen and #all - seen <= 16 then
+            for i = seen + 1, #all do logPending[i] = now end
+        end
+        local ready = {}
+        for i, since in pairs(logPending) do
+            local line = all[i] and render(all[i])
+            if line then ready[#ready + 1] = { i, line }; logPending[i] = nil
+            elseif not all[i] or now - since > 3 then logPending[i] = nil end
+        end
+        table.sort(ready, function(x, y) return x[1] < y[1] end)
+        local fresh = {}
+        for _, r in ipairs(ready) do fresh[#fresh + 1] = r[2] end
+        return #all, fresh
+    end
+    function h.logLines()
+        local out = {}
+        local all = groups()
+        for i = math.max(1, #all - 99), #all do local line = render(all[i]); if line then out[#out + 1] = line end end
+        return out
+    end
+
+    function h.openHud()
+        if not _G.CombatGraph or not widget("HotBar") then return false end
+        _G.CombatGraph.open = true
+        return true
+    end
+
+    -- For the action bar screen (a11y-graph-combat.lua).
+    h.prop, h.list, h.text, h.dc, h.run, h.widget = prop, list, text, dc, run, widget
+    return h
+end
+
+return M

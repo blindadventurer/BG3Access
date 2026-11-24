@@ -21,7 +21,7 @@ local function bind(id,label,keys,mods,repeatable,held)
     return {id=id,label=label,chords=chords,repeatable=repeatable==true,held=held==true}
 end
 M.defaults={
-    bind("toggle","Navigation focus",{"A"},3), bind("settings","Navigation settings",{"M"},2),
+    bind("toggle","Navigation focus",{"A"},3), bind("settings","Navigation settings",{"M"},3),
     bind("forward","Move cursor forward",{"W","UP"},0,false,true),
     bind("backward","Move cursor backward",{"S","DOWN"},0,false,true),
     bind("left","Move cursor left",{"A","LEFT"},0,false,true),
@@ -60,18 +60,25 @@ M.defaults={
     bind("markersPrevious","Review previous point of interest",{"B"},1,true),
     bind("exits","Review exits",{"V"},0,true),
     bind("exitsPrevious","Review previous exit",{"V"},1,true),
-    bind("unexplored","Review unexplored openings",{"L"},0,true),
-    bind("unexploredPrevious","Review previous unexplored opening",{"L"},1,true),
     bind("upFloor","Follow surface up",{"COMMA"},2),
     bind("downFloor","Follow surface down",{"PERIOD"},2),
     bind("ping","Ping review target",{"SEMICOLON"}),
-    bind("overlay","Cycle navigation overlay",{"O"},2),
-    bind("wallMode","Cycle wall tones",{"F1"},2),
-    bind("sonarMode","Cycle sonar",{"F2"},2),
+    bind("overlay","Cycle navigation overlay",{"O"},3),
+    bind("wallMode","Cycle wall tones",{"F1"},3),
+    bind("sonarMode","Cycle sonar",{"F2"},3),
     bind("holdWalls","Play wall tones while held",{"F1"},1,false,true),
     bind("holdSonar","Play sonar while held",{"F2"},1,false,true),
     bind("inspectReview","Inspect review target",{"Y"}),
     bind("inspectCursor","Inspect target under cursor",{"APOSTROPHE"}),
+    -- Combat (a11y-combat.lua). The game's own Tab, R, U, L and O moved to Ctrl
+    -- (tools/rebind-vanilla.ps1).
+    bind("combatHud","Open the action bar",{"TAB"}),
+    bind("combatStatus","Character status",{"R"}),
+    bind("combatOrder","Turn order",{"R"},1),
+    bind("combatSummary","Fight summary",{"U"}),
+    bind("combatLog","Combat log, older line",{"L"},0,true),
+    bind("combatLogNewer","Combat log, newer line",{"L"},1,true),
+    bind("aimDetails","Aiming details",{"O"}),
 }
 function M.build(overrides)
     local result,map={},{}

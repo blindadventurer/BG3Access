@@ -6,7 +6,12 @@ function M.start()
         return false
     end
     M.host=_G.WorldHost.new()
-    M.nav=_G.WorldCore.new(M.host,_G.WorldKeys,_G.WorldAudio)
+    if _G.CombatCore and _G.CombatHost then
+        M.combatHost=_G.CombatHost.new()
+        M.combat=_G.CombatCore.new(M.combatHost)
+    end
+    M.nav=_G.WorldCore.new(M.host,_G.WorldKeys,_G.WorldAudio,M.combat)
+    if M.combatHost then M.combatHost.world=M.nav end
     M.net=Ext.Events.NetMessage:Subscribe(function(event)
         if event.Channel==_G.WorldHost.channel then
             local ok,snapshot=pcall(Ext.Json.Parse,event.Payload)
@@ -14,6 +19,14 @@ function M.start()
         end
     end)
     M.tick=Ext.Events.Tick:Subscribe(function()
+        -- Turns, the log and the aimed preview are spoken whoever owns the keys (the action
+        -- bar screen included).
+        if M.combat then
+            local ok,err=pcall(M.combat.tick)
+            if not ok and M.combatError~=tostring(err) then
+                M.combatError=tostring(err); Ext.Utils.PrintError("[a11y] combat: "..M.combatError)
+            end
+        end
         local ok,err=pcall(M.nav.tick)
         if not ok then
             M.nav.stop()
@@ -26,12 +39,14 @@ function M.stop()
     if M.tick then Ext.Events.Tick:Unsubscribe(M.tick); M.tick=nil end
     if M.net then Ext.Events.NetMessage:Unsubscribe(M.net); M.net=nil end
     if M.nav then M.nav.stop(); M.nav=nil end
-    M.host=nil; M.error=nil
+    if M.combat then pcall(M.combat.stop); M.combat=nil end
+    M.host=nil; M.combatHost=nil; M.error=nil; M.combatError=nil
 end
 function M.owns() return M.nav and M.nav.status().active or false end
 function M.status()
     local state=M.nav and M.nav.status() or {active=false}
     state.game=M.host and M.host.status(); state.error=M.error
+    state.combat=M.combat and M.combat.status(); state.combatError=M.combatError
     return state
 end
 return M

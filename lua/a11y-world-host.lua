@@ -151,6 +151,7 @@ function M.new()
             Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
+        h.advanceRooms()
         return h.actor
     end
     function h.surface(point)
@@ -161,7 +162,16 @@ function M.new()
             return nil
         end
         if not p or not key then return rejected(key or "no walkable navigation tile") end
-        if not h.known[key] then
+        -- With the game's fog grid, any walkable ground is browsable, as in WrathAccess:
+        -- fog does not stop the cursor, it is reported (fog cue, "fog of war"), and the
+        -- second result says the ground is still under fog. The physics sight check below
+        -- is only the fallback when the fog grid cannot be read.
+        local fog=h.fogAt(p)
+        if fog==false then
+            h.lastSurface={accepted=true,fogged=true,point=copy(point),sample=copy(p),key=key}
+            return copy(p),true
+        end
+        if fog==nil and not h.known[key] then
             -- The live observer has entity sight but no AiGridViewshed (those
             -- grids belong to lights). Admit new ground only with a fresh sight
             -- reply, within the observer's range, and an unobstructed game
@@ -277,7 +287,8 @@ function M.new()
                 return nil
             end
             if components.IsDoor or components.Door then kind="doors"
-            elseif components["eoc::item::PortalComponent"] or components.ItemPortal or components.LevelTransition then kind="exits"
+            elseif components["eoc::item::PortalComponent"] or components.ItemPortal or components.LevelTransition
+                or components.Ladder then kind="exits"
             elseif components.Trap then kind="traps"
             elseif components["eoc::inventory::OwnerComponent"] or components.InventoryOwner then kind="containers"
             elseif components.CanInteract or components.UseAction then kind="objects"
@@ -311,7 +322,7 @@ function M.new()
     end
     function h.resolve(id,actor)
         local marker=h.markers[id]
-        if marker and marker.kind=="unexplored" then
+        if marker and (marker.kind=="unexplored" or marker.roomExit) then
             -- An opening lies at the edge of the fog, beyond what the party sees now, so the
             -- sight gate of h.surface does not apply: a sighted player can click it on the map
             -- or at the edge of the screen. It stays valid while the AI grid has walkable ground.
@@ -332,20 +343,64 @@ function M.new()
     end
     -- The fog-of-war frontier (a11y-world-frontier), cached for key-press bursts. Walkable
     -- ground is the AI grid only: unexplored ground is never given away as seen.
+    -- A complete game route to within 1.5 m of a point (no diagnostics, for background checks).
+    function h.reaches(entity,point)
+        local path=entity and Ext.Level.BeginPathfindingImmediate(entity,point)
+        if not path then return false end
+        local ok,reached=pcall(function()
+            path.CloseEnoughMin=0; path.CloseEnoughMax=1.5
+            return Ext.Level.FindPath(path)==true and path.DestinationReached==true
+        end)
+        Ext.Level.ReleasePath(path)
+        return ok and reached==true
+    end
+    -- The game's explored layer, re-read at most twice a second (about 20 KB per read).
+    function h.shroud()
+        local now=h.time()
+        local cache=h.shroudCache
+        if cache and now-cache.at<0.5 and cache.scene==h.scene then return cache.shroud,cache.reason end
+        local shroud,reason
+        if api.GetShroud then
+            local ok,value,why=pcall(api.GetShroud)
+            if ok then shroud,reason=value,why else reason=tostring(value) end
+        else reason="no shroud reader" end
+        h.shroudCache={at=now,scene=h.scene,shroud=shroud,reason=reason}
+        return shroud,reason
+    end
+    -- Explored on the game's map at a position: true/false, nil without fog data.
+    function h.fogAt(point)
+        local shroud=h.shroud()
+        return shroud and _G.WorldFrontier and _G.WorldFrontier.explored(shroud,point[1],point[3])
+    end
+    -- Openings cover the whole level; the costly search runs at most every 3 s and only
+    -- when the explored area changed. Placing them relative to the cursor is cheap.
     function h.frontier(center,range,actor)
         local now=h.time()
-        local cache=h.frontierCache
-        if cache and now-cache.at<2 and distance(cache.center,center)<2 and cache.range==range then return cache.openings end
         local openings={}
-        local ok,shroud,reason=pcall(api.GetShroud)
-        if not ok then shroud,reason=nil,tostring(shroud) end
+        local shroud,reason=h.shroud()
         if shroud and _G.WorldFrontier then
-            openings=_G.WorldFrontier.compute(shroud,function(point)
-                local p=api.SampleSurface(point); return p and copy(p) or nil
-            end,center,range)
+            local cache=h.frontierCache
+            if not cache or cache.scene~=h.scene or (now-cache.at>=3 and cache.cells~=shroud.Cells) then
+                local began=now
+                cache={at=now,scene=h.scene,cells=shroud.Cells,openings=_G.WorldFrontier.openings(shroud,function(point)
+                    local p=api.SampleSurface(point); return p and copy(p) or nil
+                end,center[2])}
+                -- Fog the party cannot walk into (ground seen far below a deck, a sealed
+                -- area) is no lead: keep the openings the game can find a path to.
+                local reachable={}
+                for _,opening in ipairs(cache.openings) do
+                    local target=actor and _G.WorldFrontier.place({opening},actor.position,math.huge)[1]
+                    if not actor or (target and h.reaches(actor.entity,target.position)) then reachable[#reachable+1]=opening end
+                end
+                cache.found=#cache.openings; cache.openings=reachable
+                cache.ms=(h.time()-began)*1000
+                h.frontierCache=cache
+            end
+            openings=_G.WorldFrontier.place(cache.openings,center,range)
         end
         -- Where the party stands on the shroud grid, for checking its coordinates live.
-        local probe={reason=reason,openings=#openings}
+        local probe={reason=reason,openings=#openings,found=h.frontierCache and h.frontierCache.found,searchMs=h.frontierCache and h.frontierCache.ms,
+            nearest=openings[1] and {position=copy(openings[1].position),distance=openings[1].distance,cells=openings[1].cells}}
         if shroud and (not h.frontierLogged or now-h.frontierLogged>10) then
             -- The grid is in AI tile units (0.5 m); see a11y-world-frontier.
             local tile=_G.WorldFrontier and _G.WorldFrontier.TILE or 0.5
@@ -363,8 +418,246 @@ function M.new()
             end)
         end
         if not h.frontierLogged or now-h.frontierLogged>10 then h.frontierLogged=now; h.diagnostic("frontier",probe) end
-        h.frontierCache={at=now,center=copy(center),range=range,openings=openings}
         return openings
+    end
+    -- Rooms (a11y-world-rooms) over the explored part of the level: the game's AI grid is
+    -- sampled into a 0.5 m raster spanning the explored area of the fog grid, segmented in
+    -- a coroutine a few milliseconds per frame, and rebuilt when the explored area grows.
+    -- One walkable layer at the party's height: a deck far above or below is not part of it.
+    local ROOM_CELL,ROOM_LAYER,ROOM_MAX=0.5,8,520
+    local function roomClass(room,stair)
+        if stair then return "stairs" end
+        if room.elong>2.6 and room.meanClear<2.2 then return "passage" end
+        if room.elong>3.2 then return "corridor" end
+        if room.area<35 then return "small" end
+        if room.area>220 then return "hall" end
+        return "room"
+    end
+    local function buildRooms(shroud,refY,step,anchor)
+        local R=_G.WorldRooms
+        local w0,size=shroud.Width,0.5/shroud.Scale
+        local minC,minR,maxC,maxR
+        for i=1,#shroud.Cells do
+            if shroud.Cells:byte(i)>=128 then
+                local c,r=(i-1)%w0,(i-1)//w0
+                minC=math.min(minC or c,c); maxC=math.max(maxC or c,c)
+                minR=math.min(minR or r,r); maxR=math.max(maxR or r,r)
+            end
+            if i%20000==0 then R.pace() end
+        end
+        if not minC then return nil end
+        local x0=shroud.MinX*0.5+minC*size-size; local z0=shroud.MinZ*0.5+minR*size-size
+        local w=math.ceil(((maxC-minC+3)*size)/ROOM_CELL); local d=math.ceil(((maxR-minR+3)*size)/ROOM_CELL)
+        -- A very large explored area keeps the window around the party.
+        if w>ROOM_MAX then x0=math.max(x0,anchor[1]-ROOM_MAX*ROOM_CELL/2); w=ROOM_MAX end
+        if d>ROOM_MAX then z0=math.max(z0,anchor[3]-ROOM_MAX*ROOM_CELL/2); d=ROOM_MAX end
+        local walk,y,conn={}, {}, {}
+        for gz=0,d-1 do
+            for gx=0,w-1 do
+                local i=gz*w+gx
+                local p=api.SampleSurface({x0+(gx+0.5)*ROOM_CELL,refY,z0+(gz+0.5)*ROOM_CELL})
+                walk[i]=p~=nil and math.abs(p[2]-refY)<=ROOM_LAYER; y[i]=walk[i] and p[2] or refY
+            end
+            R.pace()
+        end
+        local climb=step+0.15
+        for i=0,w*d-1 do
+            local bits=0
+            if walk[i] then
+                local gz,gx=i//w,i%w
+                for k=1,8 do
+                    local nz,nx=gz+R.DZ[k],gx+R.DX[k]
+                    local j=nz*w+nx
+                    if nz>=0 and nx>=0 and nz<d and nx<w and walk[j] and math.abs(y[i]-y[j])<=climb
+                        and (k<=4 or walk[gz*w+nx] and walk[nz*w+gx]) then bits=bits|(1<<(k-1)) end
+                end
+            end
+            conn[i]=bits
+            if i%w==0 then R.pace() end
+        end
+        local res=R.segment(walk,y,conn,w,d,ROOM_CELL)
+        -- Room records: centroid, area, mean clearance and elongation, numbered south to
+        -- north then west to east.
+        local stats={}
+        for i=0,w*d-1 do
+            local l=res.label[i]
+            if l>=0 then
+                local s=stats[l] or {n=0,sx=0,sy=0,sz=0,gx=0,gz=0,xx=0,zz=0,xz=0,clear=0,cells={}}
+                stats[l]=s
+                local gx,gz=i%w,i//w
+                s.n=s.n+1; s.sx=s.sx+x0+(gx+0.5)*ROOM_CELL; s.sy=s.sy+y[i]; s.sz=s.sz+z0+(gz+0.5)*ROOM_CELL
+                s.gx=s.gx+gx; s.gz=s.gz+gz; s.xx=s.xx+gx*gx; s.zz=s.zz+gz*gz; s.xz=s.xz+gx*gz
+                s.clear=s.clear+math.min(res.clear[i],20); s.cells[#s.cells+1]=i
+            end
+            if i%w==0 then R.pace() end
+        end
+        local list={}
+        for l,s in pairs(stats) do
+            local mx,mz=s.gx/s.n,s.gz/s.n
+            local cxx,czz,cxz=s.xx/s.n-mx*mx,s.zz/s.n-mz*mz,s.xz/s.n-mx*mz
+            local tr,det=cxx+czz,cxx*czz-cxz*cxz
+            local disc=math.sqrt(math.max(0,tr*tr/4-det))
+            local e1,e2=tr/2+disc,math.max(tr/2-disc,1e-6)
+            local room={label=l,cells=s.cells,area=s.n*ROOM_CELL*ROOM_CELL,meanClear=s.clear/s.n,elong=math.sqrt(e1/e2),
+                centroid={s.sx/s.n,s.sy/s.n,s.sz/s.n}}
+            room.class=roomClass(room,res.stairs[l])
+            list[#list+1]=room
+        end
+        table.sort(list,function(a,b)
+            if math.abs(a.centroid[3]-b.centroid[3])>0.01 then return a.centroid[3]<b.centroid[3] end
+            return a.centroid[1]<b.centroid[1]
+        end)
+        local rooms={}
+        for index,room in ipairs(list) do room.id=index; rooms[room.label]=room end
+        return {x0=x0,z0=z0,w=w,d=d,cell=ROOM_CELL,y=y,res=res,rooms=rooms,list=list,count=#list,refY=refY}
+    end
+    -- Advances (or starts) the room build; called every tick with a small time budget.
+    function h.advanceRooms()
+        if not _G.WorldRooms or not h.actor then return end
+        local shroud=h.shroud()
+        if not shroud then return end
+        local job=h.roomJob
+        if job and job.scene~=h.scene then job=nil; h.roomJob=nil end
+        if not job then
+            local map=h.roomMap
+            local stale=not map or map.scene~=h.scene or map.cells~=shroud.Cells and h.time()-map.at>=5
+                or math.abs(h.actor.position[2]-map.refY)>4
+            if not stale then return end
+            local refY,step,anchor,cells,scene=h.actor.position[2],h.actor.stepHeight or 0.45,copy(h.actor.position),shroud.Cells,h.scene
+            job={scene=scene,began=h.time(),cells=cells,
+                co=coroutine.create(function() return buildRooms(shroud,refY,step,anchor) end)}
+            h.roomJob=job
+        end
+        local stop=h.time()+0.004
+        while h.time()<stop do
+            local ok,result=coroutine.resume(job.co)
+            if not ok then
+                h.roomJob=nil; h.roomMap={scene=job.scene,cells=job.cells,at=h.time(),refY=h.actor.position[2],error=tostring(result)}
+                h.diagnostic("rooms",{error=tostring(result)}); return
+            end
+            if coroutine.status(job.co)=="dead" then
+                h.roomJob=nil
+                local map=result or {rooms={},count=0,refY=h.actor.position[2]}
+                map.scene=job.scene; map.cells=job.cells; map.at=h.time()
+                if map.list then soft(function() h.numberRooms(map) end) end
+                h.roomMap=map; h.roomExitCache={}
+                h.diagnostic("rooms",{count=map.count,size=map.w and {map.w,map.d},origin=map.x0 and {map.x0,map.z0},
+                    buildSeconds=map.at-job.began,mergeCapHit=map.res and map.res.mergeCapHit})
+                return
+            end
+        end
+    end
+    local function roomCell(map,point)
+        if not map or not map.w then return nil end
+        local gx=math.floor((point[1]-map.x0)/map.cell); local gz=math.floor((point[3]-map.z0)/map.cell)
+        if gx<0 or gz<0 or gx>=map.w or gz>=map.d then return nil end
+        return gz*map.w+gx,gx,gz
+    end
+    local function cellCenter(map,i)
+        return {map.x0+(i%map.w+0.5)*map.cell,map.y[i],map.z0+(i//map.w+0.5)*map.cell}
+    end
+    -- Room numbers stay with the room. Each numbered room keeps up to 16 floor points; after a
+    -- rebuild a room takes the number whose points it covers most, and only rooms nobody
+    -- covered get new numbers. Kept per level in A11y/rooms-<level>.json across reloads.
+    local function roomLevel() return h.scene and h.scene:match("^(.-)/") or h.scene or "level" end
+    function h.roomRegistry()
+        local level=roomLevel()
+        if h.roomIds and h.roomIds.level==level then return h.roomIds end
+        local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/rooms-"..level..".json")) end)
+        h.roomIds={level=level,next=type(saved)=="table" and tonumber(saved.next) or 1,
+            rooms=type(saved)=="table" and type(saved.rooms)=="table" and saved.rooms or {}}
+        return h.roomIds
+    end
+    function h.numberRooms(map)
+        local reg=h.roomRegistry()
+        local counts={}
+        for id,entry in pairs(reg.rooms) do
+            for _,p in ipairs(entry.points or {}) do
+                local i=roomCell(map,p)
+                local l=i and map.res.label[i]
+                if l and l>=0 and math.abs(map.y[i]-p[2])<1.5 then
+                    counts[l]=counts[l] or {}; counts[l][id]=(counts[l][id] or 0)+1
+                end
+            end
+        end
+        local votes={}
+        for l,byId in pairs(counts) do for id,c in pairs(byId) do votes[#votes+1]={label=l,id=tostring(id),count=c} end end
+        table.sort(votes,function(a,b)
+            if a.count~=b.count then return a.count>b.count end
+            return (tonumber(a.id) or 0)<(tonumber(b.id) or 0)
+        end)
+        local usedId,usedLabel={},{}
+        for _,v in ipairs(votes) do
+            if not usedId[v.id] and not usedLabel[v.label] and map.rooms[v.label] then
+                usedId[v.id]=true; usedLabel[v.label]=true; map.rooms[v.label].id=tonumber(v.id)
+            end
+        end
+        for _,room in ipairs(map.list) do
+            if not usedLabel[room.label] then room.id=reg.next; reg.next=reg.next+1 end
+            local points,stride={},math.max(1,#room.cells//16)
+            for k=1,#room.cells,stride do points[#points+1]=cellCenter(map,room.cells[k]) end
+            reg.rooms[tostring(room.id)]={points=points}
+        end
+        Ext.IO.SaveFile("A11y/rooms-"..reg.level..".json",Ext.Json.Stringify({next=reg.next,rooms=reg.rooms}))
+    end
+    -- The room a point is in (nearest labelled cell within a metre), or nil.
+    function h.roomAt(point)
+        local map=h.roomMap
+        if not map or map.scene~=h.scene or not map.w or math.abs(point[2]-map.refY)>ROOM_LAYER then return nil end
+        local i,gx,gz=roomCell(map,point)
+        if not i then return nil end
+        local label=map.res.label
+        if label[i]>=0 then return map.rooms[label[i]] end
+        for r=1,2 do
+            for dz=-r,r do for dx=-r,r do
+                local x,z=gx+dx,gz+dz
+                if x>=0 and z>=0 and x<map.w and z<map.d and label[z*map.w+x]>=0 then return map.rooms[label[z*map.w+x]] end
+            end end
+        end
+    end
+    -- How much of a room the game's fog still hides, in tens of percent.
+    function h.roomUnexplored(room)
+        local map=h.roomMap; local shroud=h.shroud()
+        if not map or not shroud or not _G.WorldFrontier then return 0 end
+        local hidden=0
+        for _,i in ipairs(room.cells) do
+            local p=cellCenter(map,i)
+            if _G.WorldFrontier.explored(shroud,p[1],p[3])==false then hidden=hidden+1 end
+        end
+        return math.floor(hidden/#room.cells*10+0.5)*10
+    end
+    -- Openings out of a room, each placed in the middle of its gap.
+    function h.roomExits(room)
+        local map=h.roomMap
+        if not map or not map.res then return {} end
+        h.roomExitCache=h.roomExitCache or {}
+        local cached=h.roomExitCache[room.label]
+        if cached then return cached end
+        local out={}
+        for n,exit in ipairs(_G.WorldRooms.exits(map.res,room.label,map.w,map.d)) do
+            local edge=exit.edges[(#exit.edges+1)//2]
+            local a,b=cellCenter(map,edge.i),cellCenter(map,edge.j)
+            out[#out+1]={id="exit/"..room.label.."/"..exit.to.."/"..n,position={(a[1]+b[1])/2,math.max(a[2],b[2]),(a[3]+b[3])/2},
+                inside=a,outside=b,to=map.rooms[exit.to],width=#exit.cells*map.cell}
+        end
+        h.roomExitCache[room.label]=out
+        return out
+    end
+    -- Whether the game's map shows a room's middle as explored (WH40KRTAccess's test for
+    -- naming a destination rather than calling it unexplored).
+    function h.roomCentroidSeen(room)
+        local shroud=h.shroud()
+        if not shroud or not _G.WorldFrontier then return true end
+        return _G.WorldFrontier.explored(shroud,room.centroid[1],room.centroid[3])~=false
+    end
+    -- "Room 4, corridor[, 40% unexplored]"; short leaves out the unexplored share.
+    function h.roomDescription(room,short)
+        local text=h.format("RoomNumber","Room %s",room.id)..", "..h.translate("RoomClass"..room.class,room.class)
+        if short then return text end
+        local hidden=h.roomUnexplored(room)
+        if hidden>=100 then text=text..", "..h.translate("RoomUnexplored","unexplored")
+        elseif hidden>0 then text=text..", "..h.format("RoomUnexploredPercent","%s%% unexplored",hidden) end
+        return text
     end
     function h.scan(center,range,actor)
         if h.time()-h.sightAt>1.2 then return nil end
@@ -373,11 +666,66 @@ function M.new()
             local item=h.resolve(id,actor)
             if item and distance(center,item.position)<=range then out[#out+1]=item end
         end
-        -- Unexplored openings come from the game's own fog of war (a11y-world-frontier).
-        for _,opening in ipairs(h.frontier(center,range,actor)) do
-            local marker={id=opening.id,position=opening.position,name=h.translate("UnexploredBoundary", "Unexplored boundary"),
-                kind="unexplored",visible=true,cells=opening.cells}
+        -- Unexplored openings come from the game's own fog of war (a11y-world-frontier),
+        -- named with the room they open into when it has been seen (WH40KRTAccess).
+        for _,opening in ipairs(h.frontier(center,math.huge,actor)) do
+            local room=h.roomAt(opening.position)
+            local name=h.translate("UnexploredSpace","Unexplored space")
+            if room and h.roomCentroidSeen(room) then name=name..", "..h.roomDescription(room) end
+            local marker={id=opening.id,position=opening.position,name=name,
+                kind="unexplored",visible=true,cells=opening.cells,marker=true}
             out[#out+1]=marker; h.markers[marker.id]=marker
+        end
+        -- The exits of the room the cursor is in (WrathAccess/WH40KRTAccess): doors, ladders
+        -- and transitions in or beside it, and the gaps to neighbouring rooms that have no
+        -- door within 2.5 m. A door or ladder says where it leads.
+        local room=h.roomAt(center)
+        h.cursorRoom=room
+        if room then
+            local shroud=h.shroud()
+            local function leads(target)
+                if not target then return h.translate("LeadsToUnexploredRoom","leads to unexplored room") end
+                return h.format("LeadsToRoom","leads to %s",h.roomDescription(target,true))
+            end
+            local openings={}
+            for _,exit in ipairs(h.roomExits(room)) do
+                local inside=not shroud or _G.WorldFrontier.explored(shroud,exit.inside[1],exit.inside[3])~=false
+                if inside then openings[#openings+1]=exit end
+            end
+            -- Doors and ways out standing in or next to this room.
+            local claimed={}
+            for _,item in ipairs(out) do
+                if item.kind=="doors" or item.kind=="exits" then
+                    local here,beyond=false,nil
+                    for i=0,8 do
+                        local a,r=i*math.pi/4,i==0 and 0 or 1.5
+                        local at=h.roomAt({item.position[1]+math.sin(a)*r,item.position[2],item.position[3]+math.cos(a)*r})
+                        if at==room then here=true elseif at and not beyond then beyond=at end
+                    end
+                    if here then
+                        local nearest,gap
+                        for n,exit in ipairs(openings) do
+                            local d=distance(item.position,exit.position)
+                            if d<=2.5 and (not gap or d<gap) then nearest,gap=n,d end
+                        end
+                        if nearest then claimed[nearest]=true; beyond=openings[nearest].to end
+                        item.roomExit=true
+                        if item.kind=="doors" or beyond then
+                            item.leads=leads(beyond and h.roomCentroidSeen(beyond) and beyond or nil)
+                        end
+                    end
+                end
+            end
+            for n,exit in ipairs(openings) do
+                if not claimed[n] then
+                    local target=exit.to and h.roomCentroidSeen(exit.to) and exit.to
+                    local name=target and h.format("ExitToRoom","Exit to %s",h.roomDescription(target,true))
+                        or h.translate("ExitToUnexploredRoom","Exit to unexplored room")
+                    local marker={id=exit.id,position=copy(exit.position),name=name,kind="exits",
+                        visible=true,marker=true,roomExit=true}
+                    out[#out+1]=marker; h.markers[marker.id]=marker
+                end
+            end
         end
         -- Hazardous surfaces on the seen ground around the cursor (eight bearings).
         for i=0,7 do
@@ -386,7 +734,8 @@ function M.new()
                 local point={center[1]+math.sin(r)*d,last[2],center[3]+math.cos(r)*d}
                 local p,key,ground,cloud=api.SampleSurface(point)
                 if not p or math.abs(p[2]-last[2])>0.45 then break end
-                if not h.surface(point) then break end
+                local seen,fogged=h.surface(point)
+                if not seen or fogged then break end
                 last=copy(p)
                 for _,surfaceType in ipairs({tostring(ground),tostring(cloud)}) do
                     if hazardous[surfaceType] and (not surfaces[surfaceType] or distance(center,p)<surfaces[surfaceType].distance) then
@@ -444,7 +793,8 @@ function M.new()
             taskFlags=task and soft(function() return tostring(task.Flags) end),
             newTaskStarted=soft(function() return controller.IsNewTaskStarted end)}
         return {sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
-            terrainMode=h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
+            terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
+            rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
             audio={running=running,error=err},action=action}
     end
     return h

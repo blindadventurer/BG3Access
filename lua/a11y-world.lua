@@ -8,23 +8,32 @@ local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
 local categories={
     {id="all",label="Everything",subs={"all"}},
     {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses"}},
-    {id="objects",label="Interactables",subs={"all","doors","containers","objects","exits"}},
+    {id="objects",label="Interactables",subs={"all","containers","objects"}},
+    -- Doors and ways out live only here and on V: the exits of the cursor's room.
+    {id="exits",label="Exits",subs={"all"}},
     {id="items",label="Items",subs={"all","items"}},
     {id="hazards",label="Hazards",subs={"all","hazards","traps"}},
-    {id="markers",label="Points of interest",subs={"all","markers","unexplored"}},
+    {id="markers",label="Points of interest",subs={"all","markers"}},
+    {id="unexplored",label="Unexplored",subs={"all","unexplored"}},
 }
 local characterKinds={enemies=true,allies=true,neutrals=true,corpses=true}
-local objectKinds={doors=true,containers=true,objects=true,exits=true}
+local objectKinds={containers=true,objects=true}
 local function copy(p) return {p[1],p[2],p[3]} end
 local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
 local function same(a,b) return a and b and distance(a,b)<0.001 end
 local function matches(kind,cat)
     return cat=="all" or cat==kind or cat=="characters" and characterKinds[kind]
         or cat=="objects" and objectKinds[kind] or cat=="hazards" and (kind=="hazards" or kind=="traps")
-        or cat=="markers" and (kind=="markers" or kind=="unexplored")
+        or cat=="markers" and kind=="markers"
 end
-local function itemMatches(item,cat) return matches(item.kind,cat) or cat=="markers" and item.poi==true end
-function M.new(host,keys,audio)
+-- "exits" are the ways out of the cursor's room (doors, ladders, gaps), as V in WrathAccess.
+local function itemMatches(item,cat)
+    if cat=="exits" then return item.roomExit==true end
+    return matches(item.kind,cat) or cat=="markers" and item.poi==true
+end
+-- combat (optional, a11y-combat.lua): sees each announced creature (aiming) and gets the
+-- first refusal of every action (combat keys; I, Enter and Backspace while aiming).
+function M.new(host,keys,audio,combat)
     local n={enabled=true,items={},view={},selected=nil,category=1,subcategory=1,held={},
         facing=0,overlay="continuous",lastScan=-math.huge,lastTime=nil,stepAt=0,serial=0,menu=nil}
     n.config={}
@@ -109,19 +118,27 @@ function M.new(host,keys,audio)
         if item.open then text=text..", "..T("h6a84976cg0c34g40e9gbe49g97a2a05ab2e9", "open")
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
         if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
+        if item.leads then text=text..", "..item.leads end
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
         elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched") end
         text=text..", "..spatial(item.position)
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(lead(prefix,text)); n.audio.review(item,n)
+        if combat then combat.review(item) end
     end
     local function browse(dir,group,prefix,scanned)
         if not scanned then refresh(host.time(),true) end
         if not n.scanAvailable then speak(lead(prefix,T("WorldVisibilityUnavailable", "World visibility unavailable"))); return end
         local list=n.view
         if group then list={}; for _,item in ipairs(n.items) do if itemMatches(item,group) then list[#list+1]=item end end end
-        if #list==0 then speak(lead(prefix,T("NoObjectsInThisCategory", "No objects in this category"))); return end
+        if #list==0 then
+            if group=="exits" then
+                speak(lead(prefix,host.roomAt and host.roomAt(n.cursor) and T("NoExitsFromThisRoom", "No exits from this room")
+                    or T("NoRoomMapYet", "No room map yet")))
+            else speak(lead(prefix,T("NoObjectsInThisCategory", "No objects in this category"))) end
+            return
+        end
         local index
         for i,item in ipairs(list) do if item.id==n.selected then index=i; break end end
         index=index and ((index-1+dir)%#list+1) or (dir>0 and 1 or #list)
@@ -158,19 +175,31 @@ function M.new(host,keys,audio)
     end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
+        local room=host.roomAt and host.roomAt(n.cursor); n.roomId=room and room.id
     end
     local function surface(point,maxDelta)
         local p=host.surface(point)
         if not p or math.abs(p[2]-point[2])>(maxDelta or 0.6) then return nil end
         return p
     end
+    -- Known walkable ground at or around a point (a door's own tile is a blocker), nearest first.
+    local function groundNear(point)
+        local p=surface(point,1.5); if p then return p end
+        for _,r in ipairs({0.5,1,1.5,2}) do
+            for i=0,7 do
+                local a=i*math.pi/4
+                p=surface({point[1]+math.sin(a)*r,point[2],point[3]+math.cos(a)*r},1.5)
+                if p then return p end
+            end
+        end
+    end
     local function walk(target)
         local item=target or cursorItem()
         local fresh=item and item.entity and host.resolve(item.id,n.actor)
         if fresh and (fresh.visible~=true or not fresh.entity) then fresh=nil end
-        -- An unexplored opening is walked to on the game's own path, though its ground is
-        -- not yet seen; the host checks it is still walkable navigation ground.
-        local opening=not fresh and item and item.kind=="unexplored" and host.resolve(item.id,n.actor)
+        -- An unexplored opening or a room exit is walked to on the game's own path; the
+        -- host checks it is still walkable navigation ground.
+        local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
         local ground=not fresh and (opening and copy(opening.position) or surface(n.cursor,0.4))
         if not fresh and not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
         local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity)
@@ -183,8 +212,8 @@ function M.new(host,keys,audio)
     end
     local function interact(item)
         if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
-        -- There is nothing to use at an opening; acting on it means going there.
-        if item.kind=="unexplored" then return walk(item) end
+        -- There is nothing to use at an opening or a room exit; acting on it means going there.
+        if item.marker then return walk(item) end
         -- Resolve the entity, visibility and position again immediately before acting.
         local fresh=host.resolve(item.id,n.actor)
         if not fresh or fresh.visible~=true then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
@@ -266,6 +295,16 @@ function M.new(host,keys,audio)
         if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak((n.enabled and T("NavigationFocusOn", "Navigation focus on") or T("NavigationFocusOff", "Navigation focus off"))); return end
         if not n.enabled then return end
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
+        if combat then
+            local actor=n.actor
+            local handled=combat.action(id,{item=selected(),cursor=copy(n.cursor),
+                route=function() return host.path(actor.position,n.cursor,actor.entity) end})
+            if handled then
+                -- A game command can replace what the input context is about.
+                if id=="interactReview" or id=="interactCursor" or id=="move" then release() end
+                return
+            end
+        end
         if id=="next" or id=="previous" then browse(id=="next" and 1 or -1)
         elseif id=="categoryNext" or id=="categoryPrevious" then
             n.selected=nil
@@ -277,10 +316,19 @@ function M.new(host,keys,audio)
             switch("subcategory",#subs,id=="subcategoryNext" and 1 or -1)
             browse(1,nil,E(subs[n.subcategory]),true)
         elseif id=="recenter" then recenter(); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
-        elseif id=="position" then speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position))
+        elseif id=="position" then
+            local room=host.roomAt and host.roomAt(n.cursor)
+            speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position)..(room and ", "..host.roomDescription(room) or ""))
         elseif id=="partyPosition" then speak(n.actor.name..", "..spatial(n.actor.position))
         elseif id=="reviewToCursor" then
-            local item=selected(); if item then n.cursor=copy(item.position); n.audio.lastHeight=nil; speak(F("CursorOnTarget", "Cursor on %s", item.name)) else speak(T("NothingSelected", "Nothing selected")) end
+            local item=selected()
+            if item then
+                -- An object's transform can sit inside a wall or above the floor (a door's
+                -- centre); browsing from there was refused at the first step. Stand the cursor
+                -- on the walkable ground at the object when there is some.
+                n.cursor=groundNear(item.position) or copy(item.position); n.audio.lastHeight=nil
+                speak(F("CursorOnTarget", "Cursor on %s", item.name))
+            else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
         elseif id=="interactCursor" then
@@ -293,7 +341,11 @@ function M.new(host,keys,audio)
                 local ok,reason=host.act(n.actor,ground,nil,false)
                 speak((ok and T("ActionAtCursor", "Action at cursor") or reason or T("InteractionUnavailable", "Interaction unavailable"))); release()
             end
-        elseif id=="where" or id=="describePlace" then speak(host.place(n.cursor,n.actor) or T("LocationUnknown", "Location unknown"))
+        elseif id=="where" or id=="describePlace" then
+            local room=host.roomAt and host.roomAt(n.cursor)
+            local fogged=host.fogAt and host.fogAt(n.cursor)==false
+            speak((host.place(n.cursor,n.actor) or T("LocationUnknown", "Location unknown"))..(room and ", "..host.roomDescription(room) or "")
+                ..(fogged and ", "..T("Unexplored", "unexplored") or ""))
         elseif id=="describe" then
             local item=selected(); speak(item and host.description(item) or T("NothingSelected", "Nothing selected"))
         elseif id=="inspectReview" or id=="inspectCursor" then
@@ -324,7 +376,7 @@ function M.new(host,keys,audio)
         else
             local previous=id:match("^(.-)Previous$")
             local group=previous or id
-            if matches(group,"all") and (characterKinds[group] or objectKinds[group] or group=="markers" or group=="unexplored") then browse(previous and -1 or 1,group) end
+            if matches(group,"all") and (characterKinds[group] or objectKinds[group] or group=="markers" or group=="unexplored" or group=="exits") then browse(previous and -1 or 1,group) end
         end
     end
     local function movement(dt,now)
@@ -352,19 +404,40 @@ function M.new(host,keys,audio)
             n.stepAt=now+(n.stepAt==0 and 0.35 or 0.1)
             intended[1]=n.gridOrigin[1]+math.floor((intended[1]-n.gridOrigin[1])/n.config.step+0.5)*n.config.step
             intended[3]=n.gridOrigin[3]+math.floor((intended[3]-n.gridOrigin[3])/n.config.step+0.5)*n.config.step
-            local ground=surface(intended,0.6)
+            local ground=surface(intended,10)
+            n.stepFrom=copy(from)
             n.cursor=ground or intended
         else
             local traced=host.trace(from,intended)
-            if traced and same(traced,from) and n.config.wallSlide and dx~=0 and dz~=0 then
+            -- A blocked diagonal carries on along whichever axis is free (WrathAccess).
+            if traced and same(traced,from) and dx~=0 and dz~=0 then
                 traced=host.trace(from,{intended[1],from[2],from[3]})
                 if same(traced,from) then traced=host.trace(from,{from[1],from[2],intended[3]}) end
             end
             n.cursor=traced or from
         end
         if stepped then
-            refresh(now,true); local item=cursorItem()
-            speak(item and item.name or (surface(n.cursor,0.4) and T("Walkable", "Walkable") or T("UnexploredOrBlocked", "Unexplored or blocked")))
+            refresh(now,true)
+            -- WrathAccess's cell readout: where from the party; the ground; fog; what is here.
+            local parts={spatial(n.cursor,n.actor.position)}
+            local ground,fogged=host.surface(n.cursor)
+            if not ground then parts[#parts+1]=T("NotWalkable", "not walkable")
+            else
+                local dy=ground[2]-n.stepFrom[2]
+                if dy<-0.6 then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
+                elseif dy>0.15 then parts[#parts+1]=F("WalkableUp", "walkable, up %s", length(dy))
+                elseif dy<-0.15 then parts[#parts+1]=F("WalkableDown", "walkable, down %s", length(-dy))
+                else parts[#parts+1]=T("Walkable", "walkable") end
+            end
+            if fogged or host.fogAt and host.fogAt(n.cursor)==false then parts[#parts+1]=T("FogOfWar", "fog of war") end
+            local names={}
+            for _,item in ipairs(n.items) do
+                if math.abs(n.cursor[2]-item.position[2])<0.8 and distance(n.cursor,item.position)<=math.max(n.config.step/2,math.min(2.5,item.radius or 0.7)) then
+                    names[#names+1]=item.name
+                end
+            end
+            if #names>0 then parts[#parts+1]=table.concat(names,", ") end
+            speak(table.concat(parts,"; "))
         end
         return not same(from,n.cursor)
     end
@@ -436,8 +509,34 @@ function M.new(host,keys,audio)
                 n.lastMovementOutcome=outcome; n.lastMovementDiagnostic=now
             end
             refresh(now,false)
+            -- Crossing into another room is said once, without cutting off other speech, and
+            -- not on ground the fog still hides (WH40KRTAccess).
+            local fogged=moved and host.fogAt and host.fogAt(n.cursor)==false
+            local room=moved and not fogged and host.roomAt and host.roomAt(n.cursor)
+            if room and room.id~=n.roomId then
+                if n.roomId then speak(host.roomDescription(room),false) end
+                n.roomId=room.id
+            end
+            -- Earcons while gliding: crossing the fog boundary, entering and leaving an
+            -- object's footprint (WrathAccess fog_enter/fog_exit, object_enter/object_exit).
+            if moved and now-(n.cueAt or -math.huge)>=0.1 then
+                n.cueAt=now
+                local fog=host.fogAt and host.fogAt(n.cursor)
+                if fog~=nil and n.inFog~=nil and (fog==false)~=n.inFog then
+                    n.audio.cue(fog==false and "fog_enter" or "fog_exit",n.cursor,n.cursor,n.facing,n.config.volume)
+                end
+                if fog~=nil then n.inFog=fog==false end
+                local under=cursorItem(); local id=under and under.id
+                if id~=n.underId then
+                    n.audio.cue(id and "object_enter" or "object_exit",n.cursor,under and under.position or n.cursor,n.facing,n.config.volume)
+                    n.underId=id
+                end
+            end
             if n.wasMoving and not moved then
-                local item=cursorItem(); if item then describe(item) end
+                -- On settling, the object under the cursor, only when it changed.
+                local item=cursorItem()
+                if item and item.id~=n.settledId then describe(item) end
+                n.settledId=item and item.id
                 if n.actor.combat then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
                     speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)

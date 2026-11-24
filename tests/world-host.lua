@@ -251,4 +251,49 @@ inputQueue={{inputContext,toggle,false}}; nav.tick()
 check(not nav.status().active and spoken[#spoken]=="Navigation focus off","registered Ctrl+Shift+A toggles navigation off and speaks")
 nav.tick(); inputQueue={{inputContext,toggle,false}}; nav.tick()
 check(nav.status().active and spoken[#spoken]=="Navigation focus on","Ctrl+Shift+A remains registered to restore navigation")
+-- With the game's fog grid (one 4 m cell per side here), known ground is its explored layer:
+-- explored ground needs no sight snapshot, fogged walkable ground is browsable but flagged.
+do
+    _G.WorldFrontier=module("a11y-world-frontier")
+    local fogHost=module("a11y-world-host").new()
+    local cells=string.char(255,0)  -- column 0 (x 0..4 m) explored, column 1 (x 4..8 m) fogged
+    Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=16,MaxZ=8,Width=2,Height=1,Cells=cells} end
+    local seen,fogged=fogHost.surface({1,0,1})
+    check(seen and not fogged,"explored ground on the game map is known without a sight snapshot")
+    seen,fogged=fogHost.surface({5,0,1})
+    check(seen and fogged==true,"fogged walkable ground is browsable and reported as fog")
+    check(fogHost.fogAt({5,0,1})==false and fogHost.fogAt({1,0,1})==true,"fog lookup follows the shroud cells")
+    Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
+end
+-- Room numbers stay with their rooms across rebuilds: a room found later to the south (which
+-- comes first in centroid order) takes a new number instead of shifting the others.
+do
+    local numHost=module("a11y-world-host").new()
+    numHost.scene="L/player"
+    local function map(rooms)
+        -- one row of 10 cells (1 m), rooms given as {first,last} cell ranges
+        local label,y,list,byLabel={},{},{},{}
+        for i=0,9 do label[i]=-1; y[i]=0 end
+        for l,range in ipairs(rooms) do
+            local cells={}
+            for i=range[1],range[2] do label[i]=l-1; cells[#cells+1]=i end
+            local room={label=l-1,cells=cells}; list[#list+1]=room; byLabel[l-1]=room
+        end
+        return {x0=0,z0=0,w=10,d=1,cell=1,y=y,res={label=label},rooms=byLabel,list=list}
+    end
+    local first=map({{4,6},{7,9}})
+    numHost.numberRooms(first)
+    check(first.rooms[0].id==1 and first.rooms[1].id==2,"first build numbers rooms in order")
+    local second=map({{0,2},{4,6},{7,9}})
+    numHost.numberRooms(second)
+    check(second.rooms[1].id==1 and second.rooms[2].id==2 and second.rooms[0].id==3,
+        "a rebuild keeps known rooms' numbers and gives the new room the next one")
+    local load=Ext.IO.LoadFile; Ext.IO.LoadFile=function(name) return reports[name] end
+    local reloaded=module("a11y-world-host").new(); reloaded.scene="L/player"
+    local third=map({{0,2},{4,9}})
+    reloaded.numberRooms(third)
+    check(third.rooms[1].id==1 or third.rooms[1].id==2,"numbers come back from the saved file; merged rooms keep one of theirs")
+    check(third.rooms[0].id==3,"the southern room keeps its number after a reload")
+    Ext.IO.LoadFile=load
+end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

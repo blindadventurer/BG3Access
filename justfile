@@ -50,6 +50,11 @@ smoke: test
 # Build and install native speech, the bootstrap, and loose Lua; close BG3 first.
 install: _closed build
     @& ./tools/install-native.ps1 -Mode $env:BG3ACCESS_INSTALL_MODE
+    @& ./tools/rebind-vanilla.ps1 -Divine $env:BG3ACCESS_DIVINE
+
+# Move vanilla actions the mod's keys take over to Ctrl+key (-Undo restores); close BG3 first.
+rebind-vanilla *args: _closed
+    @& ./tools/rebind-vanilla.ps1 -Divine $env:BG3ACCESS_DIVINE {{args}}
 
 # Launch the Steam installation with Larian Launcher skipped.
 run:

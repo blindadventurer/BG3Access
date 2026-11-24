@@ -8974,7 +8974,8 @@ local function readerTick()
             -- with it. Silent unless it has, and silent altogether where the camera's position
             -- cannot be read.
             soft(function() nav.cameraTick() end)
-            soft(function() nav.combatTick() end)
+            -- The combat module (a11y-combat.lua) announces fights and turns when it runs.
+            if not (_G.WorldUI and _G.WorldUI.combat) then soft(function() nav.combatTick() end) end
             -- One objective finishing and the next appearing is the one thing in a quest a
             -- blind player cannot notice at all, and it is exactly when the navigator button
             -- starts leading somewhere else.

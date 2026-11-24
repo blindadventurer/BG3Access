@@ -94,8 +94,17 @@ function M.new(ui, pages)
             count = count + 1
             if count > 3000 then error("Tooltip scan limit exceeded") end
             if not visible(object) then return end
+            local tag, tagType = read(object, "TagTooltip"), read(object, "TagType")
+            tagType = tagType ~= nil and tostring(tagType):match("([%w_]+)$") or nil
             local tip = read(object, "ToolTip")
-            if tip ~= nil then
+            if type(tag) == "string" and tag ~= "" and ui.glossary and ui.glossary(tag, tagType) then
+                -- A rule term reads from the game's own handles; no popup to wait for.
+                local label = anchor(object, {}, 0)
+                if label then
+                    refs[#refs + 1] = { id = "tag:" .. (tagType or "") .. ":" .. tag, label = label,
+                        target = { glossary = true, tag = tag, tagType = tagType, label = label } }
+                end
+            elseif tip ~= nil then
                 local label = anchor(object, {}, 0)
                 if label then
                     refs[#refs + 1] = { id = tostring(object), label = label,

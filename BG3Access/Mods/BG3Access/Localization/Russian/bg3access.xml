@@ -636,8 +636,6 @@
   <content contentuid="BG3AccessWorldBindingturnRight" version="1">Повернуть направление вправо</content>
   <content contentuid="BG3AccessWorldBindingturnStepLeft" version="1">Повернуть влево на 45 градусов</content>
   <content contentuid="BG3AccessWorldBindingturnStepRight" version="1">Повернуть вправо на 45 градусов</content>
-  <content contentuid="BG3AccessWorldBindingunexplored" version="1">Выбрать границу неизведанного</content>
-  <content contentuid="BG3AccessWorldBindingunexploredPrevious" version="1">Выбрать предыдущую границу неизведанного</content>
   <content contentuid="BG3AccessWorldBindingupFloor" version="1">Перейти на поверхность выше</content>
   <content contentuid="BG3AccessWorldBindingwallMode" version="1">Сменить режим звука стен</content>
   <content contentuid="BG3AccessWorldBindingwhere" version="1">Где я</content>
@@ -646,6 +644,7 @@
   <content contentuid="BG3AccessWorldCategoryhazards" version="1">Опасности</content>
   <content contentuid="BG3AccessWorldCategoryitems" version="1">Предметы</content>
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Достопримечательности</content>
+  <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Неизведанное</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Объекты взаимодействия</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Радиус сканера</content>
@@ -736,4 +735,110 @@
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Раздел</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessCombatActingNow" version="1">ходит сейчас</content>
+  <content contentuid="BG3AccessCombatAction" version="1">действие</content>
+  <content contentuid="BG3AccessCombatActionCancelled" version="1">Действие отменено</content>
+  <content contentuid="BG3AccessCombatActionRefused" version="1">Игра отклонила действие</content>
+  <content contentuid="BG3AccessCombatActions" version="1">действий: [1]</content>
+  <content contentuid="BG3AccessCombatAdvantageFrom" version="1">преимущество: [1]</content>
+  <content contentuid="BG3AccessCombatAiming" version="1">Прицел: [1]</content>
+  <content contentuid="BG3AccessCombatAtLevel" version="1">на уровне [1]</content>
+  <content contentuid="BG3AccessCombatBaseChance" version="1">базовый [1]%</content>
+  <content contentuid="BG3AccessCombatBegins" version="1">Бой</content>
+  <content contentuid="BG3AccessCombatBonusAction" version="1">бонусное действие</content>
+  <content contentuid="BG3AccessCombatCanKill" version="1">может убить</content>
+  <content contentuid="BG3AccessCombatCannotUseHere" version="1">нельзя применить здесь</content>
+  <content contentuid="BG3AccessCombatNoTarget" version="1">Цель не выбрана</content>
+  <content contentuid="BG3AccessCombatConcentration" version="1">концентрация</content>
+  <content contentuid="BG3AccessCombatCostAction" version="1">действие</content>
+  <content contentuid="BG3AccessCombatCostBonus" version="1">бонусное действие</content>
+  <content contentuid="BG3AccessCombatCostReaction" version="1">реакция</content>
+  <content contentuid="BG3AccessCombatCounts" version="1">враги: [1], ваша сторона: [2]</content>
+  <content contentuid="BG3AccessCombatDamage" version="1">урон от [1] до [2]</content>
+  <content contentuid="BG3AccessCombatDamageExact" version="1">урон [1]</content>
+  <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">помеха: [1]</content>
+  <content contentuid="BG3AccessCombatDown" version="1">без сознания</content>
+  <content contentuid="BG3AccessCombatEnds" version="1">Бой окончен</content>
+  <content contentuid="BG3AccessCombatEnemy" version="1">враг</content>
+  <content contentuid="BG3AccessCombatHasLevels" version="2">есть высокие уровни</content>
+  <content contentuid="BG3AccessCombatHealth" version="1">здоровье [1] из [2]</content>
+  <content contentuid="BG3AccessCombatHitChance" version="1">попадание [1]%</content>
+  <content contentuid="BG3AccessCombatHudActions" version="1">Действия</content>
+  <content contentuid="BG3AccessCombatHudClosed" version="1">Панель действий закрыта</content>
+  <content contentuid="BG3AccessCombatHudOrder" version="1">Порядок ходов</content>
+  <content contentuid="BG3AccessCombatHudCharacter" version="1">Персонаж</content>
+  <content contentuid="BG3AccessCombatHudWeapons" version="1">Оружие</content>
+  <content contentuid="BG3AccessCombatHudResources" version="1">Ресурсы</content>
+  <content contentuid="BG3AccessCombatHudReactions" version="1">Реакции</content>
+  <content contentuid="BG3AccessCombatHudSections" version="1">Разделы</content>
+  <content contentuid="BG3AccessCombatHudTurn" version="1">Ход и отдых</content>
+  <content contentuid="BG3AccessCombatHudOptions" version="1">Настройки панели</content>
+  <content contentuid="BG3AccessCombatHudTitle" version="1">Панель действий</content>
+  <content contentuid="BG3AccessCombatHudUnavailable" version="1">Панель действий недоступна</content>
+  <content contentuid="BG3AccessCombatKey" version="1">клавиша [1]</content>
+  <content contentuid="BG3AccessCombatLogEmpty" version="1">Журнал боя пуст</content>
+  <content contentuid="BG3AccessCombatLogFirst" version="1">Первая строка. [1]</content>
+  <content contentuid="BG3AccessCombatLogLast" version="1">Последняя строка. [1]</content>
+  <content contentuid="BG3AccessCombatMetres" version="1">[1] м</content>
+  <content contentuid="BG3AccessCombatMoveAfter" version="1">после останется [1]</content>
+  <content contentuid="BG3AccessCombatMovementLeft" version="1">передвижение [1]</content>
+  <content contentuid="BG3AccessCombatMovePlan" version="1">Достижимо, стоит [1]</content>
+  <content contentuid="BG3AccessCombatMoveTooFar" version="1">Слишком далеко, [1], осталось [2]</content>
+  <content contentuid="BG3AccessCombatNearest" version="1">ближайший [1], [2]</content>
+  <content contentuid="BG3AccessCombatNeeds" version="1">нужно: [1]</content>
+  <content contentuid="BG3AccessCombatNoCharacter" version="1">Нет персонажа</content>
+  <content contentuid="BG3AccessCombatNoPreview" version="1">Нет прогноза для этой цели</content>
+  <content contentuid="BG3AccessCombatNotAiming" version="1">Действие не выбрано</content>
+  <content contentuid="BG3AccessCombatNothingLeft" version="1">ничего не осталось</content>
+  <content contentuid="BG3AccessCombatNotInCombat" version="1">Не в бою</content>
+  <content contentuid="BG3AccessCombatOrderUnknown" version="1">Порядок ходов недоступен</content>
+  <content contentuid="BG3AccessCombatProvokes" version="1">провоцирует атаки по возможности</content>
+  <content contentuid="BG3AccessCombatQuantity" version="1">осталось [1]</content>
+  <content contentuid="BG3AccessCombatReaction" version="1">реакция</content>
+  <content contentuid="BG3AccessCombatReady" version="1">доступно</content>
+  <content contentuid="BG3AccessCombatRound" version="1">раунд [1]</content>
+  <content contentuid="BG3AccessCombatSomeone" version="1">кто-то</content>
+  <content contentuid="BG3AccessCombatSpellLevel" version="1">заклинание [1] уровня</content>
+  <content contentuid="BG3AccessCombatTargetsArea" version="1">область</content>
+  <content contentuid="BG3AccessCombatTargetsCreature" version="1">на существо</content>
+  <content contentuid="BG3AccessCombatTargetsPoint" version="1">на точку</content>
+  <content contentuid="BG3AccessCombatTargetsSelf" version="1">на себя</content>
+  <content contentuid="BG3AccessCombatTurnOf" version="1">Ход: [1]</content>
+  <content contentuid="BG3AccessCombatUnavailable" version="1">недоступно</content>
+  <content contentuid="BG3AccessCombatUsed" version="1">потрачено</content>
+  <content contentuid="BG3AccessCombatUsingAtCursor" version="1">[1] у курсора</content>
+  <content contentuid="BG3AccessCombatUsingOn" version="1">[1] на [2]</content>
+  <content contentuid="BG3AccessCombatYourTurnShared" version="1">Ваш ход: [1]. [2]: [3]</content>
+  <content contentuid="BG3AccessCombatPartyTurn" version="1">Ваш ход: [1]</content>
+  <content contentuid="BG3AccessCombatNotYourTurn" version="1">Сейчас не ваш ход</content>
+  <content contentuid="BG3AccessCombatAttacking" version="1">Атака: [1]</content>
+  <content contentuid="BG3AccessCombatYourTurn" version="1">Ваш ход, [1]</content>
+  <content contentuid="BG3AccessWorldBindingcombatHud" version="1">Открыть панель действий</content>
+  <content contentuid="BG3AccessWorldBindingcombatStatus" version="1">Состояние персонажа</content>
+  <content contentuid="BG3AccessWorldBindingcombatOrder" version="1">Порядок ходов</content>
+  <content contentuid="BG3AccessWorldBindingcombatSummary" version="1">Сводка боя</content>
+  <content contentuid="BG3AccessWorldBindingcombatLog" version="1">Журнал боя, строка раньше</content>
+  <content contentuid="BG3AccessWorldBindingcombatLogNewer" version="1">Журнал боя, строка позже</content>
+  <content contentuid="BG3AccessWorldBindingaimDetails" version="1">Подробности прицела</content>
+  <content contentuid="BG3AccessUnexploredSpace" version="1">Неисследованное пространство</content>
+  <content contentuid="BG3AccessRoomNumber" version="1">Комната [1]</content>
+  <content contentuid="BG3AccessRoomClassroom" version="1">комната</content>
+  <content contentuid="BG3AccessRoomClasspassage" version="1">узкий проход</content>
+  <content contentuid="BG3AccessRoomClasscorridor" version="1">коридор</content>
+  <content contentuid="BG3AccessRoomClasssmall" version="1">маленькая комната</content>
+  <content contentuid="BG3AccessRoomClasshall" version="1">большой зал</content>
+  <content contentuid="BG3AccessRoomClassstairs" version="1">лестница</content>
+  <content contentuid="BG3AccessRoomUnexplored" version="1">не исследована</content>
+  <content contentuid="BG3AccessRoomUnexploredPercent" version="1">не исследовано [1]%</content>
+  <content contentuid="BG3AccessLeadsToRoom" version="1">ведёт: [1]</content>
+  <content contentuid="BG3AccessLeadsToUnexploredRoom" version="1">ведёт в неисследованную комнату</content>
+  <content contentuid="BG3AccessExitToRoom" version="1">Выход: [1]</content>
+  <content contentuid="BG3AccessExitToUnexploredRoom" version="1">Выход в неисследованную комнату</content>
+  <content contentuid="BG3AccessNoExitsFromThisRoom" version="1">Из этой комнаты нет выходов</content>
+  <content contentuid="BG3AccessNoRoomMapYet" version="1">Карта комнат ещё не готова</content>
+  <content contentuid="BG3AccessEdgeDrop" version="1">край, спуск [1]</content>
+  <content contentuid="BG3AccessWalkableUp" version="1">проходимо, вверх [1]</content>
+  <content contentuid="BG3AccessWalkableDown" version="1">проходимо, вниз [1]</content>
+  <content contentuid="BG3AccessFogOfWar" version="1">туман войны</content>
+  <content contentuid="BG3AccessWorldCategoryexits" version="1">Выходы</content>
 </contentList>

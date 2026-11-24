@@ -60,7 +60,7 @@ The latest extension passes offline tests; full in-game validation is pending.
 
 World navigation now has a WotR-access port with separate exploration and review
 cursors, its keyboard layout, scanner, floor browsing and original navigation
-sounds. Ctrl+Shift+A toggles focus; Ctrl+M opens spoken settings. See the
+sounds. Ctrl+Shift+A toggles focus; Ctrl+Shift+M opens spoken settings. See the
 [world navigation controls and validation limits](docs/world-navigation.md).
 This port requires the rebuilt native runtime and updated bootstraps. Its offline
 checks pass; live game actions and heard audio remain unverified.

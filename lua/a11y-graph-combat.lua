@@ -1,0 +1,394 @@
+-- The combat HUD on Tab (docs/combat.md): a graph screen over the always-present HotBar widget
+-- (gui::DCHotBar), opened by the world's Tab and closed by Escape or by readying an action.
+-- Stops follow the bar left to right: Character, Weapons, Actions (a zone per bar section,
+-- Ctrl+Up/Down), Resources, Reactions, Sections (tabs), Turn and rest, Bar options, Turn order.
+-- Controls, commands and labels: HotBar.xaml and docs/combat.md "The game's action bar".
+--
+-- Facts (live 2026-11-20, docs/combat.md "Data and commands"):
+--   CurrentPlayer.SelectedCharacter.PlayerCharacterProperties.KeyboardHotBars[]: HotBarType,
+--   SlotList[] of ls.VMHotBarSlot (CanUse, HotKey, SlotType, Content). Content is
+--   ls.VMCharacterAction (Name, MainCost, CostSummary[], TargetingType, PrototypeID,
+--   SpellSlotLevel, SpellUpcast[], IsConcentrationSpell, Description) or, for SlotType Item,
+--   ls.VMItem (Name, Count, Description).
+--   DataContext.UseSlotCommand(slot) readies the slot as a click does; with an ls.VMUpcast from
+--   SpellUpcast[] it readies that slot level (ref/bg3 Game/Hotbar.lua, 2026-09-24).
+local M = {}
+M.WIDGETS = { HotBar = true }
+M.open = false
+M.expanded = {}
+local AREA = { Zone = true, Cone = true, Wall = true, Cylinder = true, Storm = true }
+local SELF = { Shout = true }
+local POINT = { Teleportation = true, Throw = true, Projectile_Point = true }
+
+-- Game strings (HotBar.xaml): section tabs and the tooltips of icon-only buttons.
+local TAB = { CommonHotBar = "haf48b625gb2f0g449egb3aegfddfa1be81c2", ItemHotBar = "h9dc5cd87g62b9g452ag8b97gdb226aa037d8",
+    PassivesHotBar = "hccb74959ga789g46f6g8cc2g73edf1536b6a", CustomHotBar = "he8bcb230g4306g4c9cg9e7eg60623c783f61" }
+local TIP = { ClassIcon = "h6f500b99gdd92g46fbg8266gdd794dfdf08e", LightSourceToggle = "h2e31637bgc0b9g498cg86fbg63290f36759d",
+    ShortRestItem = "h199b711fg12f1g49c1ga68dg576a864a1fc2", LongRestItem = "h54a9edbag9cf2g4f2egb188g1431d56c3159",
+    GoToCampItem = "hc7281314gd545g490fgbfc8g1be95db0df3b", LockHotbarButton = "h6fed2e67g5cc1g4834gaf05ga5c1af5ede0c",
+    IncreaseHotbarRowsButton = "ha8ff798ag50e4g49f7g9d0bg4a22f0e6ed13", DecreaseHotbarRowsButton = "h51c66f89g3ffcg460egb9c2gb93afd73558e",
+    Cantrips = "h7d02199dg44ecg4a1egbcacg9cc1cec197b3" }
+-- Named controls whose visibility and IsEnabled the screen follows (the game hides what does
+-- not apply, e.g. End turn out of combat).
+local NAMED = { ClassIcon = true, MeleeWeapon = true, RangedWeapon = true, MeleeToggle = true, RangedToggle = true,
+    DualWieldToggle = true, LightSourceToggle = true, CantripResourceButton = true,
+    EndTurnButton = true, CancelEndTurnButton = true, FleeButton = true, EnterFTBButton = true, ExitFTBButton = true,
+    ShortRestItem = true, LongRestItem = true, GoToCampItem = true, LockHotbarButton = true,
+    IncreaseHotbarRowsButton = true, DecreaseHotbarRowsButton = true,
+    HotbarDeckButton_Common = true, HotbarDeckButton_Class = true, HotbarDeckButton_Items = true,
+    HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true }
+
+function M.keyboard(widget) return M.open == true and M.WIDGETS[widget.name] == true end
+
+function M.new(ui)
+    local read = ui.read
+    local G = {}
+    local function T(key, fallback) return ui.translate(key, fallback) end
+    local function F(key, fallback, ...) return ui.format(key, fallback, ...) end
+    local function list(object, name)
+        local collection = object and read(object, name)
+        local out = {}
+        if not collection then return out end
+        local ok, count = pcall(function() return #collection end)
+        if not ok or type(count) ~= "number" then return out end
+        if count > 1024 then error("Combat HUD list limit exceeded") end
+        for i = 1, count do
+            local value = collection[i]
+            if value ~= nil then out[#out + 1] = value end
+        end
+        return out
+    end
+    local function enum(value) return value ~= nil and tostring(value):match("([%w_]+)$") or nil end
+    local function plain(value)
+        local t = ui.text(value)
+        if t and not t:find("%[%d+%]") then return t end
+    end
+
+    local function costText(content)
+        local cost = enum(read(content, "MainCost"))
+        if cost == "Action" or cost == "ActionPoint" then return T("CombatCostAction", "action") end
+        if cost == "BonusAction" or cost == "BonusActionPoint" then return T("CombatCostBonus", "bonus action") end
+        if cost == "Reaction" or cost == "ReactionActionPoint" then return T("CombatCostReaction", "reaction") end
+        return nil
+    end
+    local function targetingText(content)
+        local kind = enum(read(content, "TargetingType"))
+        if not kind then return nil end
+        if SELF[kind] then return T("CombatTargetsSelf", "self") end
+        if AREA[kind] then return T("CombatTargetsArea", "area") end
+        if POINT[kind] then return T("CombatTargetsPoint", "targets a point") end
+        return T("CombatTargetsCreature", "targets a creature")
+    end
+    -- What the slot lacks, from its own cost list: Value is what is left, MaxValue the cost.
+    local function shortfall(content)
+        local missing = {}
+        for _, cost in ipairs(list(content, "CostSummary")) do
+            local have, need = tonumber(read(cost, "Value")), tonumber(read(cost, "MaxValue"))
+            if have and need and have < need then
+                missing[#missing + 1] = plain(read(cost, "Name")) or enum(read(cost, "TypeId")) or "?"
+            end
+        end
+        return #missing > 0 and F("CombatNeeds", "needs %s", table.concat(missing, ", ")) or nil
+    end
+
+    local function slotLabel(slot, content, item)
+        local parts = {}
+        local usable = read(slot, "CanUse") == true
+        if not usable then parts[#parts + 1] = T("CombatUnavailable", "unavailable") end
+        parts[#parts + 1] = plain(read(content, "Name")) or T("CombatAction", "action")
+        if not usable then parts[#parts + 1] = not item and shortfall(content) or nil end
+        if item then
+            local count = tonumber(read(content, "Count"))
+            if count and count > 1 then parts[#parts + 1] = F("CombatQuantity", "%s left", count) end
+        else
+            parts[#parts + 1] = costText(content)
+            local level = tonumber(read(content, "SpellSlotLevel"))
+            if level and level > 0 then parts[#parts + 1] = F("CombatSpellLevel", "level %s spell", level) end
+            parts[#parts + 1] = targetingText(content)
+            if read(content, "IsConcentrationSpell") == true then parts[#parts + 1] = T("CombatConcentration", "concentration") end
+            if #list(content, "SpellUpcast") > 1 then parts[#parts + 1] = T("CombatHasLevels", "has higher levels") end
+        end
+        local key = read(slot, "HotKey")
+        local keyText = key ~= nil and tostring(key) or ""
+        if keyText ~= "" and keyText ~= "nil" and not keyText:find("^ResStr_") then parts[#parts + 1] = F("CombatKey", "key %s", keyText) end
+        local out = {}
+        for _, p in ipairs(parts) do if p and p ~= "" then out[#out + 1] = p end end
+        return table.concat(out, ", "), usable
+    end
+
+    function G.inspect(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local player = model and read(model, "CurrentPlayer")
+        local character = player and read(player, "SelectedCharacter")
+        local pcp = character and read(character, "PlayerCharacterProperties")
+        if not pcp then return nil, "action bar unavailable" end
+        local uiData = read(player, "UIData")
+        local combat = _G.WorldUI and _G.WorldUI.combatHost
+        local snapshot = { key = "CombatHud", title = T("CombatHudTitle", "Action bar"), entries = {}, back = "close",
+            stopTitles = { character = T("CombatHudCharacter", "Character"), weapons = T("CombatHudWeapons", "Weapons"),
+                actions = T("CombatHudActions", "Actions"), resources = T("CombatHudResources", "Resources"),
+                reactions = T("CombatHudReactions", "Reactions"), sections = T("CombatHudSections", "Sections"),
+                turn = T("CombatHudTurn", "Turn and rest"), options = T("CombatHudOptions", "Bar options"),
+                order = T("CombatHudOrder", "Turn order") },
+            regionTitles = {},
+            context = "CombatHud:" .. tostring(root) .. ":" .. tostring(read(character, "EntityUUID")),
+            initialKey = nil }
+        local bindings, used = {}, {}
+        local function add(row, binding)
+            row.role = row.role or "Button"
+            row.speechRole = row.role == "TickBox"
+            if row.enabled == nil then row.enabled = true end
+            if used[row.key] then local n = 2; while used[row.key .. "/" .. n] do n = n + 1 end; row.key = row.key .. "/" .. n end
+            used[row.key] = true
+            binding.combat = true
+            binding.model = binding.model or model
+            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            return row.key
+        end
+        local function command(name, arg) return { command = name, arg = arg } end
+
+        -- The visible named controls.
+        local named = {}
+        if ui.walk then
+            pcall(ui.walk, root, function(object)
+                local name = tostring(read(object, "Name") or "")
+                if NAMED[name] and not named[name] then named[name] = object end
+            end, 6000, 80)
+        end
+        local function enabled(name) return named[name] ~= nil and read(named[name], "IsEnabled") ~= false end
+        -- A button's caption and shortcut from the game's input events (FindInputEventConverter).
+        local events = {}
+        for _, e in ipairs(list(uiData, "InputEvents")) do
+            local id = read(e, "EventName") or read(e, "EventId") or read(e, "Id") or read(e, "Name")
+            if id then events[enum(id) or tostring(id)] = e end
+        end
+        local function caption(id)
+            local e = events[id]
+            if not e then return nil end
+            local c, key = plain(read(e, "Caption")), plain(read(e, "Shortcut"))
+            if c and key then return c .. ", " .. key end
+            return c
+        end
+
+        -- Character: portrait name and health, the class icon (character sheet), movement left.
+        local state = combat and combat.state and combat.state()
+        local actor = state and state.actor
+        if actor then
+            local line = actor.name
+            if actor.health and actor.health.hp then line = line .. ", " .. actor.health.hp .. "/" .. tostring(actor.health.max) end
+            add({ key = "character/portrait", label = line, stop = "character", role = "Text" }, { passive = true })
+        end
+        if named.ClassIcon and plain(TIP.ClassIcon) then
+            add({ key = "character/sheet", label = plain(TIP.ClassIcon), stop = "character" }, command("CustomEvent", "ToggleCharacterPanel"))
+        end
+        local move = read(uiData, "MovementResourceCostPreview")
+        local moveValue = tonumber(read(move, "Value") or read(read(move, "ActionResource"), "Value"))
+        if moveValue then
+            add({ key = "character/movement", label = F("CombatMovementLeft", "%s movement", F("CombatMetres", "%s m", string.format("%.1f", moveValue))),
+                stop = "character", role = "Text" }, { passive = true })
+        end
+
+        -- Weapons: the equipped weapons (a click attacks with them) and the switches.
+        local equipment = read(character, "Equipment")
+        for _, w in ipairs({ { "MeleeWeapon", "MeleeMainHand", "UseMeleeWeaponCommand" }, { "RangedWeapon", "RangedMainHand", "UseRangedWeaponCommand" } }) do
+            local vm = read(equipment, w[2])
+            local item = vm and (read(vm, "Item") or vm)
+            local name = item and plain(read(item, "Name"))
+            if named[w[1]] and name then
+                add({ key = "weapons/" .. w[1], label = name, stop = "weapons", enabled = enabled(w[1]) }, command(w[3]))
+            end
+        end
+        local setLabel = caption("ToggleWeaponSet")
+        if named.MeleeToggle and setLabel then
+            add({ key = "weapons/set", label = setLabel, stop = "weapons", role = "TickBox", value = read(pcp, "HasRangedSetActive") == true,
+                enabled = enabled("RangedToggle") or enabled("MeleeToggle") }, command("SwitchWeaponSetCommand"))
+        end
+        local dualLabel = caption("ToggleDualWielding")
+        if named.DualWieldToggle and dualLabel and read(pcp, "IsDualWieldingAllowed") == true then
+            add({ key = "weapons/dual", label = dualLabel, stop = "weapons", role = "TickBox",
+                value = read(pcp, "IsDualWieldingToggledOn") == true, enabled = enabled("DualWieldToggle") }, command("ToggleDualWieldingCommand"))
+        end
+        if named.LightSourceToggle and plain(TIP.LightSourceToggle) then
+            add({ key = "weapons/light", label = plain(TIP.LightSourceToggle), stop = "weapons",
+                enabled = enabled("LightSourceToggle") }, command("SwapLightSourceCommand"))
+        end
+
+        -- Actions: one zone per bar, in the order the bar draws them; Ctrl+Up/Down jumps.
+        local function barTitle(kind)
+            if kind == "ClassHotBar" then
+                local classes = list(read(character, "Stats"), "ClassList")
+                return classes[1] and plain(read(classes[1], "ClassDisplayName")) or nil
+            end
+            if kind == "FixedSideBar" then kind = "CommonHotBar" end
+            return TAB[kind] and plain(TAB[kind]) or nil
+        end
+        for b, bar in ipairs(list(pcp, "KeyboardHotBars")) do
+            local kind = enum(read(bar, "HotBarType")) or tostring(b)
+            local region = "zone/" .. (kind == "FixedSideBar" and "CommonHotBar" or kind)
+            snapshot.regionTitles[region] = snapshot.regionTitles[region] or barTitle(kind)
+            local any = false
+            for s, slot in ipairs(list(bar, "SlotList")) do
+                local content = read(slot, "Content")
+                if content then
+                    any = true
+                    local item = enum(read(slot, "SlotType")) == "Item"
+                    local label, usable = slotLabel(slot, content, item)
+                    local id = tostring(read(content, "PrototypeID") or read(content, "EntityUUID") or (b .. "/" .. s))
+                    local upcasts = (not item) and list(content, "SpellUpcast") or {}
+                    local key = add({ key = "slot/" .. kind .. "/" .. id, label = label, stop = "actions", region = region,
+                        activate = true, secondary = #upcasts > 1 or nil },
+                        { slot = slot, usable = usable,
+                          description = plain(read(content, "Description")) or plain(read(content, "ShortDescription")) })
+                    snapshot.initialKey = snapshot.initialKey or key
+                    if #upcasts > 1 and M.expanded[key] then
+                        for _, upcast in ipairs(upcasts) do
+                            local level = tonumber(read(upcast, "SlotLevel")) or 0
+                            local can = read(upcast, "CanUse") == true
+                            local text = F("CombatAtLevel", "at level %s", level)
+                            if not can then text = T("CombatUnavailable", "unavailable") .. ", " .. text end
+                            add({ key = key .. "/level/" .. level, label = text, stop = "actions", region = region, activate = true },
+                                { slot = upcast, usable = can })
+                        end
+                    end
+                end
+            end
+            if not any and kind == "CustomHotBar" and barTitle(kind) then
+                -- The empty Custom bar is still on screen, to drop actions on.
+                add({ key = "slot/CustomHotBar/empty", label = barTitle(kind), stop = "actions", region = region, role = "Text" },
+                    { passive = true, bar = bar })
+            end
+        end
+
+        -- Resources: what the turn has left; a click filters the bar to actions that use it.
+        for i, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
+            local res = read(r, "ActionResource")
+            local name = plain(read(res, "Name")) or plain(read(r, "Name"))
+            local have, max = tonumber(read(r, "Value") or read(res, "Value")), tonumber(read(r, "MaxValue"))
+            if name then
+                local label = name
+                if have and max then label = label .. ", " .. have .. "/" .. max elseif have then label = label .. ", " .. have end
+                add({ key = "resources/" .. i .. "/" .. name, label = label, stop = "resources" }, command("FilterActionResourceCommand", r))
+            end
+        end
+        if named.CantripResourceButton and plain(TIP.Cantrips) then
+            add({ key = "resources/cantrips", label = plain(TIP.Cantrips), stop = "resources" }, command("FilterCantripsCommand", TIP.Cantrips))
+        end
+
+        -- Reactions: each with its on/off state; a click opens the game's reactions panel.
+        for i, interrupt in ipairs(list(pcp, "Interrupts")) do
+            local name = plain(read(interrupt, "Name")) or plain(read(read(interrupt, "Interrupt"), "Name"))
+            if name then
+                add({ key = "reactions/" .. i .. "/" .. name, label = name, stop = "reactions", role = "TickBox",
+                    value = read(interrupt, "Enabled") == true }, command("CustomEvent", "ToggleInterrupts"))
+            end
+        end
+
+        -- Sections: the tabs under the bar; a second click on the shown tab shows all again.
+        local shown = enum(read(read(model, "CurrentShownDeck"), "HotBarType"))
+        local tabs = { { "HotbarDeckButton_Common", "CommonHotBar" }, { "HotbarDeckButton_Class", "ClassHotBar" },
+            { "HotbarDeckButton_Items", "ItemHotBar" }, { "HotbarDeckButton_Passives", "PassivesHotBar" } }
+        for _, tab in ipairs(tabs) do
+            local title = barTitle(tab[2])
+            if named[tab[1]] and title then
+                local on = shown == tab[2]
+                add({ key = "sections/" .. tab[2], label = title, stop = "sections", selected = on or nil },
+                    command("SetCurrentShownDeckCommand", on and "InvalidHotBar" or tab[2]))
+            end
+        end
+        if named.HotbarDeckButton_Custom and barTitle("CustomHotBar") then
+            local custom = read(model, "IsShowingCustomDeck") == true
+            add({ key = "sections/CustomHotBar", label = barTitle("CustomHotBar"), stop = "sections", selected = custom or nil },
+                command("SetIsShowingCustomDeckCommand", not custom))
+        end
+
+        -- Turn and rest.
+        local turn = {
+            { "EndTurnButton", caption("UIEndTurn"), "EndTurn" },
+            { "CancelEndTurnButton", caption("UICancelEndTurn"), "CancelEndTurn" },
+            { "FleeButton", caption("UIFleeFromCombat"), "Flee" },
+            { "EnterFTBButton", caption("UIEnterTurnBased"), "ToggleTurnBasedMode" },
+            { "ExitFTBButton", caption("UILeaveTurnBased"), "ToggleTurnBasedMode" },
+            { "ShortRestItem", plain(TIP.ShortRestItem), "ShortRest" },
+            { "LongRestItem", plain(TIP.LongRestItem), "CampTravel" },
+            { "GoToCampItem", plain(TIP.GoToCampItem), "GoToCamp" } }
+        for _, t in ipairs(turn) do
+            if named[t[1]] and t[2] then
+                local row = { key = "turn/" .. t[1], label = t[2], stop = "turn", enabled = enabled(t[1]) }
+                if t[1] == "FleeButton" and not row.enabled then
+                    local cause = plain(read(pcp, "FleeBlockCause"))
+                    if cause then row.label = row.label .. ", " .. cause end
+                end
+                add(row, command(t[3]))
+            end
+        end
+
+        -- Bar options.
+        if named.LockHotbarButton and plain(TIP.LockHotbarButton) then
+            add({ key = "options/lock", label = plain(TIP.LockHotbarButton), stop = "options", role = "TickBox",
+                value = read(pcp, "HotBarUnlocked") ~= true }, command("LockHotBarCommand", model))
+        end
+        for _, o in ipairs({ { "IncreaseHotbarRowsButton", "IncreaseRowsCommand" }, { "DecreaseHotbarRowsButton", "DecreaseRowsCommand" } }) do
+            if named[o[1]] and plain(TIP[o[1]]) then
+                add({ key = "options/" .. o[1], label = plain(TIP[o[1]]), stop = "options", enabled = enabled(o[1]) }, command(o[2]))
+            end
+        end
+
+        -- Turn order.
+        if state and state.inCombat and combat.order then
+            for i, who in ipairs(combat.order()) do
+                local bits = { who.name }
+                if who.enemy then bits[#bits + 1] = T("CombatEnemy", "enemy") end
+                if who.current then bits[#bits + 1] = T("CombatActingNow", "acting now") end
+                if who.health and who.health.hp then
+                    bits[#bits + 1] = who.health.hp <= 0 and T("CombatDown", "down")
+                        or F("CombatHealth", "%s of %s health", who.health.hp, who.health.max)
+                end
+                add({ key = "order/" .. i .. "/" .. who.name, label = table.concat(bits, ", "), stop = "order", role = "Text" },
+                    { passive = true })
+            end
+        end
+
+        if #snapshot.entries == 0 then return nil, "action bar empty" end
+        snapshot.initialKey = snapshot.initialKey or snapshot.entries[1].key
+        bindings.close = { combat = true, close = true }
+        return snapshot, bindings
+    end
+
+    function G.perform(binding, action, key)
+        if action == "focus" then return true end
+        if binding.close then
+            if action ~= "activate" then return false end
+            M.open = false
+            ui.speak(T("CombatHudClosed", "Action bar closed"))
+            return true
+        end
+        if binding.passive then return false end
+        if action == "secondary" and key and binding.slot then
+            M.expanded[key] = not M.expanded[key] or nil
+            return true
+        end
+        if action ~= "activate" then return false end
+        -- A button runs the command its click runs (HotBar.xaml).
+        if binding.command then
+            local command = read(binding.model, binding.command)
+            if not command then return false end
+            return pcall(function() command:Execute(binding.arg) end)
+        end
+        if not binding.slot then return false end
+        if not binding.usable then
+            -- Enter on an unavailable action says why instead (its label already does).
+            ui.speak(T("CombatUnavailable", "unavailable"))
+            return true
+        end
+        local command = read(binding.model, "UseSlotCommand")
+        if not command then return false end
+        local ok = pcall(function() command:Execute(binding.slot) end)
+        -- Back to the world: aiming happens there (period, comma, I, Enter, Backspace).
+        if ok then M.open = false end
+        return ok
+    end
+    return G
+end
+
+return M

@@ -72,13 +72,24 @@ add_test(NAME navigation-native COMMAND navigation-tests "${ROOT}/assets/world-n
 set_tests_properties(navigation-native PROPERTIES TIMEOUT 15)
 add_test(NAME world-navigation COMMAND lua-check "${ROOT}/tests/world-navigation.lua" "${ROOT}")
 set_tests_properties(world-navigation PROPERTIES TIMEOUT 15)
+add_test(NAME graph-combat COMMAND lua-check "${ROOT}/tests/graph-combat.lua" "${ROOT}")
+set_tests_properties(graph-combat PROPERTIES TIMEOUT 15)
+add_test(NAME combat COMMAND lua-check "${ROOT}/tests/combat.lua" "${ROOT}")
+set_tests_properties(combat PROPERTIES TIMEOUT 15)
 add_test(NAME world-host COMMAND lua-check "${ROOT}/tests/world-host.lua" "${ROOT}")
 set_tests_properties(world-host PROPERTIES TIMEOUT 15)
 add_test(NAME world-frontier COMMAND lua-check "${ROOT}/tests/world-frontier.lua" "${ROOT}")
 set_tests_properties(world-frontier PROPERTIES TIMEOUT 15)
+add_test(NAME world-rooms COMMAND lua-check "${ROOT}/tests/world-rooms.lua" "${ROOT}")
+set_tests_properties(world-rooms PROPERTIES TIMEOUT 15)
 
 add_test(NAME localization COMMAND lua-check "${ROOT}/tests/localization.lua" "${ROOT}")
 set_tests_properties(localization PROPERTIES TIMEOUT 15)
+# find_program keeps a cached path even after that install is removed (an MSI
+# PowerShell replaced by the Store one under WindowsApps); search again then.
+if(POWERSHELL_EXECUTABLE AND NOT EXISTS "${POWERSHELL_EXECUTABLE}")
+    unset(POWERSHELL_EXECUTABLE CACHE)
+endif()
 find_program(POWERSHELL_EXECUTABLE NAMES pwsh REQUIRED)
 add_test(NAME localization-install COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile
     -File "${ROOT}/tests/localization-install.ps1" -Root "${ROOT}")

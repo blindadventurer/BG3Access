@@ -636,8 +636,6 @@
   <content contentuid="BG3AccessWorldBindingturnRight" version="1">Turn listener right</content>
   <content contentuid="BG3AccessWorldBindingturnStepLeft" version="1">Turn left 45 degrees</content>
   <content contentuid="BG3AccessWorldBindingturnStepRight" version="1">Turn right 45 degrees</content>
-  <content contentuid="BG3AccessWorldBindingunexplored" version="1">Review unexplored openings</content>
-  <content contentuid="BG3AccessWorldBindingunexploredPrevious" version="1">Review previous unexplored opening</content>
   <content contentuid="BG3AccessWorldBindingupFloor" version="1">Follow surface up</content>
   <content contentuid="BG3AccessWorldBindingwallMode" version="1">Cycle wall tones</content>
   <content contentuid="BG3AccessWorldBindingwhere" version="1">Where am I</content>
@@ -646,6 +644,7 @@
   <content contentuid="BG3AccessWorldCategoryhazards" version="1">Hazards</content>
   <content contentuid="BG3AccessWorldCategoryitems" version="1">Items</content>
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Points of interest</content>
+  <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unexplored</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interactables</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>
@@ -736,4 +735,110 @@
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Category</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessCombatActingNow" version="1">acting now</content>
+  <content contentuid="BG3AccessCombatAction" version="1">action</content>
+  <content contentuid="BG3AccessCombatActionCancelled" version="1">Action cancelled</content>
+  <content contentuid="BG3AccessCombatActionRefused" version="1">The game refused the action</content>
+  <content contentuid="BG3AccessCombatActions" version="1">[1] actions</content>
+  <content contentuid="BG3AccessCombatAdvantageFrom" version="1">advantage: [1]</content>
+  <content contentuid="BG3AccessCombatAiming" version="1">Aiming [1]</content>
+  <content contentuid="BG3AccessCombatAtLevel" version="1">at level [1]</content>
+  <content contentuid="BG3AccessCombatBaseChance" version="1">base [1]%</content>
+  <content contentuid="BG3AccessCombatBegins" version="1">Combat</content>
+  <content contentuid="BG3AccessCombatBonusAction" version="1">bonus action</content>
+  <content contentuid="BG3AccessCombatCanKill" version="1">can kill</content>
+  <content contentuid="BG3AccessCombatCannotUseHere" version="1">cannot be used here</content>
+  <content contentuid="BG3AccessCombatNoTarget" version="1">No target</content>
+  <content contentuid="BG3AccessCombatConcentration" version="1">concentration</content>
+  <content contentuid="BG3AccessCombatCostAction" version="1">action</content>
+  <content contentuid="BG3AccessCombatCostBonus" version="1">bonus action</content>
+  <content contentuid="BG3AccessCombatCostReaction" version="1">reaction</content>
+  <content contentuid="BG3AccessCombatCounts" version="1">enemies: [1], your side: [2]</content>
+  <content contentuid="BG3AccessCombatDamage" version="1">[1] to [2] damage</content>
+  <content contentuid="BG3AccessCombatDamageExact" version="1">[1] damage</content>
+  <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">disadvantage: [1]</content>
+  <content contentuid="BG3AccessCombatDown" version="1">down</content>
+  <content contentuid="BG3AccessCombatEnds" version="1">Combat over</content>
+  <content contentuid="BG3AccessCombatEnemy" version="1">enemy</content>
+  <content contentuid="BG3AccessCombatHasLevels" version="2">has higher levels</content>
+  <content contentuid="BG3AccessCombatHealth" version="1">[1] of [2] health</content>
+  <content contentuid="BG3AccessCombatHitChance" version="1">[1]% to hit</content>
+  <content contentuid="BG3AccessCombatHudActions" version="1">Actions</content>
+  <content contentuid="BG3AccessCombatHudClosed" version="1">Action bar closed</content>
+  <content contentuid="BG3AccessCombatHudOrder" version="1">Turn order</content>
+  <content contentuid="BG3AccessCombatHudCharacter" version="1">Character</content>
+  <content contentuid="BG3AccessCombatHudWeapons" version="1">Weapons</content>
+  <content contentuid="BG3AccessCombatHudResources" version="1">Resources</content>
+  <content contentuid="BG3AccessCombatHudReactions" version="1">Reactions</content>
+  <content contentuid="BG3AccessCombatHudSections" version="1">Sections</content>
+  <content contentuid="BG3AccessCombatHudTurn" version="1">Turn and rest</content>
+  <content contentuid="BG3AccessCombatHudOptions" version="1">Bar options</content>
+  <content contentuid="BG3AccessCombatHudTitle" version="1">Action bar</content>
+  <content contentuid="BG3AccessCombatHudUnavailable" version="1">Action bar unavailable</content>
+  <content contentuid="BG3AccessCombatKey" version="1">key [1]</content>
+  <content contentuid="BG3AccessCombatLogEmpty" version="1">Combat log is empty</content>
+  <content contentuid="BG3AccessCombatLogFirst" version="1">First line. [1]</content>
+  <content contentuid="BG3AccessCombatLogLast" version="1">Newest line. [1]</content>
+  <content contentuid="BG3AccessCombatMetres" version="1">[1] m</content>
+  <content contentuid="BG3AccessCombatMoveAfter" version="1">[1] left after</content>
+  <content contentuid="BG3AccessCombatMovementLeft" version="1">[1] movement</content>
+  <content contentuid="BG3AccessCombatMovePlan" version="1">Reachable, costs [1]</content>
+  <content contentuid="BG3AccessCombatMoveTooFar" version="1">Too far, [1], [2] left</content>
+  <content contentuid="BG3AccessCombatNearest" version="1">nearest [1], [2]</content>
+  <content contentuid="BG3AccessCombatNeeds" version="1">needs [1]</content>
+  <content contentuid="BG3AccessCombatNoCharacter" version="1">No character</content>
+  <content contentuid="BG3AccessCombatNoPreview" version="1">No preview for this target</content>
+  <content contentuid="BG3AccessCombatNotAiming" version="1">No action readied</content>
+  <content contentuid="BG3AccessCombatNothingLeft" version="1">nothing left</content>
+  <content contentuid="BG3AccessCombatNotInCombat" version="1">Not in combat</content>
+  <content contentuid="BG3AccessCombatOrderUnknown" version="1">Turn order unavailable</content>
+  <content contentuid="BG3AccessCombatProvokes" version="1">provokes attacks of opportunity</content>
+  <content contentuid="BG3AccessCombatQuantity" version="1">[1] left</content>
+  <content contentuid="BG3AccessCombatReaction" version="1">reaction</content>
+  <content contentuid="BG3AccessCombatReady" version="1">ready</content>
+  <content contentuid="BG3AccessCombatRound" version="1">round [1]</content>
+  <content contentuid="BG3AccessCombatSomeone" version="1">someone</content>
+  <content contentuid="BG3AccessCombatSpellLevel" version="1">level [1] spell</content>
+  <content contentuid="BG3AccessCombatTargetsArea" version="1">area</content>
+  <content contentuid="BG3AccessCombatTargetsCreature" version="1">targets a creature</content>
+  <content contentuid="BG3AccessCombatTargetsPoint" version="1">targets a point</content>
+  <content contentuid="BG3AccessCombatTargetsSelf" version="1">self</content>
+  <content contentuid="BG3AccessCombatTurnOf" version="1">[1]'s turn</content>
+  <content contentuid="BG3AccessCombatUnavailable" version="1">unavailable</content>
+  <content contentuid="BG3AccessCombatUsed" version="1">used</content>
+  <content contentuid="BG3AccessCombatUsingAtCursor" version="1">[1] at the cursor</content>
+  <content contentuid="BG3AccessCombatUsingOn" version="1">[1] on [2]</content>
+  <content contentuid="BG3AccessCombatYourTurnShared" version="1">Your turn: [1]. [2]: [3]</content>
+  <content contentuid="BG3AccessCombatPartyTurn" version="1">Your turn: [1]</content>
+  <content contentuid="BG3AccessCombatNotYourTurn" version="1">Not your turn</content>
+  <content contentuid="BG3AccessCombatAttacking" version="1">Attacking [1]</content>
+  <content contentuid="BG3AccessCombatYourTurn" version="1">Your turn, [1]</content>
+  <content contentuid="BG3AccessWorldBindingcombatHud" version="1">Open the action bar</content>
+  <content contentuid="BG3AccessWorldBindingcombatStatus" version="1">Character status</content>
+  <content contentuid="BG3AccessWorldBindingcombatOrder" version="1">Turn order</content>
+  <content contentuid="BG3AccessWorldBindingcombatSummary" version="1">Fight summary</content>
+  <content contentuid="BG3AccessWorldBindingcombatLog" version="1">Combat log, older line</content>
+  <content contentuid="BG3AccessWorldBindingcombatLogNewer" version="1">Combat log, newer line</content>
+  <content contentuid="BG3AccessWorldBindingaimDetails" version="1">Aiming details</content>
+  <content contentuid="BG3AccessUnexploredSpace" version="1">Unexplored space</content>
+  <content contentuid="BG3AccessRoomNumber" version="1">Room [1]</content>
+  <content contentuid="BG3AccessRoomClassroom" version="1">room</content>
+  <content contentuid="BG3AccessRoomClasspassage" version="1">narrow passage</content>
+  <content contentuid="BG3AccessRoomClasscorridor" version="1">corridor</content>
+  <content contentuid="BG3AccessRoomClasssmall" version="1">small room</content>
+  <content contentuid="BG3AccessRoomClasshall" version="1">large hall</content>
+  <content contentuid="BG3AccessRoomClassstairs" version="1">stairs</content>
+  <content contentuid="BG3AccessRoomUnexplored" version="1">unexplored</content>
+  <content contentuid="BG3AccessRoomUnexploredPercent" version="1">[1]% unexplored</content>
+  <content contentuid="BG3AccessLeadsToRoom" version="1">leads to [1]</content>
+  <content contentuid="BG3AccessLeadsToUnexploredRoom" version="1">leads to unexplored room</content>
+  <content contentuid="BG3AccessExitToRoom" version="1">Exit to [1]</content>
+  <content contentuid="BG3AccessExitToUnexploredRoom" version="1">Exit to unexplored room</content>
+  <content contentuid="BG3AccessNoExitsFromThisRoom" version="1">No exits from this room</content>
+  <content contentuid="BG3AccessNoRoomMapYet" version="1">No room map yet</content>
+  <content contentuid="BG3AccessEdgeDrop" version="1">edge, drop [1]</content>
+  <content contentuid="BG3AccessWalkableUp" version="1">walkable, up [1]</content>
+  <content contentuid="BG3AccessWalkableDown" version="1">walkable, down [1]</content>
+  <content contentuid="BG3AccessFogOfWar" version="1">fog of war</content>
+  <content contentuid="BG3AccessWorldCategoryexits" version="1">Exits</content>
 </contentList>
