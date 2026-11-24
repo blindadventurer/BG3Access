@@ -1,7 +1,7 @@
 [submodule "bg3se"]
 	path = external/bg3se
 	url = https://github.com/glos-access/bg3se.git
-	branch = merge-upstream-2026-11
+	branch = main
 [submodule "prism"]
 	path = external/prism
 	url = https://github.com/ethindp/prism.git

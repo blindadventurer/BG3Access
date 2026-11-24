@@ -38,12 +38,12 @@ responsibilities, provenance, and first integration milestone.
 
 | Path | Upstream | Baseline |
 | --- | --- | --- |
-| `external/bg3se` | glos-access/bg3se (fork of Norbyte/bg3se) | `merge-upstream-2026-11` |
+| `external/bg3se` | glos-access/bg3se (fork of Norbyte/bg3se) | `main` |
 | `external/prism` | ethindp/prism | `v0.18.2`, `f237af67d0460a6dad312cc446623856ad823c50` |
 
 Submodule updates use the parent repository's recorded commits. Prism's optional
 Godot submodule is unnecessary. Our native changes (speech, graph UI host, world
-navigation, input injection) live on the `merge-upstream-2026-11` branch of the
+navigation, input injection) live on the `main` branch of the
 [glos-access/bg3se](https://github.com/glos-access/bg3se) fork, which is Norbyte's
 `main` merged with our commits. The fork's `upstream` remote is Norbyte/bg3se; SE has
 no upstream `master`, `main` is its development branch. Push an SE commit to the fork

@@ -1,7 +1,7 @@
 # Combat
 
 Design for turn-based combat with the keyboard. Agreed 2026-11-20. The user-facing design is
-copied from WH40KRTAccess (`E:\Games\modding\WH40KRTAccess`, `src\RTAccess`), which went
+copied from WH40KRTAccess (`src\RTAccess`), which went
 through several rounds of blind-player feedback; the BG3 data and commands were confirmed in a
 live Nautiloid fight (probes `probes/probe-combat.lua`, `probes/probe-aim.lua`). This supersedes
 the controller-era `combat-support-research.md`.
