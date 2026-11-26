@@ -36,10 +36,20 @@ $seDir  = Join-Path $env:LOCALAPPDATA "Larian Studios\Baldur's Gate 3\Script Ext
 $dstDir = Join-Path $seDir "A11y"
 . (Join-Path $PSScriptRoot 'localization-files.ps1')
 $localizationSource = Join-Path (Split-Path $PSScriptRoot) 'BG3Access\Mods\BG3Access\Localization'
-if (-not (Test-BG3AccessLocalizationStamp -Source $localizationSource -Directory $dstDir)) {
-    throw 'Native localization is new or changed. Close BG3, run just install, and restart BG3 before pushing Lua. Lua reload does not reload native localization.'
-}
 New-Item -ItemType Directory -Force $dstDir | Out-Null
+# Changed wording no longer blocks a push: the XML is staged beside the loose Lua and the
+# running layer writes it into the game's string repository (Lang.loadOverrides). That lasts
+# until BG3 exits; the installed pak or graft still holds the old text, so the reminder stays
+# until `just install` runs with the game closed.
+$localizationChanged = -not (Test-BG3AccessLocalizationStamp -Source $localizationSource -Directory $dstDir)
+foreach ($language in @('English', 'Russian')) {
+    $stage = Join-Path $dstDir "Localization\$language"
+    New-Item -ItemType Directory -Force $stage | Out-Null
+    Copy-Item -LiteralPath (Join-Path $localizationSource "$language\bg3access.xml") -Destination (Join-Path $stage 'bg3access.xml') -Force
+}
+if ($localizationChanged) {
+    Write-Host 'Localization differs from the installed copy: it is applied live for this session only. Run just install with BG3 closed to keep it.'
+}
 
 $files = if ($Name) { @(Join-Path $srcDir "$Name.lua") } else { Get-ChildItem $srcDir -Filter *.lua | ForEach-Object { $_.FullName } }
 foreach ($f in $files) {
@@ -68,7 +78,13 @@ Start-Sleep -Milliseconds 300
 Start-Sleep -Milliseconds 300
 
 $lines = @()
-if (-not $NoReload) { $lines += "$MOD.A11yBoot.reload()" }
+# The console sometimes swallows a line (seen 2026-11-27: the reload never ran and the old
+# module stayed live), so the reload writes an acknowledgement file that is checked below.
+$ack = Join-Path $dstDir 'push-ack.txt'
+Remove-Item -LiteralPath $ack -ErrorAction SilentlyContinue
+$reloadLine = "Ext.IO.SaveFile('A11y/push-ack.txt', tostring($MOD.A11yBoot.reload()))"
+if (-not $NoReload) { $lines += $reloadLine }
+$lines += "local c, t, l = $MOD.Lang.loadOverrides(); _P('[BG3Access] localization live: ' .. tostring(c) .. ' of ' .. tostring(t) .. ' changed (' .. tostring(l) .. ')')"
 if ($Dev) {
     if (-not $Name) { Write-Error "-Dev needs -Name (which module to load)" }
     $lines += "$MOD.A11yBoot.loadDev(`"$Name`", `"$Dev`")"
@@ -79,6 +95,24 @@ foreach ($l in $lines) {
     & $send -Line $l | Out-Null
     Write-Host "  > $l"
     Start-Sleep -Milliseconds 400
+}
+if (-not $NoReload) {
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $deadline = (Get-Date).AddSeconds(3)
+        while (-not (Test-Path -LiteralPath $ack) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        if (Test-Path -LiteralPath $ack) { break }
+        Write-Host "  reload not acknowledged, sending it again ($attempt)"
+        & $send -Line "client" | Out-Null
+        Start-Sleep -Milliseconds 300
+        & $send -Line $reloadLine | Out-Null
+    }
+    if (Test-Path -LiteralPath $ack) {
+        $result = (Get-Content -LiteralPath $ack -Raw).Trim()
+        Remove-Item -LiteralPath $ack -ErrorAction SilentlyContinue
+        if ($result -eq 'true') { Write-Host 'reload confirmed' } else { Write-Warning "reload returned $($result) - see the extender console" }
+    } else {
+        Write-Warning 'reload was never confirmed: the game still runs the previous Lua'
+    }
 }
 
 # The server half is not part of A11yBoot.reload(): BootstrapServer reads a11y-nav-server.lua

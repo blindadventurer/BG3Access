@@ -49,6 +49,38 @@ function M.f(key, fallback, ...)
     return text
 end
 
+-- Development hot reload of this mod's own native resources. tools/push-lua.ps1
+-- copies Localization/<Language>/bg3access.xml under Script Extender/A11y and then
+-- calls this, so changed wording is heard without restarting BG3. The game's
+-- repository keeps these entries until it exits; the next launch reads the
+-- installed pak or graft again, so `just install` still makes a change permanent.
+-- Only BG3Access handles are written; game-owned handles are never touched.
+local function decodeXml(s)
+    return (s:gsub("&#x(%x+);", function(h) return utf8.char(tonumber(h, 16)) end)
+        :gsub("&#(%d+);", function(d) return utf8.char(tonumber(d)) end)
+        :gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"')
+        :gsub("&apos;", "'"):gsub("&amp;", "&"))
+end
+function M.loadOverrides(language)
+    language = language or M.language or (M.detect() and M.language)
+    local function read(name)
+        return soft(function() return Ext.IO.LoadFile("A11y/Localization/" .. name .. "/bg3access.xml") end)
+    end
+    local used, xml = language, language and read(language)
+    if type(xml) ~= "string" or xml == "" then used, xml = "English", read("English") end
+    if type(xml) ~= "string" or xml == "" then return nil, "no staged localization" end
+    local changed, total = 0, 0
+    for handle, raw in xml:gmatch('<content contentuid="(BG3Access[^"]+)" version="%d+">(.-)</content>') do
+        total = total + 1
+        local text = decodeXml(raw)
+        local current = soft(function() return Ext.Loca.GetTranslatedString(handle) end)
+        if current ~= text and soft(function() return Ext.Loca.UpdateTranslatedString(handle, text) end) then
+            changed = changed + 1
+        end
+    end
+    return changed, total, used
+end
+
 -- BG3 does not inflect arbitrary Lua counts. Only grammatical form selection
 -- lives here; all count sentences and words live in native resources.
 function M.plural(n, key, word)

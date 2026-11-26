@@ -31,6 +31,11 @@
   <content contentuid="BG3AccessBardicInspiration" version="1">bardic inspiration</content>
   <content contentuid="BG3AccessBehind" version="1">behind</content>
   <content contentuid="BG3AccessBelow" version="1">below</content>
+  <content contentuid="BG3AccessBodyFemale" version="1">feminine figure, slender and of average height</content>
+  <content contentuid="BG3AccessBodyFemaleStrong" version="1">feminine figure, strong: taller, broader in the shoulders, muscular</content>
+  <content contentuid="BG3AccessBodyMale" version="1">masculine figure, slender and of average height</content>
+  <content contentuid="BG3AccessBodyMaleStrong" version="1">masculine figure, strong: taller, broader in the shoulders, muscular</content>
+  <content contentuid="BG3AccessBodyTypeDescribed" version="1">[1] [2]: [3]</content>
   <content contentuid="BG3AccessBonus" version="1">bonus </content>
   <content contentuid="BG3AccessBook41f9695f" version="1">Book: </content>
   <content contentuid="BG3AccessBoots" version="1">boots</content>
@@ -369,6 +374,7 @@
   <content contentuid="BG3AccessNothingToHeadForThatWay" version="1">Nothing to head for that way</content>
   <content contentuid="BG3AccessNothingToPress" version="1">nothing to press</content>
   <content contentuid="BG3AccessNothingToRepeat" version="1">nothing to repeat</content>
+  <content contentuid="BG3AccessNothingToSearch" version="1">nothing to search</content>
   <content contentuid="BG3AccessNothingUnderTheCursor" version="1">Nothing under the cursor</content>
   <content contentuid="BG3AccessNumber" version="1">number</content>
   <content contentuid="BG3AccessObjective" version="1">Objective</content>
@@ -646,6 +652,7 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Points of interest</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unexplored</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interactables</content>
+  <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Restore navigation defaults</content>

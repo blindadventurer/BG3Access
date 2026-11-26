@@ -34,9 +34,12 @@ local door=entity("door",{1,0,0},{["ecl::Item"]=true,["eoc::item::DoorComponent"
 local openDoor=entity("openDoor",{2,0,0},{["ecl::Item"]=true,["eoc::item::DoorComponent"]=true,Door=true})
 local chest=entity("chest",{1,0,1},{["ecl::Item"]=true,InventoryOwner=true})
 local looted=entity("looted",{1,0,2},{["ecl::Item"]=true,InventoryOwner=true,HasOpened=true})
+-- Bodies: one with no inventory at all (nothing to search), one never searched.
+local bareBody=entity("bareBody",{2,0,2},{["ecl::Character"]=true}); bareBody.Death={}
+local lootBody=entity("lootBody",{2,0,3},{["ecl::Character"]=true,InventoryOwner=true}); lootBody.Death={}
 player.SightData={SightUuid="player-sight",Sight=18.5}
 player.ServerViewshedParticipant={CanSee={}}
-player.SightEntityViewshed={Viewshed={"item-sight","scenery-sight","upper-sight","removed-sight","door-sight","openDoor-sight","chest-sight","looted-sight"}}
+player.SightEntityViewshed={Viewshed={"item-sight","scenery-sight","upper-sight","removed-sight","door-sight","openDoor-sight","chest-sight","looted-sight","bareBody-sight","lootBody-sight"}}
 player.ServerAiGridViewshed={Viewshed={[3]={[0]={{X=0,Y=0},{X=0,Y=1}}}}}
 local aggregate={ServerSightAggregatedData={Entities={
     ["item-sight"]={Entity=item,EntityUuid="item",IsCharacter=false},
@@ -46,7 +49,9 @@ local aggregate={ServerSightAggregatedData={Entities={
     ["door-sight"]={Entity=door,EntityUuid="door",IsCharacter=false},
     ["openDoor-sight"]={Entity=openDoor,EntityUuid="openDoor",IsCharacter=false},
     ["chest-sight"]={Entity=chest,EntityUuid="chest",IsCharacter=false},
-    ["looted-sight"]={Entity=looted,EntityUuid="looted",IsCharacter=false}}}}
+    ["looted-sight"]={Entity=looted,EntityUuid="looted",IsCharacter=false},
+    ["bareBody-sight"]={Entity=bareBody,EntityUuid="bareBody",IsCharacter=false},
+    ["lootBody-sight"]={Entity=lootBody,EntityUuid="lootBody",IsCharacter=false}}}}
 local path={InUse=true,DestinationReached=true,Nodes={{Position={0,0,2}}}}
 local released=0; local throwPath=false; local failPath=false
 local rayBlocked,rayFail,rayCalls=false,false,0
@@ -146,6 +151,10 @@ check(byId.door.kind=="doors" and byId.door.closed and byId.door.locked and not 
 check(byId.openDoor.open and not byId.openDoor.closed and not byId.openDoor.locked,"open door is open and nothing else")
 check(byId.chest.kind=="containers" and byId.chest.contents=="unsearched","never-opened container carries the game's not-explored mark")
 check(byId.looted.contents=="empty","opened container with nothing left is empty, as the game's tooltip says")
+check(byId.bareBody and byId.bareBody.kind=="corpses" and byId.bareBody.contents=="none",
+    "a body with no inventory has nothing to search and is not called unsearched")
+check(byId.lootBody and byId.lootBody.contents=="unsearched",
+    "a body with an inventory that was never opened stays unsearched")
 local queriedHidden=false; for _,id in ipairs(reads) do if id=="hidden" then queriedHidden=true end end
 check(not queriedHidden,"scanner never resolves a hidden entity")
 check(h.surface({0,0,0}) and not h.surface({0,6,0}),"known-ground lookup distinguishes overlapping subgrids")

@@ -37,9 +37,11 @@ builds that still use the PowerShell companion.
 Installation always copies all Lua modules as loose files to
 `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Script Extender\A11y`.
 The bootstrap loads these first. Use `just push` to update Lua and reload the layer
-while the game is running. Native DLL, bootstrap, or localization-resource changes
-require a closed-game installation and restart. `just push` refuses when the native
-localization resources differ from the last installation.
+while the game is running. Native DLL or bootstrap changes require a closed-game
+installation and restart. Changed localization resources are applied live by
+`just push` (staged under `A11y\Localization` and written into the game's string
+repository with `Ext.Loca.UpdateTranslatedString`) for the current session only;
+`just push` reminds you until a closed-game `just install` makes them permanent.
 
 Loading tips and the splash-screen key prompt have a passive speech reader.
 The game handles the key that opens Main Menu. Generic controller UI reading is
@@ -132,8 +134,9 @@ UI text, including the game's argument substitutions.
 The pak includes these resources. The first-launch GustavX graft installs only
 the mod's `Localization/<Language>/BG3Access.xml` beside its ScriptExtender folder,
 so the already-loaded host module supplies both Lua and native strings. Switching
-to the pak removes those exact graft localization files. Localization updates need
-module loading or a restart; a Lua-only `just push` cannot refresh them.
+to the pak removes those exact graft localization files. Permanent localization
+updates need module loading or a restart; for testing, `just push` applies the
+mod's own changed strings to the running game until it exits (`Lang.loadOverrides`).
 
 `a11y-lang.lua` also holds the handles for the strings the layer matches **against** the game —
 the options row that carries the control scheme, the buttons under a dialogue box, the camp

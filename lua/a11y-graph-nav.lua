@@ -131,10 +131,31 @@ function M.new(host, K, T)
         announce(from, title)
     end
 
+    -- Reasons that are not a screen the layer failed to read.
+    local function benign(reason)
+        return reason == "no supported screen" or reason == "stopped" or reason == "game window unfocused"
+            or reason == "controller input" or reason == "native UI mappings unavailable"
+            or reason:find("startup screen", 1, true) ~= nil
+    end
+    -- A screen the layer gives back to the game because it could not read it is silent for
+    -- the player. Record each such reason that lasts more than 1.5 s, so a play session
+    -- leaves a list of broken screens to fix (host.recordIssue writes A11y/graph-issues.json).
+    local function noteIssue(reason)
+        if not host.recordIssue or benign(reason) then n.issueReason = nil; return end
+        local now = host.time()
+        if n.issueReason ~= reason then n.issueReason, n.issueSince, n.issueSaved = reason, now, false; return end
+        if not n.issueSaved and now - n.issueSince >= 1500 then
+            n.issueSaved = true
+            pcall(host.recordIssue, reason)
+        end
+    end
+
     local function detach(reason)
         reason = reason or "stopped"
+        noteIssue(reason)
         if n.active or reason ~= n.reason then
             trace("detach screen=" .. tostring(n.snapshot and n.snapshot.key) .. " reason=" .. reason)
+            if host.blackbox then host.blackbox("detach", { screen = n.snapshot and n.snapshot.key, reason = reason }) end
         end
         clearTooltips()
         host.release()
@@ -200,6 +221,7 @@ function M.new(host, K, T)
             renewContext()
         end
         if changed then
+            if host.blackbox then host.blackbox("attach", { screen = snapshot.key, focus = key, entries = #snapshot.entries }) end
             trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
             local title = snapshot.title or (snapshot.settings and host.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options") or host.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu"))

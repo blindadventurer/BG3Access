@@ -55,6 +55,19 @@ local function read(object, name)
     if cached and cached[name] then return cached[name][1] end
     local found, value = api().Read(object, name)
     if not found then value = nil end
+    if value == nil and name == "DataContext" then
+        -- Live 2026-11-27 (game 4.76.31.656): a DataTemplate's root (AbilityRoot,
+        -- the skill checkBox) reads no DataContext of its own; its TemplatedParent,
+        -- the ContentPresenter of the item, carries the inherited view model.
+        local owner = object
+        for _ = 1, 3 do
+            local ok, foundParent, parent = pcall(api().Read, owner, "TemplatedParent")
+            if not ok or not foundParent or parent == nil then break end
+            owner = parent
+            local okContext, foundContext, context = pcall(api().Read, owner, "DataContext")
+            if okContext and foundContext and context ~= nil then value = context; break end
+        end
+    end
     if inspectionCache then
         cached = cached or {}; inspectionCache.properties[object] = cached
         cached[name] = { value }
@@ -315,7 +328,8 @@ local function inspectUncached(widget)
         if not characterAdapter then
             if not _G.CharacterGraph then return nil, "character creation adapter unavailable" end
             characterAdapter = _G.CharacterGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, translate = function(key, fallback) return H.translate(key, fallback) end })
+                class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
+                format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
         return characterAdapter.inspect(widget)
     end
@@ -668,6 +682,7 @@ function H.tooltip(context, key, target)
     local binding = bindings[key]
     if not binding then return nil end
     if binding.noTooltip then return nil end
+    H.blackbox("tooltip", { key = key, screen = widget.name })
     -- Adapters that cannot afford a per-row search on every scan find the tooltip owner here.
     if binding.findTooltip and not binding.tooltipControl then binding.tooltipControl = binding.findTooltip() end
     local title
@@ -764,6 +779,7 @@ function H.perform(context, key, action, direction, large)
     if not snapshot or snapshot.context ~= context then return false end
     local binding = bindings[key]
     if not binding then return false end
+    H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = type(direction) ~= "table" and direction or nil })
     if binding.combat then return combatAdapterFor().perform(binding, action, key) end
     if binding.inventory and not binding.passive then
         local previous = type(direction) == "string" and bindings[direction] or nil
@@ -895,6 +911,40 @@ function H.speak(line, interrupt)
     local clean = _G.A11y and _G.A11y.unmarkup
     line = clean and clean(line) or line
     if line and line ~= "" then return _G.A11y.say(line, interrupt) end
+end
+-- Black box (2026-11-27, after a crash with corrupted memory in two threads): the last
+-- actions the layer performed on the game, written to Script Extender/A11y/blackbox.json
+-- on every entry, so the file survives a crash and shows what ran just before it.
+local blackbox, blackboxSeq = {}, 0
+function H.blackbox(kind, detail)
+    blackboxSeq = blackboxSeq + 1
+    local okTime, now = pcall(function() return math.floor(Ext.Utils.MonotonicTime()) end)
+    local entry = { n = blackboxSeq, t = okTime and now or nil, kind = tostring(kind) }
+    if type(detail) == "table" then
+        for k, v in pairs(detail) do
+            if type(v) ~= "table" and type(v) ~= "userdata" and type(v) ~= "function" then entry[k] = v end
+        end
+    elseif detail ~= nil then entry.detail = tostring(detail) end
+    blackbox[#blackbox + 1] = entry
+    if #blackbox > 120 then table.remove(blackbox, 1) end
+    pcall(function() Ext.IO.SaveFile("A11y/blackbox.json", Ext.Json.Stringify(blackbox)) end)
+end
+
+-- Screens the navigator had to give back to the game, kept across reloads in
+-- Script Extender/A11y/graph-issues.json: reason, first and last time, count.
+local issues
+function H.recordIssue(reason)
+    if not issues then
+        local ok, saved = pcall(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/graph-issues.json") or "") end)
+        issues = ok and type(saved) == "table" and saved or {}
+    end
+    local okDate, stamp = pcall(function() return os.date("%Y-%m-%d %H:%M:%S") end)
+    if not okDate or type(stamp) ~= "string" then stamp = "t+" .. tostring(math.floor(Ext.Utils.MonotonicTime() / 1000)) .. "s" end
+    local entry = issues[reason]
+    if entry then entry.count, entry.last = (entry.count or 0) + 1, stamp
+    else issues[reason] = { count = 1, first = stamp, last = stamp } end
+    Ext.IO.SaveFile("A11y/graph-issues.json", Ext.Json.Stringify(issues))
+    Ext.Utils.PrintError("[graph] screen not readable: " .. tostring(reason))
 end
 function H.log(message) Ext.Utils.PrintError("[graph] " .. tostring(message)) end
 function H.trace(message) Ext.Utils.Print("[graph] " .. tostring(message)) end

@@ -96,6 +96,26 @@ check((onlyV.spoken[#onlyV.spoken] or ""):find("No objects in this category",1,t
 onlyV.key("V"); check(onlyV.nav.selected=="door","V lists the door of the cursor's room")
 local f=fixture()
 check(f.nav.status().items==2,"hidden objects excluded")
+-- Searched-and-empty containers and bodies drop out of the scanner by default; unsearched
+-- ones and those still holding loot stay. The setting brings them back.
+do
+    local loot=fixture()
+    for _,item in ipairs({
+        {id="emptyChest",name="Chest",kind="containers",contents="empty",position={1,0,0},visible=true},
+        {id="newChest",name="Crate",kind="containers",contents="unsearched",position={2,0,0},visible=true},
+        {id="fullChest",name="Barrel",kind="containers",position={3,0,0},visible=true},
+        {id="emptyBody",name="Imp",kind="corpses",contents="empty",position={4,0,0},visible=true},
+    }) do loot.items[#loot.items+1]=item end
+    loot.tick(1)
+    check(loot.nav.status().items==4,"searched empty chest and body are hidden, the rest remain")
+    loot.nav.config.hideLooted=false; loot.tick(1)
+    check(loot.nav.status().items==6,"turning the setting off lists searched empty ones again")
+    -- Shown, a body with nothing on it says so, so the player knows not to walk there.
+    loot.items[#loot.items+1]={id="bareBody",name="Mind flayer",kind="corpses",contents="none",position={0.5,0,0},visible=true}
+    loot.tick(1); loot.key("PAGEDOWN")
+    check((loot.spoken[#loot.spoken] or ""):find("Mind flayer, corpses, nothing to search",1,true),
+        "a body with no inventory is announced as nothing to search")
+end
 local marker=fixture(); marker.items[1].poi=true; marker.key("B")
 check(marker.nav.selected=="door","visible map marker remains a point of interest and an interactable")
 f.key("PAGEDOWN"); check(f.nav.selected=="door" and f.nav.cursor[3]==0,"review cursor does not move exploration cursor")

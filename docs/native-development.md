@@ -67,9 +67,11 @@ optional `.env` paths (see `env.example`), and a recipe list when running `just`
 
 Mod messages now use BG3's native localization XML resources and the game's
 language. `just pak` packages English/Russian resources; a GustavX installation
-copies them into the host module's Localization directories. `just push` checks
-their installed hashes before copying Lua. Changed resources require closing BG3,
-installing, and restarting; reloading Lua alone cannot refresh native strings.
+copies them into the host module's Localization directories. `just push` compares
+their installed hashes, stages both XML files under `A11y\Localization`, and after
+the reload calls `Lang.loadOverrides()`, which writes the changed BG3Access handles
+of the game's language into the repository with `Ext.Loca.UpdateTranslatedString`.
+That lasts until BG3 exits; close BG3 and run `just install` to make it permanent.
 Use `tools/check-lang.ps1` to validate handles and numbered arguments. The offline
 localization suite tests the shipped resources, Russian count forms, formatting,
 argument reordering, missing-resource fallbacks, and parsing in SE's Lua dialect.

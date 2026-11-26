@@ -298,6 +298,9 @@ function M.new()
         ph.TargetOverride = p
     end
     local function setAim(target, isPoint, untilTime)
+        if target ~= aimTarget and _G.GraphHost and _G.GraphHost.blackbox then
+            pcall(_G.GraphHost.blackbox, "combat-aim", { target = target and (isPoint and "point" or entityName(target)) or "clear" })
+        end
         aimTarget, aimIsPoint, aimUntil = target, isPoint == true, untilTime
         if target and not aimSub then
             aimSub = Ext.Entity.OnSystemPostUpdate("PickingHelper", function()
@@ -330,6 +333,7 @@ function M.new()
     end
     h.trace = trace
     local function inject(pressed)
+        if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox, "combat-click", { pressed = pressed == true }) end
         local ok, err = pcall(Ext.Input.InjectRawInput, "left2", pressed, 1)
         if not ok then Ext.Utils.PrintError("[combat] click: " .. tostring(err)) end
         return ok

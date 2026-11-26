@@ -26,6 +26,22 @@ repository.BG3AccessRepeatedTest = "[1] и [1]"
 check(language.f("RepeatedTest", "%s", "А") == "А и А", "numbered argument can be repeated")
 check(select("#", language.f("RepeatedTest", "%s", "А")) == 1, "formatter returns one spoken string")
 check(language.f("MissingFormat", "%.1f %s, 100%%", 1.25, "foo") == "1.2 foo, 100%", "missing formatted resource remains readable")
+do
+    local staged = '<contentList>\n  <content contentuid="BG3AccessNoTooltip" version="1">Новый &amp; текст</content>\n'
+        .. '  <content contentuid="BG3AccessBodyFemale" version="1">' .. repository.BG3AccessBodyFemale .. '</content>\n'
+        .. '  <content contentuid="hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f" version="1">чужое</content>\n</contentList>'
+    local paths, savedIO = {}, Ext.IO
+    Ext.IO = { LoadFile = function(path) paths[#paths + 1] = path; return staged end }
+    Ext.Loca.UpdateTranslatedString = function(handle, text) repository[handle] = text; return true end
+    local changed, total, used = language.loadOverrides()
+    check(changed == 1 and total == 2 and used == "Russian", "live reload writes only changed mod handles")
+    check(paths[1] == "A11y/Localization/Russian/bg3access.xml", "live reload reads the game's language from the staged copy")
+    check(language.t("NoTooltip", "No tooltip") == "Новый & текст", "live reload text is decoded and heard at once")
+    check(repository.hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f == nil, "live reload never touches game-owned handles")
+    Ext.IO = { LoadFile = function() return nil end }
+    check(language.loadOverrides() == nil, "missing staged files leave the repository alone")
+    Ext.IO = savedIO; Ext.Loca.UpdateTranslatedString = nil
+end
 Ext.Loca.GetTranslatedString = function() error("repository unavailable") end
 check(language.t("NoTooltip", "No tooltip") == "No tooltip", "repository error falls back")
 Ext.Loca.GetTranslatedString = function(handle) return handle end

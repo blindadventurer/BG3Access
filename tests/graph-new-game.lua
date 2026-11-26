@@ -592,7 +592,9 @@ check(Host.perform(snapshot.context, "choice/list1/human", "activate") and ccMod
     "guardian race selection invokes the real ListBoxItem selection")
 check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "race change invalidates previously queued completion")
 snapshot = Host.snapshot()
-check(entry(snapshot, "button/femaleBtn").selected and entry(snapshot, "button/femaleBtn").label == "Body type 1",
+check(entry(snapshot, "button/femaleBtn").selected
+    and entry(snapshot, "button/femaleBtn").label == "Body type 1: feminine figure, slender and of average height"
+    and entry(snapshot, "button/maleBtn").label == "Body type 2: masculine figure, slender and of average height",
     "guardian body buttons read displayed numbers and model selected state without Nullable Bool")
 check(Host.perform(snapshot.context, "button/maleBtn", "activate") and ccModel.props.BodyTypeAndShape == "Male",
     "body type invokes its native radio button handler")
@@ -663,7 +665,11 @@ local reduce = button("ReduceAbility", nil, function() scoreText.props.Text = "8
 local increase = button("AddAbility", nil, function() scoreText.props.Text = "9"; points.props.Text = "26" end)
 local scoreName = node("Control", { Name = "AbilityName", ToolTip = "Strength description." }, {
     node("TextBlock", { Text = "Strength" }) })
-local abilityRow = node("Grid", { Name = "AbilityRoot", DataContext = score }, { scoreName, reduce, scoreText, increase })
+-- Live layout (2026-11-27): the AbilityRoot Grid reads no DataContext; its TemplatedParent,
+-- the item's ContentPresenter, carries ls.VMAbility (the host read follows it).
+local abilityRow = node("Grid", { Name = "AbilityRoot",
+    TemplatedParent = node("ContentPresenter", { DataContext = score }) }, {
+    scoreName, reduce, scoreText, increase })
 local bonusModel = node("ls.VMAbility", { Ability = "Strength", Improvement = 0 })
 local bonusButton = button("button", nil, function() bonusModel.props.Improvement = 2 end, { DataContext = bonusModel })
 local bonusColumn = node("StackPanel", { Name = "BonusColumn" }, {
@@ -702,7 +708,9 @@ local skillName = node("Control", { Name = "text", DataContext = skill, ToolTip 
     node("TextBlock", { Text = "Athletics" }) })
 local fixedName = node("Control", { Name = "text", DataContext = fixedSkill, ToolTip = "Remember history." }, {
     node("TextBlock", { Text = "History" }) })
-local checkbox = node("Grid", { Name = "checkBox", DataContext = skill })
+-- Live layout (2026-11-27): the checkBox Grid reads no DataContext; its images carry ls.VMSkill.
+local checkbox = node("Grid", { Name = "checkBox" }, {
+    node("Image", { Name = "checkHolder", DataContext = skill }), node("Image", { Name = "checkMark", DataContext = skill }) })
 local hiddenCheckbox = node("Grid", { Name = "checkBox", DataContext = fixedSkill, Visibility = "Hidden" })
 local skillCount = node("TextBlock", { Name = "ClassSkillsTitle", Text = "0/2" })
 local skillConfirm = node("ls.LSToggleButton", {}, { node("TextBlock", { Text = "Confirm" }) })

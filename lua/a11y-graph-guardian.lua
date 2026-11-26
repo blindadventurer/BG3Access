@@ -17,6 +17,13 @@ local COLLECTIONS = {
     SelectablePassiveColorsListBox = "SelectablePassiveColours",
 }
 local BODY = { femaleBtn = "Female", maleBtn = "Male", femaleStrongBtn = "FemaleStrong", maleStrongBtn = "MaleStrong" }
+-- The buttons show only a number over a silhouette; a sighted player sees the figure.
+local BODY_LOOKS = {
+    Female = "feminine figure, slender and of average height",
+    Male = "masculine figure, slender and of average height",
+    FemaleStrong = "feminine figure, strong: taller, broader in the shoulders, muscular",
+    MaleStrong = "masculine figure, strong: taller, broader in the shoulders, muscular",
+}
 local ACTIONS = { randomNew = true, randomPrev = true, randomNext = true,
     nextBodyType = true, avatarGameplay = true, ventureForth = true, ExitCC = true,
     HearVoice = true, backToGameplayPage = true, toNamingPage = true,
@@ -244,7 +251,13 @@ function M.new(host)
                 local key = "button/" .. id
                 if not bindings[key] then
                     if BODY[id] then
-                        label = (text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("hc4f5c05bgc2feg4333ga08fg229b33c42437", "Body type")) .. " " .. (label or "")
+                        local typeLabel = text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("hc4f5c05bgc2feg4333ga08fg229b33c42437", "Body type")
+                        local looks = host.translate("Body" .. BODY[id], BODY_LOOKS[BODY[id]])
+                        if host.format then
+                            label = host.format("BodyTypeDescribed", "%s %s: %s", typeLabel, label or "", looks)
+                        else
+                            label = typeLabel .. " " .. (label or "") .. ": " .. looks
+                        end
                     end
                     add(actions, key, label, { control = o }, { activate = true,
                         selected = BODY[id] and tostring(read(model, "BodyTypeAndShape")) == BODY[id] or nil })

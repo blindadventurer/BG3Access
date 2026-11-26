@@ -305,7 +305,12 @@ function M.new()
         -- unmarked. Contents are only trusted once opened: an unopened container may not have
         -- replicated them to the client yet.
         local contents
-        if kind=="containers" or kind=="corpses" then
+        if kind=="corpses" and not (components["eoc::inventory::OwnerComponent"] or components.InventoryOwner) then
+            -- A body with no inventory has nothing to search (live 2026-11-27: the dead
+            -- mind flayer on the Nautiloid). The game draws no mark on it, neither "*" nor
+            -- "Empty"; the scanner treats it as finished.
+            contents="none"
+        elseif kind=="containers" or kind=="corpses" then
             if components.HasOpened or components["eoc::item::HasOpenedComponent"] then
                 local items=_G.Nav.contentsOf and soft(function() return _G.Nav.contentsOf(entity) end)
                 if type(items)=="table" and #items==0 then contents="empty" end
@@ -758,6 +763,7 @@ function M.new()
     end
     function h.act(actor,point,target,moveOnly)
         if actor.context~=h.scene then return false,h.translate("TargetNoLongerAvailable", "Target no longer available") end
+        if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-act",{moveOnly=moveOnly==true,target=target and uuid(target) or nil,x=point[1],y=point[2],z=point[3]}) end
         local ok,detail=api.ActAt(actor.entity,point,target,moveOnly)
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
@@ -767,6 +773,7 @@ function M.new()
     function h.inspect(item)
         local fresh=h.resolve(item.id,h.actor)
         if not fresh or not fresh.entity then return false end
+        if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-inspect",{target=fresh.id}) end
         local ok,detail=api.ActAt(h.actor.entity,fresh.position,fresh.entity,false,true)
         h.diagnostic("controller-inspect",{accepted=ok,reason=detail,target=fresh.id})
         return ok

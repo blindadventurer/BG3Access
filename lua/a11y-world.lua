@@ -4,7 +4,7 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",bindings={}}
+    primary="continuous",units="metres",hideLooted=true,bindings={}}
 local categories={
     {id="all",label="Everything",subs={"all"}},
     {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses"}},
@@ -98,7 +98,11 @@ function M.new(host,keys,audio,combat)
         n.scanAvailable=found~=nil; n.items=found or {}
         local unique,out={},{}
         for _,item in ipairs(n.items) do
-            if item.visible==true and item.id and item.position and not unique[item.id] then
+            -- A container or body the game marks "Empty" (opened, nothing left) is done with;
+            -- the player asked not to step through them again (setting, on by default).
+            local looted=n.config.hideLooted and (item.contents=="empty" or item.contents=="none")
+                and (item.kind=="containers" or item.kind=="corpses")
+            if item.visible==true and item.id and item.position and not unique[item.id] and not looted then
                 unique[item.id]=true; item.distance=distance(n.cursor,item.position); out[#out+1]=item
             end
         end
@@ -120,7 +124,8 @@ function M.new(host,keys,audio,combat)
         if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
         if item.leads then text=text..", "..item.leads end
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
-        elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched") end
+        elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched")
+        elseif item.contents=="none" then text=text..", "..T("NothingToSearch", "nothing to search") end
         text=text..", "..spatial(item.position)
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
@@ -234,6 +239,7 @@ function M.new(host,keys,audio,combat)
         {key="sonarRange",label="Sonar range",delta=1,min=2,max=50},
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
         {key="range",label="Scanner range",delta=5,min=5,max=100},
+        {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
     }
     local function menuRows()
         local out={}; for _,row in ipairs(rows) do out[#out+1]=row end

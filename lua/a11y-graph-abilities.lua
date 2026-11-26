@@ -32,6 +32,20 @@ function M.new(host)
         local value = read(dc, property)
         if type(value) == "string" or type(value) == "number" then return tostring(value) end
     end
+    -- Live 2026-11-27 (game 4.76.31.656): template roots such as the AbilityRoot and
+    -- checkBox Grids read no DataContext of their own; their children carry the
+    -- inherited view model. Take the first one that holds the wanted property.
+    local function contextWith(o, property)
+        local dc = read(o, "DataContext")
+        if identity(dc, property) then return dc end
+        local found
+        walk(o, function(child)
+            if found then return true end
+            local candidate = read(child, "DataContext")
+            if identity(candidate, property) then found = candidate; return true end
+        end, 400, 8)
+        return found
+    end
     local function inspect(panel)
         local refs = named(panel)
         local result = { choices = {}, info = {}, actions = {}, bindings = {}, covered = {} }
@@ -83,10 +97,13 @@ function M.new(host)
                 if list then
                     walk(list, function(o)
                         if read(o, "Name") ~= "checkBox" then return end
-                        local dc = read(o, "DataContext")
+                        local dc = contextWith(o, "Skill")
                         local skill = identity(dc, "Skill")
                         local name = skill and names[skill]
-                        if not skill or not name then unsupported = "skill rows not ready"; return true end
+                        if not skill or not name then
+                            unsupported = "skill rows not ready: " .. group .. "/" .. tostring(skill) .. (skill and " has no label" or " has no view model")
+                            return true
+                        end
                         local enabled = read(dc, "Enabled") == true and read(o, "IsEnabled") ~= false
                         add("choices", "skills/" .. group .. "/" .. skill, name.label,
                             { control = o, mouseClick = true, enabled = enabled, tooltipControl = name.control },
@@ -130,8 +147,8 @@ function M.new(host)
             local abilityNames, abilityTips = {}, {}
             walk(panel, function(o)
                 if read(o, "Name") ~= "AbilityRoot" then return end
-                local row, dc = named(o), read(o, "DataContext")
-                local ability = identity(dc, "Ability")
+                local row = named(o)
+                local ability = identity(contextWith(o, "Ability"), "Ability")
                 if not ability or not row.ReduceAbility or not row.AddAbility then
                     unsupported = "ability row not ready"; return true
                 end
