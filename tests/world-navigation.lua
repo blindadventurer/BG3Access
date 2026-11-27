@@ -7,6 +7,7 @@ local function fixture()
     local clock,context,queue,held=0,nil,{},{}
     local actor={context="A/player",position={0,0,0},entity="player",name="Player",combat=false}
     local spoken,acted,cues,loops,diagnostics={},{},{},{},{}
+    local marks={}
     local items={
         {id="door",entity="door",name="Door",kind="doors",position={0,0,2},visible=true,roomExit=true},
         {id="upper",entity="upper",name="Upper",kind="enemies",position={0,6,0},visible=true},
@@ -16,6 +17,9 @@ local function fixture()
     local host={time=function() return clock end,context=function() return actor end,
         diagnostic=function(kind,data) diagnostics[#diagnostics+1]={kind=kind,data=data} end,
         translate=function(key, fallback) return fallback or key end,format=function(_, fallback, ...) return string.format(fallback, ...) end,speak=function(s) spoken[#spoken+1]=s end,
+        plural=function(count,_,word) return count.." "..word..(count==1 and "" or "s") end,
+        addMark=function(position,label) marks[#marks+1]={id="mark/"..(#marks+1),name="Mark "..(#marks+1)..(label and ", "..label or ""),position=position}; return marks[#marks] end,
+        removeMark=function(id) for i,m in ipairs(marks) do if m.id==id then return table.remove(marks,i) end end end,
         loadConfig=function() return {} end,saveConfig=function(c) saved=c end,
         publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
         poll=function() local e=table.remove(queue,1); if e then return table.unpack(e) end end,
@@ -31,7 +35,7 @@ local function fixture()
         loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         audioActive=function() end,stopAudio=function() end,tone=function() end}
     local nav=Core.new(host,Keys,Audio)
-    local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics}
+    local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics,marks=marks}
     function f.tick(dt) clock=clock+(dt or 0.02); nav.tick() end
     function f.key(key,mods,repeatEvent)
         if not context then f.tick(0) end
@@ -70,6 +74,21 @@ for _,keyName in ipairs({"BACKSPACE","I"}) do
     check(a and a.move and not a.target and a.position[1]==9,
         keyName.." walks to an unexplored opening beyond sight: "..tostring(fog.spoken[#fog.spoken]))
 end
+-- A quest target is the game's own map marker: the second category, spoken with its quest and
+-- the game's route (length and ladders); I walks to the walkable ground near it.
+local quest=fixture(); local questNear
+quest.items[#quest.items+1]={id="quest/helm",name="Helm",quest="Escape the Nautiloid",kind="quests",
+    marker=true,questMarker=true,near=3,position={9,6,0},visible=true}
+quest.host.path=function(_,_,_,target,near) questNear=near; return {reached=true,cost=43,ladders=1,destination={8,6,0}} end
+quest.key("PAGEDOWN",2)
+check((quest.spoken[#quest.spoken] or ""):find("^Quest targets, Helm, quests, Escape the Nautiloid, route 43.0 metres, 1 ladder"),
+    "the quest category names the marker, its quest and the route: "..tostring(quest.spoken[#quest.spoken]))
+quest.key("I")
+check(questNear==3 and quest.acted[1] and quest.acted[1].move and quest.acted[1].position[1]==8,
+    "I on a quest target walks to the route's end near the marker")
+quest.host.path=function() return {reached=false} end
+quest.key("PAGEDOWN")
+check((quest.spoken[#quest.spoken] or ""):find("no route",1,true),"an unreachable quest target says so: "..tostring(quest.spoken[#quest.spoken]))
 -- Category switching: the name and the first object in one utterance; empty ones passed over.
 local cats=fixture()
 local function said() return cats.spoken[#cats.spoken] or "" end
@@ -115,6 +134,38 @@ do
     loot.tick(1); loot.key("PAGEDOWN")
     check((loot.spoken[#loot.spoken] or ""):find("Mind flayer, corpses, nothing to search",1,true),
         "a body with no inventory is announced as nothing to search")
+end
+-- A body holding a story item says so, in the game's own word, unless the setting is off.
+do
+    local story=fixture()
+    story.items[#story.items+1]={id="thrall",name="Dead Thrall",kind="corpses",contents="unsearched",
+        storyInside=true,position={0.5,0,0},visible=true}
+    story.tick(1); story.key("PAGEDOWN")
+    check((story.spoken[#story.spoken] or ""):find("Dead Thrall, corpses, not searched, inside: story item",1,true),
+        "a body holding a story item is announced with it: "..tostring(story.spoken[#story.spoken]))
+    story.nav.config.storyHints=false; story.key("PAGEUP"); story.key("PAGEDOWN")
+    check(not (story.spoken[#story.spoken] or ""):find("story item",1,true),"the setting turns story-item hints off")
+end
+-- Remembered objects say so; marks are placed at the cursor, named after what is there, and
+-- removed again from the Marks category. Both follow their settings.
+do
+    local seen=fixture()
+    seen.items[#seen.items+1]={id="crate",entity="crate",name="Crate",kind="containers",remembered=true,marker=true,
+        near=3,position={0.5,0,0},visible=true}
+    seen.tick(1); seen.key("PAGEDOWN")
+    check((seen.spoken[#seen.spoken] or ""):find("Crate, containers, seen earlier",1,true),
+        "a remembered object is announced as seen earlier: "..tostring(seen.spoken[#seen.spoken]))
+    local m=fixture()
+    m.key("B",3)
+    check(#m.marks==1 and (m.spoken[#m.spoken] or ""):find("^Mark placed: Mark 1"),
+        "Ctrl+Shift+B places a mark at the cursor: "..tostring(m.spoken[#m.spoken]))
+    m.items[#m.items+1]={id=m.marks[1].id,name=m.marks[1].name,kind="marks",mark=true,marker=true,near=1.5,position={0,0,0},visible=true}
+    m.tick(1); m.key("PAGEDOWN",2)
+    check(m.nav.selected==m.marks[1].id,"the Marks category lists the mark")
+    m.key("B",3)
+    check(#m.marks==0 and (m.spoken[#m.spoken] or ""):find("^Mark removed"),"Ctrl+Shift+B on a selected mark removes it")
+    m.nav.config.marks=false; m.key("B",3)
+    check(#m.marks==0 and (m.spoken[#m.spoken] or ""):find("off",1,true),"with marks off no mark is placed")
 end
 local marker=fixture(); marker.items[1].poi=true; marker.key("B")
 check(marker.nav.selected=="door","visible map marker remains a point of interest and an interactable")

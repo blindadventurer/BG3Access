@@ -4,7 +4,7 @@ function M.new(host)
     local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0}}
     local sounds={enemies="units-enemy",allies="units-ally",neutrals="units-neutral",corpses="loot-corpse",doors="door",
         containers="loot-chest",items="loot-single",objects="mechanism",exits="transition",
-        hazards="hazard-zone",traps="trap",markers="unknown",unexplored="unknown"}
+        hazards="hazard-zone",traps="trap",markers="unknown",unexplored="unknown",quests="buff-zone",marks="loot-stash"}
     local function spatial(from,to,facing)
         local dx,dz=to[1]-from[1],to[3]-from[3]
         local r=facing*math.pi/180
@@ -19,7 +19,7 @@ function M.new(host)
         return host.cue(name,(gain or 0.65)*volume*rear,pan,(pitch or 1)*height)
     end
     function a.review(item,state)
-        local route=host.path(state.actor.position,item.position,state.actor.entity,item.entity)
+        local route=host.path(state.actor.position,item.position,state.actor.entity,item.entity,item.near)
         local name=route and route.reached and (route.straight and "review_straight" or "review_path") or "review_unreachable"
         if route and route.visible==false then name="review_los" end
         a.cue(name,state.cursor,item.position,state.facing,state.config.volume)

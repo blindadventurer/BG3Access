@@ -848,4 +848,24 @@
   <content contentuid="BG3AccessWalkableDown" version="1">проходимо, вниз [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">туман войны</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Выходы</content>
+  <content contentuid="BG3AccessWorldCategoryquests" version="1">Цели задания</content>
+  <content contentuid="BG3AccessWorldquests" version="1">цель задания</content>
+  <content contentuid="BG3AccessRouteLength" version="1">путь [1]</content>
+  <content contentuid="BG3AccessNoRoute" version="1">пути нет</content>
+  <content contentuid="BG3AccessCountLadderOne" version="1">[1] лестница</content>
+  <content contentuid="BG3AccessCountLadderFew" version="1">[1] лестницы</content>
+  <content contentuid="BG3AccessCountLadderMany" version="1">[1] лестниц</content>
+  <content contentuid="BG3AccessHoldsStoryItem" version="1">внутри: [1]</content>
+  <content contentuid="BG3AccessWorldSettingstoryHints" version="1">Подсказки о сюжетных предметах</content>
+  <content contentuid="BG3AccessWorldCategorymarks" version="1">Метки</content>
+  <content contentuid="BG3AccessWorldmarks" version="1">метка</content>
+  <content contentuid="BG3AccessSeenEarlier" version="1">видели раньше</content>
+  <content contentuid="BG3AccessMarksOff" version="1">Метки выключены в настройках навигации</content>
+  <content contentuid="BG3AccessMarkRemoved" version="1">Метка удалена: [1]</content>
+  <content contentuid="BG3AccessMarkPlaced" version="1">Метка поставлена: [1]</content>
+  <content contentuid="BG3AccessMarkNumber" version="1">Метка [1]</content>
+  <content contentuid="BG3AccessMarkNamed" version="1">Метка [1], [2]</content>
+  <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Запоминать увиденные объекты</content>
+  <content contentuid="BG3AccessWorldSettingmarks" version="1">Свои метки</content>
+  <content contentuid="BG3AccessWorldBindingmark" version="1">Поставить или убрать метку</content>
 </contentList>

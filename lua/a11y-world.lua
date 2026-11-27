@@ -4,9 +4,14 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",hideLooted=true,bindings={}}
+    primary="continuous",units="metres",hideLooted=true,storyHints=true,
+    rememberSeen=true,marks=true,bindings={}}
 local categories={
     {id="all",label="Everything",subs={"all"}},
+    -- The game's own quest markers (what its map draws), at any distance.
+    {id="quests",label="Quest targets",subs={"all"}},
+    -- The player's own marks (Ctrl+Shift+B), kept per level.
+    {id="marks",label="Marks",subs={"all"}},
     {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses"}},
     {id="objects",label="Interactables",subs={"all","containers","objects"}},
     -- Doors and ways out live only here and on V: the exits of the cursor's room.
@@ -94,7 +99,7 @@ function M.new(host,keys,audio,combat)
     local function refresh(now,force)
         if not force and now-n.lastScan<0.4 then return end
         n.lastScan=now
-        local found=host.scan(n.cursor,n.config.range,n.actor)
+        local found=host.scan(n.cursor,n.config.range,n.actor,n.config)
         n.scanAvailable=found~=nil; n.items=found or {}
         local unique,out={},{}
         for _,item in ipairs(n.items) do
@@ -117,15 +122,33 @@ function M.new(host,keys,audio,combat)
     local function describe(item,index,count,prefix)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
         local text=item.name..", "..E(item.kind)
+        -- Seen before and out of sight now: its place is where it was last seen.
+        if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
         -- State in the game's own words (open/closed, locked, empty), before the position so
         -- it is heard with the name it belongs to.
         if item.open then text=text..", "..T("h6a84976cg0c34g40e9gbe49g97a2a05ab2e9", "open")
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
         if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
         if item.leads then text=text..", "..item.leads end
+        if item.quest then text=text..", "..item.quest end
+        -- A quest target is usually far away and up ladders: say the game's own route.
+        if item.questMarker and n.actor then
+            local route=host.path(n.actor.position,item.position,n.actor.entity,nil,item.near)
+            if route and route.reached then
+                text=text..", "..F("RouteLength","route %s",length(route.cost))
+                if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end
+            else text=text..", "..T("NoRoute","no route") end
+        end
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
         elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched")
         elseif item.contents=="none" then text=text..", "..T("NothingToSearch", "nothing to search") end
+        -- The game's story-item flag: a hint beyond what the screen shows for a body or
+        -- container (its contents are hidden until searched), so the player can turn it off.
+        if n.config.storyHints then
+            local story=T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
+            if item.story then text=text..", "..story
+            elseif item.storyInside then text=text..", "..F("HoldsStoryItem", "inside: %s", story) end
+        end
         text=text..", "..spatial(item.position)
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
@@ -207,9 +230,10 @@ function M.new(host,keys,audio,combat)
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
         local ground=not fresh and (opening and copy(opening.position) or surface(n.cursor,0.4))
         if not fresh and not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
-        local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity)
+        local near=opening and opening.near
+        local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
         if not route or not route.reached then speak(T("NoPathToCursor", "No path to cursor")); return end
-        if fresh then ground=route.destination end
+        if fresh or near then ground=route.destination end
         if not ground then speak(T("NoPathToCursor", "No path to cursor")); return end
         local ok,reason=host.act(n.actor,ground,nil,true)
         speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable")))
@@ -240,6 +264,9 @@ function M.new(host,keys,audio,combat)
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
         {key="range",label="Scanner range",delta=5,min=5,max=100},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
+        {key="storyHints",label="Story item hints",boolean=true},
+        {key="rememberSeen",label="Remember seen objects",boolean=true},
+        {key="marks",label="Own marks",boolean=true},
     }
     local function menuRows()
         local out={}; for _,row in ipairs(rows) do out[#out+1]=row end
@@ -368,6 +395,22 @@ function M.new(host,keys,audio,combat)
             end
             if best then n.cursor[2]=best; n.audio.lastHeight=nil; n.lastScan=-math.huge; speak((dir>0 and T("SurfaceAbove", "Surface above") or T("SurfaceBelow", "Surface below"))..", "..spatial(n.cursor,n.actor.position))
             else speak((dir>0 and T("NoWalkableSurfaceAbove", "No walkable surface above") or T("NoWalkableSurfaceBelow", "No walkable surface below"))) end
+        elseif id=="mark" then
+            if not n.config.marks then speak(T("MarksOff", "Marks are off in the navigation settings")); return end
+            local item=selected()
+            if item and item.mark then
+                host.removeMark(item.id); n.selected=nil; n.lastScan=-math.huge
+                speak(F("MarkRemoved", "Mark removed: %s", item.name))
+            else
+                -- A mark goes where the exploration cursor stands, named after the object there
+                -- or the room around it.
+                local spot=surface(n.cursor,0.6) or copy(n.cursor)
+                local there=cursorItem()
+                local room=host.roomAt and host.roomAt(spot)
+                local label=there and not there.mark and there.name or room and host.roomDescription(room,true) or nil
+                local mark=host.addMark(spot,label); n.lastScan=-math.huge
+                speak(F("MarkPlaced", "Mark placed: %s", mark.name)..", "..spatial(spot,n.actor.position))
+            end
         elseif id=="ping" then local item=selected(); if item then n.audio.review(item,n) else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="overlay" then
             n.overlay=n.overlay=="continuous" and "steps" or n.overlay=="steps" and "off" or "continuous"

@@ -10,6 +10,22 @@ local function owns(owner,user)
     local peer=user>>16
     return peer>0 and peer<0xffff and user&0xffff==0 and owner>>16==peer
 end
+-- Whether a body or container holds a story item, one container deep (a bag in a chest).
+function M.holdsStoryItem(entity,depth)
+    depth=depth or 0
+    local inventories=soft(function() return entity.InventoryOwner.Inventories end)
+    if not inventories then return false end
+    for _,inventory in ipairs(inventories) do
+        local items=soft(function() return inventory.InventoryContainer.Items end) or {}
+        for _,slot in pairs(items) do
+            local item=soft(function() return slot.Item end)
+            local id=item and uuid(item)
+            if id and soft(function() return Osi.IsStoryItem(id)==1 end) then return true end
+            if item and depth<1 and M.holdsStoryItem(item,depth+1) then return true end
+        end
+    end
+    return false
+end
 function M.snapshot(actor,user,sequence)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
@@ -43,26 +59,33 @@ function M.snapshot(actor,user,sequence)
         if id then
             local kind
             local names=soft(function() return entity:GetAllComponentNames() end) or {}
-            local isCharacter,isDoor,hasLock=false,false,false
+            local isCharacter,isDoor,hasLock,hasInventory=false,false,false,false
             for _,name in ipairs(names) do
                 if name=="esv::Character" or name=="ServerCharacter" then isCharacter=true
                 elseif name=="eoc::item::DoorComponent" or name=="IsDoor" then isDoor=true
-                elseif name=="eoc::lock::LockComponent" or name=="Lock" then hasLock=true end
+                elseif name=="eoc::lock::LockComponent" or name=="Lock" then hasLock=true
+                elseif name=="eoc::inventory::OwnerComponent" or name=="InventoryOwner" then hasInventory=true end
             end
+            local state={}
             if not isCharacter and (isDoor or hasLock) then
-                local state={}
                 if isDoor then
                     local open=soft(function() return Osi.IsOpened(id) end)
                     if type(open)=="number" then state.open=open==1 end
                 end
                 local locked=soft(function() return Osi.IsLocked(id) end)
                 if type(locked)=="number" then state.locked=locked==1 end
-                if next(state) then out.states[id]=state end
             end
+            local dead=isCharacter and soft(function() return Osi.IsDead(id)==1 end)
+            -- Story items, the game's own flag (Osi.IsStoryItem): an item lying in sight, or one
+            -- inside a body or container in sight (Shadowheart's rune in the Dead Thrall,
+            -- 2026-11-27). Living characters are left out: the party carries story items too.
+            if not isCharacter and soft(function() return Osi.IsStoryItem(id)==1 end) then state.story=true end
+            if hasInventory and (dead or not isCharacter) and M.holdsStoryItem(entity) then state.storyInside=true end
+            if next(state) then out.states[id]=state end
             if isCharacter then
                 -- A corpse is neither enemy nor ally, so check death first;
                 -- otherwise every body would be listed as a neutral character.
-                kind=soft(function() return Osi.IsDead(id)==1 end) and "corpses"
+                kind=dead and "corpses"
                     or soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
                     or soft(function() return Osi.IsAlly(actorId,id)==1 end) and "allies" or "neutrals"
             end

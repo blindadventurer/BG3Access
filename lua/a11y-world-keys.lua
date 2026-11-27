@@ -63,6 +63,8 @@ M.defaults={
     bind("upFloor","Follow surface up",{"COMMA"},2),
     bind("downFloor","Follow surface down",{"PERIOD"},2),
     bind("ping","Ping review target",{"SEMICOLON"}),
+    -- Free in the game and in NVDA (no Insert, CapsLock or numpad).
+    bind("mark","Place or remove mark",{"B"},3),
     bind("overlay","Cycle navigation overlay",{"O"},3),
     bind("wallMode","Cycle wall tones",{"F1"},3),
     bind("sonarMode","Cycle sonar",{"F2"},3),

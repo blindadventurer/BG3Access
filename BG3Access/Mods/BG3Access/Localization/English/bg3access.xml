@@ -848,4 +848,24 @@
   <content contentuid="BG3AccessWalkableDown" version="1">walkable, down [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">fog of war</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Exits</content>
+  <content contentuid="BG3AccessWorldCategoryquests" version="1">Quest targets</content>
+  <content contentuid="BG3AccessWorldquests" version="1">quest target</content>
+  <content contentuid="BG3AccessRouteLength" version="1">route [1]</content>
+  <content contentuid="BG3AccessNoRoute" version="1">no route</content>
+  <content contentuid="BG3AccessCountLadderOne" version="1">[1] ladder</content>
+  <content contentuid="BG3AccessCountLadderFew" version="1">[1] ladders</content>
+  <content contentuid="BG3AccessCountLadderMany" version="1">[1] ladders</content>
+  <content contentuid="BG3AccessHoldsStoryItem" version="1">inside: [1]</content>
+  <content contentuid="BG3AccessWorldSettingstoryHints" version="1">Story item hints</content>
+  <content contentuid="BG3AccessWorldCategorymarks" version="1">Marks</content>
+  <content contentuid="BG3AccessWorldmarks" version="1">mark</content>
+  <content contentuid="BG3AccessSeenEarlier" version="1">seen earlier</content>
+  <content contentuid="BG3AccessMarksOff" version="1">Marks are off in the navigation settings</content>
+  <content contentuid="BG3AccessMarkRemoved" version="1">Mark removed: [1]</content>
+  <content contentuid="BG3AccessMarkPlaced" version="1">Mark placed: [1]</content>
+  <content contentuid="BG3AccessMarkNumber" version="1">Mark [1]</content>
+  <content contentuid="BG3AccessMarkNamed" version="1">Mark [1], [2]</content>
+  <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Remember seen objects</content>
+  <content contentuid="BG3AccessWorldSettingmarks" version="1">Own marks</content>
+  <content contentuid="BG3AccessWorldBindingmark" version="1">Place or remove mark</content>
 </contentList>

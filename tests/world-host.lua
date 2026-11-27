@@ -36,7 +36,7 @@ local chest=entity("chest",{1,0,1},{["ecl::Item"]=true,InventoryOwner=true})
 local looted=entity("looted",{1,0,2},{["ecl::Item"]=true,InventoryOwner=true,HasOpened=true})
 -- Bodies: one with no inventory at all (nothing to search), one never searched.
 local bareBody=entity("bareBody",{2,0,2},{["ecl::Character"]=true}); bareBody.Death={}
-local lootBody=entity("lootBody",{2,0,3},{["ecl::Character"]=true,InventoryOwner=true}); lootBody.Death={}
+local lootBody=entity("lootBody",{2,0,3},{["ecl::Character"]=true,["esv::Character"]=true,InventoryOwner=true}); lootBody.Death={}
 player.SightData={SightUuid="player-sight",Sight=18.5}
 player.ServerViewshedParticipant={CanSee={}}
 player.SightEntityViewshed={Viewshed={"item-sight","scenery-sight","upper-sight","removed-sight","door-sight","openDoor-sight","chest-sight","looted-sight","bareBody-sight","lootBody-sight"}}
@@ -82,7 +82,7 @@ Ext={
         GetSurfaceTemplates=function() return {{SurfaceType="Fire",DisplayName={Handle="fire"},Description={Handle="burning"}}} end,
         ActAt=function(...) actions[#actions+1]={...}; return true end},
     Level={GetHeightsAt=function() return {0,6} end,BeginPathfindingImmediate=function()
-            path.Target=nil; path.CloseEnoughMin=0.5; path.CloseEnoughMax=3.5; return path end,
+            path.Target=nil; path.CanUseLadders=false; path.CloseEnoughMin=0.5; path.CloseEnoughMax=3.5; return path end,
         RaycastAll=function(from,to,physics,include,exclude)
             rayCalls=rayCalls+1
             check(physics==5 and include==0xC10 and exclude==0,"visibility rays retain all scenery, item and floor hits for classification")
@@ -115,12 +115,21 @@ _G.Lang={t=function(key, fallback) return fallback or key end,
     f=function(_, fallback, ...) return string.format(fallback, ...) end,lang="en"}
 _G.Pad=module("a11y-pad")
 _G.GraphUI={owns=function() return false end}
+-- Shadowheart's rune in the Dead Thrall: a story item inside a body's inventory.
+local rune=entity("rune",{2,0,3},{["ecl::Item"]=true})
+lootBody.InventoryOwner={Inventories={{InventoryContainer={Items={[0]={Item=rune}}}}}}
 Osi={IsEnemy=function(_,id) return id=="upper" and 1 or 0 end,IsAlly=function() return 0 end,
-    IsOpened=function(id) return id=="openDoor" and 1 or 0 end,IsLocked=function(id) return id=="door" and 1 or 0 end}
+    IsOpened=function(id) return id=="openDoor" and 1 or 0 end,IsLocked=function(id) return id=="door" and 1 or 0 end,
+    IsDead=function(id) return (id=="lootBody" or id=="bareBody") and 1 or 0 end,
+    IsStoryItem=function(id) return id=="rune" and 1 or 0 end}
 local Server=module("a11y-world-server")
 local snapshot=Server.snapshot(player,65536,1)
 check(snapshot and snapshot.entities.upper=="enemies" and snapshot.entities.item=="visible","server maps observer sight GUIDs to actual visible entities and relations")
 check(not snapshot.entities.hidden and #snapshot.tiles==2,"server sends visible entities and tiles only")
+check(snapshot.states.lootBody and snapshot.states.lootBody.storyInside and not snapshot.states.lootBody.story
+    and snapshot.entities.lootBody=="corpses","server marks a body holding a story item with the game's own flag")
+check(not snapshot.states.bareBody and not (snapshot.states.chest and snapshot.states.chest.storyInside),
+    "bodies and containers without a story item carry no mark")
 check(not Server.snapshot(player,131072,1),"another peer's controlled character cannot be queried")
 check(not Server.snapshot(player,65538,1),"another explicit player slot cannot query this character")
 check(Server.snapshot(player,65537,1),"the owning player slot can query its character")
@@ -155,6 +164,7 @@ check(byId.bareBody and byId.bareBody.kind=="corpses" and byId.bareBody.contents
     "a body with no inventory has nothing to search and is not called unsearched")
 check(byId.lootBody and byId.lootBody.contents=="unsearched",
     "a body with an inventory that was never opened stays unsearched")
+check(byId.lootBody.storyInside and not byId.chest.storyInside,"the scanner row carries the story-item mark")
 local queriedHidden=false; for _,id in ipairs(reads) do if id=="hidden" then queriedHidden=true end end
 check(not queriedHidden,"scanner never resolves a hidden entity")
 check(h.surface({0,0,0}) and not h.surface({0,6,0}),"known-ground lookup distinguishes overlapping subgrids")
@@ -164,6 +174,7 @@ check(not h.accept({actor="player",sequence=0,entities={},tiles={}}),"old snapsh
 check(h.path({0,0,0},{0,0,2},player).reached,"complete 3D path accepted")
 check(path.CloseEnoughMin==0 and path.CloseEnoughMax==0.25,
     "coordinate path requests disable the entity interaction stand-off before searching")
+check(path.CanUseLadders==true,"coordinate route queries climb ladders")
 check(not h.path({0,0,0},{0,6,2},player).reached,"horizontal overlap never promotes a failed floor endpoint")
 check(h.lastPath.destinationReached and h.lastPath.gap==6 and not h.lastPath.reached,
     "path diagnostics distinguish a found route from an endpoint on the wrong floor")
@@ -178,6 +189,70 @@ check(path.CloseEnoughMin==0.5 and path.CloseEnoughMax==3.5,
     "entity approach preserves the game's interaction distance")
 check(not h.path({0,0,0},{0,6,4},player,item).reached,
     "entity approach does not accept an endpoint on another floor")
+check(path.CanUseLadders==true,"route queries climb ladders like the player's own walk")
+check(h.path({0,0,0},{0,2.3,2.7},player,item).reached,
+    "entity approach accepts a target raised above its floor within interaction range")
+check(not h.path({0,0,0},{0,2.3,2.7},player).reached,"a bare coordinate still needs walkable ground at the point")
+local near=h.path({0,0,0},{0,2.3,2.7},player,nil,3)
+check(near.reached and near.destination[3]==2 and path.CloseEnoughMax==3,
+    "a quest point above the floor is reached at the walkable ground within its radius")
+check(not h.path({0,0,0},{0,6,4},player,nil,3).reached,"a quest point on another deck is not reached from this one")
+local flatNodes=path.Nodes
+path.Nodes={{Position={0,0,1},Portal="Entity (01c0000100002bfa)"},{Position={0,3,1},Portal="Entity (01c0000100002bfa)"},
+    {Position={0,0,2},Portal="Entity (0000000000000000)"}}
+check(h.path({0,0,0},{0,0,2},player).ladders==1,"a route counts each ladder it climbs once and ignores empty portals")
+path.Nodes=flatNodes
+-- The game's map markers (HUD data context, CurrentPlayer.WorldMap.Markers).
+local function uiObject(values) return {GetAllProperties=function() return values end,GetProperty=function(_,key) return values[key] end} end
+local mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({Markers={
+    uiObject({Type="CharacterParty",Name="hparty",WorldPos={1,2},Height=0}),
+    uiObject({Type="QuestMarker",Name="hhelm",WorldPos={0,2.7},Height=2.3,
+        JournalItemView=uiObject({Quest=uiObject({Title="hquest"})})})}})})})})
+local quests=h.readQuestMarkers(mapNode)
+check(#quests==1 and quests[1].name=="Localized hhelm" and quests[1].quest=="Localized hquest"
+    and quests[1].position[1]==0 and quests[1].position[2]==2.3 and quests[1].position[3]==2.7,
+    "only quest markers are taken from the map, named in the game's words, WorldPos as x,z and Height as y")
+check(h.readQuestMarkers(uiObject({}))==nil,"a widget without the map's markers gives no list")
+h.questCache={at=h.time(),scene=h.scene,list=quests}
+local questRow
+for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.kind=="quests" then questRow=entry end end
+check(questRow and questRow.questMarker and questRow.near==3 and questRow.quest=="Localized hquest",
+    "the scanner offers the game's quest markers as quest targets")
+check(h.resolve(questRow.id,actor)==questRow,"a quest target resolves without sight of the point")
+h.questCache=nil
+-- Remembered objects: what was in sight stays listed, where it was last seen, once out of sight.
+local options={rememberSeen=true,marks=true}
+h.scan({0,0,0},10,actor,options)
+local wasVisible=h.visible.chest; h.visible.chest=nil
+local remembered
+for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then remembered=entry end end
+check(remembered and remembered.remembered and remembered.marker and remembered.kind=="containers",
+    "a container seen before is listed as remembered once out of sight")
+check(h.resolve("chest",actor)==remembered,"a remembered object resolves for walking without sight")
+local noMemory=true
+for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
+check(noMemory,"with the setting off nothing out of sight is remembered")
+entities.chest=nil
+local kept
+for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then kept=entry end end
+check(kept and kept.remembered and kept.name=="chest","an object the client no longer holds is kept as last seen")
+entities.chest=chest
+chest._components["eoc::inventory::MemberComponent"]=true; chest.InventoryMember={Inventory="bag"}
+local gone=true
+for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then gone=false end end
+check(gone,"an object picked up is forgotten")
+chest._components["eoc::inventory::MemberComponent"]=nil; chest.InventoryMember=nil; h.visible.chest=wasVisible
+-- The player's own marks, per level, saved at once.
+local mark=h.addMark({1,0,1},"chest")
+check(mark.name=="Mark 1, chest" and reports["A11y/marks-A.json"],"a mark is numbered, named and saved for the level")
+local markRow
+for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.mark then markRow=entry end end
+check(markRow and markRow.kind=="marks" and markRow.id==mark.id and h.resolve(mark.id,actor)==markRow,
+    "a mark is listed and resolves for walking")
+local hiddenMark=true
+for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.mark then hiddenMark=false end end
+check(hiddenMark,"with marks off no mark is listed")
+check(h.removeMark(mark.id) and #h.marks()==0,"a mark can be removed")
 path.DestinationReached=false
 check(not h.path({0,0,0},{0,0,4},player,item).reached,"partial object approaches are rejected")
 path.DestinationReached=true

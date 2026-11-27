@@ -32,6 +32,9 @@ function M.new()
     function h.format(key, fallback, ...)
         return _G.Lang and _G.Lang.f(key, fallback, ...) or string.format(fallback, ...)
     end
+    function h.plural(count, key, word)
+        return _G.Lang and _G.Lang.plural(count, key, word) or (count .. " " .. word .. (count == 1 and "" or "s"))
+    end
     function h.diagnostic(kind,data)
         -- Keep user commands and their query results after the console closes.
         -- No per-tile writes: the cursor records a changed outcome or a heartbeat.
@@ -235,20 +238,39 @@ function M.new()
         end
         return nil
     end
-    function h.path(from,to,entity,target)
+    -- near: reach a point that is not itself walkable ground (a quest marker above a pod)
+    -- within this many metres, in full 3D.
+    function h.path(from,to,entity,target,near)
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
         if not path then h.lastPath={from=copy(from),to=copy(to),reason="path allocation failed"}; return nil end
         local ok,result=pcall(function()
+            -- The extender's request leaves ladders off; the player's own walk climbs them.
+            -- Without this the Nautiloid's upper deck (helm, Shadowheart's pod) had no route
+            -- from the lower deck (2026-11-27: 63 m and 101 m with ladders, none without).
+            path.CanUseLadders=true
             -- Keep the game's entity approach calculation for an object.
             -- Bare ground needs the precise coordinate query instead.
             if target then path.Target=target
+            elseif near then path.CloseEnoughMin=0; path.CloseEnoughMax=near
             else path.CloseEnoughMin=0; path.CloseEnoughMax=0.25 end
             local found=Ext.Level.FindPath(path)
-            local nodes={}; for _,node in ipairs(path.Nodes) do nodes[#nodes+1]=copy(node.Position) end
+            -- A node carrying a portal entity is a ladder climb (the only portals allowed).
+            local nodes,ladders,seenPortal={},0,{}
+            for _,node in ipairs(path.Nodes) do
+                nodes[#nodes+1]=copy(node.Position)
+                local portal=node.Portal and tostring(node.Portal)
+                if portal and portal~="" and not portal:find("0000000000000000",1,true) and not seenPortal[portal] then
+                    seenPortal[portal]=true; ladders=ladders+1
+                end
+            end
             local endpoint=nodes[#nodes]
             local gap=endpoint and distance(endpoint,to)
-            local atDestination=endpoint and (target and math.abs(endpoint[2]-to[2])<0.6 or not target and gap<0.6)
+            -- An object approach ends within the game's interaction range in full 3D:
+            -- Shadowheart's pod hangs 2.3 m above the floor the game approaches it from.
+            -- Another deck (4 m and more away) still fails.
+            local reach=(tonumber(path.CloseEnoughMax) or 3.5)+0.5
+            local atDestination=endpoint and (target and gap<=reach or near and gap<=near+0.5 or not target and gap<0.6)
             local reached=found==true and path.DestinationReached==true and atDestination
             h.lastPath={from=copy(from),to=copy(to),found=found,destinationReached=path.DestinationReached,
                 searchComplete=path.SearchComplete,errorCause=path.ErrorCause,nodes=#nodes,endpoint=endpoint,gap=gap,
@@ -259,7 +281,8 @@ function M.new()
             for _,p in ipairs(nodes) do cost=cost+distance(last,p); last=p end
             -- Keep geometric distance separate from authoritative movement cost;
             -- the game controller owns difficult-terrain, jump and action costs.
-            return {reached=reached==true,cost=cost,nodes=nodes,destination=endpoint,straight=#nodes<=2 and reached==true}
+            return {reached=reached==true,cost=cost,nodes=nodes,destination=endpoint,straight=#nodes<=2 and reached==true,
+                ladders=ladders}
         end)
         Ext.Level.ReleasePath(path)
         if not ok then h.lastPath={from=copy(from),to=copy(to),reason=tostring(result)} end
@@ -322,11 +345,17 @@ function M.new()
             open=type(state)=="table" and state.open or nil,
             closed=type(state)=="table" and state.open==false or nil,
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
+            story=type(state)=="table" and state.story==true or nil,
+            storyInside=type(state)=="table" and state.storyInside==true or nil,
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
             health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
     end
     function h.resolve(id,actor)
         local marker=h.markers[id]
+        -- A quest marker is where the game's map points; it needs no sight or ground under it.
+        if marker and (marker.questMarker or marker.remembered or marker.mark) then
+            return actor and actor.context==h.scene and marker or nil
+        end
         if marker and (marker.kind=="unexplored" or marker.roomExit) then
             -- An opening lies at the edge of the fog, beyond what the party sees now, so the
             -- sight gate of h.surface does not apply: a sighted player can click it on the map
@@ -353,7 +382,7 @@ function M.new()
         local path=entity and Ext.Level.BeginPathfindingImmediate(entity,point)
         if not path then return false end
         local ok,reached=pcall(function()
-            path.CloseEnoughMin=0; path.CloseEnoughMax=1.5
+            path.CanUseLadders=true; path.CloseEnoughMin=0; path.CloseEnoughMax=1.5
             return Ext.Level.FindPath(path)==true and path.DestinationReached==true
         end)
         Ext.Level.ReleasePath(path)
@@ -664,12 +693,134 @@ function M.new()
         elseif hidden>0 then text=text..", "..h.format("RoomUnexploredPercent","%s%% unexplored",hidden) end
         return text
     end
-    function h.scan(center,range,actor)
+    -- The quest markers the game's map and minimap draw: the HUD data context's
+    -- CurrentPlayer.WorldMap.Markers, rows of Type "QuestMarker" (read live 2026-11-27 on the
+    -- Nautiloid: "Helm" and "Captive"). WorldPos is x,z and Height is y. The game adds and
+    -- removes them as objectives change, so only what a sighted player sees is offered.
+    -- The last list is kept for the scene while the HUD is hidden behind a panel.
+    local function uiProps(o) return o and soft(function() return o:GetAllProperties() end) or {} end
+    local function loca(handle)
+        if type(handle)~="string" or handle=="" then return nil end
+        local text=soft(function() return Ext.Loca.GetTranslatedString(handle) end)
+        return type(text)=="string" and text~="" and text~=handle and text or nil
+    end
+    function h.readQuestMarkers(node)
+        local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
+        if not markers then return nil end
+        local out={}
+        for i=1,(soft(function() return #markers end) or 0) do
+            local m=uiProps(soft(function() return markers[i] end))
+            local at=m.WorldPos
+            if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
+                local quest=uiProps(uiProps(m.JournalItemView).Quest)
+                out[#out+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
+                    quest=loca(quest.Title),position={at[1],m.Height,at[2]}}
+            end
+        end
+        return out
+    end
+    function h.questMarkers()
+        local now=h.time(); local cache=h.questCache
+        if cache and cache.scene==h.scene and now-cache.at<1 then return cache.list end
+        local list
+        local widgets=_G.Pad and soft(_G.Pad.findWidgets) or {}
+        for _,widget in ipairs(widgets) do
+            if tostring(widget.name):find("Minimap",1,true) then
+                list=h.readQuestMarkers(widget.node)
+                if list then break end
+            end
+        end
+        if list then h.questCache={at=now,list=list,scene=h.scene}
+        elseif cache and cache.scene==h.scene then list=cache.list end
+        return list or {}
+    end
+    -- Remembered objects and the player's own marks (2026-11-27), each optional in the
+    -- navigation settings. Kept per level in A11y/seen-<level>.json and A11y/marks-<level>.json
+    -- and shown only where the game's map is explored in this save, so another playthrough of
+    -- the same level does not inherit them.
+    local REMEMBER={doors=true,containers=true,objects=true,items=true,exits=true,traps=true,corpses=true}
+    local function store(prefix)
+        local level=roomLevel(); local key=prefix.."/"..level
+        h.stores=h.stores or {}
+        if h.stores[key] then return h.stores[key] end
+        local file="A11y/"..prefix.."-"..level..".json"
+        local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
+        local s={file=file,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
+            next=type(saved)=="table" and tonumber(saved.next) or 1,dirty=false,savedAt=h.time()}
+        h.stores[key]=s; return s
+    end
+    local function flush(s,force)
+        if not s.dirty or (not force and h.time()-s.savedAt<5) then return end
+        soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows})) end)
+        s.dirty=false; s.savedAt=h.time()
+    end
+    local function onMap(position) return h.fogAt(position)~=false end
+    function h.marks() return store("marks").rows end
+    function h.addMark(position,label)
+        local s=store("marks"); local number=s.next; s.next=number+1
+        local name=label and h.format("MarkNamed","Mark %s, %s",number,label) or h.format("MarkNumber","Mark %s",number)
+        local row={id="mark/"..number,name=name,position=copy(position)}
+        s.rows[#s.rows+1]=row; s.dirty=true; flush(s,true); return row
+    end
+    function h.removeMark(id)
+        local s=store("marks")
+        for i,row in ipairs(s.rows) do
+            if row.id==id then table.remove(s.rows,i); s.dirty=true; flush(s,true); return row end
+        end
+    end
+    function h.scan(center,range,actor,options)
         if h.time()-h.sightAt>1.2 then return nil end
         local out={}; local surfaces={}; h.surfaces={}; h.markers={}
         for id in pairs(h.visible) do
             local item=h.resolve(id,actor)
             if item and distance(center,item.position)<=range then out[#out+1]=item end
+        end
+        local memory=options and options.rememberSeen and store("seen")
+        if memory then
+            -- What is in sight now is what will be remembered: name, kind, place, story mark.
+            for _,item in ipairs(out) do
+                if REMEMBER[item.kind] and item.entity then
+                    local old=memory.rows[item.id]
+                    if not old or old.name~=item.name or old.kind~=item.kind or type(old.position)~="table"
+                        or distance(old.position,item.position)>0.5
+                        or old.story~=item.story or old.storyInside~=item.storyInside then
+                        memory.rows[item.id]={name=item.name,kind=item.kind,position=copy(item.position),
+                            story=item.story,storyInside=item.storyInside}
+                        memory.dirty=true
+                    end
+                end
+            end
+            for id,row in pairs(memory.rows) do
+                if not h.visible[id] and type(row.position)=="table" and distance(center,row.position)<=range and onMap(row.position) then
+                    -- Re-read the object when the client still holds it: one picked up or used
+                    -- up is forgotten; a far one the client has unloaded is kept as last seen.
+                    local entity=soft(function() return Ext.Entity.Get(id) end)
+                    local item=entity and record(entity,id,"visible")
+                    if entity and not item then memory.rows[id]=nil; memory.dirty=true
+                    else
+                        item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true}
+                        item.remembered=true; item.marker=true; item.near=3
+                        item.story=item.story or row.story; item.storyInside=item.storyInside or row.storyInside
+                        out[#out+1]=item; h.markers[id]=item
+                    end
+                end
+            end
+            flush(memory)
+        end
+        if options and options.marks then
+            for _,row in ipairs(store("marks").rows) do
+                if type(row.position)=="table" and onMap(row.position) then
+                    local marker={id=row.id,name=row.name,position=copy(row.position),kind="marks",
+                        visible=true,marker=true,mark=true,near=1.5}
+                    out[#out+1]=marker; h.markers[marker.id]=marker
+                end
+            end
+        end
+        for _,quest in ipairs(h.questMarkers()) do
+            local id=string.format("quest/%s/%.0f/%.0f/%.0f",quest.handle,quest.position[1],quest.position[2],quest.position[3])
+            local marker={id=id,position=copy(quest.position),name=quest.name,quest=quest.quest,kind="quests",
+                visible=true,marker=true,questMarker=true,near=3}
+            out[#out+1]=marker; h.markers[id]=marker
         end
         -- Unexplored openings come from the game's own fog of war (a11y-world-frontier),
         -- named with the room they open into when it has been seen (WH40KRTAccess).

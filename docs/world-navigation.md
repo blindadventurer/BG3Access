@@ -280,3 +280,77 @@ switched off with `SetCanInteract(item, 0)`, so it stops being offered. The serv
 Door detection accepts both `IsDoor` and `Door`: the client's component set turns
 `eoc::item::DoorComponent` into `Door`, so a check of `IsDoor` alone may have dropped doors
 (unconfirmed in game).
+
+## Ladders and quest targets (2026-11-27)
+
+**Ladders.** `Ext.Level.BeginPathfindingImmediate` leaves `CanUseLadders` off, while the
+player's own walk climbs ladders. Every route check (walking, review pings, the
+"Unexplored" filter) therefore failed between the Nautiloid's decks: from the lower deck
+(y 2.7) the helm, Shadowheart's pod and the transponder had no route at all (ErrorCause 3),
+and with ladders allowed the game found 63 m, 101 m and 195 m through two ladders. Route
+queries now allow ladders. An object approach is accepted when its endpoint is within the
+game's interaction range (CloseEnoughMax + 0.5 m) in full 3D, not within 0.6 m of height:
+the pod hangs 2.3 m above the floor the game approaches it from. In play the party then
+climbed to the upper deck and I on the pod opened its dialogue, which also confirms item
+use through the corrected picking layout.
+
+**Quest targets** is the second scanner category (Ctrl+Page Down from Everything). Its rows
+are the quest markers the game's own map and minimap draw: in the HUD data context,
+`CurrentPlayer.WorldMap.Markers`, the rows with `Type` "QuestMarker". `WorldPos` is x,z,
+`Height` is y, `Name` is the marker label handle and `JournalItemView.Quest.Title` the quest.
+On the Nautiloid they read "Helm" (Escape the Nautiloid) and "Captive" (Rescue the Illithid's
+Captive). The game adds and removes these as objectives change, so the list needs no step
+tracking and shows only what a sighted player sees; the same collection also lists party and
+neutral characters (Type CharacterParty, CharacterNeutral, Player). The last list is kept for
+the scene while a panel hides the HUD.
+
+A row reads: label, "quest target", the quest, the game's route length and its ladders
+("Helm, quest target, Escape the Nautiloid, route 45.2 metres", "... route 101.3 metres,
+2 ladders"), then bearing and distance, or "no route". A quest point need not be walkable
+ground, so its route ends at walkable ground within 3 m in 3D; I or Backspace walk there.
+Ladders are counted from the route nodes that carry a portal entity.
+
+Steps the game does not mark are not quest targets. Shadowheart's rune ("Otherworldly Rune",
+`LOOT_MF_Rune_Key_A`) lies in the inventory of the "Dead Thrall" on the upper deck; it is a
+story item (`Osi.IsStoryItem`), the pod is not a lock keyed to it, and the game puts its marker
+only on the pod.
+
+**Story item hints** (navigation settings, Ctrl+Shift+M, on by default) cover such steps
+without listing anything across the level. The sight snapshot marks, with the game's
+`Osi.IsStoryItem`, a story item lying in sight (`story`) and a body or container in sight
+that holds one, one container deep (`storyInside`); living characters are skipped, since the
+party carries story items too. The row then says the game's own "story item"
+(`h489da407g8c63g442bgb59dg4f13763ceedd`): "Dead Thrall, corpses, not searched, inside: story
+item". A sighted player cannot see a body's contents before searching it, so this is a hint
+beyond the screen and can be turned off. Live check: the server finds the rune in the Dead
+Thrall; the spoken row is not yet heard in play.
+
+Other map data in the same context, not used yet: `WorldMap.Rooms` (room polygons with
+`RoomState` Shrouded, SemiShrouded or Visible and a `Floor`), `CurrentBuilding.Floors`,
+`WorldMap.Floor`, and `CurrentPlayer.Overheads` and `WorldText` (empty when read).
+
+## Remembered objects and own marks (2026-11-27)
+
+Both are navigation settings (Ctrl+Shift+M), on by default, so a player who wants only what
+the screen gives a sighted player can turn them off, as with story item hints.
+
+**Remember seen objects.** Doors, containers, usable objects, items, exits, traps and bodies
+that were in sight stay in the scanner once out of sight, as "Chest, containers, seen
+earlier, ...", at the place they were last seen and within the scanner range. Living
+characters are not remembered, since they move. When the client still holds the object it is
+re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
+drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
+game's approach to the object, or within 3 m of where it was last seen).
+
+**Own marks.** Ctrl+Shift+B (free in the game's bindings and away from NVDA's Insert,
+CapsLock and numpad) places a mark where the exploration cursor stands, named after the
+object there or the room: "Mark placed: Mark 2, Room 4, corridor". Marks are the third
+scanner category, after Quest targets, at any distance; I or Backspace walk to one, and
+Ctrl+Shift+B with a mark selected removes it.
+
+Both lists are kept per level in `Script Extender/A11y/seen-<level>.json` and
+`marks-<level>.json`, so they survive save loads and restarts. They are shown only where the
+game's own map is explored in the current save (the shroud grid, checked live on the
+Nautiloid: visited places explored, the Dead Thrall's corridor and the helm not), so another
+playthrough of the same level does not inherit them. Tests cover both; in play the binding
+and settings are confirmed, the lists themselves are not yet heard.
