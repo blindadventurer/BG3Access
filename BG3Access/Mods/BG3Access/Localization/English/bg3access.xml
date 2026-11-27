@@ -856,7 +856,12 @@
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] ladders</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] ladders</content>
   <content contentuid="BG3AccessHoldsStoryItem" version="1">inside: [1]</content>
-  <content contentuid="BG3AccessWorldSettingstoryHints" version="1">Story item hints</content>
+  <content contentuid="BG3AccessWorldSettingquestHelp" version="1">Quest helper</content>
+  <content contentuid="BG3AccessWorldhints" version="1">hints</content>
+  <content contentuid="BG3AccessWorldguide" version="1">guide</content>
+  <content contentuid="BG3AccessWorldlead" version="1">lead</content>
+  <content contentuid="BG3AccessStoryItemOnBody" version="1">on the body: [1]</content>
+  <content contentuid="BG3AccessStoryItemInContainer" version="1">in: [1]</content>
   <content contentuid="BG3AccessWorldCategorymarks" version="1">Marks</content>
   <content contentuid="BG3AccessWorldmarks" version="1">mark</content>
   <content contentuid="BG3AccessSeenEarlier" version="1">seen earlier</content>

@@ -329,6 +329,46 @@ Other map data in the same context, not used yet: `WorldMap.Rooms` (room polygon
 `RoomState` Shrouded, SemiShrouded or Visible and a `Floor`), `CurrentBuilding.Floors`,
 `WorldMap.Floor`, and `CurrentPlayer.Overheads` and `WorldText` (empty when read).
 
+## Quest helper (2026-11-28)
+
+"Quest helper" in the navigation settings (Ctrl+Shift+M) replaces the "Story item hints"
+switch and has four levels. A saved config with story hints off starts at "off".
+
+- **off**: only what a sighted player sees. Quest targets lists the map's own markers.
+- **hints** (default, the old story hints on): adds the story-item marks on bodies and
+  containers in sight ("inside: story item").
+- **guide**: adds two kinds of rows to Quest targets. The first is the object each open
+  journal objective points at, through the game's journal tables (objective -> marker ->
+  UUID, `Nav.questTasks` and `Nav.questMarks`), when the map draws no marker within 3 m of it.
+  Such a row also says the objective's text. The second is the level's story items lying
+  loose or held by a body or a container, on explored ground only: "Otherworldly Rune, story
+  item, on the body: Dead Thrall, route ...".
+- **lead**: guide without the explored-ground limit.
+
+The story items come from the server (`WorldServer.storyItems`) because the client drops a
+far body's inventory: the rune on the Dead Thrall 107 m away was missing on the client and
+found on the server among 1037 items, in 5-6 ms. The list rides on the sight request every 3 s
+while the helper is at guide or lead. Left out are what the party carries, what a living
+character carries (the helper never points at someone to rob), and items with no level of
+their own. The last were 18 of 25 on the Nautiloid: global story items of later acts (the
+Netherstones, the Orphic Hammer), loaded with placeholder positions.
+
+Live check on the Nautiloid: the server listed exactly the rune, both objectives resolved to
+the captive and the helm, and the rune's ground was still fogged, so guide left it out and
+lead listed it. The fog grid (`Ext.Navigation.GetShroud`) answers only inside the client
+tick, not from the console. The rows have not yet been heard in play.
+
+Not built yet: what to do at the target (talk, take, use) and the step after the current one.
+The journal's step table lists steps in authoring order, with alternative routes side by
+side, so it cannot say which step comes next. The story scripts can say it. The
+Osiris goal sources ship readable in Gustav.pak and GustavX.pak (811 files under
+`Story/RawFiles/Goals`). Each `QuestUpdate` sits in a rule that names its trigger, for example
+`AddedTo(S_TUT_TransformChamber_PodKey_19df3203-...)` -> "FoundRune": the same rune the server
+list finds. Of 2125 quest updates, about 200 are driven straight by an entity event (AddedTo,
+EnteredTrigger, Opened, a death), 171 by the end of a dialogue, 486 by a flag and 577 by a
+procedure. Flags and procedures have to be traced back to the dialogue or rule that sets
+them.
+
 ## Remembered objects and own marks (2026-11-27)
 
 Both are navigation settings (Ctrl+Shift+M), on by default, so a player who wants only what

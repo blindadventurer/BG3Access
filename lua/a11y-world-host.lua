@@ -90,6 +90,7 @@ function M.new()
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
+        if type(snapshot.storyItems)=="table" then h.storyItems={scene=h.scene,list=snapshot.storyItems} end
         h.terrainAvailable=snapshot.terrainAvailable~=false
         h.sightRange=type(snapshot.sightRange)=="number" and snapshot.sightRange==snapshot.sightRange
             and math.max(0,math.min(100,snapshot.sightRange)) or nil
@@ -141,6 +142,7 @@ function M.new()
         if h.scene~=scene then
             h.scene=scene; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
+            h.storyItems=nil; h.storyRequestedAt=nil
         end
         local combat=component(entity,"CombatParticipant")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
@@ -151,7 +153,10 @@ function M.new()
             h.sequence=h.sequence+1; h.requestedAt=now
             h.pending[h.sequence]={scene=scene,at=now}
             for seq,request in pairs(h.pending) do if now-request.at>1.2 then h.pending[seq]=nil end end
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence}))
+            -- The level's story items ride along every 3 s while the quest helper wants them.
+            local story=h.storyWanted==true and now-(h.storyRequestedAt or -math.huge)>=3
+            if story then h.storyRequestedAt=now end
+            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
         h.advanceRooms()
@@ -333,7 +338,17 @@ function M.new()
             -- mind flayer on the Nautiloid). The game draws no mark on it, neither "*" nor
             -- "Empty"; the scanner treats it as finished.
             contents="none"
-        elseif kind=="containers" or kind=="corpses" then
+        elseif kind=="corpses" then
+            -- A body never gets HasOpened; the game marks an opened body in its Loot flags
+            -- (Nav.lootOpened). Its weapons sit in a second inventory, so all are counted.
+            if components.HasOpened or (_G.Nav.lootOpened and _G.Nav.lootOpened(entity)) then
+                local read=_G.Nav.bodyContentsOf or _G.Nav.contentsOf
+                local items=read and soft(function() return read(entity) end)
+                if type(items)=="table" and #items==0 then contents="empty" end
+            else
+                contents="unsearched"
+            end
+        elseif kind=="containers" then
             if components.HasOpened or components["eoc::item::HasOpenedComponent"] then
                 local items=_G.Nav.contentsOf and soft(function() return _G.Nav.contentsOf(entity) end)
                 if type(items)=="table" and #items==0 then contents="empty" end
@@ -768,6 +783,53 @@ function M.new()
             if row.id==id then table.remove(s.rows,i); s.dirty=true; flush(s,true); return row end
         end
     end
+    -- The quest helper (navigation setting, 2026-11-28): off, hints, guide, lead. "off" and
+    -- "hints" add no rows (hints are the story-item marks on bodies and containers in sight).
+    -- "guide" adds, to Quest targets:
+    --   * the objects the journal's open objectives point at, from the game's own journal
+    --     tables (Nav.questTasks -> Nav.questMarks: objective -> marker -> UUID), where the map
+    --     draws no marker of its own;
+    --   * the level's story items held by a body or a container or lying loose (the server's
+    --     list, WorldServer.storyItems), on explored ground only - what a sighted player could
+    --     find by searching the places already visited.
+    -- "lead" is "guide" without the explored-ground limit.
+    function h.questHelp(out,options)
+        local help=options and options.questHelp
+        h.storyWanted=help=="guide" or help=="lead"
+        if not h.storyWanted then return end
+        local quests={}
+        for _,item in ipairs(out) do if item.questMarker then quests[#quests+1]=item end end
+        local function marked(position)
+            for _,q in ipairs(quests) do if distance(q.position,position)<3 then return true end end
+        end
+        -- An objective's object already under one of the map's markers is that marker.
+        local function add(row)
+            if row.journal and marked(row.position) then return end
+            row.visible=true; row.marker=true; row.questMarker=true; row.near=row.near or 3; row.kind="quests"
+            out[#out+1]=row; h.markers[row.id]=row; quests[#quests+1]=row
+        end
+        local tasks=_G.Nav.questTasks and soft(_G.Nav.questTasks) or {}
+        for _,task in ipairs(tasks) do
+            local ok,marks=pcall(_G.Nav.questMarks,task)
+            for _,m in ipairs(ok and type(marks)=="table" and marks or {}) do
+                local id=uuid(m.entity)
+                if id and type(m.pos)=="table" then
+                    add({id="objective/"..tostring(m.marker).."/"..id,position=copy(m.pos),name=m.name,
+                        quest=task.title,objective=task.text,journal=true})
+                end
+            end
+        end
+        local story=h.storyItems
+        if not story or story.scene~=h.scene then return end
+        for _,s in ipairs(story.list) do
+            local p=type(s.position)=="table" and tonumber(s.position[1]) and {s.position[1],s.position[2],s.position[3]}
+            if p and type(s.id)=="string" and (help=="lead" or onMap(p)) then
+                add({id="story/"..s.id,position=p,storyTarget=true,body=s.body==true,
+                    name=loca(s.name) or h.translate("h489da407g8c63g442bgb59dg4f13763ceedd","story item"),
+                    holder=s.holderName and loca(s.holderName) or nil})
+            end
+        end
+    end
     function h.scan(center,range,actor,options)
         if h.time()-h.sightAt>1.2 then return nil end
         local out={}; local surfaces={}; h.surfaces={}; h.markers={}
@@ -822,6 +884,7 @@ function M.new()
                 visible=true,marker=true,questMarker=true,near=3}
             out[#out+1]=marker; h.markers[id]=marker
         end
+        h.questHelp(out,options)
         -- Unexplored openings come from the game's own fog of war (a11y-world-frontier),
         -- named with the room they open into when it has been seen (WH40KRTAccess).
         for _,opening in ipairs(h.frontier(center,math.huge,actor)) do

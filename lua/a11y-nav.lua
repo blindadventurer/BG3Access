@@ -552,10 +552,13 @@ function M.scan(radius, quiet)
                     local kind, rank, usable = kindOf(e)
                     local dir = bearing(dx, dz, yaw)
                     local looted = nil
+                    -- A body's opened mark is its Loot flag, not HasOpened (see lootOpened).
+                    local body = has(e, "Death") and M.lootOpened(e)
+                    if body then opened[tostring(e)] = true end
                     if opened[tostring(e)] then
                         -- Through M, not the local: contentsOf is declared further down the
                         -- file, so the name is not in scope here at all - only the field is.
-                        local items = M.contentsOf(e)
+                        local items = body and M.bodyContentsOf(e) or M.contentsOf(e)
                         looted = (items ~= nil and #items == 0) or nil
                     end
                     out[#out + 1] = { entity = e, name = name, kind = kind, rank = rank,
@@ -2203,7 +2206,8 @@ M.PEEK = 3
 local function peek(it)
     if it.looted then return nil end
     if it.kind ~= T("h3ae41c29g535bg4d58g99e3gf64da4570b4d", "corpse") and it.kind ~= T("h53036495g7042g4fceg9318g99ad1bf3c679", "container") and not it.unopened then return nil end
-    local items = M.contentsOf(it.entity)
+    local items = (it.kind == T("h3ae41c29g535bg4d58g99e3gf64da4570b4d", "corpse"))
+                  and M.bodyContentsOf(it.entity) or M.contentsOf(it.entity)
     if items == nil or #items == 0 then return nil end
     local names, seen = {}, {}
     for i = 1, #items do
@@ -2442,6 +2446,41 @@ local function contentsOf(e)
     return out
 end
 M.contentsOf = contentsOf
+
+--- Whether the player has opened this body's loot window.
+---
+--- A body never gets `HasOpened`: that marks items only, so every searched corpse used to stay
+--- "not searched" for good (Nautiloid, 2026-11-27: the thrall with the reliquary key, emptied,
+--- still said so). The game keeps the fact in `eoc::LootComponent.Flags` instead - bit 0x2.
+--- Proven live on 24 bodies: the 5 with the bit were all empty, the thrall the player looted
+--- among them; the 7 still carrying something had it clear, and so did the never-opened,
+--- itemless intellect devourer - so the bit is "opened", not "empty".
+local function lootOpened(e)
+    local f = soft(function() return e.Loot.Flags end)
+    return type(f) == "number" and (f // 2) % 2 == 1
+end
+M.lootOpened = lootOpened
+
+--- What a body holds across all its inventories, its pack and what it wears or wields.
+---
+--- `contentsOf` reads the primary inventory only; a body keeps its weapons in a second one
+--- ("Equipment"), and those are loot too. A body is empty only when both are.
+local function bodyContentsOf(e)
+    local invs = soft(function() return e.InventoryOwner.Inventories end)
+    if invs == nil then return contentsOf(e) end
+    local out = {}
+    for i = 1, #invs do
+        local items = soft(function() return invs[i].InventoryContainer.Items end)
+        if items ~= nil then
+            for _, slot in pairs(items) do
+                local it = soft(function() return slot.Item end)
+                out[#out + 1] = { entity = it, name = (it and nameOf(it)) or nil }
+            end
+        end
+    end
+    return out
+end
+M.bodyContentsOf = bodyContentsOf
 
 --- What the character the player is steering is carrying.
 ---

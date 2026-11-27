@@ -165,10 +165,40 @@ check(byId.bareBody and byId.bareBody.kind=="corpses" and byId.bareBody.contents
 check(byId.lootBody and byId.lootBody.contents=="unsearched",
     "a body with an inventory that was never opened stays unsearched")
 check(byId.lootBody.storyInside and not byId.chest.storyInside,"the scanner row carries the story-item mark")
+-- A body never gets HasOpened; the game's Loot flag 0x2 says it was opened.
+do
+    local nav=_G.Nav
+    _G.Nav=setmetatable({lootOpened=function(e) return e.Loot and (e.Loot.Flags//2)%2==1 end,
+        bodyContentsOf=function(e) return e.bodyItems or {} end},{__index=nav})
+    lootBody.Loot={Flags=3}; lootBody.bodyItems={}
+    local row; for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="lootBody" then row=entry end end
+    check(row and row.contents=="empty","an opened body with nothing left in any inventory is empty")
+    lootBody.bodyItems={{name="crossbow"}}
+    row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="lootBody" then row=entry end end
+    check(row and row.contents==nil,"an opened body still wielding a weapon is neither empty nor unsearched")
+    lootBody.Loot={Flags=1}
+    row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="lootBody" then row=entry end end
+    check(row and row.contents=="unsearched","a body without the opened flag stays unsearched")
+    lootBody.Loot=nil; lootBody.bodyItems=nil; _G.Nav=nav
+end
 local queriedHidden=false; for _,id in ipairs(reads) do if id=="hidden" then queriedHidden=true end end
 check(not queriedHidden,"scanner never resolves a hidden entity")
 check(h.surface({0,0,0}) and not h.surface({0,6,0}),"known-ground lookup distinguishes overlapping subgrids")
 local ground=h.trace({0,0,0},{0,0,5}); check(ground[3]<=2,"trace stops at boundary of seen ground")
+do
+    local sent=#requests
+    h.storyWanted=true; h.storyRequestedAt=nil; h.requestedAt=-math.huge; h.context()
+    local request=requests[#requests]
+    check(#requests==sent+1 and request.story==true,"the helper's story request rides on the sight request")
+    h.requestedAt=-math.huge; h.context()
+    check(requests[#requests].story==nil,"the story list is asked for at most every 3 s")
+    local reply=Server.snapshot(player,65536,request.sequence,true)
+    check(reply and type(reply.storyItems)=="table","the server answers a story request with the level's list")
+    reply.storyItems={{id="rune",position={1,0,1}}}
+    check(h.accept(reply) and h.storyItems and h.storyItems.scene==h.scene and h.storyItems.list[1].id=="rune",
+        "the client keeps the story list for its scene")
+    h.storyWanted=nil; h.storyItems=nil
+end
 check(not h.accept({actor="other",sequence=1,entities={},tiles={}}),"sight snapshot cannot cross actors")
 check(not h.accept({actor="player",sequence=0,entities={},tiles={}}),"old snapshot cannot overwrite newer sight")
 check(h.path({0,0,0},{0,0,2},player).reached,"complete 3D path accepted")
@@ -219,6 +249,44 @@ for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.kind=="quests" then 
 check(questRow and questRow.questMarker and questRow.near==3 and questRow.quest=="Localized hquest",
     "the scanner offers the game's quest markers as quest targets")
 check(h.resolve(questRow.id,actor)==questRow,"a quest target resolves without sight of the point")
+-- The quest helper: journal objective targets and the level's story items (guide, lead).
+do
+    local nav=_G.Nav
+    local captive=entity("captive",{9,0,9},{["ecl::Character"]=true})
+    _G.Nav=setmetatable({questTasks=function() return {{title="Escape",text="Reach the helm"},{title="Rescue",text="Free the captive"}} end,
+        questMarks=function(t)
+            if t.title=="Escape" then return {{entity=item,pos={0,2.5,2.7},name="Helm",marker="HelmMk"}} end
+            return {{entity=captive,pos={9,0,9},name="Captive",marker="CaptiveMk"}}
+        end},{__index=nav})
+    h.storyItems={scene=h.scene,list={{id="rune",name="hrune",holder="thrall",holderName="hthrall",body=true,position={20,0,20}}}}
+    local function rows(help)
+        local found={}
+        for _,entry in ipairs(h.scan({0,0,0},10,actor,{questHelp=help})) do
+            if entry.kind=="quests" then found[entry.id]=entry end
+        end
+        return found
+    end
+    local guide=rows("guide")
+    check(h.storyWanted==true,"guide asks the server for the level's story items")
+    check(not guide["objective/HelmMk/item"],"an objective already under a map marker is not listed twice")
+    local objective=guide["objective/CaptiveMk/captive"]
+    check(objective and objective.journal and objective.quest=="Rescue" and objective.objective=="Free the captive"
+        and objective.questMarker and h.resolve(objective.id,actor)==objective,
+        "an objective target without a map marker is listed from the journal tables and resolves for walking")
+    local rune=guide["story/rune"]
+    check(rune and rune.storyTarget and rune.body and rune.name=="Localized hrune" and rune.holder=="Localized hthrall",
+        "a story item on a body is listed with the game's names for it and its holder")
+    local fogAt=h.fogAt; h.fogAt=function(p) return p[1]<15 end
+    check(not rows("guide")["story/rune"],"guide leaves out story items on unexplored ground")
+    check(rows("lead")["story/rune"],"lead lists them anywhere on the level")
+    h.fogAt=fogAt
+    local hints=rows("hints")
+    check(not hints["story/rune"] and not hints["objective/CaptiveMk/captive"] and h.storyWanted==false,
+        "hints add no rows and stop asking the server")
+    h.storyItems={scene="other",list=h.storyItems.list}
+    check(not rows("lead")["story/rune"],"story items of another scene are never listed")
+    h.storyItems=nil; _G.Nav=nav; entities.captive=nil
+end
 h.questCache=nil
 -- Remembered objects: what was in sight stays listed, where it was last seen, once out of sight.
 local options={rememberSeen=true,marks=true}

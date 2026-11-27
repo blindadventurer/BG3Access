@@ -26,7 +26,50 @@ function M.holdsStoryItem(entity,depth)
     end
     return false
 end
-function M.snapshot(actor,user,sequence)
+-- The story items of the level, for the quest helper's "guide" and "lead" levels: each with the
+-- body or container that holds it (its top holder, through bags) and where that stands. Only the
+-- server sees them all; the client loses a far body's inventory (Nautiloid, 2026-11-27: the
+-- Otherworldly Rune on a Dead Thrall 107 m away was missing from the client and found here
+-- among 1037 items). Left out: what the party carries and what a living character carries, so
+-- the helper never points at someone to rob. Names go as the game's handles; the client says them.
+local function nameHandle(entity)
+    return soft(function() return entity.DisplayName.NameKey.Handle.Handle end)
+end
+function M.storyItems(actor)
+    local level=soft(function() return tostring(actor.Level.LevelName) end)
+    local out={}
+    for _,item in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("ServerItem") end) or {}) do
+        local id=uuid(item)
+        if id and soft(function() return Osi.IsStoryItem(id)==1 end) then
+            local holder,inner=nil,item
+            for _=1,4 do
+                local owner=soft(function() return inner.InventoryMember.Inventory.InventoryIsOwned.Owner end)
+                if not owner then break end
+                holder=owner; inner=owner
+            end
+            local hid=holder and uuid(holder)
+            local character=hid and soft(function() return Osi.IsCharacter(hid)==1 end)
+            local keep=not holder or hid~=nil
+            if character then
+                keep=soft(function() return Osi.IsDead(hid)==1 end)==true
+                    and soft(function() return Osi.IsPartyMember(hid,1)==1 end)~=true
+            end
+            local at=holder or item
+            local p=soft(function() local t=at.Transform.Transform.Translate; return {t[1],t[2],t[3]} end)
+            local here=soft(function() return tostring(at.Level.LevelName) end)
+            -- On this level only, and only what says so: global story items of later acts
+            -- (the Netherstones, the Orphic Hammer) are loaded too, with no level and
+            -- placeholder positions hundreds of metres off (live 2026-11-28, 18 of 25).
+            if keep and p and level and here==level then
+                out[#out+1]={id=id,name=nameHandle(item),holder=hid,holderName=holder and nameHandle(holder),
+                    body=character==true or nil,position=p}
+                if #out>=64 then break end
+            end
+        end
+    end
+    return out
+end
+function M.snapshot(actor,user,sequence,story)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
@@ -97,6 +140,7 @@ function M.snapshot(actor,user,sequence)
     -- Never import a light's cells as if they were the observer's visible ground.
     local viewshed=soft(function() return actor.ServerAiGridViewshed.Viewshed end)
     out.terrainAvailable=viewshed~=nil
+    if story then out.storyItems=M.storyItems(actor) end
     out.sightRange=soft(function() return actor.SightData.Sight end)
         or soft(function() return actor.Sight.Sight end)
     if viewshed then
@@ -121,7 +165,7 @@ function M.listen()
         if event.Channel~=M.channel then return end
         local request=soft(function() return Ext.Json.Parse(event.Payload) end)
         if type(request)~="table" or type(request.actor)~="string" or type(request.sequence)~="number" then return end
-        local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence)
+        local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence,request.story==true)
         if not ok then
             M.error=tostring(snapshot)
             if M.error~=M.reportedError then Ext.Utils.PrintError("[a11y] world sight: "..M.error); M.reportedError=M.error end

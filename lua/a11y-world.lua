@@ -4,8 +4,11 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",hideLooted=true,storyHints=true,
+    primary="continuous",units="metres",hideLooted=true,questHelp="hints",
     rememberSeen=true,marks=true,bindings={}}
+-- The quest helper, from what a sighted player sees to being led: see h.questHelp in
+-- a11y-world-host. "hints" is where the old "Story item hints" (on) stood.
+local QUEST_HELP={"off","hints","guide","lead"}
 local categories={
     {id="all",label="Everything",subs={"all"}},
     -- The game's own quest markers (what its map draws), at any distance.
@@ -55,6 +58,11 @@ function M.new(host,keys,audio,combat)
         if n.config[key]~="off" and n.config[key]~="moving" and n.config[key]~="continuous" then n.config[key]="continuous" end
     end
     if n.config.primary~="continuous" and n.config.primary~="steps" then n.config.primary="continuous" end
+    -- Saved before the helper existed: "Story item hints" off becomes helper off.
+    if saved.questHelp==nil and saved.storyHints==false then n.config.questHelp="off" end
+    local knownHelp=false
+    for _,v in ipairs(QUEST_HELP) do if v==n.config.questHelp then knownHelp=true end end
+    if not knownHelp then n.config.questHelp=defaults.questHelp end
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
     n.overlay=n.config.primary
     n.bindings,n.keymap=keys.build(n.config.bindings)
@@ -130,7 +138,17 @@ function M.new(host,keys,audio,combat)
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
         if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
         if item.leads then text=text..", "..item.leads end
+        -- A story item the helper found: the game's own "story item" and what holds it.
+        if item.storyTarget then
+            text=item.name..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
+            if item.holder then
+                text=text..", "..(item.body and F("StoryItemOnBody", "on the body: %s", item.holder)
+                    or F("StoryItemInContainer", "in: %s", item.holder))
+            end
+        end
         if item.quest then text=text..", "..item.quest end
+        -- Found through the journal's own tables where the map draws no marker.
+        if item.objective then text=text..", "..item.objective end
         -- A quest target is usually far away and up ladders: say the game's own route.
         if item.questMarker and n.actor then
             local route=host.path(n.actor.position,item.position,n.actor.entity,nil,item.near)
@@ -144,7 +162,7 @@ function M.new(host,keys,audio,combat)
         elseif item.contents=="none" then text=text..", "..T("NothingToSearch", "nothing to search") end
         -- The game's story-item flag: a hint beyond what the screen shows for a body or
         -- container (its contents are hidden until searched), so the player can turn it off.
-        if n.config.storyHints then
+        if n.config.questHelp~="off" and not item.storyTarget then
             local story=T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
             if item.story then text=text..", "..story
             elseif item.storyInside then text=text..", "..F("HoldsStoryItem", "inside: %s", story) end
@@ -264,7 +282,7 @@ function M.new(host,keys,audio,combat)
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
         {key="range",label="Scanner range",delta=5,min=5,max=100},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
-        {key="storyHints",label="Story item hints",boolean=true},
+        {key="questHelp",label="Quest helper",values=QUEST_HELP},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="marks",label="Own marks",boolean=true},
     }

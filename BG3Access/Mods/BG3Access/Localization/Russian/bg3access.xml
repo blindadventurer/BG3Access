@@ -856,7 +856,12 @@
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] лестницы</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] лестниц</content>
   <content contentuid="BG3AccessHoldsStoryItem" version="1">внутри: [1]</content>
-  <content contentuid="BG3AccessWorldSettingstoryHints" version="1">Подсказки о сюжетных предметах</content>
+  <content contentuid="BG3AccessWorldSettingquestHelp" version="1">Помощник по заданиям</content>
+  <content contentuid="BG3AccessWorldhints" version="1">подсказки</content>
+  <content contentuid="BG3AccessWorldguide" version="1">помощь</content>
+  <content contentuid="BG3AccessWorldlead" version="1">ведение</content>
+  <content contentuid="BG3AccessStoryItemOnBody" version="1">на теле: [1]</content>
+  <content contentuid="BG3AccessStoryItemInContainer" version="1">в: [1]</content>
   <content contentuid="BG3AccessWorldCategorymarks" version="1">Метки</content>
   <content contentuid="BG3AccessWorldmarks" version="1">метка</content>
   <content contentuid="BG3AccessSeenEarlier" version="1">видели раньше</content>

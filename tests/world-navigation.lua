@@ -3,7 +3,7 @@ local Keys,Core,Audio=module("a11y-world-keys"),module("a11y-world"),module("a11
 local checks=0
 local function check(ok,message) checks=checks+1; assert(ok,message) end
 local function near(a,b) return math.abs(a-b)<0.0001 end
-local function fixture()
+local function fixture(savedConfig)
     local clock,context,queue,held=0,nil,{},{}
     local actor={context="A/player",position={0,0,0},entity="player",name="Player",combat=false}
     local spoken,acted,cues,loops,diagnostics={},{},{},{},{}
@@ -20,7 +20,7 @@ local function fixture()
         plural=function(count,_,word) return count.." "..word..(count==1 and "" or "s") end,
         addMark=function(position,label) marks[#marks+1]={id="mark/"..(#marks+1),name="Mark "..(#marks+1)..(label and ", "..label or ""),position=position}; return marks[#marks] end,
         removeMark=function(id) for i,m in ipairs(marks) do if m.id==id then return table.remove(marks,i) end end end,
-        loadConfig=function() return {} end,saveConfig=function(c) saved=c end,
+        loadConfig=function() return savedConfig or {} end,saveConfig=function(c) saved=c end,
         publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
         poll=function() local e=table.remove(queue,1); if e then return table.unpack(e) end end,
         held=function() return held end,scan=function() return items end,
@@ -143,8 +143,21 @@ do
     story.tick(1); story.key("PAGEDOWN")
     check((story.spoken[#story.spoken] or ""):find("Dead Thrall, corpses, not searched, inside: story item",1,true),
         "a body holding a story item is announced with it: "..tostring(story.spoken[#story.spoken]))
-    story.nav.config.storyHints=false; story.key("PAGEUP"); story.key("PAGEDOWN")
-    check(not (story.spoken[#story.spoken] or ""):find("story item",1,true),"the setting turns story-item hints off")
+    story.nav.config.questHelp="off"; story.key("PAGEUP"); story.key("PAGEDOWN")
+    check(not (story.spoken[#story.spoken] or ""):find("story item",1,true),"the quest helper off turns story-item hints off")
+    -- A story item the helper found says what it is and what holds it.
+    local found=fixture()
+    found.items[#found.items+1]={id="story/rune",name="Otherworldly Rune",kind="quests",storyTarget=true,body=true,
+        holder="Dead Thrall",questMarker=true,marker=true,near=3,position={0.5,0,0},visible=true}
+    found.tick(1); found.key("PAGEDOWN")
+    check((found.spoken[#found.spoken] or ""):find("Otherworldly Rune, story item, on the body: Dead Thrall",1,true),
+        "a helper's story item is announced with its holder: "..tostring(found.spoken[#found.spoken]))
+end
+-- A config saved with story hints off before the helper existed starts with the helper off.
+do
+    local old=fixture({storyHints=false})
+    check(old.nav.config.questHelp=="off","old story-hints-off becomes quest helper off")
+    check(fixture({questHelp="bogus"}).nav.config.questHelp=="hints","an unknown helper level falls back to hints")
 end
 -- Remembered objects say so; marks are placed at the cursor, named after what is there, and
 -- removed again from the Marks category. Both follow their settings.
