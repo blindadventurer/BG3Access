@@ -39,11 +39,25 @@ M.say = say
 
 -- the character ------------------------------------------------------------------
 
---- The controlled character. ClientControl marks exactly one entity, which is the whole
---- reason this is cheap: no searching, no guessing which party member is active.
+--- The controlled character.
+---
+--- ClientControl is usually on one entity, but not always: in the Avernus fight (live
+--- 2026-11-28) it was on Shadowheart and on "Us", the intellect devourer in the party, and
+--- the first of the list was Us, whose turn it was not. Every move and route was then made
+--- for Us while the game acted for Shadowheart, and refused. The character the game is
+--- steering is the one whose input controller is active; when none is (an enemy's turn), the
+--- last one that was is kept.
 function M.me()
     local list = soft(function() return Ext.Entity.GetAllEntitiesWithComponent("ClientControl") end)
     if type(list) ~= "table" or #list == 0 then return nil end
+    if #list == 1 then M.lastMe = list[1]; return list[1] end
+    for i = 1, #list do
+        local active = soft(function() return list[i].ClientCharacter.InputController.Active end)
+        if active == true then M.lastMe = list[i]; return list[i] end
+    end
+    for i = 1, #list do
+        if M.lastMe ~= nil and tostring(list[i]) == tostring(M.lastMe) then return list[i] end
+    end
     return list[1]
 end
 
@@ -2951,6 +2965,12 @@ local function onNet(channel, payload)
     end
     if msg.cmd == "quest" then
         -- The story moved, and the server is the only half that hears it move.
+        -- Every step heard is kept for the quest helper: some steps never reach the journal
+        -- (FoundRune, the Otherworldly Rune taken, 2026-11-28) yet end a target.
+        -- The value is the order heard in, so the newest step of a quest can be told.
+        M.stepsHeard = M.stepsHeard or {}
+        M.stepsHeardCount = (M.stepsHeardCount or 0) + 1
+        M.stepsHeard[tostring(msg.quest) .. "/" .. tostring(msg.step)] = M.stepsHeardCount
         soft(function() M.questStep(tostring(msg.quest), tostring(msg.step)) end)
     end
     if msg.cmd == "waypoints" then

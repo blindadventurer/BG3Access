@@ -8,7 +8,8 @@ local SETTINGS = {
 }
 local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
 local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
-local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true }
+-- CharacterLevelUp: the keyboard level-up, built from the same CCLib_k parts.
+local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true, CharacterLevelUp = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
     DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true }
 local function lootWidget(name) return _G.LootGraph and _G.LootGraph.WIDGETS[name] or false end
@@ -16,6 +17,11 @@ local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 -- The combat HUD is a mod screen over the always-present HotBar: only while opened with Tab.
 local function combatWidget(widget) return _G.CombatGraph ~= nil and _G.CombatGraph.keyboard(widget) end
+-- The reaction prompt stays in the tree; it is a screen only while the game asks.
+local reactionPresent -- defined with the adapters below
+local function reactionWidget(name) return _G.ReactionGraph and _G.ReactionGraph.WIDGETS[name] or false end
+-- Trade, camp, map and the other model-read panels (a11y-graph-panels.lua).
+local panelFor -- defined with the adapters below
 local tutorialPresent -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
 local inventoryWidget -- needs read, defined with it below
@@ -177,6 +183,8 @@ local function current()
     local candidate, priority = nil, 0
     local function rank(widget)
         if widget.name == "MessageBox" then return 10 end
+        -- A reaction interrupts everything, the combat HUD and a dialogue included.
+        if reactionWidget(widget.name) then return reactionPresent(widget) and 9 or 0 end
         if widget.name == "DMSettingsMoreInfo" then return 9 end
         if widget.name == "DMSettings" then return 8 end
         -- The save name popup sits over the save list; both cover the game or main menu.
@@ -188,6 +196,8 @@ local function current()
         if DIALOGUE[widget.name] then return 3 end
         if CHARACTER[widget.name] then return 4 end
         if lootWidget(widget.name) then return 4 end
+        local panel = panelFor(widget.name, widget)
+        if panel then return (not panel.present or panel.present(widget)) and (panel.rank or 4) or 0 end
         if journalWidget(widget) then return 4 end
         if inventoryWidget(widget) then return 4 end
         if combatWidget(widget) then return 4 end
@@ -210,7 +220,8 @@ local function current()
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
         local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)
-            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)
+            or reactionWidget(candidate.name) or panelFor(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
         if hud and widget.name == "WorldContextMenu" then
             local opened = false
             walk(widget.object, function(object)
@@ -253,7 +264,28 @@ local function label(object)
 end
 
 local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter, savesAdapter, journalAdapter
-local inventoryAdapter, combatAdapter
+local inventoryAdapter, combatAdapter, reactionAdapter
+local function reactionAdapterFor()
+    if not reactionAdapter then
+        reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, class = class,
+            renderedText = renderedText,
+            translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+    end
+    return reactionAdapter
+end
+local panelsAdapter
+panelFor = function(name, widget)
+    if not _G.PanelsGraph then return nil end
+    if not panelsAdapter then
+        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class,
+            renderedText = renderedText, api = api,
+            translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+    end
+    return panelsAdapter.find(name, widget)
+end
+reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
 local function combatAdapterFor()
     if not combatAdapter then
         combatAdapter = _G.CombatGraph.new({ read = read, text = text, walk = walk,
@@ -301,6 +333,9 @@ local function tutorialAdapterFor()
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 local function inspectUncached(widget)
+    if reactionWidget(widget.name) then return reactionAdapterFor().inspect(widget) end
+    local panel = panelFor(widget.name, widget)
+    if panel then return panel.inspect(widget) end
     if combatWidget(widget) then return combatAdapterFor().inspect(widget) end
     if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
@@ -794,6 +829,12 @@ function H.perform(context, key, action, direction, large)
         api().FocusControl(widget.object, binding.control, binding.control,
             previous and (previous.hover or previous.control or previous.container))
         return true
+    end
+    if binding.run then
+        -- A panel's view-model command, bound with its parameter at inspection.
+        if action == "focus" then return true end
+        if action ~= "activate" or binding.enabled == false then return false end
+        return binding.run() == true
     end
     if binding.command then
         -- View-model commands have no control to focus; Enter runs the command.

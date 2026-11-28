@@ -104,7 +104,16 @@ local widget = node("ls.UIWidget", { Name = "CharacterPanel", ContextName = "Alc
         tabs.IllithidToggleButton }),
     node("StackPanel", { Name = "NameStack" }, { text("Tav") }),
     lock, close, sheet,
-    node("Grid", { Name = "SpellBookPanel", Visibility = "Collapsed" }, { text("Spells") }),
+    node("Grid", { Name = "SpellBookPanel", Visibility = "Collapsed" }, {
+        text("Prepared spells 1/2"),
+        node("StackPanel", {}, { text("Level 1", "GroupName"),
+            node("ls.LSButton", { Name = "Container", DataContext = node("ls.VMCharacterAction",
+                { Name = "Bless", PrototypeID = "Bless", SpellSlotLevel = 1 }) }, { node("Image", { Name = "Checkmark" }) }),
+            node("ls.LSButton", { Name = "Container", DataContext = node("ls.VMCharacterAction",
+                { Name = "Command", PrototypeID = "Command", SpellSlotLevel = 1 }) }) }),
+        node("ls.LSButton", { Name = "SlotButton", DataContext = node("ls.VMCharacterAction",
+            { Name = "Bless", PrototypeID = "Bless", SpellSlotLevel = 1 }) }) }),
+    node("Grid", { Name = "AlchemyPanel", Visibility = "Collapsed" }, { text("Ingredients") }),
     node("Control", { Name = "PopoutFilters" }, { popup }) })
 local hud = node("ls.UIWidget", { Name = "HotBar" }, { node("ls.LSButton", { Name = "EndTurn" }) })
 canvas.children = { hud, widget }
@@ -307,9 +316,23 @@ check(Host.perform(snapshot.context, "menu/close", "activate") and slotMenu.prop
 now = now + 2000
 check(Host.snapshot().key == "Inventory", "the inventory returns")
 
--- Other pages offer only their tabs and Close.
+-- The spellbook page: each spell prepares or unprepares through its own button.
 sheet.props.Visibility = "Collapsed"
 widget.children[6].props.Visibility = "Visible"
+snapshot = assert(Host.snapshot())
+check(not entry(snapshot, "page/unsupported") and not entry(snapshot, "item/potion"), "the spellbook page is adapted")
+check(entry(snapshot, "spell/Bless").label == "Bless, level 1, prepared" and snapshot.stopTitles[entry(snapshot, "spell/Bless").stop] == "Level 1",
+    "a prepared spell says so under its level's heading")
+check(entry(snapshot, "spell/Command").label == "Command, level 1", "an unprepared spell has no mark")
+check(entry(snapshot, "spell/Bless/prepared").label == "Bless, level 1, remove from prepared"
+    and entry(snapshot, "spell/Bless/prepared").stop == "prepared", "the prepared list offers removal")
+check(entry(snapshot, "spellbook/text").label == "Prepared spells 1/2", "the panel's counter is read")
+local before = #activated
+check(Host.perform(snapshot.context, "spell/Command", "activate") and #activated == before + 1,
+    "Enter presses the spell's own button to prepare it")
+-- Other pages offer only their tabs and Close.
+widget.children[6].props.Visibility = "Collapsed"
+widget.children[7].props.Visibility = "Visible"
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, "page/unsupported") and not entry(snapshot, "item/potion") and snapshot.back == "button/close",
     "an unadapted page says so and keeps Close")

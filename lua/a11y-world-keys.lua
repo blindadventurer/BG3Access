@@ -65,6 +65,8 @@ M.defaults={
     bind("ping","Ping review target",{"SEMICOLON"}),
     -- Free in the game and in NVDA (no Insert, CapsLock or numpad).
     bind("mark","Place or remove mark",{"B"},3),
+    -- Follow or stop following the quest selected in Quest targets (the game has no tracking).
+    bind("followQuest","Follow or unfollow quest",{"F"},3),
     bind("overlay","Cycle navigation overlay",{"O"},3),
     bind("wallMode","Cycle wall tones",{"F1"},3),
     bind("sonarMode","Cycle sonar",{"F2"},3),

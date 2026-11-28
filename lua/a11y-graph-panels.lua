@@ -1,0 +1,567 @@
+-- Keyboard panels read from their view models (Game.pak XAML extracted 2026-11-28).
+-- Each panel is a small adapter: WIDGETS (ContextName or x:Name), present(widget) when the
+-- widget can sit in the tree hidden, and inspect(widget) -> snapshot, bindings. Enter runs the
+-- command the panel's own mouse gesture runs, with the same parameter; nothing is decided
+-- for the player. None of this has been driven in the game yet.
+local M = {}
+
+function M.new(ui)
+    local read, walk, class, text = ui.read, ui.walk, ui.class, ui.text
+    local P = {}
+    local function token(value)
+        value = tostring(value or "")
+        return #value .. ":" .. value
+    end
+    local function list(object, name)
+        local collection = object and (name and read(object, name) or object)
+        local out = {}
+        if not collection or type(collection) == "string" then return out end
+        local ok, count = pcall(function() return #collection end)
+        if not ok or type(count) ~= "number" then return out end
+        if count > 2048 then error("Panel collection limit exceeded") end
+        for i = 1, count do
+            local value = collection[i]
+            if value ~= nil then out[#out + 1] = value end
+        end
+        return out
+    end
+    local function number(value)
+        value = tonumber(value)
+        if not value then return nil end
+        if value == math.floor(value) then return string.format("%d", value) end
+        return string.format("%.1f", value)
+    end
+    local function words(root, skipButtons)
+        local out = {}
+        if not root then return out end
+        walk(root, function(o)
+            if o ~= root and skipButtons and class(o):find("Button", 1, true) then return true end
+            if class(o) == "TextBlock" then
+                local s = ui.renderedText(o)
+                if s and s ~= "" and s ~= "[ForceUpdate]" and not s:match("^[%s%p]+$") then out[#out + 1] = s end
+                return true
+            end
+        end, 2048, 40)
+        return out
+    end
+    local function named(root, wanted)
+        local found = {}
+        walk(root, function(o)
+            local id = read(o, "Name")
+            if id and wanted[id] and not found[id] then found[id] = o end
+        end, 12000, 64)
+        return found
+    end
+    -- Stock SE Noesis command holders (ActionCommand), as the loot window uses them.
+    function P.execute(owner, name, parameter)
+        local holder = owner and read(owner, name)
+        local command = holder and (read(holder, "ActionCommand") or holder)
+        if not command or type(command) ~= "userdata" and type(command) ~= "table" then return false end
+        local ok, can = pcall(function() return command:CanExecute(parameter) end)
+        if ok and can == false then return false end
+        return (pcall(function() command:Execute(parameter) end))
+    end
+    local function run(owner, name, parameter)
+        return function() return P.execute(owner, name, parameter) end
+    end
+    local function itemRow(item)
+        local name = text(read(item, "Name")) or ui.translate("Item", "item")
+        local count = tonumber(read(item, "Count")) or 1
+        local label = count > 1 and ui.format("LootItemCount", "%s, quantity %s", name, count) or name
+        if read(item, "IsStolen") == true then label = label .. ", " .. ui.translate("Stolen", "stolen") end
+        local value = number(read(item, "Gold")) or number(read(item, "Value"))
+        local details = {}
+        local description = text(read(item, "Description"))
+        if description and not description:find("%[%d+%]") then details[#details + 1] = description end
+        local stats = read(item, "Stats")
+        local weight = stats and read(stats, "Weight")
+        weight = weight and number(read(weight, "Value"))
+        if weight then details[#details + 1] = ui.format("LootWeight", "Weight: %s kg", weight) end
+        return label, value, #details > 0 and table.concat(details, ". ") or nil
+    end
+    local function builder(key, title)
+        local snapshot = { key = key, title = title, entries = {}, stopTitles = {}, repeatNavigation = true }
+        local bindings, signature = {}, { token(key) }
+        local function add(row, binding)
+            if bindings[row.key] then row.key = row.key .. "/" .. (#snapshot.entries + 1) end
+            row.role = row.role or "Button"
+            row.speechRole = false
+            binding.enabled = row.enabled ~= false
+            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            signature[#signature + 1] = token(row.key) .. token(row.label) .. token(row.value) .. token(row.enabled)
+            return row
+        end
+        local function finish(extra)
+            signature[#signature + 1] = token(extra)
+            snapshot.context = table.concat(signature)
+            if not snapshot.initialKey and snapshot.entries[1] then snapshot.initialKey = snapshot.entries[1].key end
+            return snapshot, bindings
+        end
+        return snapshot, add, finish
+    end
+    -- A button the panel authored: its rendered caption, else a game handle.
+    local function control(add, object, key, stop, fallback, extra)
+        if not object or read(object, "IsVisible") == false then return end
+        local label = words(object)[1] or (fallback and text(fallback))
+        if not label then return end
+        local row = { key = key, label = label, stop = stop, activate = true, enabled = read(object, "IsEnabled") ~= false }
+        for k, v in pairs(extra or {}) do row[k] = v end
+        return add(row, { control = object, tooltipControl = object })
+    end
+
+    -- Trade.xaml (x:Name Trade, ContextName Trade), data context ls DCTrade:
+    --   Mode "Trade" | "Barter"; TradePartyGold, TraderInventoryGold, PriceModifierPercentage,
+    --   CharacterOfferGold, TraderOfferGold; TraderInventory.Slots, PartyCharacterInventories[]
+    --   (Name, Inventory.Gold, Inventory.Slots), CharacterOffer.Slots, TraderOffer.Slots.
+    --   A slot's double click: TradeItemCommand(Object) in Trade mode, MoveTradeItem(Object)
+    --   in Barter mode, UseGameObject(Object) for a bag (Object.Inventories not empty).
+    --   Buttons: TradeBarterToggleBtn (SetTradeMode), BalanceBtn (BalanceTrade), BarterBtn
+    --   (FinishBarter), TradeButton (FinishTrade), WaresButton (SellWares), TradeCloseBtn.
+    local TRADE_BUTTONS = { TradeBarterToggleBtn = true, BalanceBtn = true, BarterBtn = true,
+        TradeButton = true, WaresButton = true, TradeCloseBtn = true }
+    local TRADE_LABELS = { BalanceBtn = "hb0e3f01fg505eg43ffg87e0g088ea4853d46",
+        TradeButton = "h4d74c17cg64c1g4bbdgb6dag29a88b29bed2", BarterBtn = "hdfe9a22fg1d5ag4132g9d91g716029f5d66f",
+        WaresButton = "h592bb99bg5f52g4042ga35eg5382daa71bdb", TradeCloseBtn = "h6fefa28bg2149g4cacga071gd95b236b2d0b" }
+    -- The controller pages (Trade_c, MakeCamp_c, ...) share the ContextName; only the
+    -- keyboard page, told by its x:Name, is read here.
+    local function keyboardPage(name)
+        return function(widget) return read(widget.object, "Name") == name end
+    end
+    local trade = { WIDGETS = { Trade = true }, present = keyboardPage("Trade") }
+    function trade.inspect(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        if not model then return nil, "trade model unavailable" end
+        local barter = tostring(read(model, "Mode")) == "Barter"
+        local snapshot, add, finish = builder("Trade", ui.translate("Trade", "Trade"))
+        snapshot.stopTitles = { summary = ui.translate("TradeSummary", "Gold"), trader = ui.translate("TradeTrader", "Trader's goods"),
+            offer = ui.translate("TradeYourOffer", "Your offer"), traderOffer = ui.translate("TradeTheirOffer", "Trader's offer"),
+            actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
+        local function money(key, fmtKey, fallback, value)
+            value = number(value)
+            if value then
+                add({ key = key, label = ui.format(fmtKey, fallback, value), stop = "summary", role = "Text" },
+                    { passive = true, control = root })
+            end
+        end
+        add({ key = "mode", label = barter and ui.translate("TradeModeBarter", "Barter mode") or ui.translate("TradeModeTrade", "Trade mode"),
+            stop = "summary", role = "Text" }, { passive = true, control = root })
+        money("gold/party", "TradePartyGold", "Party gold: %s", read(model, "TradePartyGold"))
+        money("gold/trader", "TradeTraderGold", "Trader's gold: %s", read(model, "TraderInventoryGold"))
+        local modifier = number(read(model, "PriceModifierPercentage"))
+        if modifier then
+            add({ key = "prices", label = ui.format("TradePriceModifier", "Prices: %s%%", modifier), stop = "summary", role = "Text" },
+                { passive = true, control = root })
+        end
+        local function slots(collection, stop, prefix, fallbackTitle)
+            local n = 0
+            for s, slot in ipairs(list(collection, "Slots")) do
+                local item = read(slot, "Object")
+                if item then
+                    n = n + 1
+                    local label, value, description = itemRow(item)
+                    if value then label = ui.format("TradeItemPrice", "%s, %s gold", label, value) end
+                    local bag = #list(item, "Inventories") > 0
+                    local command = bag and "UseGameObject" or (barter and "MoveTradeItem" or "TradeItemCommand")
+                    local key = prefix .. "/" .. tostring(read(item, "EntityUUID") or read(slot, "Index") or s)
+                    add({ key = key, label = label, stop = stop, activate = true },
+                        { run = run(model, command, item), description = description })
+                end
+            end
+            if n == 0 then
+                add({ key = prefix .. "/empty", label = ui.translate("LootEmpty", "Empty"), stop = stop, role = "Text" },
+                    { passive = true, control = root })
+            end
+            return n
+        end
+        if barter then
+            money("gold/offer", "TradeOfferGold", "Your gold offered: %s", read(model, "CharacterOfferGold"))
+            money("gold/traderOffer", "TradeTraderOfferGold", "Trader's gold offered: %s", read(model, "TraderOfferGold"))
+            slots(read(model, "CharacterOffer"), "offer", "offer")
+            slots(read(model, "TraderOffer"), "traderOffer", "traderOffer")
+        end
+        slots(read(model, "TraderInventory"), "trader", "trader")
+        for c, character in ipairs(list(model, "PartyCharacterInventories")) do
+            local name = text(read(character, "Name")) or ui.translate("Party", "Party")
+            local stop = "party/" .. c
+            snapshot.stopTitles[stop] = name
+            local inventory = read(character, "Inventory") or character
+            slots(inventory, stop, "party/" .. c)
+        end
+        local found = named(root, TRADE_BUTTONS)
+        for _, id in ipairs({ "TradeBarterToggleBtn", "BalanceBtn", "BarterBtn", "TradeButton", "WaresButton", "TradeCloseBtn" }) do
+            local fallback = TRADE_LABELS[id]
+            if id == "TradeBarterToggleBtn" then
+                -- The toggle's caption is both modes' words; say what pressing it does.
+                local o = found[id]
+                if o and read(o, "IsVisible") ~= false then
+                    add({ key = "button/" .. id, stop = "actions", activate = true, enabled = read(o, "IsEnabled") ~= false,
+                        label = barter and ui.translate("TradeSwitchToTrade", "Switch to trade") or ui.translate("TradeSwitchToBarter", "Switch to barter") },
+                        { control = o })
+                end
+            else
+                control(add, found[id], "button/" .. id, "actions", fallback)
+            end
+        end
+        snapshot.back = found.TradeCloseBtn and "button/TradeCloseBtn" or nil
+        snapshot.initialKey = "trader/" .. "empty"
+        for _, row in ipairs(snapshot.entries) do
+            if row.stop == "trader" then snapshot.initialKey = row.key break end
+        end
+        return finish(tostring(model) .. tostring(barter))
+    end
+    P.trade = trade
+
+    -- MakeCamp.xaml (ContextName MakeCamp): the supplies a long rest uses.
+    --   SuppliesView        LSListBox, SelectionMode Multiple, ItemsSource
+    --                       PartyCampSupplies.Slots (ls:VMCampInventorySlot: Object, SelectedAmount);
+    --                       SelectionChanged -> OnItemSelectedCommand(SelectedItems)
+    --   SelectedSuppliesAmount / CurrentPlayer.RequiredPartySupplies   "12/40"
+    --   AutoSelectBtn       AutoSelectCommand ("Auto-select")
+    --   StartRestBtn        ProcessRestCommand ("Long rest" / "Partial rest")
+    --   PanelHolder         CancelCampCommand on ToggleInGameMenu (Escape)
+    -- Choosing a supply is the list's own selection, toggled on the realized item.
+    local LONG_REST, AUTO_SELECT = "h54a9edbag9cf2g4f2egb188g1431d56c3159", "h520e6ffag14aag4d3aga15dg1ed8d9a0b852"
+    local camp = { WIDGETS = { MakeCamp = true }, present = keyboardPage("MakeCamp") }
+    function camp.inspect(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        if not model then return nil, "camp model unavailable" end
+        local snapshot, add, finish = builder("MakeCamp", text(LONG_REST) or ui.translate("LongRest", "Long rest"))
+        snapshot.stopTitles = { summary = text("h3cef439fg92cdg4b5bgb3fdg5fd5db63d33a") or ui.translate("CampSupplies", "Supplies"),
+            supplies = ui.translate("CampSupplyItems", "Supplies to use"),
+            actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
+        local chosen = number(read(model, "SelectedSuppliesAmount")) or "0"
+        local player = read(model, "CurrentPlayer")
+        local needed = number(player and read(player, "RequiredPartySupplies"))
+        add({ key = "supplies", label = needed and ui.format("CampSuppliesChosen", "Supplies chosen: %s of %s", chosen, needed)
+            or ui.format("CampSuppliesChosenOnly", "Supplies chosen: %s", chosen), stop = "summary", role = "Text" },
+            { passive = true, control = root })
+        local found = named(root, { SuppliesView = true, AutoSelectBtn = true, StartRestBtn = true })
+        local realized = {}
+        if found.SuppliesView then
+            walk(found.SuppliesView, function(o)
+                if class(o):find("ListBoxItem", 1, true) then
+                    realized[tostring(read(o, "DataContext"))] = o
+                    return true
+                end
+            end, 4000, 40)
+        end
+        local n = 0
+        for s, slot in ipairs(list(read(model, "PartyCampSupplies"), "Slots")) do
+            local item = read(slot, "Object")
+            if item then
+                n = n + 1
+                local label = itemRow(item)
+                local container = realized[tostring(slot)]
+                local selected = container and read(container, "IsSelected") == true
+                local amount = number(read(slot, "SelectedAmount"))
+                if selected and amount and amount ~= "0" then
+                    label = ui.format("CampSupplyUsing", "%s, using %s", label, amount)
+                end
+                local key = "supply/" .. tostring(read(item, "EntityUUID") or s)
+                add({ key = key, label = label, stop = "supplies", activate = true, selected = selected or nil,
+                    role = "TickBox", enabled = container ~= nil },
+                    { run = function()
+                        if not container or not ui.api then return false end
+                        return ui.api().SetControlValue(container, "IsSelected", not (read(container, "IsSelected") == true))
+                    end, control = container })
+            end
+        end
+        if n == 0 then
+            add({ key = "supplies/empty", label = ui.translate("LootEmpty", "Empty"), stop = "supplies", role = "Text" },
+                { passive = true, control = root })
+        end
+        control(add, found.AutoSelectBtn, "button/AutoSelectBtn", "actions", AUTO_SELECT)
+        control(add, found.StartRestBtn, "button/StartRestBtn", "actions", LONG_REST)
+        add({ key = "cancel", label = ui.translate("CampCancel", "Cancel"), stop = "actions", activate = true },
+            { run = run(model, "CancelCampCommand") })
+        snapshot.back = "cancel"
+        snapshot.initialKey = found.AutoSelectBtn and "button/AutoSelectBtn" or "supplies"
+        return finish(tostring(model))
+    end
+    P.camp = camp
+
+    -- JournalMap.xaml (x:Name JournalMap, ContextName JournalMap): the map page of the journal.
+    --   JournalHeader       MapButton, QuestsButton, InspirationButton, DialoguesButton,
+    --                       TutorialsButton (JournalTemplates.xaml), as on the quest page
+    --   ZoneName            the region shown
+    --   Waypoints           ItemsControl over CurrentPlayer.Waypoints: RegionName, then
+    --                       RegionWaypoints over WaypointList (ls:VMWaypoint), each an LSButton
+    --                       WaypointEntryButton whose Command is GotoWaypoint(waypoint):
+    --                       fast travel, as clicking the waypoint in the sidebar does
+    --   TravelError         why travel is refused now (WaypointErrorMessage)
+    --   CloseButton         CustomEvent CloseAll
+    -- The map picture itself (LSWorldMap) is not read; the scanner and the place list cover it.
+    local JOURNAL_TABS = {
+        { "MapButton", "h7b064d66g5d48g4f9dg93c7g020e32c40def" }, { "QuestsButton", "h70f42b48g6d94g4fadga21egd28627f404d6" },
+        { "InspirationButton", "hccf10b5eg7400g48beg8523gb20b5431dd4d" }, { "DialoguesButton", "hc610c4aeg0285g4e2agbc31g4bb458c1c7b3" },
+        { "TutorialsButton", "h20907681g950fg42f3g844fg251c11592d4d" } }
+    local map = { WIDGETS = { JournalMap = true }, present = keyboardPage("JournalMap") }
+    function map.inspect(widget)
+        local root = widget.object
+        local snapshot, add, finish = builder("JournalMap", text("h7b064d66g5d48g4f9dg93c7g020e32c40def") or ui.translate("Map", "Map"))
+        snapshot.stopTitles = { tabs = ui.translate("Sections", "Sections"), zone = ui.translate("MapZone", "Region"),
+            actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
+        local wanted = { ZoneName = true, Waypoints = true, CloseButton = true }
+        for _, tab in ipairs(JOURNAL_TABS) do wanted[tab[1]] = true end
+        local found = named(root, wanted)
+        for _, tab in ipairs(JOURNAL_TABS) do
+            local o = found[tab[1]]
+            if o then
+                local current = tab[1] == "MapButton"
+                add({ key = "tab/" .. tab[1], label = text(tab[2]) or words(o)[1] or tab[1], stop = "tabs",
+                    selected = current or nil, activate = not current, enabled = read(o, "IsEnabled") ~= false },
+                    { control = o })
+            end
+        end
+        local zone = found.ZoneName and words(found.ZoneName)[1]
+        if zone then add({ key = "zone", label = zone, stop = "zone", role = "Text" }, { passive = true, control = found.ZoneName }) end
+        local count, region, regions = 0, "waypoints", 0
+        if found.Waypoints then
+            walk(found.Waypoints, function(o)
+                local id, kind = read(o, "Name"), class(o)
+                if id == "WaypointEntryButton" and kind:find("Button", 1, true) then
+                    local dc = read(o, "DataContext")
+                    local label = words(o)[1] or (dc and text(read(dc, "Name")))
+                    if label then
+                        count = count + 1
+                        local enabled = read(o, "IsEnabled") ~= false
+                        add({ key = "waypoint/" .. tostring(dc and (read(dc, "Id") or read(dc, "WaypointID")) or label), label = label,
+                            stop = region, activate = true, enabled = enabled }, { control = o })
+                        if not snapshot.initialKey and enabled then snapshot.initialKey = snapshot.entries[#snapshot.entries].key end
+                    end
+                    return true
+                end
+                if kind == "TextBlock" then
+                    local heading = ui.renderedText(o)
+                    if heading and heading ~= "" then
+                        regions = regions + 1
+                        region = "region/" .. regions
+                        snapshot.stopTitles[region] = heading
+                    end
+                    return true
+                end
+            end, 12000, 64)
+        end
+        if count == 0 then
+            add({ key = "waypoints/none", label = ui.translate("MapNoWaypoints", "No waypoints discovered"), stop = "zone", role = "Text" },
+                { passive = true, control = root })
+        end
+        -- Why the party cannot travel now (in combat, someone too far away, ...).
+        local model = read(root, "DataContext")
+        local player = model and read(model, "CurrentPlayer")
+        local travelError = player and read(player, "TravelError")
+        if travelError ~= nil and tostring(travelError) ~= "None" then
+            add({ key = "travelError", label = ui.translate("MapTravelBlocked", "Fast travel is not possible now"),
+                value = tostring(travelError), stop = "zone", role = "Text" }, { passive = true, control = root })
+        end
+        if control(add, found.CloseButton, "button/CloseButton", "actions", "h6fefa28bg2149g4cacga071gd95b236b2d0b") then
+            snapshot.back = "button/CloseButton"
+        end
+        return finish(tostring(model))
+    end
+    P.map = map
+
+    -- RewardPanel.xaml (x:Name RewardPanel): a quest's reward.
+    --   QuestName, QuestDescription; MandatoryItems.Slots (what is given anyway);
+    --   OptionalItems (choose one: a Border per item whose click runs
+    --   ToggleOptionalItemCommand(Object)); ReceiverCharacter.Name;
+    --   CloseButton runs GetRewardsAndClose.ActionCommand (take and close).
+    local reward = { WIDGETS = { RewardPanel = true }, present = keyboardPage("RewardPanel"), rank = 6 }
+    function reward.inspect(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        if not model then return nil, "reward model unavailable" end
+        local snapshot, add, finish = builder("RewardPanel", text(read(model, "QuestName")) or ui.translate("Reward", "Reward"))
+        snapshot.stopTitles = { quest = ui.translate("RewardQuest", "Quest"), given = ui.translate("RewardGiven", "You receive"),
+            choose = ui.translate("RewardChoose", "Choose one"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
+        local description = text(read(model, "QuestDescription"))
+        if description then add({ key = "quest", label = description, stop = "quest", role = "Text" }, { passive = true, control = root }) end
+        local receiver = read(model, "ReceiverCharacter")
+        receiver = receiver and text(read(receiver, "Name"))
+        if receiver then
+            add({ key = "receiver", label = ui.format("RewardReceiver", "For %s", receiver), stop = "quest", role = "Text" },
+                { passive = true, control = root })
+        end
+        for s, slot in ipairs(list(read(model, "MandatoryItems"), "Slots")) do
+            local item = read(slot, "Object")
+            if item then
+                local label, _, details = itemRow(item)
+                add({ key = "given/" .. tostring(read(item, "EntityUUID") or s), label = label, stop = "given", role = "Text" },
+                    { passive = true, control = root, description = details })
+            end
+        end
+        local chosen
+        for s, option in ipairs(list(model, "OptionalItems")) do
+            local item = read(option, "Object") or option
+            local label, _, details = itemRow(item)
+            local selected = read(option, "IsSelected") == true or read(option, "Selected") == true
+            local key = "choose/" .. tostring(read(item, "EntityUUID") or s)
+            add({ key = key, label = label, stop = "choose", activate = true, selected = selected or nil, role = "TickBox" },
+                { run = run(model, "ToggleOptionalItemCommand", read(option, "Object") or option), description = details })
+            if selected then chosen = key end
+            snapshot.initialKey = snapshot.initialKey or key
+        end
+        local found = named(root, { CloseButton = true })
+        local accept = found.CloseButton and words(found.CloseButton)[1] or ui.translate("RewardAccept", "Take the reward")
+        add({ key = "accept", label = accept, stop = "actions", activate = true }, { run = run(model, "GetRewardsAndClose") })
+        snapshot.initialKey = chosen or snapshot.initialKey or "accept"
+        return finish(tostring(model))
+    end
+    P.reward = reward
+
+    -- Smaller panels read generically, in the order the tree lays them out: their text, their
+    -- buttons (the button's own Command), list rows (selected the way a click selects them)
+    -- and sliders (moved by their own step). Authored names from each page (Game.pak 2026-11-28):
+    --   SplitItem.xaml        Slider TargetCount of ItemCount, ConfirmSplitButton (ApplySplit)
+    --   LearnSpells.xaml      ScrollList (multi-select LearnableScrolls: Name, SpellLevel,
+    --                         LearnCost), TranscribeButton (TranscribeScrollsCommand), CloseButton
+    --   Pickpocket.xaml       inventoryListBox (Container.Inventory.Slots), DifficultyCheck,
+    --                         StealBtn (TakeItemCommand of the selected item), CloseTextBtn
+    --   Examine.xaml          the examined character or item's sheet, CloseExamine
+    --   Combine.xaml          the crafting slots and StartActionCommand
+    --   TadpolePowersTree.xaml  the illithid powers and their buttons
+    --   CharacterFullRespec.xaml  gameplayTabs and finishFullRespec (FinishRespec)
+    local GENERIC = {
+        { name = "SplitItem", title = { "SplitStack", "Split stack" }, rank = 7 },
+        { name = "LearnSpells", context = "LearnSpellsContext", title = { "LearnSpells", "Learn spells from scrolls" }, rank = 5 },
+        { name = "Pickpocket", title = { "Pickpocket", "Pickpocket" }, rank = 5 },
+        { name = "Examine", title = { "Examine", "Examine" }, rank = 5 },
+        { name = "Combine", title = { "Combine", "Combine items" }, rank = 5 },
+        { name = "TadpolePowersTree", title = { "TadpolePowers", "Illithid powers" }, rank = 5 },
+        { name = "CharacterFullRespec", title = { "FullRespec", "Full respec" }, rank = 5 },
+        -- The in-game mod manager (Mods/ModBrowser/GUI/Pages). Home holds the page tabs; the
+        -- page shown beside it lends them, so both are reachable from either page.
+        { name = "ModBrowserInstalled", title = { "ModsInstalled", "Installed mods" }, rank = 6, extra = { "ModBrowserHome" } },
+        { name = "ModBrowser", context = "ModBrowserDownload", title = { "ModsBrowse", "Browse mods" }, rank = 6, extra = { "ModBrowserHome" } },
+        { name = "ModBrowserHome", title = { "ModManager", "Mod manager" }, rank = 5 },
+        { name = "ModBrowserSplashScreen", context = "ModBrowserHome", title = { "ModManager", "Mod manager" }, rank = 7 },
+        { name = "ModVerification", title = { "ModVerification", "Mods needed by this save" }, rank = 7 },
+        { name = "ModioSignIn", title = { "ModioSignIn", "Sign in to mod.io" }, rank = 7 },
+        { name = "AccountManagement", title = { "AccountManagement", "Accounts" }, rank = 7 },
+    }
+    local function genericPanel(spec)
+        local panel = { WIDGETS = { [spec.context or spec.name] = true }, present = keyboardPage(spec.name), rank = spec.rank }
+        -- Sibling widgets whose controls this page lends (by x:Name), read before the page.
+        local function siblings()
+            local out = {}
+            if not spec.extra or not ui.api then return out end
+            local want = {}
+            for _, name in ipairs(spec.extra) do want[name] = true end
+            local top = ui.api().GetRoot()
+            if top then
+                walk(top, function(o)
+                    if class(o):match("UIWidget$") then
+                        if want[read(o, "Name")] then out[#out + 1] = o end
+                        return true
+                    end
+                end, 512, 16)
+            end
+            return out
+        end
+        function panel.inspect(widget)
+            local root = widget.object
+            local snapshot, add, finish = builder(spec.name, ui.translate(spec.title[1], spec.title[2]))
+            snapshot.stopTitles = { content = ui.translate("Description", "Description"),
+                rows = ui.translate("Choices", "Choices"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
+            local lastText, closeKey, n = nil, nil, 0
+            local function visit(o)
+                if n >= 400 then return true end
+                local id, kind = read(o, "Name"), class(o)
+                if kind:find("ListBoxItem", 1, true) then
+                    local parts = words(o, true)
+                    -- A row that carries its own button (the installed mods' enable switch) is
+                    -- that button, named by the row; otherwise the row is selected as a click
+                    -- selects it.
+                    local inner = {}
+                    walk(o, function(c)
+                        if c ~= o and class(c):find("Button", 1, true) then inner[#inner + 1] = c; return true end
+                    end, 800, 32)
+                    if #parts > 0 and #inner > 0 then
+                        for i, b in ipairs(inner) do
+                            n = n + 1
+                            local own = words(b)[1]
+                            local row = { key = "row/" .. n, label = i == 1 and table.concat(parts, ", ") or (own or tostring(i)),
+                                stop = "rows", activate = true, enabled = read(b, "IsEnabled") ~= false }
+                            if i == 1 and own then row.label = row.label .. ", " .. own end
+                            if class(b):find("Toggle", 1, true) then row.value = read(b, "IsChecked") == true; row.role = "TickBox" end
+                            add(row, { control = b, tooltipControl = o })
+                        end
+                    elseif #parts > 0 then
+                        n = n + 1
+                        local selected = read(o, "IsSelected") == true
+                        add({ key = "row/" .. n, label = table.concat(parts, ", "), stop = "rows", activate = true,
+                            selected = selected or nil, role = "TickBox", enabled = read(o, "IsEnabled") ~= false },
+                            { control = o, tooltipControl = o, run = function()
+                                if not ui.api then return false end
+                                return ui.api().SetControlValue(o, "IsSelected", not (read(o, "IsSelected") == true))
+                            end })
+                    end
+                    return true
+                end
+                if kind:find("Button", 1, true) then
+                    local label = words(o)[1]
+                    local tip = read(o, "ToolTip")
+                    if not label and type(tip) == "string" then label = text(tip) end
+                    if not label and (id == "CloseButton" or id == "CloseBtn" or id == "CloseTextBtn" or id == "CloseExamine") then
+                        label = text("h6fefa28bg2149g4cacga071gd95b236b2d0b")
+                    end
+                    if label then
+                        n = n + 1
+                        local key = "button/" .. (id ~= "" and id or n)
+                        local row = { key = key, label = label, stop = "actions", activate = true,
+                            enabled = read(o, "IsEnabled") ~= false }
+                        if kind:find("Toggle", 1, true) then row.value = read(o, "IsChecked") == true; row.role = "TickBox" end
+                        row = add(row, { control = o, tooltipControl = o })
+                        if id and id:find("Close", 1, true) then closeKey = row.key end
+                    end
+                    return true
+                end
+                if kind:match("Slider$") then
+                    n = n + 1
+                    add({ key = "slider/" .. (id ~= "" and id or n), label = ui.translate("Amount", "Amount"),
+                        value = number(read(o, "Value")), stop = "rows", adjust = true, role = "Slider" },
+                        { control = o, slider = true })
+                    return true
+                end
+                if kind == "TextBlock" then
+                    local line = ui.renderedText(o)
+                    if line and line ~= "" and line ~= lastText and not line:match("^[%s%p]+$") and line ~= "[ForceUpdate]" then
+                        n = n + 1
+                        lastText = line
+                        add({ key = "text/" .. n, label = line, stop = "content", role = "Text" }, { passive = true, control = o })
+                    end
+                    return true
+                end
+            end
+            for _, other in ipairs(siblings()) do walk(other, visit, 4000, 64) end
+            walk(root, visit, 20000, 96)
+            if #snapshot.entries == 0 then return nil, spec.name .. " opening" end
+            snapshot.back = closeKey
+            for _, row in ipairs(snapshot.entries) do
+                if row.stop == "rows" then snapshot.initialKey = row.key break end
+            end
+            return finish(tostring(root))
+        end
+        return panel
+    end
+    for _, spec in ipairs(GENERIC) do P[spec.name] = genericPanel(spec) end
+
+    P.ALL = { trade, camp, map, reward }
+    for _, spec in ipairs(GENERIC) do P.ALL[#P.ALL + 1] = P[spec.name] end
+    -- Several pages can share a ContextName (ModBrowserHome); with the widget at hand the one
+    -- whose page it is wins.
+    function P.find(name, widget)
+        local first
+        for _, panel in ipairs(P.ALL) do
+            if panel.WIDGETS[name] then
+                if not widget or not panel.present or panel.present(widget) then return panel end
+                first = first or panel
+            end
+        end
+        return first
+    end
+    return P
+end
+return M

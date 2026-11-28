@@ -75,6 +75,55 @@ Why an action cannot be used comes from the game (the preview's reason, the curs
 First Backspace plans: "Reachable, costs 6 of 9 m, 3 left." Second Backspace on the same spot
 walks (to be replaced by plain left/right clicks, see the world-click rework). No time limit between presses.
 
+Beyond this turn's movement (2026-11-28, the player's request), the move goes as far as the
+movement allows along the game's own route:
+
+- Planning says "Too far, 40 m. This turn 8.7 m of the way, 31.3 m still to go". The second
+  press walks to that point and says "Moving 8.7 m toward Transponder, 31.3 m still to go".
+- The cut point is the route's own nodes, measured from the character to the movement left
+  minus 0.3 m. The game then gives its own route to within 1.5 m of that point; its end is
+  where the party stops, and its length must fit in the movement left. When it does not, the
+  cut steps back 0.5 m at a time. The first version snapped the cut onto ground with the
+  cursor's surface check and never moved. A point on a 41 m straight leg floated 1.45 m above
+  the ground under it, the check refused it, and the player heard only "too far". Live after
+  the fix: the cut at 8.7 m cost 9.1 m by the game's route, so the next one back, 8.6 m, is
+  used with 9 m left.
+- Difficult terrain costs double in the game while the route's length is geometric, so a cut
+  across it may still be refused. Not yet seen.
+- Orders in a fight go through the story's own Osiris commands on the server
+  (a11y-world-server). In the Avernus fight (live 2026-11-28) both ways the mod had were
+  refused: the controller order (`Ext.Navigation.ActAt`) answered "no executable action for
+  target", and the injected left click did nothing, on the ground or on an enemy, even with
+  the game's preview saying it could.
+  - Moves: `Osi.CharacterMoveToPosition(char, x, y, z, "Run", event)`. Lae'zel 1.5 m, movement
+    9 -> 7.5, then 2 m through the mod. The command places rather than walks a point it cannot
+    reach, so the client sends only the end of a route the game found. The server checks the
+    character is the sender's, that it is its turn, and that the point is within the movement
+    left (`M.combatMove`).
+  - Actions on a creature: `Osi.UseSpell(char, spell, target)`. With the main-hand attack and
+    the boar 9.5 m away, Lae'zel ran 5.4 m (all her movement), stopped 6 m short and kept her
+    action. So the game itself runs into range within the movement, strikes when it gets
+    there, and keeps its rules. I with nothing readied casts the attack the game readies
+    under the hover, or Target_MainHandAttack. A readied action is cast by its PrototypeID
+    (base level; upcasting not yet). The server checks owner, turn, a spell in the caster's
+    own spell book, and a living combatant target (`M.combatUse`). Not yet heard striking in
+    play.
+- That refusal had a second cause. ClientControl was on two party members, Shadowheart and
+  "Us" (the intellect devourer), and `Nav.me()` took the first, Us, whose turn it was not and
+  whose input controller was inactive. Routes and cuts were then measured from Us while the
+  game acted for Shadowheart, and the point clicks came back "cannot execute"
+  (A11y/combat-trace.txt). `Nav.me()` now takes the character whose input controller is
+  active, and keeps the last such one through an enemy's turn.
+- The goal is kept across turns: each of our turns starts with "to Transponder: 31 m, about 4
+  turns". It is dropped on arrival, at the end of the fight, or when a move in reach is
+  planned somewhere else.
+- I on an enemy with nothing readied: within reach the game walks and strikes, as before.
+  When the game refuses and the enemy is beyond this turn's movement, the character runs
+  toward it as far as the movement goes ("Moving 8.7 m toward Imp 3, 6.3 m still to go"), and
+  the enemy becomes the kept goal.
+- The game's own handling of an out-of-range move order was not tried first; the move goes
+  through the same controller order as a normal walk.
+
 ## Keys that answer
 
 - R: status. Name, health, action, bonus action, reaction, movement.

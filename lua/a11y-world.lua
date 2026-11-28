@@ -7,7 +7,9 @@ local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     primary="continuous",units="metres",hideLooted=true,questHelp="hints",
     rememberSeen=true,marks=true,bindings={}}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
--- a11y-world-host. "hints" is where the old "Story item hints" (on) stood.
+-- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
+-- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
+-- "помощь" and "проводник", the player's name for it, 2026-11-28).
 local QUEST_HELP={"off","hints","guide","lead"}
 local categories={
     {id="all",label="Everything",subs={"all"}},
@@ -37,13 +39,15 @@ end
 -- "exits" are the ways out of the cursor's room (doors, ladders, gaps), as V in WrathAccess.
 local function itemMatches(item,cat)
     if cat=="exits" then return item.roomExit==true end
+    -- A quest is one row in Quest targets and nowhere else (its targets live inside it).
+    if item.questRow or cat=="quests" then return cat=="quests" and item.questRow==true end
     return matches(item.kind,cat) or cat=="markers" and item.poi==true
 end
 -- combat (optional, a11y-combat.lua): sees each announced creature (aiming) and gets the
 -- first refusal of every action (combat keys; I, Enter and Backspace while aiming).
 function M.new(host,keys,audio,combat)
     local n={enabled=true,items={},view={},selected=nil,category=1,subcategory=1,held={},
-        facing=0,overlay="continuous",lastScan=-math.huge,lastTime=nil,stepAt=0,serial=0,menu=nil}
+        facing=0,overlay="continuous",lastScan=-math.huge,lastTime=nil,stepAt=0,serial=0,menu=nil,questTarget={}}
     n.config={}
     local saved=host.loadConfig() or {}
     for key,value in pairs(defaults) do n.config[key]=value end
@@ -103,6 +107,16 @@ function M.new(host,keys,audio,combat)
             local inSub=sub=="all" or item.kind==sub or sub=="markers" and item.poi==true
             if itemMatches(item,cat.id) and inSub then n.view[#n.view+1]=item end
         end
+        -- Followed quests first, then the journal's own order (main story, then its section's
+        -- priority), then nearest. Other story items come last.
+        if cat.id=="quests" then
+            table.sort(n.view,function(a,b)
+                if (a.followed==true)~=(b.followed==true) then return a.followed==true end
+                if (a.main==true)~=(b.main==true) then return a.main==true end
+                if (a.rank or 0)~=(b.rank or 0) then return (a.rank or 0)>(b.rank or 0) end
+                return a.distance<b.distance
+            end)
+        end
     end
     local function refresh(now,force)
         if not force and now-n.lastScan<0.4 then return end
@@ -127,8 +141,53 @@ function M.new(host,keys,audio,combat)
     -- prefix (a category name) is said in the same utterance, so the first object does not
     -- interrupt it.
     local function lead(prefix,text) return prefix and (prefix..", "..text) or text end
+    -- The target a quest row stands for: the one picked with Shift+Page Up/Down, else its first.
+    local function activeTarget(item)
+        if not item or not item.questRow then return item end
+        local list=item.targets or {}
+        if #list==0 then return nil end
+        local want=n.questTarget[item.id]
+        for i,t in ipairs(list) do if t.id==want then return t,i end end
+        return list[1],1
+    end
+    local function routeText(t)
+        if not n.actor then return "" end
+        local route=host.path(n.actor.position,t.position,n.actor.entity,nil,t.near)
+        if route and route.reached then
+            local text=", "..F("RouteLength","route %s",length(route.cost))
+            if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end
+            return text
+        end
+        return ", "..T("NoRoute","no route")
+    end
+    -- One target of a quest: its name, what the story wants done with it, what holds it, the
+    -- game's route and where it is.
+    local function targetText(t)
+        local text=t.name
+        if t.storyTarget then text=text..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item") end
+        if t.act then text=text..", "..T("QuestAct"..t.act, t.act) end
+        if t.holder then
+            text=text..", "..(t.body and F("StoryItemOnBody", "on the body: %s", t.holder)
+                or F("StoryItemInContainer", "in: %s", t.holder))
+        end
+        return text..routeText(t)..", "..spatial(t.position)
+    end
+    local function describeQuest(item,index,count,prefix)
+        local text=item.name
+        if item.followed then text=T("QuestFollowedMark", "followed")..", "..text end
+        if item.objective then text=text..", "..item.objective end
+        local t,i=activeTarget(item)
+        if t then
+            text=text..". "..targetText(t)
+            if #item.targets>1 then text=text..", "..F("TargetOf", "target %s of %s", i, #item.targets) end
+        else text=text..", "..T("NoQuestTarget", "no target on this level") end
+        if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
+        speak(lead(prefix,text))
+        if t then n.audio.review(t,n) end
+    end
     local function describe(item,index,count,prefix)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
+        if item.questRow then return describeQuest(item,index,count,prefix) end
         local text=item.name..", "..E(item.kind)
         -- Seen before and out of sight now: its place is where it was last seen.
         if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
@@ -138,31 +197,12 @@ function M.new(host,keys,audio,combat)
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
         if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
         if item.leads then text=text..", "..item.leads end
-        -- A story item the helper found: the game's own "story item" and what holds it.
-        if item.storyTarget then
-            text=item.name..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
-            if item.holder then
-                text=text..", "..(item.body and F("StoryItemOnBody", "on the body: %s", item.holder)
-                    or F("StoryItemInContainer", "in: %s", item.holder))
-            end
-        end
-        if item.quest then text=text..", "..item.quest end
-        -- Found through the journal's own tables where the map draws no marker.
-        if item.objective then text=text..", "..item.objective end
-        -- A quest target is usually far away and up ladders: say the game's own route.
-        if item.questMarker and n.actor then
-            local route=host.path(n.actor.position,item.position,n.actor.entity,nil,item.near)
-            if route and route.reached then
-                text=text..", "..F("RouteLength","route %s",length(route.cost))
-                if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end
-            else text=text..", "..T("NoRoute","no route") end
-        end
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
         elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched")
         elseif item.contents=="none" then text=text..", "..T("NothingToSearch", "nothing to search") end
         -- The game's story-item flag: a hint beyond what the screen shows for a body or
         -- container (its contents are hidden until searched), so the player can turn it off.
-        if n.config.questHelp~="off" and not item.storyTarget then
+        if n.config.questHelp~="off" then
             local story=T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
             if item.story then text=text..", "..story
             elseif item.storyInside then text=text..", "..F("HoldsStoryItem", "inside: %s", story) end
@@ -253,12 +293,21 @@ function M.new(host,keys,audio,combat)
         if not route or not route.reached then speak(T("NoPathToCursor", "No path to cursor")); return end
         if fresh or near then ground=route.destination end
         if not ground then speak(T("NoPathToCursor", "No path to cursor")); return end
-        local ok,reason=host.act(n.actor,ground,nil,true)
+        -- In a fight the server walks the move (host.combatMove): the controller order and the
+        -- click were refused there. The ground is the end of the game's own route.
+        local ok,reason
+        if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground)
+        else ok,reason=host.act(n.actor,ground,nil,true) end
         speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable")))
         release()
     end
     local function interact(item)
         if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
+        -- A quest row is acted on through the target it stands for: going there.
+        if item.questRow then
+            item=activeTarget(item)
+            if not item then speak(T("NoQuestTarget", "no target on this level")); return end
+        end
         -- There is nothing to use at an opening or a room exit; acting on it means going there.
         if item.marker then return walk(item) end
         -- Resolve the entity, visibility and position again immediately before acting.
@@ -348,8 +397,31 @@ function M.new(host,keys,audio,combat)
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
         if combat then
             local actor=n.actor
-            local handled=combat.action(id,{item=selected(),cursor=copy(n.cursor),
-                route=function() return host.path(actor.position,n.cursor,actor.entity) end})
+            local target=activeTarget(selected())
+            local handled=combat.action(id,{item=selected(),cursor=copy(n.cursor),from=copy(actor.position),
+                -- What the cursor stands on, for the partial-move announcement.
+                name=(cursorItem() or {}).name or (selected() or {}).questRow and target and target.name or nil,
+                route=function() return host.path(actor.position,n.cursor,actor.entity) end,
+                -- From wherever the character stands when asked (a goal kept across turns).
+                routeTo=function(point,entity)
+                    local a=n.actor; if not a then return nil end
+                    return host.path(a.position,point,a.entity,entity)
+                end,
+                -- Where the party can stand at a point of a route, and what it costs to get
+                -- there: the end of the game's own route to within 1.5 m of it. A point cut out
+                -- of a long straight leg floats (live 2026-11-28: 1.45 m above the ground under
+                -- it on a 41 m leg), so the ground is the game's to choose.
+                ground=function(point)
+                    local a=n.actor; if not a then return nil end
+                    local r=host.path(a.position,point,a.entity,nil,1.5)
+                    if r and r.reached and r.destination then return copy(r.destination),r.cost end
+                end,
+                walkTo=function(point)
+                    local a=n.actor; if not a then return false end
+                    local ok
+                    if a.combat and host.combatMove then ok=host.combatMove(a,point) else ok=host.act(a,point,nil,true) end
+                    release(); return ok
+                end})
             if handled then
                 -- A game command can replace what the input context is about.
                 if id=="interactReview" or id=="interactCursor" or id=="move" then release() end
@@ -361,6 +433,24 @@ function M.new(host,keys,audio,combat)
             n.selected=nil
             switch("category",#categories,id=="categoryNext" and 1 or -1)
             browse(1,nil,T("WorldCategory" .. categories[n.category].id, categories[n.category].label),true)
+        elseif (id=="subcategoryNext" or id=="subcategoryPrevious") and categories[n.category].id=="quests" then
+            -- Inside Quest targets these step through the selected quest's own targets.
+            local item=selected()
+            if not item or not item.questRow then speak(T("NothingSelected", "Nothing selected")); return end
+            local list=item.targets or {}
+            if #list==0 then speak(T("NoQuestTarget", "no target on this level")); return end
+            local _,i=activeTarget(item)
+            i=(i-1+(id=="subcategoryNext" and 1 or -1))%#list+1
+            n.questTarget[item.id]=list[i].id
+            speak(targetText(list[i])..", "..F("TargetOf", "target %s of %s", i, #list)); n.audio.review(list[i],n)
+        elseif id=="followQuest" then
+            local item=selected()
+            if not item or not item.questRow or not item.questId or not host.setFollowed then
+                speak(T("SelectQuestToFollow", "Select a quest in Quest targets")); return
+            end
+            local on=host.setFollowed(item.questId,not item.followed)
+            item.followed=on or nil; n.lastScan=-math.huge
+            speak(on and F("QuestFollowed", "Following: %s", item.name) or F("QuestUnfollowed", "No longer following: %s", item.name))
         elseif id=="subcategoryNext" or id=="subcategoryPrevious" then
             local subs=categories[n.category].subs
             n.selected=nil
@@ -372,13 +462,30 @@ function M.new(host,keys,audio,combat)
             speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position)..(room and ", "..host.roomDescription(room) or ""))
         elseif id=="partyPosition" then speak(n.actor.name..", "..spatial(n.actor.position))
         elseif id=="reviewToCursor" then
-            local item=selected()
+            local item=activeTarget(selected())
             if item then
                 -- An object's transform can sit inside a wall or above the floor (a door's
                 -- centre); browsing from there was refused at the first step. Stand the cursor
                 -- on the walkable ground at the object when there is some.
-                n.cursor=groundNear(item.position) or copy(item.position); n.audio.lastHeight=nil
-                speak(F("CursorOnTarget", "Cursor on %s", item.name))
+                --
+                -- A quest target, or an object with no ground at it, takes the end of the game's
+                -- own route instead: the nearest point the party can actually be brought to
+                -- (2026-11-28: on the captive's pod, 2.3 m above its floor, Backspace said "no
+                -- path"). The scanner then searches around where the party will stand.
+                local spot=not item.questMarker and groundNear(item.position)
+                local gap
+                if not spot and n.actor then
+                    local route=host.path(n.actor.position,item.position,n.actor.entity,item.entity,item.near or 3)
+                    if route and route.reached and route.destination then
+                        spot=copy(route.destination); gap=distance(spot,item.position)
+                    end
+                end
+                n.cursor=spot or groundNear(item.position) or copy(item.position); n.audio.lastHeight=nil
+                n.lastScan=-math.huge
+                local text=F("CursorOnTarget", "Cursor on %s", item.name)
+                if gap and gap>1 then text=text..", "..F("NearestReachable", "nearest reachable point, %s from it", length(gap))
+                elseif not spot and item.questMarker then text=text..", "..T("NoRoute", "no route") end
+                speak(text)
             else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
@@ -429,7 +536,7 @@ function M.new(host,keys,audio,combat)
                 local mark=host.addMark(spot,label); n.lastScan=-math.huge
                 speak(F("MarkPlaced", "Mark placed: %s", mark.name)..", "..spatial(spot,n.actor.position))
             end
-        elseif id=="ping" then local item=selected(); if item then n.audio.review(item,n) else speak(T("NothingSelected", "Nothing selected")) end
+        elseif id=="ping" then local item=activeTarget(selected()); if item then n.audio.review(item,n) else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="overlay" then
             n.overlay=n.overlay=="continuous" and "steps" or n.overlay=="steps" and "off" or "continuous"
             n.audio.stop(); speak(T("NavigationOverlay", "Navigation overlay")..", "..E(n.overlay))

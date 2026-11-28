@@ -262,6 +262,8 @@
   <content contentuid="BG3AccessLevelDSlot" version="1">level [1] slot</content>
   <content contentuid="BG3AccessLevelDSpell" version="1">level [1] spell</content>
   <content contentuid="BG3AccessLevelUp" version="1">Level up</content>
+  <content contentuid="BG3AccessLevelUpNextClass" version="1">Next class</content>
+  <content contentuid="BG3AccessLevelUpPreviousClass" version="1">Previous class</content>
   <content contentuid="BG3AccessLine" version="1">line</content>
   <content contentuid="BG3AccessList" version="1">list</content>
   <content contentuid="BG3AccessLocationUnknown" version="1">Location unknown</content>
@@ -791,6 +793,11 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">[1] movement</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">Reachable, costs [1]</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">Too far, [1], [2] left</content>
+  <content contentuid="BG3AccessCombatMovePartialPlan" version="1">Too far, [1]. This turn [2] of the way, [3] still to go</content>
+  <content contentuid="BG3AccessCombatMovingToward" version="1">Moving [1] toward [2], [3] still to go</content>
+  <content contentuid="BG3AccessCombatGoal" version="1">the goal</content>
+  <content contentuid="BG3AccessCombatGoalLeft" version="1">to [1]: [2]</content>
+  <content contentuid="BG3AccessCombatGoalTurns" version="1">about [1] turns</content>
   <content contentuid="BG3AccessCombatNearest" version="1">nearest [1], [2]</content>
   <content contentuid="BG3AccessCombatNeeds" version="1">needs [1]</content>
   <content contentuid="BG3AccessCombatNoCharacter" version="1">No character</content>
@@ -858,10 +865,25 @@
   <content contentuid="BG3AccessHoldsStoryItem" version="1">inside: [1]</content>
   <content contentuid="BG3AccessWorldSettingquestHelp" version="1">Quest helper</content>
   <content contentuid="BG3AccessWorldhints" version="1">hints</content>
-  <content contentuid="BG3AccessWorldguide" version="1">guide</content>
-  <content contentuid="BG3AccessWorldlead" version="1">lead</content>
+  <content contentuid="BG3AccessWorldguide" version="1">help</content>
+  <content contentuid="BG3AccessWorldlead" version="1">guide</content>
   <content contentuid="BG3AccessStoryItemOnBody" version="1">on the body: [1]</content>
   <content contentuid="BG3AccessStoryItemInContainer" version="1">in: [1]</content>
+  <content contentuid="BG3AccessOtherStoryItems" version="1">Other story items</content>
+  <content contentuid="BG3AccessNearestReachable" version="1">nearest reachable point, [1] from it</content>
+  <content contentuid="BG3AccessQuestActtake" version="1">take</content>
+  <content contentuid="BG3AccessQuestActopen" version="1">open</content>
+  <content contentuid="BG3AccessQuestActread" version="1">read</content>
+  <content contentuid="BG3AccessQuestActuse" version="1">use</content>
+  <content contentuid="BG3AccessQuestActgo" version="1">go there</content>
+  <content contentuid="BG3AccessQuestActdefeat" version="1">defeat</content>
+  <content contentuid="BG3AccessTargetOf" version="1">target [1] of [2]</content>
+  <content contentuid="BG3AccessNoQuestTarget" version="1">no target on this level</content>
+  <content contentuid="BG3AccessQuestFollowedMark" version="1">followed</content>
+  <content contentuid="BG3AccessQuestFollowed" version="1">Following: [1]</content>
+  <content contentuid="BG3AccessQuestUnfollowed" version="1">No longer following: [1]</content>
+  <content contentuid="BG3AccessSelectQuestToFollow" version="1">Select a quest in Quest targets</content>
+  <content contentuid="BG3AccessWorldBindingfollowQuest" version="1">Follow or unfollow quest</content>
   <content contentuid="BG3AccessWorldCategorymarks" version="1">Marks</content>
   <content contentuid="BG3AccessWorldmarks" version="1">mark</content>
   <content contentuid="BG3AccessSeenEarlier" version="1">seen earlier</content>
@@ -873,4 +895,56 @@
   <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Remember seen objects</content>
   <content contentuid="BG3AccessWorldSettingmarks" version="1">Own marks</content>
   <content contentuid="BG3AccessWorldBindingmark" version="1">Place or remove mark</content>
+  <content contentuid="BG3AccessReactionOption" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessTradeSummary" version="1">Gold</content>
+  <content contentuid="BG3AccessTradeTrader" version="1">Trader's goods</content>
+  <content contentuid="BG3AccessTradeYourOffer" version="1">Your offer</content>
+  <content contentuid="BG3AccessTradeTheirOffer" version="1">Trader's offer</content>
+  <content contentuid="BG3AccessTradeModeBarter" version="1">Barter mode</content>
+  <content contentuid="BG3AccessTradeModeTrade" version="1">Trade mode</content>
+  <content contentuid="BG3AccessTradePartyGold" version="1">Party gold: [1]</content>
+  <content contentuid="BG3AccessTradeTraderGold" version="1">Trader's gold: [1]</content>
+  <content contentuid="BG3AccessTradePriceModifier" version="1">Prices: [1]%</content>
+  <content contentuid="BG3AccessTradeItemPrice" version="1">[1], [2] gold</content>
+  <content contentuid="BG3AccessTradeOfferGold" version="1">Your gold offered: [1]</content>
+  <content contentuid="BG3AccessTradeTraderOfferGold" version="1">Trader's gold offered: [1]</content>
+  <content contentuid="BG3AccessTradeSwitchToTrade" version="1">Switch to trade</content>
+  <content contentuid="BG3AccessTradeSwitchToBarter" version="1">Switch to barter</content>
+  <content contentuid="BG3AccessParty" version="1">Party</content>
+  <content contentuid="BG3AccessSpellbookLevel" version="1">level [1]</content>
+  <content contentuid="BG3AccessSpellbookRemove" version="1">remove from prepared</content>
+  <content contentuid="BG3AccessSpellbookPrepared" version="1">prepared</content>
+  <content contentuid="BG3AccessSpellbookPreparedList" version="1">Prepared spells</content>
+  <content contentuid="BG3AccessSpellbookSpells" version="1">Spells</content>
+  <content contentuid="BG3AccessLongRest" version="1">Long rest</content>
+  <content contentuid="BG3AccessCampSupplies" version="1">Supplies</content>
+  <content contentuid="BG3AccessCampSupplyItems" version="1">Supplies to use</content>
+  <content contentuid="BG3AccessCampSuppliesChosen" version="1">Supplies chosen: [1] of [2]</content>
+  <content contentuid="BG3AccessCampSuppliesChosenOnly" version="1">Supplies chosen: [1]</content>
+  <content contentuid="BG3AccessCampSupplyUsing" version="1">[1], using [2]</content>
+  <content contentuid="BG3AccessCampCancel" version="1">Cancel</content>
+  <content contentuid="BG3AccessQuestActtalk" version="1">talk</content>
+  <content contentuid="BG3AccessMap" version="1">Map</content>
+  <content contentuid="BG3AccessMapZone" version="1">Region</content>
+  <content contentuid="BG3AccessMapNoWaypoints" version="1">No waypoints discovered</content>
+  <content contentuid="BG3AccessMapTravelBlocked" version="1">Fast travel is not possible now</content>
+  <content contentuid="BG3AccessReward" version="1">Reward</content>
+  <content contentuid="BG3AccessRewardQuest" version="1">Quest</content>
+  <content contentuid="BG3AccessRewardGiven" version="1">You receive</content>
+  <content contentuid="BG3AccessRewardChoose" version="1">Choose one</content>
+  <content contentuid="BG3AccessRewardReceiver" version="1">For [1]</content>
+  <content contentuid="BG3AccessRewardAccept" version="1">Take the reward</content>
+  <content contentuid="BG3AccessSplitStack" version="1">Split stack</content>
+  <content contentuid="BG3AccessLearnSpells" version="1">Learn spells from scrolls</content>
+  <content contentuid="BG3AccessPickpocket" version="1">Pickpocket</content>
+  <content contentuid="BG3AccessExamine" version="1">Examine</content>
+  <content contentuid="BG3AccessCombine" version="1">Combine items</content>
+  <content contentuid="BG3AccessTadpolePowers" version="1">Illithid powers</content>
+  <content contentuid="BG3AccessAmount" version="1">Amount</content>
+  <content contentuid="BG3AccessModsInstalled" version="1">Installed mods</content>
+  <content contentuid="BG3AccessModsBrowse" version="1">Browse mods</content>
+  <content contentuid="BG3AccessModManager" version="1">Mod manager</content>
+  <content contentuid="BG3AccessModVerification" version="1">Mods needed by this save</content>
+  <content contentuid="BG3AccessModioSignIn" version="1">Sign in to mod.io</content>
+  <content contentuid="BG3AccessAccountManagement" version="1">Accounts</content>
 </contentList>

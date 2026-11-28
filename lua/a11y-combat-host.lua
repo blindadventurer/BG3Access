@@ -230,7 +230,7 @@ function M.new()
         local content = prop(slot, "Content")
         local name = text(prop(content, "Name")) or h.translate("CombatAction", "action")
         local id = tostring(prop(content, "PrototypeID") or name)
-        return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name,
+        return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name, spell = id,
             targeting = tostring(prop(content, "TargetingType") or "") }
     end
 
@@ -359,6 +359,21 @@ function M.new()
     function h.useOn(entity)
         if not entity then return false end
         return click(entity, false)
+    end
+    -- An action on a creature, cast by the story's own command on the server (Osi.UseSpell,
+    -- a11y-world-server M.combatUse). Live 2026-11-28 (Avernus) the injected click on an
+    -- enemy did nothing although the game's preview said it could; UseSpell with the main-hand
+    -- attack ran Lae'zel toward the boar, spent exactly her movement (5.4 -> 0), stopped short
+    -- and kept her action. So it walks, strikes when in reach, and keeps the game's rules.
+    function h.useSpellOn(spell, entity)
+        local _, _, me, meId = selected()
+        local target = entity and soft(function() return tostring(entity.Uuid.EntityUuid) end)
+        if not meId or not target or type(spell) ~= "string" or spell == "" then return false end
+        trace(string.format("server use %s on %s", spell, entityName(entity)))
+        return soft(function()
+            Ext.Net.PostMessageToServer("A11yWorldSight", Ext.Json.Stringify({ actor = meId, use = { spell = spell, target = target } }))
+            return true
+        end) == true
     end
     function h.useAt(point)
         if not point then return false end

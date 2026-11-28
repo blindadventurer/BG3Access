@@ -1,27 +1,49 @@
 -- Keyboard CharacterCreation.xaml: main tabs and the first character choices.
+-- Keyboard CharacterLevelUp.xaml is built from the same CCLib_k.xaml parts (gameplayTabs
+-- with spell and passive sub-tabs, gameplaySubPanel, the class, subclass, deity, feat and
+-- skill panels), so it is read by the same adapter (Game.pak extracted 2026-11-28).
 -- UI objects remain local to inspect(); cursor identities use authored names.
 local M = {}
 local TABS = { originTab = true, raceTab = true, subRaceTab = true, classTab = true,
-    subClassTab = true, deityTab = true, backgroundTab = true, abilityTab = true, spellPrepTab = true }
+    subClassTab = true, deityTab = true, backgroundTab = true, abilityTab = true, spellPrepTab = true,
+    -- Level-up only: the new level's summary, draconic ancestry, spell replacement and feat.
+    levelupTab = true, draconicTab = true, spellReplaceTab = true, featTab = true }
 local LISTS = {
     customOrigins = { "SelectableOrigins", true }, presetOrigins = { "SelectableOrigins", false },
     raceListBox = { "SelectableRaces" }, subraceListBox = { "SelectableSubRaces" },
     classList = { "SelectableClasses" }, SubclassesList = { "SelectableSubClasses" },
     SelectableSubClassesListBox = { "SelectableSubClasses" }, deityListBox = { "SelectableDeities" },
     backgroundListBox = { "SelectableBackgrounds" },
+    -- Level-up: CCLib_k featsPanel (ls:VMSelectableFeat, disabled while unmet or taken) and
+    -- classPanelTemplate's multiclass list.
+    featsList = { "SelectableFeats" }, multiclassList = { "SelectableMultiClasses" },
 }
 local PANELS = { originPanel = true, racePanel = true, subracePanel = true,
     backgroundPanel = true, classPanel = true, subclassPanel = true, deityPanel = true,
-    abilityPanel = true, gameplayPanel = true, gameplaySubPanel = true, Summary = true, DetailsSection = true }
+    abilityPanel = true, gameplayPanel = true, gameplaySubPanel = true, Summary = true, DetailsSection = true,
+    -- Level-up: the character sheet on the right and the feat panel's heading.
+    summaryControls = true, featListPanel = true }
 local SUBTABS = { subTabsSpellsList = true, subTabsPassivesList = true, subTabsEquipmentList = true }
 local ACTIONS = { MakeRandom = true, PrevRandom = true, NextRandom = true, StartOriginStory = true,
     EditAppearanceButton = true, GameplayProceedButton = true, GameplayToCompanionButton = true,
-    ExitCC = true }
+    ExitCC = true,
+    -- Level-up: Accept, Close, the class carousel, Add class (multiclass) and the two
+    -- Change buttons of spell replacement (each opens its over-panel of spells).
+    finishLevelUpButton = true, CloseLevelUpButton = true, leftBtn = true, rightBtn = true,
+    AddClassButton = true, editOutSpellButton = true, editInSpellButton = true }
 local ACTION_LABELS = { -- authored tooltips for icon-only buttons
     ExitCC = "hb8f17a12gded0g4ed7g8897gfa821f15093c",
     PrevRandom = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467",
     NextRandom = "hfbb465c0g5acbg4bf1g9fbagcaf67a9dc6c6",
+    -- "Close" and "Add class" (live 2026-11-28: Закрыть, Добавить класс).
+    CloseLevelUpButton = "h6fefa28bg2149g4cacga071gd95b236b2d0b",
+    AddClassButton = "hcbc3c9a8g9e80g4139g952bga971015c1f41",
 }
+-- The class carousel's arrows carry no text or tooltip of their own.
+local MOD_LABELS = { leftBtn = { "LevelUpPreviousClass", "Previous class" },
+    rightBtn = { "LevelUpNextClass", "Next class" } }
+-- Controls that mean the level-up's skill (expertise) or ability editor is on the panel.
+local LEVELUP_ABILITY = { editSkillsButton = true, skillsOverPanel = true, AbilityRoot = true }
 local SPELL_BUTTONS = { SelectSelectableSpell = false, SelectAvailableSpell = false,
     DeselectAddedSpell = true, DeselectPreparedSpell = true, SelectSpell = false, DeselectSpell = true }
 -- DataTemplates.xaml's AbilityDisplayName and StatsDisplayName(Wrap).
@@ -72,17 +94,19 @@ function M.new(host)
     end
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
-        if widget.name ~= "CharacterCreation" then return nil, "character creation controller template" end
-        local step = tostring(read(model, "CharacterCreationStep") or "")
+        -- CharacterLevelUp_c shares the ContextName; the keyboard page has x:Name CharacterLevelUp.
+        local levelUp = widget.name == "CharacterLevelUp" and read(root, "Name") == "CharacterLevelUp"
+        if widget.name ~= "CharacterCreation" and not levelUp then return nil, "character creation controller template" end
+        local step = levelUp and "LevelUp" or tostring(read(model, "CharacterCreationStep") or "")
         -- Appearance and Naming are UI-local flowPage selections; the model's
         -- CharacterCreationStep may still say Origin on both pages.
         local visibleStage
-        walk(root, function(o)
+        if not levelUp then walk(root, function(o)
             local id = read(o, "Name")
             if id == "NamingContent" then visibleStage = "Naming"; return true end
             if id == "appearancePanel" and visibleStage ~= "Naming" then visibleStage = "Appearance"; return true end
             if id == "gameplayPanel" or id == "gameplaySubPanel" then return true end
-        end, 12000, 64)
+        end, 12000, 64) end
         if step == "Companion" or visibleStage == "Appearance" then
             if not guardian then
                 if not _G.GuardianGraph then return nil, "guardian adapter unavailable" end
@@ -261,10 +285,21 @@ function M.new(host)
                 end
             end
         end
+        local levelPanel, levelAbility
         walk(root, function(object)
             local kind, id = class(object), read(object, "Name")
             if id == "abilityPanel" then abilityPanel = object end
             if id == "gamePlayPage" then gameplayPage = true end
+            -- The level-up has no gamePlayPage: its visible levelUp grid is the page, and the
+            -- skill or ability editor lives in gameplayPanel rather than an abilityPanel.
+            if levelUp then
+                if id == "levelUp" then gameplayPage = true end
+                if id == "gameplayPanel" then levelPanel = object end
+                if LEVELUP_ABILITY[id] then levelAbility = true end
+                -- The intro banner ("Level!") fades out over the choices; it holds nothing to
+                -- use, and its words are said by the screen title already.
+                if id == "LevelUpIntroPanel" then return true end
+            end
             if id == "gameplaySubPanel" then
                 subpage = tostring(read(object, "Tag") or "")
                 selectionModel = read(object, "DataContext")
@@ -322,6 +357,7 @@ function M.new(host)
             end
             if ACTIONS[id] and kind:find("Button", 1, true) then
                 local title = caption(object) or text(ACTION_LABELS[id])
+                    or (MOD_LABELS[id] and host.translate(MOD_LABELS[id][1], MOD_LABELS[id][2]))
                 if not title then unsupported = "character action label not ready: " .. id; return true end
                 bind({ key = "button/" .. id, label = title, enabled = read(object, "IsEnabled") ~= false,
                     activate = true, stop = "actions" }, { control = object }, actions)
@@ -331,6 +367,7 @@ function M.new(host)
         end, 12000, 64)
         if unsupported then return nil, unsupported end
         if not gameplayPage then return nil, "character gameplay page not visible" end
+        if levelUp and levelAbility and levelPanel and not abilityPanel then abilityPanel = levelPanel end
         if abilityPanel then
             if not abilities then
                 if not _G.AbilitiesGraph then return nil, "abilities adapter unavailable" end
@@ -338,7 +375,12 @@ function M.new(host)
             end
             abilityResult, unsupported = abilities.inspect(abilityPanel)
             if not abilityResult then return nil, unsupported end
-            choices = abilityResult.choices
+            if levelUp and not abilityResult.popup then
+                -- The level-up summary also holds spell and passive choices: keep them.
+                for _, e in ipairs(abilityResult.choices) do choices[#choices + 1] = e end
+            else
+                choices = abilityResult.choices
+            end
             if abilityResult.popup then tabs, info, actions, bindings = {}, {}, {}, {} end
             for _, e in ipairs(abilityResult.info) do info[#info + 1] = e end
             for _, e in ipairs(abilityResult.actions) do actions[#actions + 1] = e end
@@ -349,20 +391,34 @@ function M.new(host)
         if not (abilityResult and abilityResult.popup) then
             for i = #detailRoots, 1, -1 do scanDetails(detailRoots[i][1], detailRoots[i][2]) end
         end
-        if #choices == 0 and not abilityResult then
+        -- The moment Accept starts working is shown only by a heading turning white; say it.
+        -- While choices are missing the game's own MissingRequirementsError is in the details.
+        if levelUp and read(model, "IsLevelUpComplete") == true and not (abilityResult and abilityResult.popup) then
+            bind({ key = "levelup/complete", stop = "actions",
+                label = host.translate("EveryChoiceIsMadeTheLevelUpCanBeFinished", "Every choice is made. The level-up can be finished") },
+                { passive = true, control = root }, actions)
+        end
+        -- The level-up's summary and feature pages are read-only by design.
+        if #choices == 0 and not abilityResult and not levelUp then
             bind({ key = "pending-section", label = host.translate("SelectionEditingInThisSectionIsNotSupportedYet", "Selection editing in this section is not supported yet"),
                 stop = "description" }, { passive = true, control = root }, info)
         end
         local page = (selectedSubtab or activeTab) .. "/" .. subpage
         if abilityResult and abilityResult.popup then page = page .. "/skills" end
-        local snapshot = { key = "CharacterCreation/" .. page,
-            context = "CharacterCreation:" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page .. ":" .. tostring(selectionModel),
-            title = abilityResult and abilityResult.popup and abilityResult.title or host.translate("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation"), entries = {},
+        local screen = levelUp and "CharacterLevelUp" or "CharacterCreation"
+        local screenTitle = levelUp and host.translate("LevelUp", "Level up")
+            or host.translate("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation")
+        local back = abilityResult and abilityResult.back
+            or (bindings["button/ExitCC"] and "button/ExitCC" or nil)
+            or (bindings["button/CloseLevelUpButton"] and "button/CloseLevelUpButton" or nil)
+        local snapshot = { key = screen .. "/" .. page,
+            context = screen .. ":" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page .. ":" .. tostring(selectionModel),
+            title = abilityResult and abilityResult.popup and abilityResult.title or screenTitle, entries = {},
             stopTitles = { tabs = host.translate("Sections", "Sections"), choices = host.translate("Choices", "Choices"),
                 description = host.translate("Description", "Description"), actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
             initialKey = selectedChoice or (choices[1] and choices[1].key) or (tabs[1] and tabs[1].key),
             modal = abilityResult and abilityResult.popup or false,
-            back = abilityResult and abilityResult.back or (bindings["button/ExitCC"] and "button/ExitCC" or nil) }
+            back = back }
         for _, group in ipairs({ tabs, choices, info, actions }) do
             for _, entry in ipairs(group) do
                 if entry.stop == "description" then entry.speechPosition = false end

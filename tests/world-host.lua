@@ -194,10 +194,42 @@ do
     check(requests[#requests].story==nil,"the story list is asked for at most every 3 s")
     local reply=Server.snapshot(player,65536,request.sequence,true)
     check(reply and type(reply.storyItems)=="table","the server answers a story request with the level's list")
+    local unlocked=Osi.QuestUpdateIsUnlocked
+    Osi.QuestUpdateIsUnlocked=function(_,q,s) return (q=="RES" and s=="FoundRune") and 1 or 0 end
+    local steps=Server.snapshot(player,65536,request.sequence,false,{{id="RES",steps={"FindCaptive","FoundRune"}}})
+    check(steps and #steps.questSteps==1 and steps.questSteps[1]=="RES/FoundRune","the server answers which asked steps are reached")
+    Osi.QuestUpdateIsUnlocked=unlocked
     reply.storyItems={{id="rune",position={1,0,1}}}
     check(h.accept(reply) and h.storyItems and h.storyItems.scene==h.scene and h.storyItems.list[1].id=="rune",
         "the client keeps the story list for its scene")
     h.storyWanted=nil; h.storyItems=nil
+end
+-- A move in a fight: the client asks, the server walks it with the story's own command,
+-- only for the sender's character, on its turn, within the movement left.
+do
+    local sent=#requests
+    check(h.combatMove(actor,{1,0,1}) and requests[#requests].move[3]==1 and #requests==sent+1,
+        "a combat move is sent to the server")
+    local moved
+    Osi.GetPosition=function() return 0,0,0 end
+    Osi.CharacterMoveToPosition=function(id,x,y,z,kind) moved={id=id,x=x,z=z,kind=kind} end
+    player.TurnBased={IsActiveCombatTurn=false}
+    check(not Server.combatMove(player,65536,{1,0,1}) and not moved,"not on its turn")
+    player.TurnBased.IsActiveCombatTurn=true
+    check(not Server.combatMove(player,131072,{1,0,1}) and not moved,"not for another player's character")
+    check(not Server.combatMove(player,65536,{20,0,0}) and not moved,"not beyond the movement left")
+    check(Server.combatMove(player,65536,{3,0,4}) and moved and moved.id=="player" and moved.x==3 and moved.kind=="Run",
+        "within reach the server walks it with CharacterMoveToPosition")
+    -- An action on a creature, cast by Osi.UseSpell, only from the caster's own spell book.
+    local cast
+    Osi.UseSpell=function(id,spell,target) cast={id=id,spell=spell,target=target} end
+    player.SpellBook={Spells={{Id={Prototype="Target_MainHandAttack"}}}}
+    entities.boar=entity("boar",{2,0,2},{["ecl::Character"]=true}); entities.boar.CombatParticipant={CombatHandle={}}
+    check(not Server.combatUse(player,65536,{spell="Fireball",target="boar"}) and not cast,"not a spell it does not have")
+    check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and cast and cast.target=="boar",
+        "its own attack on a living combatant is cast")
+    Osi.UseSpell=nil; player.SpellBook=nil; entities.boar=nil
+    Osi.GetPosition=nil; Osi.CharacterMoveToPosition=nil; player.TurnBased=nil
 end
 check(not h.accept({actor="other",sequence=1,entities={},tiles={}}),"sight snapshot cannot cross actors")
 check(not h.accept({actor="player",sequence=0,entities={},tiles={}}),"old snapshot cannot overwrite newer sight")
@@ -234,59 +266,131 @@ check(h.path({0,0,0},{0,0,2},player).ladders==1,"a route counts each ladder it c
 path.Nodes=flatNodes
 -- The game's map markers (HUD data context, CurrentPlayer.WorldMap.Markers).
 local function uiObject(values) return {GetAllProperties=function() return values end,GetProperty=function(_,key) return values[key] end} end
-local mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({Markers={
-    uiObject({Type="CharacterParty",Name="hparty",WorldPos={1,2},Height=0}),
-    uiObject({Type="QuestMarker",Name="hhelm",WorldPos={0,2.7},Height=2.3,
-        JournalItemView=uiObject({Quest=uiObject({Title="hquest"})})})}})})})})
+local function collection(list) return list end
+local mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({
+    WorldMap=uiObject({Markers={
+        uiObject({Type="CharacterParty",Name="hparty",WorldPos={1,2},Height=0}),
+        uiObject({Type="QuestMarker",Name="hhelm",WorldPos={0,2.7},Height=2.3,
+            JournalItemView=uiObject({Quest=uiObject({Title="hquest"})})})}}),
+    -- The journal as the HUD holds it: one section, two open quests, one finished objective.
+    JournalItemContainers=collection({uiObject({QuestViews=collection({
+        uiObject({QuestIsInProgress=true,Quest=uiObject({Title="hquest",IsMainQuest=true,Objectives=collection({
+            uiObject({Description="hreach",IsCompleted=false,ObjectivePriority=1100}),
+            uiObject({Description="hfind",IsCompleted=true,ObjectivePriority=1000})})})}),
+        uiObject({QuestIsInProgress=true,Quest=uiObject({Title="hrescue",IsMainQuest=true,Objectives=collection({
+            uiObject({Description="hfree",IsCompleted=false,ObjectivePriority=1000})})})}),
+        uiObject({QuestIsInProgress=false,Quest=uiObject({Title="hdone",Objectives=collection({})})})})})})})})})
 local quests=h.readQuestMarkers(mapNode)
-check(#quests==1 and quests[1].name=="Localized hhelm" and quests[1].quest=="Localized hquest"
+check(#quests==1 and quests[1].name=="Localized hhelm" and quests[1].quest=="Localized hquest" and quests[1].title=="hquest"
     and quests[1].position[1]==0 and quests[1].position[2]==2.3 and quests[1].position[3]==2.7,
     "only quest markers are taken from the map, named in the game's words, WorldPos as x,z and Height as y")
 check(h.readQuestMarkers(uiObject({}))==nil,"a widget without the map's markers gives no list")
-h.questCache={at=h.time(),scene=h.scene,list=quests}
-local questRow
-for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.kind=="quests" then questRow=entry end end
-check(questRow and questRow.questMarker and questRow.near==3 and questRow.quest=="Localized hquest",
-    "the scanner offers the game's quest markers as quest targets")
-check(h.resolve(questRow.id,actor)==questRow,"a quest target resolves without sight of the point")
--- The quest helper: journal objective targets and the level's story items (guide, lead).
+local journal=h.readJournal(mapNode)
+check(#journal==2 and journal[1].title=="hquest" and journal[1].main and journal[1].objectives[1].handle=="hfind"
+    and journal[1].objectives[1].done and not journal[1].objectives[2].done,
+    "the HUD's journal gives the open quests with their objectives, earliest first; finished quests are left out")
+h.questCache={at=h.time(),scene=h.scene,list=quests,journal=journal}
+_G.QuestData={oh={hreach="ESC_Reach",hfree="RES_Free"},obj={ESC_Reach={"ESC"},RES_Free={"RES"}},
+    q={ESC={"hquest","MainQuest"},RES={"hrescue","MainQuest"}},cat={MainQuest={10}}}
+local function questRows(options)
+    local found={}
+    for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.kind=="quests" then found[entry.id]=entry end end
+    return found
+end
+local rows=questRows()
+local escape,rescue=rows["questrow/hquest"],rows["questrow/hrescue"]
+check(escape and escape.questRow and escape.name=="Localized hquest" and escape.objective=="Localized hreach"
+    and escape.questId=="ESC" and escape.main and escape.rank==10,
+    "one row per open quest, named and with its current objective in the game's words")
+check(#escape.targets==1 and escape.targets[1].questMarker and escape.targets[1].near==3
+    and escape.targets[1].name=="Localized hhelm" and escape.position[2]==2.3,
+    "the map's own marker is the quest's target and the row stands where it is")
+check(h.resolve(escape.targets[1].id,actor)==escape.targets[1],"a quest target resolves without sight of the point")
+check(rescue and #rescue.targets==0 and rescue.position[1]==0,"a quest with no marker still has its row, at the party")
+-- The quest helper: journal objective targets and the objects the story scripts name.
 do
     local nav=_G.Nav
     local captive=entity("captive",{9,0,9},{["ecl::Character"]=true})
-    _G.Nav=setmetatable({questTasks=function() return {{title="Escape",text="Reach the helm"},{title="Rescue",text="Free the captive"}} end,
-        questMarks=function(t)
-            if t.title=="Escape" then return {{entity=item,pos={0,2.5,2.7},name="Helm",marker="HelmMk"}} end
+    local book=entity("book",{4,0,4},{["ecl::Item"]=true})
+    _G.Nav=setmetatable({questMarks=function(t)
+            if t.handle=="hreach" then return {{entity=item,pos={0,2.5,2.7},name="Helm",marker="HelmMk"}} end
             return {{entity=captive,pos={9,0,9},name="Captive",marker="CaptiveMk"}}
         end},{__index=nav})
-    h.storyItems={scene=h.scene,list={{id="rune",name="hrune",holder="thrall",holderName="hthrall",body=true,position={20,0,20}}}}
-    local function rows(help)
-        local found={}
-        for _,entry in ipairs(h.scan({0,0,0},10,actor,{questHelp=help})) do
-            if entry.kind=="quests" then found[entry.id]=entry end
-        end
-        return found
-    end
-    local guide=rows("guide")
+    -- The quest's steps with the objective each belongs to: script targets count only for the
+    -- objective open now (RES_Free); "later" moves a step of the next one (RES_Talk).
+    local resSteps={RES={{"FindCaptive","hfc","RES_Free"},{"FoundRune","hfr","RES_Free"},{"ReadBook","hrb","RES_Free"},
+        {"TakeBook","htb","RES_Free"},{"UsedRune","hur","RES_Talk"},{"Freed","hfd","RES_COMPLETION"}}}
+    _G.QuestData.steps=resSteps
+    _G.QuestTriggers={t={rune={{"RES","FoundRune","take"}},book={{"RES","ReadBook","read"}},other={{"OTHER","X","take"}},
+        later={{"RES","UsedRune","use"}}},
+        byQuest={RES={"rune","book","later"},OTHER={"other"}}}
+    local later=entity("later",{3,0,3},{["ecl::Item"]=true})
+    h.storyItems={scene=h.scene,list={{id="rune",name="hrune",holderName="hthrall",body=true,position={20,0,20}},
+        {id="loose",name="hloose",position={6,0,6}}}}
+    local guide=questRows({questHelp="guide"})
     check(h.storyWanted==true,"guide asks the server for the level's story items")
-    check(not guide["objective/HelmMk/item"],"an objective already under a map marker is not listed twice")
-    local objective=guide["objective/CaptiveMk/captive"]
-    check(objective and objective.journal and objective.quest=="Rescue" and objective.objective=="Free the captive"
-        and objective.questMarker and h.resolve(objective.id,actor)==objective,
-        "an objective target without a map marker is listed from the journal tables and resolves for walking")
-    local rune=guide["story/rune"]
-    check(rune and rune.storyTarget and rune.body and rune.name=="Localized hrune" and rune.holder=="Localized hthrall",
-        "a story item on a body is listed with the game's names for it and its holder")
+    local function ids(r) local s={} for _,t in ipairs(r.targets) do s[t.id]=t end return s end
+    local e,r=ids(guide["questrow/hquest"]),ids(guide["questrow/hrescue"])
+    check(not e["objective/HelmMk/item"],"an objective already under a map marker is not listed twice")
+    check(r["objective/CaptiveMk/captive"] and r["objective/CaptiveMk/captive"].journal,
+        "an objective's object without a map marker becomes a target of its quest")
+    local rune=r["trigger/rune"]
+    check(rune and rune.storyTarget and rune.act=="take" and rune.body and rune.name=="Localized hrune"
+        and rune.holder=="Localized hthrall","the story item the quest's scripts name is a target of that quest")
+    check(r["trigger/book"] and r["trigger/book"].act=="read" and not r["trigger/book"].storyTarget,
+        "an object the scripts name is a target too, with what the story wants done")
+    -- Done with: a step heard from the story, a step in the journal, an item the party took.
+    _G.Nav.stepsHeard={["RES/FoundRune"]=true}
+    check(not ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"],
+        "an object whose quest step the story already reached is no longer a target")
+    _G.Nav.stepsHeard=nil
+    -- The server's answer on reached steps, and the newest heard step naming the objective.
+    _G.QuestData.obj.RES_Talk={"RES","htalk"}
+    h.questSteps={["RES/FoundRune"]=true}
+    local asked=questRows({questHelp="guide"})
+    check(not ids(asked["questrow/hrescue"])["trigger/rune"],"a step the server says is reached ends its target")
+    local ask; for _,a in ipairs(h.questAsk) do if a.id=="RES" then ask=a end end
+    check(ask and #ask.steps==6 and ask.steps[5]=="UsedRune","the client asks the server about every step of an open quest")
+    h.questSteps=nil
+    _G.Nav.stepsHeard={["RES/FindCaptive"]=1,["RES/UsedRune"]=2}
+    check(questRows({questHelp="guide"})["questrow/hrescue"].objective=="Localized htalk",
+        "the newest step heard this session gives the row its objective, ahead of the HUD's journal copy")
+    _G.Nav.stepsHeard=nil
+    check(not ids(guide["questrow/hrescue"])["trigger/later"],"what moves a later objective of the quest is not offered")
+    h.questSteps={["RES/Freed"]=true}
+    check(not questRows({questHelp="guide"})["questrow/hrescue"],"a quest whose completing step is reached has no row")
+    h.questSteps={["RES/#closed"]=true}
+    check(not questRows({questHelp="guide"})["questrow/hrescue"],"nor one the story closed")
+    h.questSteps=nil
+    _G.QuestData.sh={hread={"RES","ReadBook"}}
+    journal[2].objectives[1].steps={"hread"}
+    check(not ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/book"],
+        "an object whose step is written in the journal is no longer a target")
+    journal[2].objectives[1].steps=nil; _G.QuestData.sh=nil
+    _G.QuestTriggers.t.book={{"RES","TakeBook","take"}}
+    local tav=entity("tav",{0,0,0},{["ecl::Character"]=true}); tav.PartyMember={}
+    book.InventoryMember={Inventory={InventoryIsOwned={Owner=tav}}}
+    check(not ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/book"],
+        "an item the party carries is no longer a target to take")
+    book.InventoryMember=nil; entities.tav=nil
+    local loose=guide["questrow/story"]
+    check(loose and loose.storyRow and #loose.targets==1 and loose.targets[1].id=="story/loose",
+        "story items no open quest names have a row of their own")
     local fogAt=h.fogAt; h.fogAt=function(p) return p[1]<15 end
-    check(not rows("guide")["story/rune"],"guide leaves out story items on unexplored ground")
-    check(rows("lead")["story/rune"],"lead lists them anywhere on the level")
+    check(not ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"],"guide leaves out targets on unexplored ground")
+    check(ids(questRows({questHelp="lead"})["questrow/hrescue"])["trigger/rune"],"the guide level lists them anywhere on the level")
     h.fogAt=fogAt
-    local hints=rows("hints")
-    check(not hints["story/rune"] and not hints["objective/CaptiveMk/captive"] and h.storyWanted==false,
-        "hints add no rows and stop asking the server")
-    h.storyItems={scene="other",list=h.storyItems.list}
-    check(not rows("lead")["story/rune"],"story items of another scene are never listed")
-    h.storyItems=nil; _G.Nav=nav; entities.captive=nil
+    local hints=questRows({questHelp="hints"})
+    check(#hints["questrow/hrescue"].targets==0 and not hints["questrow/story"] and h.storyWanted==false,
+        "hints keep the map's markers only and stop asking the server")
+    h.setFollowed("RES",true)
+    check(questRows()["questrow/hrescue"].followed and reports["A11y/quest-follow.json"],"a followed quest is marked and saved")
+    h.setFollowed("RES",false)
+    check(not questRows()["questrow/hrescue"].followed,"and can be unfollowed")
+    check(not questRows({questHelp="lead",range=5})["questrow/story"],"loose story items stay within the scanner range")
+    h.storyItems=nil; _G.Nav=nav; _G.QuestTriggers=nil; _G.QuestData.steps=nil; entities.captive=nil; entities.book=nil; entities.later=nil
 end
+_G.QuestData=nil
 h.questCache=nil
 -- Remembered objects: what was in sight stays listed, where it was last seen, once out of sight.
 local options={rememberSeen=true,marks=true}

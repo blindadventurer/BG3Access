@@ -107,6 +107,11 @@ function M.new(host)
         -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click.
         local p = host.preview()
         if p and p.canExecute == false then say(previewText(p, false)); return end
+        -- The readied action, cast by the game's own command (see attackNow); the click is
+        -- kept for a build without it.
+        if c.armed.spell and host.useSpellOn and host.useSpellOn(c.armed.spell, item.entity) then
+            say(F("CombatUsingOn", "%s on %s", c.armed.name, item.name)); return
+        end
         local ok, reason = host.useOn(item.entity)
         say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
     end
@@ -119,30 +124,145 @@ function M.new(host)
         host.hover(item.entity)
         -- The hover on an enemy makes the game ready its default attack; that is not aiming.
         c.hoverUntil = host.time() + 1.5
-        c.attackPending = { entity = item.entity, name = item.name, at = host.time() }
+        c.attackPending = { entity = item.entity, name = item.name, at = host.time(), ctx = ctx,
+            position = item.position and { item.position[1], item.position[2], item.position[3] } }
         return true
     end
     local function attackNow(pending)
         local p = host.preview()
+        -- Out of this turn's reach the game itself runs the character toward the enemy as far
+        -- as its movement goes and keeps the action (Osi.UseSpell, live 2026-11-28); the enemy
+        -- stays the goal for the next turns. In reach a refusal has another reason, said as
+        -- the game words it.
+        local ctx, s = pending.ctx, c.state
+        local left = s and s.resources and s.resources.movement
+        local route = ctx and ctx.routeTo and pending.position and ctx.routeTo(pending.position, pending.entity)
+        local far = route and route.reached and left and route.cost > left + 0.05
+        if p and p.canExecute == false and not far then say(previewText(p, false)); return end
+        if far and left <= 0.5 then
+            say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return
+        end
+        -- The attack the game readied under the hover is its default one for this character.
+        local readied = host.armed and host.armed()
+        local spell = readied and readied.spell or "Target_MainHandAttack"
+        if host.useSpellOn and host.useSpellOn(spell, pending.entity) then
+            if far then
+                c.keepGoal(ctx, pending.position, pending.name, pending.entity)
+                say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(left), pending.name,
+                    metres(math.max(0, route.cost - left))))
+            else
+                say(F("CombatAttacking", "Attacking %s", pending.name))
+            end
+            return
+        end
         if p and p.canExecute == false then say(previewText(p, false)); return end
         local ok, reason = host.useOn(pending.entity)
         say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
     end
+
+    -- Partial moves (2026-11-28, the player's request): a point beyond this turn's movement is
+    -- walked toward along the game's own route, as far as the movement left allows, so a
+    -- far goal (the Nautiloid's transponder) or a far enemy is reached over several turns.
+    -- The route's length is geometric; the game charges difficult terrain double, so a
+    -- margin is kept, and the cut point is put on walkable ground (ctx.ground).
+    local MARGIN = 0.3
+    local function gap(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2) end
+    -- The point `budget` metres along the route from `from`.
+    local function along(nodes, from, budget)
+        local last = from
+        local walked = 0
+        for i = 1, #nodes do
+            local p = nodes[i]
+            local d = gap(last, p)
+            if walked + d >= budget then
+                local t = d > 0 and (budget - walked) / d or 0
+                return { last[1] + (p[1] - last[1]) * t, last[2] + (p[2] - last[2]) * t, last[3] + (p[3] - last[3]) * t }
+            end
+            walked = walked + d
+            last = p
+        end
+        return { last[1], last[2], last[3] }
+    end
+    -- Where this turn's movement ends on the way, or nil when it ends nowhere useful.
+    local function partialPoint(route, ctx, left)
+        if not left or not route.nodes or not ctx.from or not ctx.ground then return nil end
+        for k = 0, 6 do
+            local budget = left - MARGIN - k * 0.5
+            if budget < 0.5 then return nil end
+            -- ctx.ground answers with the game's own route there and its length, which must
+            -- still fit in what is left.
+            local point, cost = ctx.ground(along(route.nodes, ctx.from, budget))
+            if point and (not cost or cost <= left - 0.1) then return point, cost or budget end
+        end
+    end
+    -- A goal beyond this turn is kept, and each of our turns starts by saying how far it is.
+    local function keepGoal(ctx, point, name, entity)
+        if ctx.routeTo then c.goal = { point = { point[1], point[2], point[3] }, name = name, entity = entity, route = ctx.routeTo } end
+    end
+    local function goalText(s)
+        local g = c.goal
+        if not g then return nil end
+        local route = g.route(g.point, g.entity)
+        if not route or not route.reached then return nil end
+        if route.cost < 1.5 then c.goal = nil; return nil end
+        local left = s.resources and s.resources.movement
+        local text = F("CombatGoalLeft", "to %s: %s", g.name or T("CombatGoal", "the goal"), metres(route.cost))
+        if left and left > 0 then
+            text = text .. ", " .. F("CombatGoalTurns", "about %s turns", number(math.ceil(route.cost / left)))
+        end
+        return text
+    end
+    -- Walks to the end of this turn's movement on the way to a goal; returns what to say.
+    local function movePart(ctx, route, left, name)
+        local point, budget = partialPoint(route, ctx, left)
+        if not point or not ctx.walkTo then
+            return false, F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left or 0))
+        end
+        if not ctx.walkTo(point) then return false, T("MovementUnavailable", "Movement unavailable") end
+        return true, F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(budget),
+            name or T("CombatGoal", "the goal"), metres(math.max(0, route.cost - budget)))
+    end
+    -- Through fields: the attack, above, is declared before these.
+    c.movePart, c.keepGoal = movePart, keepGoal
 
     -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
     local function planMove(ctx)
         local s = c.state
         if not s or not s.inCombat or not ctx or not ctx.cursor or not ctx.route then return false end
         local key = string.format("%.1f/%.1f/%.1f", ctx.cursor[1], ctx.cursor[2], ctx.cursor[3])
-        if c.plan == key then c.plan = nil; return false end
+        if c.plan == key then
+            c.plan = nil
+            -- The second press on a point beyond reach walks this turn's part of the way.
+            local part = c.partial; c.partial = nil
+            if part then
+                if ctx.walkTo and ctx.walkTo(part.point) then
+                    say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(part.budget),
+                        part.name or T("CombatGoal", "the goal"), metres(part.rest)))
+                end
+                return true
+            end
+            return false
+        end
+        c.partial = nil
         local route = ctx.route()
         if not route or not route.reached then c.plan = nil; say(T("NoPathToCursor", "No path to cursor")); return true end
         local left = s.resources and s.resources.movement
         local text
         if left and route.cost > left + 0.05 then
-            text = F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))
-            c.plan = nil
+            local point, budget = partialPoint(route, ctx, left)
+            if point then
+                c.plan = key
+                c.partial = { point = point, budget = budget, rest = math.max(0, route.cost - budget), name = ctx.name }
+                keepGoal(ctx, ctx.cursor, ctx.name)
+                text = F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
+                    metres(route.cost), metres(budget), metres(math.max(0, route.cost - budget)))
+            else
+                text = F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))
+                c.plan = nil
+            end
         else
+            -- A move somewhere else in reach gives up a far goal kept from an earlier turn.
+            if c.goal and gap(c.goal.point, ctx.cursor) > 2 then c.goal = nil end
             text = F("CombatMovePlan", "Reachable, costs %s", metres(route.cost))
             if left then text = text .. ", " .. F("CombatMoveAfter", "%s left after", metres(math.max(0, left - route.cost))) end
             c.plan = key
@@ -237,7 +357,7 @@ function M.new(host)
         end
         if id == "interactReview" then return attack(ctx) end
         if id == "move" then return planMove(ctx) end
-        if id ~= "move" then c.plan = nil end
+        if id ~= "move" then c.plan = nil; c.partial = nil end
         return false
     end
 
@@ -253,7 +373,8 @@ function M.new(host)
             -- Party members next in initiative share one turn; any of them can act until Space.
             say(F("CombatYourTurnShared", "Your turn: %s. %s: %s", table.concat(s.acting, ", "), s.actor.name, resources(s)), false)
         elseif s.myTurn and s.actor then
-            say(join({ F("CombatYourTurn", "Your turn, %s", s.actor.name), resources(s) }), false)
+            local goal = c.goal and goalText(s)
+            say(join({ F("CombatYourTurn", "Your turn, %s", s.actor.name), resources(s), goal }), false)
         else
             local first = s.acting[1]
             local enemy = s.actingEnemy and (", " .. T("CombatEnemy", "enemy")) or ""
@@ -288,7 +409,7 @@ function M.new(host)
                 c.state, c.fighting = s, s.inCombat == true
                 if s.inCombat and not was then say(T("CombatBegins", "Combat"), false)
                 elseif was and not s.inCombat then
-                    c.turnKey = nil; c.plan = nil
+                    c.turnKey = nil; c.plan = nil; c.partial = nil; c.goal = nil
                     say(T("CombatEnds", "Combat over"), false)
                 end
                 announceTurn(s)

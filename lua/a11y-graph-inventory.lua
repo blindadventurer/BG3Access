@@ -187,6 +187,7 @@ function M.new(host)
         local tabs, page, buttons, texts = {}, nil, {}, {}
         local inventory, popup = { containers = {} }, { containers = {} }
         local slots = {}
+        local spellbook
         local owner = {} -- id(object) -> "inventory" / "popup" / "xp"
         walk(root, function(object, _, parent)
             local name, kind = read(object, "Name"), class(object)
@@ -194,6 +195,7 @@ function M.new(host)
             if area then owner[id(object)] = area end
             if PANEL[name] then
                 page = page or PANEL[name]
+                if name == "SpellBookPanel" then spellbook = object end
                 if name ~= "CharacterSheetPage" then return true end
             end
             if name == "CharacterInfoPanel" or name == "CSPaperdoll" then return true end
@@ -375,6 +377,58 @@ function M.new(host)
                 add({ key = "button/lock", label = text(LOCK) or host.label(lock) or "Lock inventory", stop = "actions",
                     role = "TickBox", speechRole = true, value = read(lock, "IsChecked") == true, activate = true,
                     enabled = read(lock, "IsEnabled") ~= false }, { control = lock })
+            end
+        elseif page == 2 and spellbook then
+            -- CharacterSheetTemplates_k MultiClassSpellbookTemplate (Game.pak 2026-11-28): each
+            -- spell is an LSButton (Container in an action group, SlotButton in the prepared
+            -- list) whose Command is ToggleCharacterAction(VMCharacterAction): prepare or
+            -- unprepare, the click a sighted player makes. A prepared spell shows Checkmark.
+            -- Headings and counters ("Prepared spells 4/6") are the panel's own text.
+            local spells, groupStop, groups = 0, "spells", 0
+            snapshot.stopTitles.spells = host.translate("SpellbookSpells", "Spells")
+            walk(spellbook, function(object)
+                local name, kind = read(object, "Name"), class(object)
+                if name == "GroupName" and kind:find("TextBlock", 1, true) then
+                    local title = host.renderedText(object)
+                    if title then
+                        groups = groups + 1
+                        groupStop = "spells/" .. groups
+                        snapshot.stopTitles[groupStop] = title
+                    end
+                    return true
+                end
+                if kind:find("Button", 1, true) then
+                    local dc = read(object, "DataContext")
+                    local spellName = dc and text(read(dc, "Name"))
+                    if not spellName then return true end
+                    local prepared = find(object, function(o) return read(o, "Name") == "Checkmark" end, 200) ~= nil
+                    local inList = name == "SlotButton"
+                    local level = tonumber(read(dc, "SpellSlotLevel"))
+                    local parts = { spellName }
+                    if level and level > 0 then parts[#parts + 1] = host.format("SpellbookLevel", "level %s", level) end
+                    if inList then parts[#parts + 1] = host.translate("SpellbookRemove", "remove from prepared")
+                    elseif prepared then parts[#parts + 1] = host.translate("SpellbookPrepared", "prepared") end
+                    spells = spells + 1
+                    local key = add({ key = "spell/" .. tostring(read(dc, "PrototypeID") or spellName) .. (inList and "/prepared" or ""),
+                        label = table.concat(parts, ", "), stop = inList and "prepared" or groupStop,
+                        activate = true, enabled = read(object, "IsEnabled") ~= false },
+                        { control = object, findTooltip = tooltipFinder(object) })
+                    snapshot.initialKey = snapshot.initialKey or key
+                    return true
+                end
+                if kind:find("TextBlock", 1, true) and name ~= "SpellSlotLevel" then
+                    local line = host.renderedText(object)
+                    if line and not line:match("^[%s%p%d]+$") then
+                        add({ key = "spellbook/text", label = line, stop = "spellbook", role = "Text" },
+                            { passive = true, control = object })
+                    end
+                    return true
+                end
+            end, 20000, 96)
+            snapshot.stopTitles.prepared = host.translate("SpellbookPreparedList", "Prepared spells")
+            if spells == 0 then
+                add({ key = "spellbook/empty", label = text(EMPTY) or "Empty", stop = "spellbook", role = "Text" },
+                    { passive = true, control = spellbook })
             end
         elseif page then
             add({ key = "page/unsupported", label = host.translate("InventoryPageUnsupported",

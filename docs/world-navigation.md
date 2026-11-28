@@ -343,7 +343,8 @@ switch and has four levels. A saved config with story hints off starts at "off".
   Such a row also says the objective's text. The second is the level's story items lying
   loose or held by a body or a container, on explored ground only: "Otherworldly Rune, story
   item, on the body: Dead Thrall, route ...".
-- **lead**: guide without the explored-ground limit.
+- **lead**: guide without the explored-ground limit. The player hears the levels as "help"
+  and "guide" (Russian "помощь" and "проводник"); the ids stay guide and lead.
 
 The story items come from the server (`WorldServer.storyItems`) because the client drops a
 far body's inventory: the rune on the Dead Thrall 107 m away was missing on the client and
@@ -368,6 +369,60 @@ list finds. Of 2125 quest updates, about 200 are driven straight by an entity ev
 EnteredTrigger, Opened, a death), 171 by the end of a dialogue, 486 by a flag and 577 by a
 procedure. Flags and procedures have to be traced back to the dialogue or rule that sets
 them.
+
+### One row per quest, following (2026-11-28)
+
+Quest targets now lists one row per open quest instead of one per marker. A row says the quest
+and its current objective, then its first target: "Rescue the Illithid's Captive, Find a way
+to free the captive. Captive, route 60 metres, ..., target 1 of 2, 2 of 3". Shift+Page Up/Down
+steps through that quest's targets; I and Home act on the chosen target. Home puts the
+cursor at the end of the game's route to the target, the nearest point the party can be
+brought to, and says how far that is from the target when it is more than 1 m ("nearest
+reachable point, 2.3 metres from it"). Backspace then walks there, and the scanner searches
+around that spot. On the captive's pod, which hangs 2.3 m above its floor, the cursor used to
+sit on the pod itself and Backspace said "no path". Objects with no ground at them get the
+same treatment. When the story moves
+on, the objective and the targets change with it. Quest rows are left out of Everything.
+
+- The quests come from the HUD's own journal list (`CurrentPlayer.JournalItemContainers` ->
+  `QuestViews` -> `Quest.Title`, `IsMainQuest`, `Objectives` with `Description` handle and
+  `IsCompleted`), which is current whether or not the journal was opened. The quest id comes
+  through an objective handle (`QuestData.oh`), and falls back to the title.
+- The game has no tracked quest: the HUD holds only the journal's selection and the "Show on
+  map" command. Ctrl+Shift+F (free in the game and NVDA) follows or unfollows the selected
+  quest, saved by quest id in `A11y/quest-follow.json`. The order is followed first, then main
+  quests, then the journal section's priority, then distance.
+- At help and guide levels, a quest's targets add the objects its story scripts name, from
+  `lua/a11y-questtriggers.lua` (tools/build-trigger-index.ps1): 69 objects that move 88
+  quest steps by take, open, read, use, go or defeat. The act is said ("Otherworldly Rune,
+  story item, take, on the body: Dead Thrall"). Story items that no open quest names get an
+  "Other story items" row.
+- After the Nautiloid (2026-11-28), on Act 1's map at the guide level, Quest targets filled
+  with story items of quests not yet open, and the finished "Escape the Nautiloid" kept its
+  row. Since then:
+  - script targets count only for the objective open now. The step's objective comes from
+    `QuestData.steps`, and later steps of the quest are not offered;
+  - story items no open quest names ("Other story items") need explored ground and the
+    scanner's range, at both help levels;
+  - a quest has no row once a step whose objective is `<quest>_COMPLETION` is reached, or
+    once the story closed it. The server answers `DB_QuestIsClosed` with the step query.
+- A script target drops out in any of these cases:
+  - every step it moves is reached. The server answers this every 3 s for all steps of the
+    open quests, by the game's `Osi.QuestUpdateIsUnlocked(character, quest, step)`. The steps
+    heard live (`Nav.stepsHeard`) and the journal entries the HUD holds count too;
+  - the party carries the item (for take);
+  - the target is dead (for defeat).
+
+  The HUD's journal copy (`JournalItemContainers`) is rebuilt only when the journal opens.
+  After the rune was taken the game said the journal was updated and the server answered
+  FoundRune = 1, but the HUD still listed only FindCaptive. For the same reason the newest
+  step heard this session gives a row its objective ahead of the HUD's.
+  Live: once the rune was picked up it stood on Tav and was still offered. Now it is gone, and
+  the captive quest keeps only the pod.
+- Live on the Nautiloid: two rows, Escape the Nautiloid (helm) and Rescue the captive
+  (captive). The rune is added at the guide level only, because its ground is fogged.
+  `QuestTriggers` is a new module in BootstrapClient's list, so it loads by itself only after
+  a game restart. In this session it was loaded by hand from the console.
 
 ## Remembered objects and own marks (2026-11-27)
 

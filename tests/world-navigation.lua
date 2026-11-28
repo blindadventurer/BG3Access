@@ -77,12 +77,16 @@ end
 -- A quest target is the game's own map marker: the second category, spoken with its quest and
 -- the game's route (length and ladders); I walks to the walkable ground near it.
 local quest=fixture(); local questNear
-quest.items[#quest.items+1]={id="quest/helm",name="Helm",quest="Escape the Nautiloid",kind="quests",
+local helmTarget={id="quest/helm",name="Helm",quest="Escape the Nautiloid",kind="quests",
     marker=true,questMarker=true,near=3,position={9,6,0},visible=true}
+quest.items[#quest.items+1]={id="questrow/escape",questRow=true,name="Escape the Nautiloid",kind="quests",
+    marker=true,visible=true,position={9,6,0},targets={helmTarget}}
+local questResolve=quest.host.resolve
+quest.host.resolve=function(id) if id==helmTarget.id then return helmTarget end return questResolve(id) end
 quest.host.path=function(_,_,_,target,near) questNear=near; return {reached=true,cost=43,ladders=1,destination={8,6,0}} end
 quest.key("PAGEDOWN",2)
-check((quest.spoken[#quest.spoken] or ""):find("^Quest targets, Helm, quests, Escape the Nautiloid, route 43.0 metres, 1 ladder"),
-    "the quest category names the marker, its quest and the route: "..tostring(quest.spoken[#quest.spoken]))
+check((quest.spoken[#quest.spoken] or ""):find("^Quest targets, Escape the Nautiloid. Helm, route 43.0 metres, 1 ladder"),
+    "the quest category names the quest, its target and the route: "..tostring(quest.spoken[#quest.spoken]))
 quest.key("I")
 check(questNear==3 and quest.acted[1] and quest.acted[1].move and quest.acted[1].position[1]==8,
     "I on a quest target walks to the route's end near the marker")
@@ -145,13 +149,54 @@ do
         "a body holding a story item is announced with it: "..tostring(story.spoken[#story.spoken]))
     story.nav.config.questHelp="off"; story.key("PAGEUP"); story.key("PAGEDOWN")
     check(not (story.spoken[#story.spoken] or ""):find("story item",1,true),"the quest helper off turns story-item hints off")
-    -- A story item the helper found says what it is and what holds it.
-    local found=fixture()
-    found.items[#found.items+1]={id="story/rune",name="Otherworldly Rune",kind="quests",storyTarget=true,body=true,
-        holder="Dead Thrall",questMarker=true,marker=true,near=3,position={0.5,0,0},visible=true}
-    found.tick(1); found.key("PAGEDOWN")
-    check((found.spoken[#found.spoken] or ""):find("Otherworldly Rune, story item, on the body: Dead Thrall",1,true),
-        "a helper's story item is announced with its holder: "..tostring(found.spoken[#found.spoken]))
+end
+-- Quest targets: one row per quest, followed first; its targets are stepped inside the row.
+do
+    local q=fixture()
+    local helm={id="quest/helm",name="Helm",kind="quests",questMarker=true,marker=true,near=3,position={0,0,30},visible=true}
+    local rune={id="trigger/rune",name="Otherworldly Rune",kind="quests",storyTarget=true,act="take",body=true,
+        holder="Dead Thrall",questMarker=true,marker=true,near=3,position={5,0,0},visible=true}
+    local captive={id="quest/captive",name="Captive",kind="quests",questMarker=true,marker=true,near=3,position={0,0,8},visible=true}
+    q.items[#q.items+1]={id="questrow/escape",questRow=true,questId="ESC",name="Escape the Nautiloid",objective="Reach the helm",
+        main=true,rank=10,kind="quests",marker=true,visible=true,position={0,0,30},targets={helm}}
+    q.items[#q.items+1]={id="questrow/rescue",questRow=true,questId="RES",name="Rescue the captive",objective="Free her",
+        followed=true,main=true,rank=10,kind="quests",marker=true,visible=true,position={5,0,0},targets={rune,captive}}
+    local follows={}
+    q.host.setFollowed=function(id,on) follows[#follows+1]={id=id,on=on}; return on end
+    local resolve=q.host.resolve
+    q.host.resolve=function(id)
+        for _,t in ipairs({helm,rune,captive}) do if t.id==id then return t end end
+        return resolve(id)
+    end
+    q.tick(1); q.key("PAGEDOWN",2)
+    local said=q.spoken[#q.spoken] or ""
+    check(said:find("Quest targets, followed, Rescue the captive, Free her. Otherworldly Rune, story item, take, on the body: Dead Thrall",1,true)
+        and said:find("target 1 of 2",1,true) and said:find("1 of 2",1,true),
+        "the followed quest comes first and its row says the objective and the first target: "..said)
+    check(not said:find("Helm",1,true),"the quest's row says only its own targets")
+    q.key("PAGEDOWN",1)
+    said=q.spoken[#q.spoken] or ""
+    check(said:find("^Captive")==1 and said:find("target 2 of 2",1,true),"Shift+Page Down steps to the quest's next target: "..said)
+    q.route({reached=true,cost=8,destination={0,0,7}})
+    q.key("I")
+    check(#q.acted==1 and q.acted[1].move and q.acted[1].position[3]==7,"interacting with a quest row walks to its chosen target")
+    -- Home puts the cursor where the game's route ends, the nearest point the party can reach.
+    q.route({reached=true,cost=5,destination={0,0,5}})
+    q.key("HOME")
+    said=q.spoken[#q.spoken] or ""
+    check(said:find("Cursor on Captive, nearest reachable point, 3.0 metres from it",1,true),
+        "the cursor goes to the nearest reachable point of a quest target: "..said)
+    q.key("BACKSPACE")
+    check(#q.acted==2 and q.acted[2].move and q.acted[2].position[3]==5,"and Backspace walks the party there")
+    q.key("PAGEDOWN")
+    said=q.spoken[#q.spoken] or ""
+    check(said:find("Escape the Nautiloid, Reach the helm. Helm",1,true) and said:find("2 of 2",1,true),
+        "Page Down moves to the next quest: "..said)
+    q.key("F",3)
+    check(follows[1] and follows[1].id=="ESC" and follows[1].on==true
+        and (q.spoken[#q.spoken] or ""):find("Following: Escape the Nautiloid",1,true),"Ctrl+Shift+F follows the selected quest")
+    local all=fixture(); all.items[#all.items+1]=q.items[#q.items]; all.tick(1); all.key("PAGEDOWN")
+    check(not (all.spoken[#all.spoken] or ""):find("Rescue",1,true),"a quest row is not listed under Everything")
 end
 -- A config saved with story hints off before the helper existed starts with the helper off.
 do

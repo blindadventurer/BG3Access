@@ -82,7 +82,22 @@ function M.new()
         if ok then h.loopState[slot]={name=name,gain=gain,pan=pan,pitch=pitch,at=now} end
         return ok
     end
+    -- A move in a fight goes to the server, which walks it with the story's own command
+    -- (a11y-world-server, M.combatMove): the controller order and the click were refused there.
+    function h.combatMove(actor,point)
+        if not actor or not actor.id or type(point)~="table" then return false end
+        h.diagnostic("combat-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
+        return soft(function()
+            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,move={point[1],point[2],point[3]}}))
+            return true
+        end)==true
+    end
     function h.accept(snapshot)
+        if type(snapshot)=="table" and snapshot.moveResult then
+            h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why})
+            if not snapshot.ok then h.speak(h.translate("MovementUnavailable","Movement unavailable"),true) end
+            return false
+        end
         if type(snapshot)~="table" or not h.actor or snapshot.actor~=h.actor.id
             or type(snapshot.sequence)~="number" or snapshot.sequence<h.lastSequence or snapshot.sequence>h.sequence then return false end
         if type(snapshot.entities)~="table" or type(snapshot.tiles)~="table" then return false end
@@ -91,6 +106,11 @@ function M.new()
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
         if type(snapshot.storyItems)=="table" then h.storyItems={scene=h.scene,list=snapshot.storyItems} end
+        if type(snapshot.questSteps)=="table" then
+            local set={}
+            for _,key in ipairs(snapshot.questSteps) do if type(key)=="string" then set[key]=true end end
+            h.questSteps=set
+        end
         h.terrainAvailable=snapshot.terrainAvailable~=false
         h.sightRange=type(snapshot.sightRange)=="number" and snapshot.sightRange==snapshot.sightRange
             and math.max(0,math.min(100,snapshot.sightRange)) or nil
@@ -153,10 +173,14 @@ function M.new()
             h.sequence=h.sequence+1; h.requestedAt=now
             h.pending[h.sequence]={scene=scene,at=now}
             for seq,request in pairs(h.pending) do if now-request.at>1.2 then h.pending[seq]=nil end end
-            -- The level's story items ride along every 3 s while the quest helper wants them.
-            local story=h.storyWanted==true and now-(h.storyRequestedAt or -math.huge)>=3
-            if story then h.storyRequestedAt=now end
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil}))
+            -- Every 3 s two questions ride along: the level's story items while the quest
+            -- helper wants them, and which steps of the open quests the story has reached.
+            local due=now-(h.storyRequestedAt or -math.huge)>=3
+            local story=due and h.storyWanted==true
+            local quests=due and h.questAsk and #h.questAsk>0 and h.questAsk or nil
+            if story or quests then h.storyRequestedAt=now end
+            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil,
+                quests=quests}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
         h.advanceRooms()
@@ -729,25 +753,88 @@ function M.new()
             if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
                 local quest=uiProps(uiProps(m.JournalItemView).Quest)
                 out[#out+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
-                    quest=loca(quest.Title),position={at[1],m.Height,at[2]}}
+                    quest=loca(quest.Title),title=type(quest.Title)=="string" and quest.Title or nil,
+                    position={at[1],m.Height,at[2]}}
             end
         end
         return out
     end
+    -- The journal's open quests as the HUD holds them, journal open or not (read live
+    -- 2026-11-28): CurrentPlayer.JournalItemContainers -> QuestViews (and ContainerChildren)
+    -- -> Quest { Title, IsMainQuest, Objectives { Description, IsCompleted, ObjectivePriority } }.
+    -- Title and Description are the game's handles. The game has no tracked quest of its own:
+    -- only the journal's selection and "Show on map", so following is the mod's (h.followed).
+    function h.readJournal(node)
+        local containers=uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).JournalItemContainers
+        if not containers then return nil end
+        local out,seen={},{}
+        local function count(c) return soft(function() return #c end) or 0 end
+        local function walk(list,depth)
+            for i=1,count(list) do
+                local c=uiProps(soft(function() return list[i] end))
+                local views=c.QuestViews
+                for j=1,count(views) do
+                    local view=uiProps(soft(function() return views[j] end))
+                    local q=uiProps(view.Quest)
+                    local title=type(q.Title)=="string" and q.Title or nil
+                    if title and view.QuestIsInProgress~=false and not seen[title] then
+                        seen[title]=true
+                        local objectives={}
+                        local list2=q.Objectives
+                        for k=1,count(list2) do
+                            local o=uiProps(soft(function() return list2[k] end))
+                            if type(o.Description)=="string" then
+                                -- The journal entries written under it: the steps already reached.
+                                local steps={}
+                                local list3=o.Steps
+                                for s=1,count(list3) do
+                                    local step=uiProps(soft(function() return list3[s] end))
+                                    if type(step.Description)=="string" then steps[#steps+1]=step.Description end
+                                end
+                                objectives[#objectives+1]={handle=o.Description,done=o.IsCompleted==true,
+                                    priority=tonumber(o.ObjectivePriority) or 0,steps=steps}
+                            end
+                        end
+                        table.sort(objectives,function(a,b) return a.priority<b.priority end)
+                        out[#out+1]={title=title,main=q.IsMainQuest==true,objectives=objectives}
+                    end
+                end
+                if depth<3 then walk(c.ContainerChildren,depth+1) end
+            end
+        end
+        walk(containers,0)
+        return out
+    end
     function h.questMarkers()
         local now=h.time(); local cache=h.questCache
-        if cache and cache.scene==h.scene and now-cache.at<1 then return cache.list end
-        local list
+        if cache and cache.scene==h.scene and now-cache.at<1 then return cache.list,cache.journal end
+        local list,journal
         local widgets=_G.Pad and soft(_G.Pad.findWidgets) or {}
         for _,widget in ipairs(widgets) do
             if tostring(widget.name):find("Minimap",1,true) then
                 list=h.readQuestMarkers(widget.node)
+                journal=soft(function() return h.readJournal(widget.node) end)
                 if list then break end
             end
         end
-        if list then h.questCache={at=now,list=list,scene=h.scene}
-        elseif cache and cache.scene==h.scene then list=cache.list end
-        return list or {}
+        if list then h.questCache={at=now,list=list,journal=journal,scene=h.scene}
+        elseif cache and cache.scene==h.scene then list,journal=cache.list,cache.journal end
+        return list or {},journal
+    end
+    -- Quests the player follows (Ctrl+Shift+F on a quest row), by quest id, for every save:
+    -- a quest no longer open simply has no row.
+    local FOLLOW="A11y/quest-follow.json"
+    function h.followed()
+        if not h.follow then
+            local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(FOLLOW)) end)
+            h.follow=type(saved)=="table" and type(saved.quests)=="table" and saved.quests or {}
+        end
+        return h.follow
+    end
+    function h.setFollowed(quest,on)
+        local set=h.followed(); set[quest]=on and true or nil
+        soft(function() Ext.IO.SaveFile(FOLLOW,Ext.Json.Stringify({quests=set})) end)
+        return on
     end
     -- Remembered objects and the player's own marks (2026-11-27), each optional in the
     -- navigation settings. Kept per level in A11y/seen-<level>.json and A11y/marks-<level>.json
@@ -783,51 +870,216 @@ function M.new()
             if row.id==id then table.remove(s.rows,i); s.dirty=true; flush(s,true); return row end
         end
     end
-    -- The quest helper (navigation setting, 2026-11-28): off, hints, guide, lead. "off" and
-    -- "hints" add no rows (hints are the story-item marks on bodies and containers in sight).
-    -- "guide" adds, to Quest targets:
-    --   * the objects the journal's open objectives point at, from the game's own journal
-    --     tables (Nav.questTasks -> Nav.questMarks: objective -> marker -> UUID), where the map
-    --     draws no marker of its own;
-    --   * the level's story items held by a body or a container or lying loose (the server's
-    --     list, WorldServer.storyItems), on explored ground only - what a sighted player could
-    --     find by searching the places already visited.
-    -- "lead" is "guide" without the explored-ground limit.
-    function h.questHelp(out,options)
-        local help=options and options.questHelp
-        h.storyWanted=help=="guide" or help=="lead"
-        if not h.storyWanted then return end
-        local quests={}
-        for _,item in ipairs(out) do if item.questMarker then quests[#quests+1]=item end end
-        local function marked(position)
-            for _,q in ipairs(quests) do if distance(q.position,position)<3 then return true end end
+    -- Quest targets, one row per open quest (2026-11-28, the player's design): the row says the
+    -- quest and its current objective, and holds the quest's targets, browsed inside the row
+    -- (Shift+Page Up/Down). As the story moves, the journal's objective changes and so does
+    -- the row. Followed quests (h.followed) come first; a11y-world sorts.
+    --
+    -- Which targets, by the quest helper level (navigation setting):
+    --   off, hints  the map's own markers of the quest (what a sighted player sees);
+    --   guide       + what the open objectives point at in the game's journal tables
+    --               (objective -> marker -> UUID, Nav.questMarks) where the map draws nothing
+    --               within 3 m, and the objects the story scripts say move this quest
+    --               (QuestTriggers: take, open, read, use, go, defeat), story items among them
+    --               (the server's list, WorldServer.storyItems), on explored ground only;
+    --   lead        the same anywhere on the level ("Проводник").
+    -- Story items no open quest's scripts name are one more row of their own at guide and lead.
+    local function questOf(journalQuest)
+        local qd=_G.QuestData
+        if not qd then return nil end
+        for _,o in ipairs(journalQuest.objectives) do
+            local oid=qd.oh and qd.oh[o.handle]
+            local row=oid and qd.obj and qd.obj[oid]
+            if row and row[1] then return row[1] end
         end
-        -- An objective's object already under one of the map's markers is that marker.
-        local function add(row)
-            if row.journal and marked(row.position) then return end
-            row.visible=true; row.marker=true; row.questMarker=true; row.near=row.near or 3; row.kind="quests"
-            out[#out+1]=row; h.markers[row.id]=row; quests[#quests+1]=row
+        h.questByTitle=h.questByTitle or {}
+        if next(h.questByTitle)==nil then
+            for qid,q in pairs(qd.q or {}) do if q[1] and not h.questByTitle[q[1]] then h.questByTitle[q[1]]=qid end end
         end
-        local tasks=_G.Nav.questTasks and soft(_G.Nav.questTasks) or {}
-        for _,task in ipairs(tasks) do
-            local ok,marks=pcall(_G.Nav.questMarks,task)
-            for _,m in ipairs(ok and type(marks)=="table" and marks or {}) do
-                local id=uuid(m.entity)
-                if id and type(m.pos)=="table" then
-                    add({id="objective/"..tostring(m.marker).."/"..id,position=copy(m.pos),name=m.name,
-                        quest=task.title,objective=task.text,journal=true})
+        return h.questByTitle[journalQuest.title]
+    end
+    local function catRank(qid)
+        local qd=_G.QuestData
+        local q=qd and qd.q and qd.q[qid]
+        local c=q and qd.cat and qd.cat[q[2]]
+        return c and c[1] or 0
+    end
+    -- Whether an item sits, through bags, in a party member's inventory.
+    function h.partyHolds(entity)
+        local inner=entity
+        for _=1,4 do
+            local owner=soft(function() return inner.InventoryMember.Inventory.InventoryIsOwned.Owner end)
+            if not owner then return false end
+            if component(owner,"PartyMember") then return true end
+            inner=owner
+        end
+        return false
+    end
+    function h.questRows(out,options,actor)
+        local help=options and options.questHelp or "hints"
+        local more=help=="guide" or help=="lead"
+        h.storyWanted=more
+        local markers,journal=h.questMarkers()
+        local follow=h.followed()
+        local rows,byTitle={},{}
+        local function row(title)
+            local r=byTitle[title]
+            if r then return r end
+            r={id="questrow/"..title,kind="quests",questRow=true,visible=true,marker=true,name=loca(title) or title,
+                title=title,targets={}}
+            byTitle[title]=r; rows[#rows+1]=r
+            return r
+        end
+        local ask={}
+        for _,q in ipairs(journal or {}) do
+            local r=row(q.title)
+            r.main=q.main; r.questId=questOf(q)
+            r.rank=r.questId and catRank(r.questId) or 0
+            -- Steps already reached: the journal entries under its objectives (QuestData.sh),
+            -- and what the server says the story reached (h.questSteps). The HUD's journal copy
+            -- is rebuilt only when the journal opens, so the server's answer is the fresh one.
+            r.reached={}
+            local qd=_G.QuestData
+            local sh=qd and qd.sh
+            for _,o in ipairs(q.objectives) do
+                for _,handle in ipairs(o.steps or {}) do
+                    local step=sh and sh[handle]
+                    if step and step[2] then r.reached[step[2]]=true end
+                end
+                if not o.done then
+                    r.objectives=r.objectives or {}
+                    r.objectives[#r.objectives+1]=o.handle
+                    r.objective=r.objective or loca(o.handle)
                 end
             end
-        end
-        local story=h.storyItems
-        if not story or story.scene~=h.scene then return end
-        for _,s in ipairs(story.list) do
-            local p=type(s.position)=="table" and tonumber(s.position[1]) and {s.position[1],s.position[2],s.position[3]}
-            if p and type(s.id)=="string" and (help=="lead" or onMap(p)) then
-                add({id="story/"..s.id,position=p,storyTarget=true,body=s.body==true,
-                    name=loca(s.name) or h.translate("h489da407g8c63g442bgb59dg4f13763ceedd","story item"),
-                    holder=s.holderName and loca(s.holderName) or nil})
+            local steps=r.questId and qd and qd.steps and qd.steps[r.questId]
+            if steps then
+                local ids,newest,newestAt={},nil,0
+                local heard=_G.Nav.stepsHeard or {}
+                r.stepObjective={}
+                for _,s in ipairs(steps) do
+                    ids[#ids+1]=s[1]
+                    r.stepObjective[s[1]]=s[3]
+                    local key=r.questId.."/"..s[1]
+                    if h.questSteps and h.questSteps[key] or heard[key] then
+                        r.reached[s[1]]=true
+                        -- A step that completes the quest ends its row.
+                        if type(s[3])=="string" and s[3]:find("_COMPLETION$") then r.finished=true end
+                    end
+                    local at=tonumber(heard[key])
+                    if at and at>newestAt then newest,newestAt=s,at end
+                end
+                ask[#ask+1]={id=r.questId,steps=ids}
+                if h.questSteps and h.questSteps[r.questId.."/#closed"] then r.finished=true end
+                -- A step heard this session is newer than the HUD's journal: its objective is the
+                -- current one (journal order cannot tell, alternatives sit side by side in it).
+                local oid=newest and newest[3]
+                local obj=oid and qd.obj and qd.obj[oid]
+                if obj and obj[2] then
+                    r.objectives={obj[2]}; r.objective=loca(obj[2]) or r.objective
+                end
             end
+            -- The objectives open now, by id, for the script targets below.
+            r.current={}
+            for _,handle in ipairs(r.objectives or {}) do
+                local oid=qd and qd.oh and qd.oh[handle]
+                if oid then r.current[oid]=true end
+            end
+        end
+        h.questAsk=ask
+        local function target(r,t)
+            -- The map's own marker already covers what stands within 3 m of it.
+            if t.journal or t.trigger then
+                for _,old in ipairs(r.targets) do if distance(old.position,t.position)<3 then return end end
+            end
+            t.kind="quests"; t.visible=true; t.marker=true; t.questMarker=true; t.near=t.near or 3; t.quest=r.name
+            r.targets[#r.targets+1]=t; h.markers[t.id]=t
+        end
+        for _,m in ipairs(markers) do
+            local r=row(m.title or m.quest or "?")
+            if not r.objectives and m.quest then r.name=m.quest end
+            target(r,{id=string.format("quest/%s/%.0f/%.0f/%.0f",m.handle,m.position[1],m.position[2],m.position[3]),
+                position=copy(m.position),name=m.name})
+        end
+        local claimed={}
+        if more then
+            local allowed=function(p) return help=="lead" or onMap(p) end
+            local triggers=_G.QuestTriggers
+            local story=h.storyItems and h.storyItems.scene==h.scene and h.storyItems.list or {}
+            local storyById={}
+            for _,s in ipairs(story) do if type(s.id)=="string" then storyById[s.id]=s end end
+            for _,r in ipairs(rows) do
+                for _,handle in ipairs(r.objectives or {}) do
+                    local ok,marks=pcall(_G.Nav.questMarks,{handle=handle})
+                    for _,m in ipairs(ok and type(marks)=="table" and marks or {}) do
+                        local id=uuid(m.entity)
+                        if id and type(m.pos)=="table" then
+                            target(r,{id="objective/"..tostring(m.marker).."/"..id,position=copy(m.pos),name=m.name,journal=true})
+                        end
+                    end
+                end
+                for _,id in ipairs(triggers and r.questId and triggers.byQuest[r.questId] or {}) do
+                    -- An object is done with once every step it moves in this quest is reached:
+                    -- in the journal, or heard as the story's QuestUpdate (Nav.stepsHeard), since
+                    -- some steps never reach the journal (FoundRune).
+                    local act,open=nil,false
+                    local heard=_G.Nav.stepsHeard or {}
+                    for _,t in ipairs(triggers.t[id] or {}) do
+                        -- Only what moves the objective open now: later steps of the quest
+                        -- would give its course away (2026-11-28, Act 1's whole map at once).
+                        local now=r.stepObjective and r.current and r.current[r.stepObjective[t[2]] or ""]
+                        if t[1]==r.questId and now then
+                            act=t[3]
+                            if not r.reached[t[2]] and not heard[t[1].."/"..t[2]] then open=true end
+                        end
+                    end
+                    local s=storyById[id]
+                    local p,name,holder,body
+                    claimed[id]=s and true or claimed[id]
+                    if s then
+                        p=type(s.position)=="table" and tonumber(s.position[1]) and {s.position[1],s.position[2],s.position[3]}
+                        name=loca(s.name); holder=s.holderName and loca(s.holderName); body=s.body==true
+                    else
+                        local e=soft(function() return Ext.Entity.Get(id) end)
+                        -- And by its own state: taken by the party (live 2026-11-28: the rune,
+                        -- picked up, stood on Tav and was still offered), or defeated.
+                        if e and act=="take" and h.partyHolds(e) then open=false end
+                        if e and act=="defeat" and component(e,"Death") then open=false end
+                        -- A speaker who died, or who already travels with us, is no lead.
+                        if e and act=="talk" and (component(e,"Death") or component(e,"PartyMember")) then open=false end
+                        p=open and e and _G.Nav.positionOf(e)
+                        name=e and _G.Nav.nameOf(e)
+                    end
+                    if open and p and allowed(p) then
+                        target(r,{id="trigger/"..id,position=copy(p),trigger=true,act=act,storyTarget=s~=nil,body=body,
+                            holder=holder,name=name or h.translate("h036798aag09c4g43abg9d5dg1e2c5153d973","target")})
+                    end
+                end
+            end
+            -- Story items no open quest's scripts name: only on explored ground and within the
+            -- scanner's range, at both levels. They belong to quests not yet open, and on
+            -- Act 1's map "lead" listed them all, a spoiler of the act (2026-11-28).
+            local loose
+            local range=options and tonumber(options.range) or 40
+            local here=actor and actor.position
+            for _,s in ipairs(story) do
+                local p=type(s.position)=="table" and tonumber(s.position[1]) and {s.position[1],s.position[2],s.position[3]}
+                if p and type(s.id)=="string" and not claimed[s.id] and onMap(p) and (not here or distance(here,p)<=range) then
+                    loose=loose or {id="questrow/story",kind="quests",questRow=true,visible=true,marker=true,storyRow=true,
+                        name=h.translate("OtherStoryItems","Other story items"),targets={},rank=-1}
+                    target(loose,{id="story/"..s.id,position=p,storyTarget=true,body=s.body==true,
+                        name=loca(s.name) or h.translate("h489da407g8c63g442bgb59dg4f13763ceedd","story item"),
+                        holder=s.holderName and loca(s.holderName) or nil})
+                end
+            end
+            if loose then loose.quest=nil; for _,t in ipairs(loose.targets) do t.quest=nil end; rows[#rows+1]=loose end
+        end
+        for _,r in ipairs(rows) do
+            r.followed=r.questId and follow[r.questId]==true or nil
+            -- A row stands where its first target is; one with no target, where the party is.
+            r.position=r.targets[1] and copy(r.targets[1].position) or copy(actor and actor.position or {0,0,0})
+            -- A finished quest has no row, whatever the HUD's journal copy still says.
+            if not r.finished then out[#out+1]=r; h.markers[r.id]=r end
         end
     end
     function h.scan(center,range,actor,options)
@@ -878,13 +1130,7 @@ function M.new()
                 end
             end
         end
-        for _,quest in ipairs(h.questMarkers()) do
-            local id=string.format("quest/%s/%.0f/%.0f/%.0f",quest.handle,quest.position[1],quest.position[2],quest.position[3])
-            local marker={id=id,position=copy(quest.position),name=quest.name,quest=quest.quest,kind="quests",
-                visible=true,marker=true,questMarker=true,near=3}
-            out[#out+1]=marker; h.markers[id]=marker
-        end
-        h.questHelp(out,options)
+        h.questRows(out,options,actor)
         -- Unexplored openings come from the game's own fog of war (a11y-world-frontier),
         -- named with the room they open into when it has been seen (WH40KRTAccess).
         for _,opening in ipairs(h.frontier(center,math.huge,actor)) do

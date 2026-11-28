@@ -862,5 +862,73 @@ local function checkEscapeMenu()
         "Resume dispatches once and releases the closed menu")
 end
 checkEscapeMenu()
+
+-- Keyboard level-up (CharacterLevelUp.xaml + CCLib_k.xaml, Game.pak 2026-11-28): the same
+-- tab, sub-panel and list shapes as character creation, read by the same adapter.
+local function checkLevelUp()
+    local loca = Ext.Loca.GetTranslatedString
+    local handles = { h6fefa28bg2149g4cacga071gd95b236b2d0b = "Close", hcbc3c9a8g9e80g4139g952bga971015c1f41 = "Add class" }
+    Ext.Loca.GetTranslatedString = function(s) return handles[s] or loca(s) end
+    local tough = node("ls.VMSelectableFeat", { Id = "tough", Name = "Tough" })
+    local alert = node("ls.VMSelectableFeat", { Id = "alert", Name = "Alert" })
+    local lvModel = node("ls.DCCharacterLevelUp", { IsLevelUpComplete = false, SelectableFeats = { tough, alert } })
+    local levelupTab = ccTab("levelupTab", "New level", true)
+    levelupTab.children[2].props.Text = "Fighter"
+    local featTab = ccTab("featTab", "Feat", false)
+    local tabs = node("ListBox", { Name = "gameplayTabs" }, { levelupTab, featTab })
+    local summary = node("StackPanel", { Name = "basePanel" }, { node("TextBlock", { Text = "Hit points +7" }) })
+    local editSkills = node("ls.LSToggleButton", { Name = "editSkillsButton" }, { node("TextBlock", { Text = "Choose expertise" }) })
+    local panel = node("Control", { Name = "gameplayPanel" }, { summary, editSkills })
+    local accepted = false
+    local finish = button("finishLevelUpButton", "Accept", function() accepted = true end, { IsEnabled = false })
+    local close = node("ls.LSButton", { Name = "CloseLevelUpButton", CommandParameter = "CloseWidget" })
+    local prevClass = node("ls.LSButton", { Name = "leftBtn" })
+    local missing = node("Control", { Name = "MissingRequirementsError" }, { node("TextBlock", { Text = "Not every choice is made" }) })
+    local intro = node("StackPanel", { Name = "LevelUpIntroPanel" }, { node("TextBlock", { Text = "Level!" }) })
+    local grid = node("Grid", { Name = "levelUp" }, { tabs, panel, node("ContentControl", { Name = "gameplaySubPanel" }),
+        missing, finish, close, prevClass })
+    local widget = node("ls.UIWidget", { Name = "CharacterLevelUp", ContextName = "CharacterLevelUp", DataContext = lvModel },
+        { grid, intro })
+    canvas.children = { widget }
+    local s = assert(Host.snapshot())
+    check(s.key:find("CharacterLevelUp/", 1, true) == 1 and s.title == "Level up", "keyboard level-up is its own graph screen")
+    check(entry(s, "tab/levelupTab").label == "New level" and entry(s, "tab/levelupTab").value == "Fighter",
+        "level-up tab reads its rendered label and the class it raises")
+    local texts = {}
+    for _, e in ipairs(s.entries) do texts[#texts + 1] = e.label end
+    local all = table.concat(texts, "|")
+    check(all:find("Hit points +7", 1, true) and all:find("Not every choice is made", 1, true),
+        "the gains and the game's missing-requirements text are readable")
+    check(not all:find("Level!", 1, true), "the intro banner is not a stop")
+    check(not entry(s, "pending-section"), "a read-only summary is not reported as unsupported")
+    check(entry(s, "button/CloseLevelUpButton").label == "Close" and s.back == "button/CloseLevelUpButton",
+        "the icon-only close button uses the game's Close and is Escape")
+    check(entry(s, "button/AddClassButton") == nil and entry(s, "button/leftBtn").label == "Previous class",
+        "the class carousel arrow has a spoken name")
+    check(entry(s, "ability/editSkillsButton") and entry(s, "ability/editSkillsButton").label == "Choose expertise",
+        "the expertise editor opens from the level-up summary")
+    check(not entry(s, "button/finishLevelUpButton").enabled and not Host.perform(s.context, "button/finishLevelUpButton", "activate"),
+        "Accept cannot run while choices are missing")
+    check(not entry(s, "levelup/complete"), "completion is not claimed early")
+    lvModel.props.IsLevelUpComplete = true; finish.props.IsEnabled = true
+    grid.children = { tabs, panel, node("ContentControl", { Name = "gameplaySubPanel" }), finish, close, prevClass }
+    s = assert(Host.snapshot())
+    check(entry(s, "levelup/complete") and entry(s, "levelup/complete").stop == "actions", "completion is said beside Accept")
+    check(Host.perform(s.context, "button/finishLevelUpButton", "activate") and accepted, "Accept runs the game's own button")
+    -- Feat page: CCLib_k featsPanel, an already taken feat is disabled by the item style.
+    local toughItem = ccChoice(tough, false)
+    local alertItem = ccChoice(alert, false); alertItem.props.IsEnabled = false
+    local featPanel = node("StackPanel", { Name = "featListPanel" }, { node("TextBlock", { Text = "Select a feat" }),
+        node("ListBox", { Name = "featsList" }, { toughItem, alertItem }) })
+    levelupTab.props.IsSelected, featTab.props.IsSelected = false, true
+    panel.children = { featPanel }
+    s = assert(Host.snapshot())
+    check(entry(s, "choice/featsList/tough") and entry(s, "choice/featsList/tough").enabled, "feats are choices")
+    check(not entry(s, "choice/featsList/alert").enabled, "a taken feat stays readable but cannot be chosen")
+    check(Host.perform(s.context, "choice/featsList/tough", "activate") and toughItem.props.IsSelected, "a feat is chosen by Enter")
+    Ext.Loca.GetTranslatedString = loca
+    canvas.children = { cc }
+end
+checkLevelUp()
 check(#errors == 0, table.concat(errors, "\n"))
 print(string.format("%d new game graph checks passed", checks))

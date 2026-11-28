@@ -28,6 +28,7 @@ local DEV = "A11y/"
 local ORDER = {
     { name = "a11y-lang",      global = "Lang",      optional = true },
     { name = "a11y-questdata", global = "QuestData", optional = true },
+    { name = "a11y-questtriggers", global = "QuestTriggers", optional = true },
     { name = "a11y-placedata", global = "PlaceData", optional = true },
     { name = "a11y-portaldata", global = "PortalData", optional = true },
     { name = "a11y-rcdata",    global = "ReadyData",  optional = true },
@@ -52,6 +53,8 @@ local ORDER = {
     { name = "a11y-graph-journal", global = "JournalGraph" },
     { name = "a11y-graph-inventory", global = "InventoryGraph" },
     { name = "a11y-graph-combat", global = "CombatGraph" },
+    { name = "a11y-graph-reaction", global = "ReactionGraph" },
+    { name = "a11y-graph-panels", global = "PanelsGraph" },
     { name = "a11y-graph-host", global = "GraphHost" },
     { name = "a11y-graph-nav", global = "GraphUI"   },
     { name = "a11y-notices", global = "Notices" },

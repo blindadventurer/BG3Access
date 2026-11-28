@@ -69,7 +69,33 @@ function M.storyItems(actor)
     end
     return out
 end
-function M.snapshot(actor,user,sequence,story)
+-- Which of the asked quest steps the story has reached, by the game's own query
+-- (Osi.QuestUpdateIsUnlocked(character, quest, step), 1 when reached). The HUD's journal copy
+-- is only rebuilt when the journal opens, so it missed FoundRune (the rune taken, the journal
+-- "updated", 2026-11-28) while this answered 1 at once.
+function M.questSteps(actor,quests)
+    local id=uuid(actor)
+    local out,asked={},0
+    if not id or type(quests)~="table" then return out end
+    for _,q in ipairs(quests) do
+        if type(q)=="table" and type(q.id)=="string" and type(q.steps)=="table" then
+            -- A closed quest is the story's own record (DB_QuestIsClosed): the HUD's journal
+            -- copy kept "Escape the Nautiloid" after the Nautiloid was left (2026-11-28).
+            if soft(function() local rows=Osi.DB_QuestIsClosed:Get(q.id); return rows and #rows>0 end) then
+                out[#out+1]=q.id.."/#closed"
+            end
+            for _,step in ipairs(q.steps) do
+                asked=asked+1
+                if asked>600 then return out end
+                if type(step)=="string" and soft(function() return Osi.QuestUpdateIsUnlocked(id,q.id,step)==1 end) then
+                    out[#out+1]=q.id.."/"..step
+                end
+            end
+        end
+    end
+    return out
+end
+function M.snapshot(actor,user,sequence,story,quests)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
@@ -141,6 +167,7 @@ function M.snapshot(actor,user,sequence,story)
     local viewshed=soft(function() return actor.ServerAiGridViewshed.Viewshed end)
     out.terrainAvailable=viewshed~=nil
     if story then out.storyItems=M.storyItems(actor) end
+    if quests then out.questSteps=M.questSteps(actor,quests) end
     out.sightRange=soft(function() return actor.SightData.Sight end)
         or soft(function() return actor.Sight.Sight end)
     if viewshed then
@@ -159,13 +186,87 @@ function M.snapshot(actor,user,sequence,story)
     end
     return out
 end
+-- A move in a fight, walked by the story's own command (Osi.CharacterMoveToPosition), which
+-- in turn-based mode follows the game's path and spends movement as the game does (live
+-- 2026-11-28, Avernus: Lae'zel 1.5 m, movement 9 -> 7.5). The controller order and the
+-- injected click were both refused in that fight. The command does not path to a point it
+-- cannot reach, it places the character there (the old nav layer drowned the player that
+-- way), so the client sends only the end of a route the game found, and the server checks
+-- the character is the sender's, that it is its turn, and that the point is within the
+-- movement left.
+local movementId
+local function movementLeft(entity)
+    if not movementId then
+        for _,id in ipairs(soft(function() return Ext.StaticData.GetAll("ActionResource") end) or {}) do
+            local resource=soft(function() return Ext.StaticData.Get(id,"ActionResource") end)
+            if resource and resource.Name=="Movement" then movementId=tostring(id); break end
+        end
+    end
+    return soft(function()
+        for id,entries in pairs(entity.ActionResources.Resources) do
+            if tostring(id)==movementId then return entries[1].Amount end
+        end
+    end)
+end
+function M.combatMove(actor,user,point)
+    if not actor or type(point)~="table" then return false,"no actor" end
+    local owner=soft(function() return actor.ServerCharacter.UserID end)
+    local partyUser=soft(function() return actor.PartyMember.UserId end)
+    if not owns(owner,user) and not owns(partyUser,user) then return false,"not the sender's character" end
+    local x,y,z=tonumber(point[1]),tonumber(point[2]),tonumber(point[3])
+    if not x or not y or not z or x~=x or y~=y or z~=z then return false,"invalid point" end
+    if soft(function() return actor.TurnBased.IsActiveCombatTurn end)~=true then return false,"not its turn" end
+    local id=uuid(actor)
+    local px,py,pz=Osi.GetPosition(id)
+    local left=movementLeft(actor)
+    if not px or not left then return false,"position or movement unknown" end
+    local straight=math.sqrt((x-px)^2+(y-py)^2+(z-pz)^2)
+    if straight>left+0.5 then return false,string.format("%.1f m away, %.1f m left",straight,left) end
+    local ok,err=pcall(function() Osi.CharacterMoveToPosition(id,x,y,z,"Run","A11yCombatMove") end)
+    return ok,ok and nil or tostring(err)
+end
+-- An action on a creature in a fight, by the story's own command (Osi.UseSpell). The game
+-- walks the caster into range within its movement and spends what the action costs; out of
+-- reach it walks as far as it can and keeps the action (live 2026-11-28). Only the sender's
+-- character, on its turn, with a spell in its own spell book, on a living combatant.
+local function knows(actor,spell)
+    local list=soft(function() return actor.SpellBook.Spells end)
+    for _,entry in ipairs(list or {}) do
+        if soft(function() return entry.Id.Prototype end)==spell then return true end
+    end
+    return false
+end
+function M.combatUse(actor,user,use)
+    if not actor or type(use)~="table" or type(use.spell)~="string" or type(use.target)~="string" then return false,"bad request" end
+    local owner=soft(function() return actor.ServerCharacter.UserID end)
+    local partyUser=soft(function() return actor.PartyMember.UserId end)
+    if not owns(owner,user) and not owns(partyUser,user) then return false,"not the sender's character" end
+    if soft(function() return actor.TurnBased.IsActiveCombatTurn end)~=true then return false,"not its turn" end
+    if not knows(actor,use.spell) then return false,"spell not in its spell book" end
+    local target=Ext.Entity.Get(use.target)
+    if not target or soft(function() return Osi.IsDead(use.target)==1 end) then return false,"no living target" end
+    if not soft(function() return target.CombatParticipant.CombatHandle end) then return false,"target not in the fight" end
+    local ok,err=pcall(function() Osi.UseSpell(uuid(actor),use.spell,use.target) end)
+    return ok,ok and nil or tostring(err)
+end
 function M.listen()
     if _G.A11Y_WORLD_SERVER then Ext.Events.NetMessage:Unsubscribe(_G.A11Y_WORLD_SERVER) end
     _G.A11Y_WORLD_SERVER=Ext.Events.NetMessage:Subscribe(function(event)
         if event.Channel~=M.channel then return end
         local request=soft(function() return Ext.Json.Parse(event.Payload) end)
+        if type(request)=="table" and type(request.actor)=="string" and (type(request.move)=="table" or type(request.use)=="table") then
+            local actor=Ext.Entity.Get(request.actor)
+            local ok,why
+            if request.use then ok,why=M.combatUse(actor,event.UserID,request.use)
+            else ok,why=M.combatMove(actor,event.UserID,request.move) end
+            M.lastMove={ok=ok,why=why,point=request.move}
+            if not ok then Ext.Utils.PrintWarning("[a11y] combat move refused: "..tostring(why)) end
+            soft(function() Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify({moveResult=true,ok=ok,why=why})) end)
+            return
+        end
         if type(request)~="table" or type(request.actor)~="string" or type(request.sequence)~="number" then return end
-        local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence,request.story==true)
+        local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence,request.story==true,
+            type(request.quests)=="table" and request.quests or nil)
         if not ok then
             M.error=tostring(snapshot)
             if M.error~=M.reportedError then Ext.Utils.PrintError("[a11y] world sight: "..M.error); M.reportedError=M.error end

@@ -5,8 +5,8 @@ local checks = 0
 local function check(ok, message) checks = checks + 1; assert(ok, message) end
 
 -- A fake game: the state, the readied action and the preview are plain tables.
-local function fixture()
-    local f = { clock = 0, spoken = {}, queued = {}, aimed = {}, used = {}, cancelled = 0, hud = 0,
+local function fixture(spellsOn)
+    local f = { spellsOn = spellsOn, cast = {}, clock = 0, spoken = {}, queued = {}, aimed = {}, used = {}, cancelled = 0, hud = 0,
         lines = {}, logCount = 0 }
     f.state = { inCombat = false, acting = {}, actor = { name = "Tav", health = { hp = 20, max = 30 } },
         resources = { action = 1, bonus = 1, reaction = 1, movement = 9 } }
@@ -28,6 +28,7 @@ local function fixture()
         aim = function(entity) f.aimed[#f.aimed + 1] = entity or false end,
         hover = function(entity) f.hovered = entity end,
         useOn = function(entity) f.used[#f.used + 1] = entity; return true end,
+        useSpellOn = f.spellsOn and function(spell, entity) f.cast[#f.cast + 1] = { spell = spell, entity = entity }; return true end or nil,
         useAt = function(point) f.used[#f.used + 1] = point; return true end,
         cancel = function() f.cancelled = f.cancelled + 1; f.armed = nil; return true end,
         logSince = function(seen)
@@ -143,6 +144,50 @@ check(f.combat.action("move", ctx) and f.last() == "Reachable, costs 5 m, 4 m le
 check(f.combat.action("move", ctx) == false, "second Backspace on the same spot lets the world walk")
 ctx.route = function() return { reached = true, cost = 12 } end
 check(f.combat.action("move", ctx) and f.last() == "Too far, 12 m, 9 m left", "too far is said and not walked: " .. f.last())
+
+-- Beyond this turn: walk as far as the movement goes along the game's route, keep the goal.
+local walked = {}
+local far = { cursor = { 0, 0, 12 }, from = { 0, 0, 0 }, name = "Transponder",
+    route = function() return { reached = true, cost = 12, nodes = { { 0, 0, 6 }, { 0, 0, 12 } } } end,
+    routeTo = function(point, entity) return { reached = true, cost = entity and 15 or 3.3,
+        nodes = { { 0, 0, 15 } } } end,
+    ground = function(p) return p end,
+    walkTo = function(p) walked[#walked + 1] = p; return true end }
+check(f.combat.action("move", far) and f.last() == "Too far, 12 m. This turn 8.7 m of the way, 3.3 m still to go",
+    "first Backspace beyond reach plans this turn's part: " .. f.last())
+check(f.combat.action("move", far) and #walked == 1 and math.abs(walked[1][3] - 8.7) < 0.01
+    and f.last() == "Moving 8.7 m toward Transponder, 3.3 m still to go",
+    "the second walks as far as the movement goes, along the route: " .. f.last())
+far.ground = function(p) return p[3] < 8 and p or nil end
+f.combat.action("move", far)
+check(f.last():find("This turn 7.7 m", 1, true), "the cut steps back to walkable ground: " .. f.last())
+far.ground = function(p) return p, p[3] + 0.5 end
+f.combat.action("next"); f.combat.action("move", far)
+check(f.last():find("This turn 8.7 m", 1, true), "the game's own route cost is said: " .. f.last())
+f.combat.action("move", far)
+check(math.abs(walked[#walked][3] - 8.2) < 0.01, "and decides how far the cut goes, inside what is left")
+f.combat.action("combatStatus")
+f.state.acting = { "Imp" }; f.state.myTurn = false; f.tick()
+f.state.acting = { "Tav" }; f.state.myTurn = true; f.tick()
+check(f.queued[#f.queued] == "Your turn, Tav, action, bonus action, reaction, 9 m movement, to Transponder: 3.3 m, about 1 turns",
+    "the next turn says how far the kept goal is: " .. tostring(f.queued[#f.queued]))
+-- With the game's own cast (Osi.UseSpell on the server): I attacks through it; beyond this
+-- turn's reach the game runs toward the enemy itself, and the enemy is kept as the goal.
+local g = fixture(true)
+g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.tick()
+local imp3 = { id = "imp3", entity = "IMP3", name = "Imp 3", kind = "enemies", position = { 0, 0, 15 } }
+g.preview = { canExecute = false, info = { "Out of range" } }
+g.combat.action("interactReview", { item = imp3, from = { 0, 0, 0 }, routeTo = far.routeTo })
+g.tick(0.2)
+check(#g.cast == 1 and g.cast[1].spell == "Target_MainHandAttack" and g.cast[1].entity == "IMP3"
+    and g.last() == "Moving 9 m toward Imp 3, 6 m still to go",
+    "I on an enemy beyond reach lets the game run toward it: " .. g.last())
+g.preview = { canExecute = true, info = {} }
+g.armed = { key = "Projectile_Shortbow/0", name = "Shortbow", spell = "Projectile_Shortbow" }
+g.tick(2); g.combat.review(imp3)
+g.combat.action("interactReview", { item = imp3 })
+check(g.cast[#g.cast].spell == "Projectile_Shortbow" and g.last() == "Shortbow on Imp 3",
+    "a readied action is cast by the game's command: " .. g.last())
 
 -- Answer keys.
 f.order = { { name = "Tav", current = false, health = { hp = 20, max = 30 } },

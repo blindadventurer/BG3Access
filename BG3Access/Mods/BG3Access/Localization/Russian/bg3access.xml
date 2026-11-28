@@ -262,6 +262,8 @@
   <content contentuid="BG3AccessLevelDSlot" version="1">ячейка [1] круга</content>
   <content contentuid="BG3AccessLevelDSpell" version="1">заклинание [1] круга</content>
   <content contentuid="BG3AccessLevelUp" version="1">Повышение уровня</content>
+  <content contentuid="BG3AccessLevelUpNextClass" version="1">Следующий класс</content>
+  <content contentuid="BG3AccessLevelUpPreviousClass" version="1">Предыдущий класс</content>
   <content contentuid="BG3AccessLine" version="1">строка</content>
   <content contentuid="BG3AccessList" version="1">список</content>
   <content contentuid="BG3AccessLocationUnknown" version="1">Место неизвестно</content>
@@ -791,6 +793,11 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">передвижение [1]</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">Достижимо, стоит [1]</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">Слишком далеко, [1], осталось [2]</content>
+  <content contentuid="BG3AccessCombatMovePartialPlan" version="1">Слишком далеко, [1]. За этот ход [2] пути, останется [3]</content>
+  <content contentuid="BG3AccessCombatMovingToward" version="1">Иду [1] к цели «[2]», останется [3]</content>
+  <content contentuid="BG3AccessCombatGoal" version="1">цель</content>
+  <content contentuid="BG3AccessCombatGoalLeft" version="1">до цели «[1]»: [2]</content>
+  <content contentuid="BG3AccessCombatGoalTurns" version="1">примерно ходов: [1]</content>
   <content contentuid="BG3AccessCombatNearest" version="1">ближайший [1], [2]</content>
   <content contentuid="BG3AccessCombatNeeds" version="1">нужно: [1]</content>
   <content contentuid="BG3AccessCombatNoCharacter" version="1">Нет персонажа</content>
@@ -859,9 +866,24 @@
   <content contentuid="BG3AccessWorldSettingquestHelp" version="1">Помощник по заданиям</content>
   <content contentuid="BG3AccessWorldhints" version="1">подсказки</content>
   <content contentuid="BG3AccessWorldguide" version="1">помощь</content>
-  <content contentuid="BG3AccessWorldlead" version="1">ведение</content>
+  <content contentuid="BG3AccessWorldlead" version="1">проводник</content>
   <content contentuid="BG3AccessStoryItemOnBody" version="1">на теле: [1]</content>
   <content contentuid="BG3AccessStoryItemInContainer" version="1">в: [1]</content>
+  <content contentuid="BG3AccessOtherStoryItems" version="1">Прочие сюжетные предметы</content>
+  <content contentuid="BG3AccessNearestReachable" version="1">ближайшая доступная точка, [1] от цели</content>
+  <content contentuid="BG3AccessQuestActtake" version="1">взять</content>
+  <content contentuid="BG3AccessQuestActopen" version="1">открыть</content>
+  <content contentuid="BG3AccessQuestActread" version="1">прочитать</content>
+  <content contentuid="BG3AccessQuestActuse" version="1">использовать</content>
+  <content contentuid="BG3AccessQuestActgo" version="1">дойти туда</content>
+  <content contentuid="BG3AccessQuestActdefeat" version="1">победить</content>
+  <content contentuid="BG3AccessTargetOf" version="1">цель [1] из [2]</content>
+  <content contentuid="BG3AccessNoQuestTarget" version="1">нет цели на этом уровне</content>
+  <content contentuid="BG3AccessQuestFollowedMark" version="1">отслеживается</content>
+  <content contentuid="BG3AccessQuestFollowed" version="1">Отслеживается: [1]</content>
+  <content contentuid="BG3AccessQuestUnfollowed" version="1">Больше не отслеживается: [1]</content>
+  <content contentuid="BG3AccessSelectQuestToFollow" version="1">Выберите задание в целях заданий</content>
+  <content contentuid="BG3AccessWorldBindingfollowQuest" version="1">Отслеживать задание или перестать</content>
   <content contentuid="BG3AccessWorldCategorymarks" version="1">Метки</content>
   <content contentuid="BG3AccessWorldmarks" version="1">метка</content>
   <content contentuid="BG3AccessSeenEarlier" version="1">видели раньше</content>
@@ -873,4 +895,56 @@
   <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Запоминать увиденные объекты</content>
   <content contentuid="BG3AccessWorldSettingmarks" version="1">Свои метки</content>
   <content contentuid="BG3AccessWorldBindingmark" version="1">Поставить или убрать метку</content>
+  <content contentuid="BG3AccessReactionOption" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessTradeSummary" version="1">Золото</content>
+  <content contentuid="BG3AccessTradeTrader" version="1">Товары торговца</content>
+  <content contentuid="BG3AccessTradeYourOffer" version="1">Ваше предложение</content>
+  <content contentuid="BG3AccessTradeTheirOffer" version="1">Предложение торговца</content>
+  <content contentuid="BG3AccessTradeModeBarter" version="1">Режим обмена</content>
+  <content contentuid="BG3AccessTradeModeTrade" version="1">Режим торговли</content>
+  <content contentuid="BG3AccessTradePartyGold" version="1">Золото отряда: [1]</content>
+  <content contentuid="BG3AccessTradeTraderGold" version="1">Золото торговца: [1]</content>
+  <content contentuid="BG3AccessTradePriceModifier" version="1">Цены: [1]%</content>
+  <content contentuid="BG3AccessTradeItemPrice" version="1">[1], [2] золота</content>
+  <content contentuid="BG3AccessTradeOfferGold" version="1">Вы предлагаете золота: [1]</content>
+  <content contentuid="BG3AccessTradeTraderOfferGold" version="1">Торговец предлагает золота: [1]</content>
+  <content contentuid="BG3AccessTradeSwitchToTrade" version="1">Перейти к торговле</content>
+  <content contentuid="BG3AccessTradeSwitchToBarter" version="1">Перейти к обмену</content>
+  <content contentuid="BG3AccessParty" version="1">Отряд</content>
+  <content contentuid="BG3AccessSpellbookLevel" version="1">уровень [1]</content>
+  <content contentuid="BG3AccessSpellbookRemove" version="1">убрать из подготовленных</content>
+  <content contentuid="BG3AccessSpellbookPrepared" version="1">подготовлено</content>
+  <content contentuid="BG3AccessSpellbookPreparedList" version="1">Подготовленные заклинания</content>
+  <content contentuid="BG3AccessSpellbookSpells" version="1">Заклинания</content>
+  <content contentuid="BG3AccessLongRest" version="1">Долгий отдых</content>
+  <content contentuid="BG3AccessCampSupplies" version="1">Припасы</content>
+  <content contentuid="BG3AccessCampSupplyItems" version="1">Припасы для отдыха</content>
+  <content contentuid="BG3AccessCampSuppliesChosen" version="1">Выбрано припасов: [1] из [2]</content>
+  <content contentuid="BG3AccessCampSuppliesChosenOnly" version="1">Выбрано припасов: [1]</content>
+  <content contentuid="BG3AccessCampSupplyUsing" version="1">[1], используется [2]</content>
+  <content contentuid="BG3AccessCampCancel" version="1">Отмена</content>
+  <content contentuid="BG3AccessQuestActtalk" version="1">поговорить</content>
+  <content contentuid="BG3AccessMap" version="1">Карта</content>
+  <content contentuid="BG3AccessMapZone" version="1">Область</content>
+  <content contentuid="BG3AccessMapNoWaypoints" version="1">Точки перемещения не найдены</content>
+  <content contentuid="BG3AccessMapTravelBlocked" version="1">Быстрое перемещение сейчас невозможно</content>
+  <content contentuid="BG3AccessReward" version="1">Награда</content>
+  <content contentuid="BG3AccessRewardQuest" version="1">Задание</content>
+  <content contentuid="BG3AccessRewardGiven" version="1">Вы получаете</content>
+  <content contentuid="BG3AccessRewardChoose" version="1">Выберите одно</content>
+  <content contentuid="BG3AccessRewardReceiver" version="1">Для: [1]</content>
+  <content contentuid="BG3AccessRewardAccept" version="1">Забрать награду</content>
+  <content contentuid="BG3AccessSplitStack" version="1">Разделить стопку</content>
+  <content contentuid="BG3AccessLearnSpells" version="1">Изучение заклинаний из свитков</content>
+  <content contentuid="BG3AccessPickpocket" version="1">Карманная кража</content>
+  <content contentuid="BG3AccessExamine" version="1">Осмотр</content>
+  <content contentuid="BG3AccessCombine" version="1">Соединение предметов</content>
+  <content contentuid="BG3AccessTadpolePowers" version="1">Силы иллитида</content>
+  <content contentuid="BG3AccessAmount" version="1">Количество</content>
+  <content contentuid="BG3AccessModsInstalled" version="1">Установленные моды</content>
+  <content contentuid="BG3AccessModsBrowse" version="1">Поиск модов</content>
+  <content contentuid="BG3AccessModManager" version="1">Менеджер модов</content>
+  <content contentuid="BG3AccessModVerification" version="1">Моды, нужные сохранению</content>
+  <content contentuid="BG3AccessModioSignIn" version="1">Вход в mod.io</content>
+  <content contentuid="BG3AccessAccountManagement" version="1">Учётные записи</content>
 </contentList>
