@@ -49,6 +49,7 @@ M.defaults={
     -- the game's own route, even out of sight. The game has Delete only as a second camera
     -- rotate key (Q stays) and as UIDelete in its own screens, where this layer is not active.
     bind("guide","Go toward the quest target",{"DELETE"}),
+    bind("stopWalk","Stop walking",{"DELETE"},1),
     bind("interactCursor","Interact at cursor",{"RETURN"}),
     bind("move","Move to cursor",{"BACKSPACE"}), bind("recenter","Recenter on character",{"C"}),
     bind("where","Where am I",{"Z"}), bind("describe","Describe review target",{"X"}),

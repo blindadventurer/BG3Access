@@ -394,6 +394,51 @@ do
     g.key("DELETE")
     check((g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),"with no route at all the guide says so")
 end
+-- The game refuses a move order 236 m into unexplored ground (live 2026-11-30): the guide orders
+-- the farthest point of the game's route it accepts, goes on from each leg's end, and Shift+Delete
+-- stops it with an order at the character's feet.
+do
+    local g=fixture()
+    local journal={}
+    g.host.playtest=function(kind,detail) journal[#journal+1]={kind=kind,detail=detail} end
+    local far={id="far",entity="far",name="someone",kind="quests",act="talk",near=3,position={0,0,100},visible=false}
+    g.items[#g.items+1]={id="questrow/legs",questRow=true,questId="L",name="Leg Quest",objective="Go",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,100},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    local here={0,0,0}
+    g.host.reach=function(from,to)
+        local nodes={}
+        for z=math.floor(from[3])+5,99,5 do nodes[#nodes+1]={0,0,z} end
+        nodes[#nodes+1]={0,0,99}
+        return {reached=true,cost=99-from[3],nodes=nodes,destination={0,0,99}}
+    end
+    local orders={}
+    g.host.act=function(_,p,target,move)
+        orders[#orders+1]=p
+        if math.abs(p[3]-here[3])>60 then return false end
+        g.acted[#g.acted+1]={position=p,target=target,move=move}; return true
+    end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("DELETE")
+    local first=g.acted[#g.acted]
+    check(first and first.position[3]==50 and #orders==3,"a refused far order falls back to the farthest accepted point of the route: "
+        ..tostring(first and first.position[3]))
+    here={0,0,50}; g.actor({context="A/player",position=here,entity="player",name="Player",combat=false}); g.tick(0.1)
+    local second=g.acted[#g.acted]
+    check(second and second.position[3]==99,"arriving at a leg's end orders the next leg")
+    here={0,0,99}; g.actor({context="A/player",position=here,entity="player",name="Player",combat=false}); g.tick(0.1)
+    check((g.spoken[#g.spoken] or ""):find("Arrived; the target is near",1,true),"the guide says when it has arrived")
+    local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
+    check(ended and ended.result=="arrived" and ended.legs==2,"the journal counts the legs")
+    here={0,0,0}; g.actor({context="A/player",position=here,entity="player",name="Player",combat=false}); g.tick(0.1)
+    g.key("DELETE"); local before=#g.acted
+    g.key("DELETE",1)
+    local stopAt=g.acted[#g.acted]
+    check(#g.acted==before+1 and stopAt.position[3]==0 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),
+        "Shift+Delete orders a move to the character's own spot")
+    here={0,0,50}; g.actor({context="A/player",position=here,entity="player",name="Player",combat=false}); g.tick(0.1)
+    check(#g.acted==before+1,"after a stop no further leg is ordered")
+end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
     local trip=fixture()

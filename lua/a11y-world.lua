@@ -351,6 +351,32 @@ function M.new(host,keys,audio,combat)
             end
         end
     end
+    -- The game's own move order (the click a sighted player gives), to the end of the route or,
+    -- when the game refuses a point that far (live 2026-11-30: 236 m into unexplored ground,
+    -- "no executable action for target"), to the farthest point of the same route within 120,
+    -- 80, 50, 30, 18 or 10 m of walking that it accepts, as a player clicks ahead. A refused
+    -- order changes nothing in the game, so the next one is simply tried. Never a placement:
+    -- only the game's controller order, only to points of the game's own route.
+    local LEGS={120,80,50,30,18,10}
+    local function order(route,ground)
+        local ok,reason=host.act(n.actor,ground,nil,true)
+        if ok then return true,ground end
+        local nodes=route and route.nodes
+        if not nodes or #nodes<2 then return false,nil,reason end
+        local from=n.actor.position
+        for _,limit in ipairs(LEGS) do
+            if limit<(route.cost or math.huge) then
+                local walked,last,pick=0,from,nil
+                for _,p in ipairs(nodes) do
+                    walked=walked+distance(last,p); last=p
+                    if walked>limit then break end
+                    pick=p
+                end
+                if pick and distance(pick,from)>2 and host.act(n.actor,pick,nil,true) then return true,copy(pick),nil,limit end
+            end
+        end
+        return false,nil,reason
+    end
     -- guide: Delete (the quest guide) goes toward a target out of sight too, to where it
     -- stands, never through its entity.
     local function walk(target,guide)
@@ -387,17 +413,18 @@ function M.new(host,keys,audio,combat)
         if not ground then what.route="noRoute"; journal("walk",what); speak(T("NoPathToCursor", "No path to cursor")); return end
         -- In a fight the server walks the move (host.combatMove): the controller order and the
         -- click were refused there. The ground is the end of the game's own route.
-        local ok,reason
-        if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground)
-        else ok,reason=host.act(n.actor,ground,nil,true) end
+        local ok,reason,stop,leg
+        if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground); stop=ground
+        else ok,stop,reason,leg=order(route,ground) end
         what.route=ok and (hopLeft and "hop" or "reached") or "refused"; what.metres=route.cost and math.floor(route.cost+0.5) or nil
-        what.left=hopLeft and math.floor(hopLeft+0.5) or nil
+        what.left=hopLeft and math.floor(hopLeft+0.5) or nil; what.leg=leg
         journal("walk",what)
         -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
+        -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
         if ok then
             if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-            n.walkWatch={target=what.target,quest=what.quest,position=copy(ground),started=host.time(),
-                still=host.time(),last=copy(n.actor.position)}
+            n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
+                still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide}
         end
         if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft)))
         elseif ok and route.approach then
@@ -420,10 +447,34 @@ function M.new(host,keys,audio,combat)
             elseif now-w.still>=4 then result="stopped" end
             if not result and now-w.started>=90 then result="timeout" end
         end
+        -- The next leg: a fresh route from here to the end, ordered the same way. Not in a fight
+        -- (the fight's own moves take over) and not past 60 legs.
+        if result=="arrived" and w.final and distance(here,w.final)>2.5 then
+            local route=not n.actor.combat and w.legs<60 and reach(here,w.final,n.actor.entity,nil,1)
+            local ok,stop,_,leg
+            if route and route.reached then ok,stop,_,leg=order(route,route.destination or w.final) end
+            if ok then
+                w.legs=w.legs+1; w.position=copy(stop); w.started=now; w.still=now; w.last=copy(here)
+                journal("leg",{target=w.target,quest=w.quest,leg=leg,legs=w.legs,left=math.floor(distance(here,w.final)+0.5)})
+                return
+            end
+            result=n.actor.combat and "combat" or "legRefused"; left=distance(here,w.final)
+            if not n.actor.combat then speak(T("GuideNoRoute", "No route toward the target")) end
+        elseif result=="arrived" and w.guide then speak(T("GuideArrived", "Arrived; the target is near")) end
         if result then
             n.walkWatch=nil
-            journal("arrive",{target=w.target,quest=w.quest,result=result,left=math.floor(left+0.5)})
+            journal("arrive",{target=w.target,quest=w.quest,result=result,left=math.floor(left+0.5),legs=w.legs})
         end
+    end
+    -- Shift+Delete: stop a walk. The game's own move order to where the character stands now,
+    -- as a player clicks at their feet; a walk in legs goes no further.
+    local function stopWalk()
+        local w=n.walkWatch; n.walkWatch=nil
+        if w then journal("arrive",{target=w.target,quest=w.quest,result="stoppedByPlayer",legs=w.legs}) end
+        if not n.actor or n.actor.combat then speak(T("MovementUnavailable", "Movement unavailable")); return end
+        local ok=host.act(n.actor,copy(n.actor.position),nil,true)
+        speak(ok and T("WalkStopped", "Stopped") or T("MovementUnavailable", "Movement unavailable"))
+        release()
     end
     -- Delete: the guide. The selected quest's target (or the selected object), walked to on
     -- the game's route: to it, to the walkable ground nearest it, or part of the way.
@@ -630,6 +681,7 @@ function M.new(host,keys,audio,combat)
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
         elseif id=="guide" then guideWalk()
+        elseif id=="stopWalk" then stopWalk()
         elseif id=="interactCursor" then
             refresh(host.time(),true)
             local item=cursorItem()

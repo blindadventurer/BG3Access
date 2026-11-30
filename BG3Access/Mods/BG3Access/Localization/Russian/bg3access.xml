@@ -963,4 +963,7 @@
   <content contentuid="BG3AccessWorldBindingguide" version="1">Идти к цели задания</content>
   <content contentuid="BG3AccessMovingNearTarget" version="1">Иду к ближайшему месту, куда можно дойти; до цели [1]</content>
   <content contentuid="BG3AccessGuideNoRoute" version="1">Нет пути к цели</content>
+  <content contentuid="BG3AccessWorldBindingstopWalk" version="1">Остановиться</content>
+  <content contentuid="BG3AccessGuideArrived" version="1">На месте; цель рядом</content>
+  <content contentuid="BG3AccessWalkStopped" version="1">Стою</content>
 </contentList>

@@ -74,7 +74,13 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   routes (235 m, 116 nodes, 49 ms on the client). Along the straight line toward her, 4 m points
   route and 8-48 m points do not (rocks, a ravine): straight-line hops are a poor fallback.
   WorldHost.reach now tries the target, then every height under it, then rings of 1.5/3/5 m.
-  Delete pushed live; the walk itself not yet tried (needs the player in game).
+  Delete pushed live. The player's first Delete: route found (236 m), but the game refused the
+  move order itself ("no executable action for target", ActAt's MoveTo task) for a point that
+  far into unexplored ground. Now the order goes to the farthest point of the game's route it
+  accepts (120/80/50/30/18/10 m of walking) and the walk goes on leg by leg from each leg's end;
+  Shift+Delete stops (an order at the character's feet). Server Osi.CharacterMoveToPosition is
+  NOT used out of combat: on a point it cannot reach it places the character there. Pushed live,
+  not yet heard.
 
 - 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
   (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":

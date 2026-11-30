@@ -963,4 +963,7 @@
   <content contentuid="BG3AccessWorldBindingguide" version="1">Go toward the quest target</content>
   <content contentuid="BG3AccessMovingNearTarget" version="1">Moving to the nearest reachable spot, [1] from the target</content>
   <content contentuid="BG3AccessGuideNoRoute" version="1">No route toward the target</content>
+  <content contentuid="BG3AccessWorldBindingstopWalk" version="1">Stop walking</content>
+  <content contentuid="BG3AccessGuideArrived" version="1">Arrived; the target is near</content>
+  <content contentuid="BG3AccessWalkStopped" version="1">Stopped</content>
 </contentList>
