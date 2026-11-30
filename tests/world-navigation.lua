@@ -348,6 +348,27 @@ do
     check((none.spoken[#none.spoken] or ""):find("this level is explored: look in the journal",1,true),
         "a fully explored level says to look in the journal")
 end
+-- No route to a far target (live 2026-11-30: a quest lead 160 m off, ErrorCause 1): walk part of
+-- the way toward it instead of saying "no path".
+do
+    local hop=fixture()
+    local far={id="trigger/far",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={0,0,100},visible=true}
+    hop.items[#hop.items+1]={id="questrow/hop",questRow=true,questId="HOP",name="Hop Quest",objective="Reach it",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,100},targets={far}}
+    local resolve=hop.host.resolve
+    hop.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    hop.host.path=function(from,to)
+        local d=math.sqrt((to[1]-from[1])^2+(to[3]-from[3])^2)
+        if d>35 then return {reached=false} end
+        return {reached=true,cost=d,destination={to[1],to[2],to[3]}}
+    end
+    hop.tick(1); hop.key("PAGEDOWN",2); hop.key("I")
+    local said=hop.spoken[#hop.spoken] or ""
+    local walked=hop.acted[#hop.acted]
+    check(walked and walked.move and walked.position[3]>25 and walked.position[3]<35 and said:find("Moving toward it",1,true)
+        and said:find("70",1,true), "with no route to a far target the party walks the farthest routable stretch toward it: "..said)
+end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
     local trip=fixture()

@@ -936,6 +936,7 @@
   <content contentuid="BG3AccessQuestNoMapTarget" version="1">No target on the map</content>
   <content contentuid="BG3AccessQuestExploreHere" version="1">unexplored place</content>
   <content contentuid="BG3AccessQuestAllExplored" version="1">No target on the map, and this level is explored: look in the journal</content>
+  <content contentuid="BG3AccessMovingToward" version="1">Moving toward it; [1] left after this</content>
   <content contentuid="BG3AccessMap" version="1">Map</content>
   <content contentuid="BG3AccessMapZone" version="1">Region</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">No waypoints discovered</content>

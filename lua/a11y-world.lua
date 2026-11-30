@@ -330,6 +330,25 @@ function M.new(host,keys,audio,combat)
     end
     -- The live test's journal (a11y-playtest): each walk, and how it ended.
     local function journal(kind,detail) if host.playtest then host.playtest(kind,detail) end end
+    -- When the game finds no route to a far point (live 2026-11-30: a quest lead 160 m off and
+    -- 25 m up gave ErrorCause 1 and not one node), go part of the way, as a sighted player
+    -- would: to the farthest of 40, 30, 20 or 12 m along the line toward it that the game can
+    -- route to. Pressing again goes on from there.
+    local HOPS={40,30,20,12}
+    local function hopToward(goal)
+        local from=n.actor.position
+        local dx,dy,dz=goal[1]-from[1],goal[2]-from[2],goal[3]-from[3]
+        local flat=math.sqrt(dx*dx+dz*dz)
+        if flat<15 then return nil end
+        for _,step in ipairs(HOPS) do
+            if step<flat-5 then
+                local f=step/flat
+                local g=host.surface({from[1]+dx*f,from[2]+dy*f,from[3]+dz*f})
+                local r=g and host.path(from,g,n.actor.entity,nil,3)
+                if r and r.reached and r.destination then return r,distance(r.destination,goal) end
+            end
+        end
+    end
     local function walk(target)
         local item=target or cursorItem()
         local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil}
@@ -345,18 +364,26 @@ function M.new(host,keys,audio,combat)
         end
         local near=opening and opening.near
         local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
+        local hopLeft
         if not route or not route.reached then
-            what.route="noRoute"; journal("walk",what)
-            speak(T("NoPathToCursor", "No path to cursor")); return
+            local goal=fresh and fresh.position or ground
+            local hop,left=hopToward(goal)
+            if not hop then
+                what.route="noRoute"; journal("walk",what)
+                speak(T("NoPathToCursor", "No path to cursor")); return
+            end
+            route,hopLeft=hop,left
+            ground=hop.destination
         end
-        if fresh or near then ground=route.destination end
+        if (fresh or near) and not hopLeft then ground=route.destination end
         if not ground then what.route="noRoute"; journal("walk",what); speak(T("NoPathToCursor", "No path to cursor")); return end
         -- In a fight the server walks the move (host.combatMove): the controller order and the
         -- click were refused there. The ground is the end of the game's own route.
         local ok,reason
         if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground)
         else ok,reason=host.act(n.actor,ground,nil,true) end
-        what.route=ok and "reached" or "refused"; what.metres=route.cost and math.floor(route.cost+0.5) or nil
+        what.route=ok and (hopLeft and "hop" or "reached") or "refused"; what.metres=route.cost and math.floor(route.cost+0.5) or nil
+        what.left=hopLeft and math.floor(hopLeft+0.5) or nil
         journal("walk",what)
         -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
         if ok then
@@ -364,7 +391,8 @@ function M.new(host,keys,audio,combat)
             n.walkWatch={target=what.target,quest=what.quest,position=copy(ground),started=host.time(),
                 still=host.time(),last=copy(n.actor.position)}
         end
-        speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable")))
+        if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft)))
+        else speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable"))) end
         release()
     end
     -- How a watched walk ended: within 2 m of where it was going (arrived), standing still for

@@ -97,8 +97,14 @@ function M.record(kind, detail)
         if not state then state = open(port); ensureTick(port) end
         if not state then return end
         local entry = { kind = tostring(kind) }
+        -- The game's Lua has no os.date (live 2026-11-30: the file came out playtest-session with no
+        -- times), so the time falls back to seconds since the game started.
         local okClock, stamp = pcall(port.clock)
-        entry.at = okClock and stamp or nil
+        if not okClock or type(stamp) ~= "string" then
+            local okTime, now = pcall(port.time)
+            stamp = okTime and type(now) == "number" and ("t+" .. math.floor(now) .. "s") or nil
+        end
+        entry.at = stamp
         if type(detail) == "table" then
             for k, v in pairs(detail) do
                 if type(k) == "string" and k ~= "kind" and k ~= "at" then

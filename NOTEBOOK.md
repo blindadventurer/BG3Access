@@ -64,5 +64,12 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 
 ## Test log
 
+- 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
+  (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":
+  the game's path query found no route at all (ErrorCause 1, 0 nodes). Fixed: walk() now goes
+  the farthest routable stretch of 40/30/20/12 m toward a far target ("Moving toward it; N left
+  after this"). The journal file was playtest-session.jsonl with no times: SE's Lua has no
+  os.date; times now fall back to t+seconds. Pushed live, not yet heard.
+
 - 2026-11-30: action bar filters, tooltips, reaction switches, quest helper fixes pushed live;
   filters heard working; the rest not yet heard.
