@@ -182,6 +182,24 @@ g.tick(0.2)
 check(#g.cast == 1 and g.cast[1].spell == "Target_MainHandAttack" and g.cast[1].entity == "IMP3"
     and g.last() == "Moving 9 m toward Imp 3, 6 m still to go",
     "I on an enemy beyond reach lets the game run toward it: " .. g.last())
+-- No movement left and the enemy beside: the game's preview says it can attack, so it does,
+-- even though the approach route is a few centimetres long (live 2026-11-30).
+do
+    local h = fixture(true)
+    h.state.inCombat = true; h.state.acting = { "Tav" }; h.state.myTurn = true
+    h.state.resources.movement = 0; h.tick()
+    local near = { id = "imp4", entity = "IMP4", name = "Imp 4", kind = "enemies", position = { 0, 0, 1.6 } }
+    h.preview = { canExecute = true, info = {} }
+    local function routeTo() return { reached = true, cost = 0.4, nodes = { { 0, 0, 0.4 } } } end
+    h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
+    h.tick(0.2)
+    check(#h.cast == 1 and h.cast[1].entity == "IMP4" and h.last() == "Attacking Imp 4",
+        "with no movement left the game's preview, not the route length, decides an attack: " .. h.last())
+    h.preview = { canExecute = false, info = { "Out of range" } }
+    h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
+    h.tick(0.2)
+    check(#h.cast == 1 and h.last():find("Too far", 1, true), "out of reach with no movement it says too far: " .. h.last())
+end
 g.preview = { canExecute = true, info = {} }
 g.armed = { key = "Projectile_Shortbow/0", name = "Shortbow", spell = "Projectile_Shortbow" }
 g.tick(2); g.combat.review(imp3)

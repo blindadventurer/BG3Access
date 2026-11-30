@@ -137,7 +137,11 @@ function M.new(host)
         local ctx, s = pending.ctx, c.state
         local left = s and s.resources and s.resources.movement
         local route = ctx and ctx.routeTo and pending.position and ctx.routeTo(pending.position, pending.entity)
+        -- The game's own preview decides whether the enemy is in reach: its approach route can be
+        -- a few centimetres long while the attack needs no step at all (live 2026-11-30: 0 of 9 m
+        -- of movement, the enemy 1.6 m off, and the mod said "too far" before the game was asked).
         local far = route and route.reached and left and route.cost > left + 0.05
+            and not (p and p.canExecute == true)
         if p and p.canExecute == false and not far then say(previewText(p, false)); return end
         if far and left <= 0.5 then
             say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return
