@@ -19,6 +19,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   no marker), 27 of 30 objectives blind. IGN Act 1 list (`tools/data/ign-act1.txt`): 42 of 43
   titles found (two by journal alias, a few by close wording); "The Scholar" is IGN's own page
   title. Goal 3 target: Act 1 objectives with no source at most 113.
+- Goal 3 done: `tools/build-trigger-index.ps1` reads the journal's flag and book tables, the
+  steps' own dialogue flags, journal procedures and subquest steps moved through the parent
+  (see `docs/world-navigation.md`, "More targets from the story scripts"). Objects 69 -> 642.
+  Act 1 objectives with no source 170 -> 108 (82% covered); Act 2 183 of 223 (82%); Act 3
+  256 of 322 (80%). Not yet heard in play. Rebuilding takes about 10 minutes (9220 dialogues).
 
 ## Decisions
 
@@ -33,6 +38,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 - IGN blocks automated web search and fetch; its pages open in the built-in browser.
 
 ## Pitfalls
+
+- PowerShell unrolls a one-element array returned from a function: `$x = F` gave a bare string
+  and `$x[0]` its first letter. Wrap calls in `@(...)` (build-trigger-index's Split-Args, fixed
+  2026-11-30). A variable typed `[xml] $doc` keeps the type: a later `$doc = JsonDocument` threw.
 
 - A stray `types.py` in `%TEMP%` crashed every Python run from there (access violation via a
   frida import). `tools/check-lua.ps1` now writes its script to `build\` and runs `py -3 -P`.

@@ -17,8 +17,20 @@
     This keeps the rules whose event is something done to one named object: taking an item
     (AddedTo), opening it (Opened), reading a book (GameBookInterfaceClosed), using an item
     (UseFinished), entering an area (EnteredTrigger) and defeating someone (Died, Dying,
-    DB_Dead, DB_PermaDefeated). Dialogues and flags are left for a later pass: a dialogue
-    resource is not an object in the world, and a flag has to be traced to whoever sets it.
+    DB_Dead, DB_PermaDefeated). A dialogue that ends, or a flag that is set, is traced to the
+    characters who speak the dialogue, or the dialogues that set the flag (talk leads).
+
+    Since 2026-11-30 (goal 3 of the guide) also the journal's own ways to move a step:
+    - DB_QuestDef_State(FLAG, quest, step) and DB_QuestDef_State_ConditionalFlag(FLAG, quest,
+      step, ...): the step follows the flag;
+    - every QuestStep's DialogFlagGUID in Story/Journal/quest_prototypes.lsx: a dialogue node
+      that sets that flag moves the step itself;
+    - DB_QuestDef_BookReadState(quest, step, BOOK): reading that book;
+    - a flag set by a rule that fires on an object (SetFlag in the THEN part of an Opened,
+      AddedTo, UseFinished, EnteredTrigger or book rule): that object, with the rule's act.
+    Steps of a subquest are often moved through the parent quest's id (QuestUpdate("DEN_Conflict",
+    "AoD_Started") for DEN_Conflict_SUB_AoD): an entry is moved to the one subquest that owns the
+    step, as lua/a11y-questdata.lua lists the steps.
 
     Output is ASCII and holds ids only - quest and step ids, object UUIDs, event names.
 
@@ -32,21 +44,30 @@
 param(
     [string] $GameData,
     [string] $Out,
-    [switch] $Force
+    [switch] $Force,
+    # Already unpacked sources (tests/trigger-index.ps1 passes a small made-up set): the goal
+    # scripts (...\RawFiles\Goals\*.txt), the dialogues (*.lsj), the journal
+    # (quest_prototypes.lsx) and the quest table the subquest pass reads.
+    [string] $GoalsDir,
+    [string] $DialogsDir,
+    [string] $JournalDir,
+    [string] $QuestData
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Out) { $Out = Join-Path $root "lua\a11y-questtriggers.lua" }
-if (-not $GameData) {
+if (-not $GameData -and -not ($GoalsDir -and $DialogsDir -and $JournalDir)) {
     $game = & (Join-Path $PSScriptRoot "find-game.ps1")
     if (-not $game) { throw "game not found; pass -GameData <...\Baldurs Gate 3\Data>" }
     $GameData = Join-Path $game "Data"
 }
 
 $divine = Join-Path $PSScriptRoot "lslib\Tools\Divine.exe"
-$cache  = Join-Path $env:TEMP "bg3access-goals"
-if (-not (Test-Path $divine)) { throw "no Divine at $divine (LSLib, https://github.com/Norbyte/lslib/releases)" }
+$cache  = if ($GoalsDir) { $GoalsDir } else { Join-Path $env:TEMP "bg3access-goals" }
+if (-not (Test-Path $divine) -and -not ($GoalsDir -and $DialogsDir -and $JournalDir)) {
+    throw "no Divine at $divine (LSLib, https://github.com/Norbyte/lslib/releases)"
+}
 
 # ---------------------------------------------------------------- unpack
 
@@ -95,43 +116,104 @@ function Split-Args([string] $inner) {
 
 $rows = @{}    # uuid -> list of "quest|step|act"
 $indirect = New-Object System.Collections.ArrayList
+$flagObjects = @{}   # flag uuid -> list of "object uuid|act" (a rule on the object sets the flag)
+$flagSteps = @{}     # flag uuid -> list of "quest|step" (the journal moves the step on the flag)
 $count = 0
+function Add-FlagStep([string] $flag, [string] $quest, [string] $step) {
+    if (-not $script:flagSteps.ContainsKey($flag)) { $script:flagSteps[$flag] = New-Object System.Collections.ArrayList }
+    $e = $quest + "|" + $step
+    if (-not $script:flagSteps[$flag].Contains($e)) { [void] $script:flagSteps[$flag].Add($e) }
+}
+$U = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
+$tableRx = '(?m)^\s*DB_QuestDef_State(?:_ConditionalFlag)?\(\s*(?:\(FLAG\))?\s*[A-Za-z0-9_]*?_?' + $U + '\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"'
+$bookRx = '(?m)^\s*DB_QuestDef_BookReadState\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*(?:\([A-Z_]+\))?\s*[A-Za-z0-9_]*?_?' + $U + '\s*\)'
+$setFlagRx = 'SetFlag\(\s*(?:\(FLAG\))?\s*[A-Za-z0-9_]*?_?' + $U
+# Quest updates written through a procedure (2026-11-30): the companions' journals call
+# PROC_ORI_Laezel_QuestUpdate_RespectPriority(character, "quest", "step") - QuestUpdate's own
+# shape - or a procedure of one step string that updates a fixed quest inside
+# (PROC_ORI_Gale_JournalUpdate("FindBook") -> QuestUpdate(_, "ORI_Avatar_Gale", _Step)). The first
+# kind is matched with QuestUpdate below; the second is learned here from the definitions.
+# A first argument may carry a cast: QuestUpdate((CHARACTER)S_Player_..., "quest", "step").
+$updateRx = '(?:QuestUpdate|PROC_\w*QuestUpdate\w*)\((?:(?:\([A-Z]+\))?[^,()"]*,\s*)?"([^"]+)",\s*"([^"]+)"\)'
+$procQuest = @{}
 foreach ($f in $files) {
     $text = [IO.File]::ReadAllText($f.FullName)
+    if (-not $text.Contains("PROC")) { continue }
+    foreach ($block in ($text -split "(?m)^\s*(?=IF\s*$|PROC\s*$|QRY\s*$)")) {
+        if ($block -notmatch '^\s*PROC\s*\r?\n') { continue }
+        $parts = $block -split "(?m)^\s*THEN\s*$", 2
+        if ($parts.Count -lt 2) { continue }
+        $head = ($parts[0] -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -ne 'PROC' } | Select-Object -First 1)
+        if ($head -notmatch '^(PROC_\w+)\(\s*(?:\(STRING\))?\s*(_\w+)\s*\)$') { continue }
+        $name = $Matches[1]; $param = $Matches[2]
+        $m = [regex]::Match($parts[1], 'QuestUpdate\([^;]*?"([^"]+)"\s*,\s*' + [regex]::Escape($param) + '\s*\)')
+        if ($m.Success) { $procQuest[$name] = $m.Groups[1].Value }
+    }
+}
+Write-Host ("  one-step procedures that update a quest: {0}" -f $procQuest.Count)
+foreach ($f in $files) {
+    $text = [IO.File]::ReadAllText($f.FullName)
+    # The journal's flag and book tables, written as facts anywhere in a goal.
+    foreach ($m in [regex]::Matches($text, $tableRx)) { Add-FlagStep $m.Groups[1].Value $m.Groups[2].Value $m.Groups[3].Value }
+    foreach ($m in [regex]::Matches($text, $bookRx)) {
+        $book = $m.Groups[3].Value
+        $entry = $m.Groups[1].Value + "|" + $m.Groups[2].Value + "|read"
+        if (-not $rows.ContainsKey($book)) { $rows[$book] = New-Object System.Collections.ArrayList }
+        if (-not $rows[$book].Contains($entry)) { [void] $rows[$book].Add($entry); $count++ }
+    }
     foreach ($block in ($text -split "(?m)^\s*(?=IF\s*$|PROC\s*$|QRY\s*$)")) {
         if ($block -notmatch '^\s*IF\s*$' -and $block -notmatch '^\s*IF\s*\r?\n') { continue }
         $parts = $block -split "(?m)^\s*THEN\s*$", 2
         if ($parts.Count -lt 2) { continue }
-        $updates = [regex]::Matches($parts[1], 'QuestUpdate\((?:[^,()"]*,\s*)?"([^"]+)",\s*"([^"]+)"\)')
-        if ($updates.Count -eq 0) { continue }
+        $found = New-Object System.Collections.ArrayList
+        foreach ($m in [regex]::Matches($parts[1], $updateRx)) { [void] $found.Add(@($m.Groups[1].Value, $m.Groups[2].Value)) }
+        foreach ($m in [regex]::Matches($parts[1], '(PROC_\w+)\(\s*"([^"]+)"\s*\)')) {
+            if ($procQuest.ContainsKey($m.Groups[1].Value)) { [void] $found.Add(@($procQuest[$m.Groups[1].Value], $m.Groups[2].Value)) }
+        }
+        $updates = $found
+        $sets = [regex]::Matches($parts[1], $setFlagRx)
+        if ($updates.Count -eq 0 -and $sets.Count -eq 0) { continue }
         $first = ($parts[0] -split "`n" | ForEach-Object { $_.Trim() } |
             Where-Object { $_ -and $_ -ne 'IF' -and -not $_.StartsWith('//') } | Select-Object -First 1)
         if ($first -notmatch '^([A-Za-z_]+)\((.*)\)\s*$') { continue }
         $event = $Matches[1]; $inner = $Matches[2]
         if (-not $events.ContainsKey($event)) { continue }
         $spec = $events[$event]
-        $argv = Split-Args $inner
+        # @(...): a one-argument event (Opened, Died) came back as a bare string, and $argv[0]
+        # was then its first letter, so every such rule was skipped until 2026-11-30.
+        $argv = @(Split-Args $inner)
         if ($argv.Count -le $spec.arg) { continue }
         if ($argv[$spec.arg] -notmatch $uuidRx) { continue }
         $uuid = $Matches[1]
+        # A flag this rule sets, kept for the journal's flag tables below. Defeat rules are left
+        # out: the helper never offers a fight.
+        if ($spec.act -ne "dialog" -and $spec.act -ne "flag" -and $spec.act -ne "defeat") {
+            foreach ($s in $sets) {
+                $fl = $s.Groups[1].Value
+                if (-not $flagObjects.ContainsKey($fl)) { $flagObjects[$fl] = New-Object System.Collections.ArrayList }
+                $e = $uuid + "|" + $spec.act
+                if (-not $flagObjects[$fl].Contains($e)) { [void] $flagObjects[$fl].Add($e) }
+            }
+        }
         # FlagSet(FLAG, Speaker, _) with a named speaker: that character is the lead itself
         # (GLO_Journal: ORI_State_Recruited on S_Player_Laezel moves LaezelJoined).
         $speaker = $null
         if ($event -eq "FlagSet" -and $argv.Count -gt 1 -and $argv[1] -match $uuidRx -and
             $Matches[1] -ne "00000000-0000-0000-0000-000000000000") { $speaker = $Matches[1] }
-        foreach ($u in $updates) {
-            $entry = $u.Groups[1].Value + "|" + $u.Groups[2].Value + "|" + $spec.act
+        foreach ($pair in $updates) {
+            $u = $pair
+            $entry = $u[0] + "|" + $u[1] + "|" + $spec.act
             if (-not $rows.ContainsKey($uuid)) { $rows[$uuid] = New-Object System.Collections.ArrayList }
             if (-not $rows[$uuid].Contains($entry)) { [void] $rows[$uuid].Add($entry); $count++ }
             if ($speaker) {
-                $direct = $u.Groups[1].Value + "|" + $u.Groups[2].Value + "|talk"
+                $direct = $u[0] + "|" + $u[1] + "|talk"
                 if (-not $rows.ContainsKey($speaker)) { $rows[$speaker] = New-Object System.Collections.ArrayList }
                 if (-not $rows[$speaker].Contains($direct)) { [void] $rows[$speaker].Add($direct); $count++ }
             }
         }
     }
 }
-Write-Host ("  objects {0}, quest steps they move {1}" -f $rows.Count, $count)
+Write-Host ("  objects {0}, quest steps they move {1}, flags set by rules on objects {2}" -f $rows.Count, $count, $flagObjects.Count)
 
 # ---------------------------------------------------------------- dialogues and flags
 
@@ -141,7 +223,7 @@ Write-Host ("  objects {0}, quest steps they move {1}" -f $rows.Count, $count)
 # of every dialogue that sets it true. A flag set by more than $MaxDialogs dialogues is a
 # general state, not a lead, and is dropped.
 $MaxDialogs = 4
-$dialogCache = Join-Path $env:TEMP "bg3access-dialogs"
+$dialogCache = if ($DialogsDir) { $DialogsDir } else { Join-Path $env:TEMP "bg3access-dialogs" }
 $wantFlags = @{}
 foreach ($uuid in @($rows.Keys)) {
     $kept = New-Object System.Collections.ArrayList
@@ -154,6 +236,50 @@ foreach ($uuid in @($rows.Keys)) {
     }
     if ($kept.Count -eq 0) { $rows.Remove($uuid) } else { $rows[$uuid] = $kept }
 }
+# The journal's own step flags: each QuestStep's DialogFlagGUID (quest_prototypes.lsx).
+$journalCache = if ($JournalDir) { $JournalDir } else { Join-Path $env:TEMP "bg3access-journal" }
+$protos = @(Get-ChildItem $journalCache -Recurse -Filter quest_prototypes.lsx -ErrorAction SilentlyContinue)
+if ($Force -or $protos.Count -eq 0) {
+    foreach ($name in @("Gustav.pak", "GustavX.pak")) {
+        & $divine -g bg3 -a extract-package -s (Join-Path $GameData $name) -d $journalCache -x "Mods/*/Story/Journal/*" | Out-Null
+    }
+    $protos = @(Get-ChildItem $journalCache -Recurse -Filter quest_prototypes.lsx)
+}
+$stepFlags = 0
+foreach ($proto in $protos) {
+    [xml] $journalXml = [IO.File]::ReadAllText($proto.FullName)
+    foreach ($qn in $journalXml.SelectNodes("//node[@id='Quest']")) {
+        $qa = $qn.SelectSingleNode("attribute[@id='QuestID']")
+        if (-not $qa) { continue }
+        foreach ($sn in $qn.SelectNodes(".//node[@id='QuestStep']")) {
+            $id = $sn.SelectSingleNode("attribute[@id='ID']")
+            $fl = $sn.SelectSingleNode("attribute[@id='DialogFlagGUID']")
+            if (-not $id -or -not $fl) { continue }
+            $flag = $fl.GetAttribute("value")
+            if ($flag -eq "00000000-0000-0000-0000-000000000000" -or -not $flag) { continue }
+            Add-FlagStep $flag $qa.GetAttribute("value") $id.GetAttribute("value")
+            $stepFlags++
+        }
+    }
+}
+# Every flag the journal moves a step on: its setters become leads. A rule on an object that
+# sets it gives that object; the dialogues that set it give their speakers (below).
+$byObject = 0
+foreach ($flag in $flagSteps.Keys) {
+    foreach ($qs in $flagSteps[$flag]) {
+        [void] $indirect.Add(@{ uuid = $flag; entry = ($qs + "|flag") })
+        $wantFlags[$flag] = $true
+        if ($flagObjects.ContainsKey($flag)) {
+            foreach ($oa in $flagObjects[$flag]) {
+                $p = $oa -split '\|'
+                $entry = $qs + "|" + $p[1]
+                if (-not $rows.ContainsKey($p[0])) { $rows[$p[0]] = New-Object System.Collections.ArrayList }
+                if (-not $rows[$p[0]].Contains($entry)) { [void] $rows[$p[0]].Add($entry); $count++; $byObject++ }
+            }
+        }
+    }
+}
+Write-Host ("  journal flags: {0} from the flag tables and step flags ({1} step flags), {2} object leads from rules that set them" -f $flagSteps.Count, $stepFlags, $byObject)
 if ($indirect.Count -gt 0) {
     $haveDialogs = (Test-Path $dialogCache) -and @(Get-ChildItem $dialogCache -Recurse -Filter *.lsj -ErrorAction SilentlyContinue | Select-Object -First 1).Count -gt 0
     if ($Force -or -not $haveDialogs) {
@@ -243,6 +369,49 @@ if ($indirect.Count -gt 0) {
     }
     Write-Host ("  dialogues {0}, flags set by dialogue {1}, talk leads {2}" -f $speakersOf.Count, $settersOf.Count, $talk)
 }
+
+# ---------------------------------------------------------------- subquests
+
+# The scripts often move a subquest's step through its parent's id. lua/a11y-questdata.lua lists
+# which quest owns each step; an entry whose step the named quest does not have goes to the one
+# subquest (<quest>_SUB_...) that has it.
+$questData = if ($QuestData) { $QuestData } else { Join-Path $root "lua\a11y-questdata.lua" }
+$owners = @{}   # "quest|step" -> $true
+$subsHaving = @{}  # "parent|step" -> list of subquest ids
+if (Test-Path $questData) {
+    $qtext = [IO.File]::ReadAllText($questData)
+    $start = $qtext.IndexOf("M.steps = {")
+    $end = $qtext.IndexOf("M.oh = {}")
+    if ($start -ge 0 -and $end -gt $start) {
+        foreach ($line in ($qtext.Substring($start, $end - $start) -split "`n")) {
+            if ($line -notmatch '^\["([^"]+)"\]=\{') { continue }
+            $q = $Matches[1]
+            foreach ($m in [regex]::Matches($line, '\{"([^"]+)","[^"]*"')) {
+                $owners[$q + "|" + $m.Groups[1].Value] = $true
+                $i = $q.IndexOf("_SUB_")
+                if ($i -gt 0) {
+                    $key = $q.Substring(0, $i) + "|" + $m.Groups[1].Value
+                    if (-not $subsHaving.ContainsKey($key)) { $subsHaving[$key] = New-Object System.Collections.ArrayList }
+                    if (-not $subsHaving[$key].Contains($q)) { [void] $subsHaving[$key].Add($q) }
+                }
+            }
+        }
+    }
+}
+$moved = 0
+foreach ($uuid in @($rows.Keys)) {
+    $fixed = New-Object System.Collections.ArrayList
+    foreach ($e in $rows[$uuid]) {
+        $p = $e -split '\|'
+        $key = $p[0] + "|" + $p[1]
+        if (-not $owners.ContainsKey($key) -and $subsHaving.ContainsKey($key) -and $subsHaving[$key].Count -eq 1) {
+            $e = $subsHaving[$key][0] + "|" + $p[1] + "|" + $p[2]; $moved++
+        }
+        if (-not $fixed.Contains($e)) { [void] $fixed.Add($e) }
+    }
+    $rows[$uuid] = $fixed
+}
+Write-Host ("  entries moved to the subquest that owns the step: {0}" -f $moved)
 
 # ---------------------------------------------------------------- write lua
 

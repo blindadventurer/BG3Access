@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<save>
+  <region id="Quests">
+    <node id="root">
+      <children>
+        <node id="Quest">
+          <attribute id="QuestID" type="FixedString" value="TST_Quest"/>
+          <children>
+            <node id="QuestStep">
+              <attribute id="DialogFlagGUID" type="guid" value="88888888-8888-8888-8888-888888888888"/>
+              <attribute id="ID" type="FixedString" value="MetSage"/>
+            </node>
+            <node id="QuestStep">
+              <attribute id="DialogFlagGUID" type="guid" value="00000000-0000-0000-0000-000000000000"/>
+              <attribute id="ID" type="FixedString" value="Talked"/>
+            </node>
+          </children>
+        </node>
+      </children>
+    </node>
+  </region>
+</save>

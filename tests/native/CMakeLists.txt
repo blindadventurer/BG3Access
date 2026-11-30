@@ -99,6 +99,10 @@ if(POWERSHELL_EXECUTABLE AND NOT EXISTS "${POWERSHELL_EXECUTABLE}")
     unset(POWERSHELL_EXECUTABLE CACHE)
 endif()
 find_program(POWERSHELL_EXECUTABLE NAMES pwsh REQUIRED)
+add_test(NAME trigger-index COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile
+    -File "${ROOT}/tests/trigger-index.ps1" -Root "${ROOT}")
+set_tests_properties(trigger-index PROPERTIES TIMEOUT 120)
+
 add_test(NAME playtest-report COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile
     -File "${ROOT}/tests/playtest-report.ps1" -Root "${ROOT}")
 set_tests_properties(playtest-report PROPERTIES TIMEOUT 30)

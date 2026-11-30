@@ -337,8 +337,11 @@ do
         {"TakeBook","htb","RES_Free"},{"UsedRune","hur","RES_Talk"},{"Freed","hfd","RES_COMPLETION"}}}
     _G.QuestData.steps=resSteps
     _G.QuestTriggers={t={rune={{"RES","FoundRune","take"}},book={{"RES","ReadBook","read"}},other={{"OTHER","X","take"}},
-        later={{"RES","UsedRune","use"}},guard={{"RES","FindCaptive","defeat"}},stranger={{"RES","FindCaptive","talk"}}},
-        byQuest={RES={"rune","book","later","guard","stranger"},OTHER={"other"}}}
+        later={{"RES","UsedRune","use"}},guard={{"RES","FindCaptive","defeat"}},stranger={{"RES","FindCaptive","talk"}},
+        lockbox={{"RES","FindCaptive","open"}}},
+        byQuest={RES={"rune","book","later","guard","stranger","lockbox"},OTHER={"other"}}}
+    -- A chest whose opening sets the flag the journal moves a step on (goal 3, 2026-11-30).
+    local lockbox=entity("lockbox",{0,0,-12},{["ecl::Item"]=true})
     local guard=entity("guard",{0,0,12},{["ecl::Character"]=true})
     local stranger=entity("stranger",{12,0,0},{["ecl::Character"]=true})
     local later=entity("later",{3,0,3},{["ecl::Item"]=true})
@@ -368,6 +371,8 @@ do
     check(not r["trigger/guard"],"a step won by defeating someone is never a target: it tells of a fight to come")
     check(r["trigger/stranger"] and r["trigger/stranger"].act=="talk" and r["trigger/stranger"].name=="someone",
         "someone not met yet is a person to talk to, not a name")
+    check(r["trigger/lockbox"] and r["trigger/lockbox"].act=="open" and r["trigger/lockbox"].name=="item",
+        "an object the journal's flag rules name is a target to open, an unseen one called by what to do")
     check(r["trigger/book"] and r["trigger/book"].act=="read" and not r["trigger/book"].storyTarget,
         "an object the scripts name is a target too, with what the story wants done")
     -- Done with: a step heard from the story, a step in the journal, an item the party took.
@@ -424,7 +429,7 @@ do
     check(not questRows()["questrow/hrescue"].followed,"and can be unfollowed")
     check(not questRows({questHelp="lead",range=5})["questrow/story"],"loose story items stay within the scanner range")
     h.storyItems=nil; _G.Nav=nav; _G.QuestTriggers=nil; _G.QuestData.steps=nil; entities.captive=nil; entities.book=nil; entities.later=nil
-    entities.guard=nil; entities.stranger=nil
+    entities.guard=nil; entities.stranger=nil; entities.lockbox=nil
 end
 _G.QuestData=nil
 h.questCache=nil

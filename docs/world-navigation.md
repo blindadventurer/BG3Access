@@ -356,6 +356,30 @@ Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); pushed l
 The sections below describe the helper as first built; the rules above override them where
 they differ (the "inside: story item" and "on the body" lines no longer exist).
 
+## More targets from the story scripts (2026-11-30, goal 3)
+
+`tools/build-trigger-index.ps1` now reads every way the game moves a journal step, not only a
+rule whose event names an object right before a QuestUpdate:
+
+- the journal's tables `DB_QuestDef_State(FLAG, quest, step)` and
+  `DB_QuestDef_State_ConditionalFlag(...)` (about 640 flags), and every QuestStep's
+  `DialogFlagGUID` in `Story/Journal/quest_prototypes.lsx` (3543 step flags): the dialogues that
+  set the flag give their speakers as "talk" targets (at most 4 dialogues per flag, speakers of
+  more than 200 dialogues left out, as before); a rule on an object that sets the flag
+  (`SetFlag` after Opened, AddedTo, UseFinished, EnteredTrigger, a book) gives that object;
+- `DB_QuestDef_BookReadState(quest, step, BOOK)`: that book, "read";
+- procedures that update the journal: `PROC_ORI_Laezel_QuestUpdate_RespectPriority(character,
+  "quest", "step")` has QuestUpdate's shape; a one-string procedure such as
+  `PROC_ORI_Gale_JournalUpdate("FindBook")` is traced to the quest its definition updates;
+- a subquest's step moved through its parent's id (`QuestUpdate("DEN_Conflict", "AoD_Started")`
+  for DEN_Conflict_SUB_AoD) goes to the one subquest that owns the step (361 entries).
+
+Two old faults were fixed on the way: a one-argument event (`Opened(chest)`, `Died(x)`) came
+back from Split-Args as a bare string, so its first letter was taken for the object and every
+such rule was skipped; and a QuestUpdate whose first argument had a cast
+(`QuestUpdate((CHARACTER)S_Player_..., ...)`) did not match. Defeat rules still give no target.
+Checked offline by `tests/trigger-index.ps1` over `tests/fixtures/trigger-index`.
+
 ## Quest helper (2026-11-28)
 
 "Quest helper" in the navigation settings (Ctrl+Shift+M) replaces the "Story item hints"
