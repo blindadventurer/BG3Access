@@ -255,23 +255,23 @@ do
     local cast
     Osi.UseSpell=function(id,spell,target) cast={id=id,spell=spell,target=target} end
     player.SpellBook={Spells={{Id={Prototype="Target_MainHandAttack"}}}}
-    entities.boar=entity("boar",{2,0,2},{["ecl::Character"]=true}); entities.boar.CombatParticipant={CombatHandle={}}
+    entities.boar=entity("boar",{2,0,2},{["ecl::Character"]=true}); entities.boar.CombatParticipant={CombatHandle={}}; entities.boar.ServerCharacter={}
     check(not Server.combatUse(player,65536,{spell="Fireball",target="boar"}) and not cast,"not a spell it does not have")
     check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and cast and cast.target=="boar",
         "its own attack on a living combatant is cast")
-    -- Out of a fight only a breakable object within 20 m (the cage's weak bottom).
+    -- Out of a fight a creature can be attacked (it starts a fight, as in the game: the player's
+    -- call, no protective limit) and a breakable object struck; a broken one or set dressing not.
     player.TurnBased.IsActiveCombatTurn=false; cast=nil
-    local bottom=entity("bottom",{1,0,1},{["ecl::Item"]=true}); bottom.ServerItem={}; bottom.Health={Hp=5}
-    Osi.GetPosition=function(id) if id=="bottom" then return 1,0,1 end return 0,0,0 end
-    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and not cast,
-        "out of a fight a creature is not attacked")
+    entities.boar.CombatParticipant=nil
+    check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and cast and cast.target=="boar",
+        "out of a fight a creature is attacked")
+    cast=nil
+    local bottom=entity("bottom",{30,0,1},{["ecl::Item"]=true}); bottom.ServerItem={}; bottom.Health={Hp=5}
     check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}) and cast and cast.target=="bottom",
-        "out of a fight a breakable object is struck")
-    cast=nil; Osi.GetPosition=function(id) if id=="bottom" then return 30,0,0 end return 0,0,0 end
-    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}) and not cast,"not beyond 20 m")
-    bottom.Health.Hp=0
-    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}),"not one already broken")
-    entities.bottom=nil; Osi.GetPosition=function() return 0,0,0 end
+        "out of a fight a breakable object is struck, at any distance the game can reach")
+    cast=nil; bottom.Health.Hp=0
+    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}) and not cast,"not one already broken")
+    entities.bottom=nil
     Osi.UseSpell=nil; player.SpellBook=nil; entities.boar=nil
     -- A walk leg out of a fight (live 2026-11-30: the controller refused every point): only a
     -- short complete route the server finds again itself, and a stop by PurgeOsirisQueue.

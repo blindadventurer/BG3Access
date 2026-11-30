@@ -105,6 +105,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   could attack. Now fixed items with health that an attack can target are "objects, can be
   broken", aimed at like creatures; the server lets an attack strike such an object out of a
   fight (within 20 m) by Osi.UseSpell. Pushed live, not yet heard.
+- 2026-11-30, the cage: Cleave (an area swing) reached the game (UseSpell on the weak bottom,
+  logged by the game) but did no damage; the cage hangs about 4 m up. bg3.wiki "Free Lae'zel":
+  with the guards gone, the floor breaks with any RANGED attack. The readied main-hand attack
+  was NOT seen as readied when I was pressed (I went to the world interact instead), and
+  Escape then opened the game menu, so the game had nothing readied either: activating
+  Target_MainHandAttack from the action bar out of a fight may not ready it. Not explained yet.
+  The player's rule: no protective limits on attacks (out of a fight any living creature may be
+  attacked through a readied action, as in the game). Distance limit dropped too.
 
 - 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
   (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":
