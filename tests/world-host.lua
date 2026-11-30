@@ -244,6 +244,30 @@ do
     check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and cast and cast.target=="boar",
         "its own attack on a living combatant is cast")
     Osi.UseSpell=nil; player.SpellBook=nil; entities.boar=nil
+    -- A walk leg out of a fight (live 2026-11-30: the controller refused every point): only a
+    -- short complete route the server finds again itself, and a stop by PurgeOsirisQueue.
+    local ticks={}
+    Ext.Events={Tick={Subscribe=function(_,fn) ticks[#ticks+1]=fn; return #ticks end,Unsubscribe=function(_,i) ticks[i]=false end}}
+    moved=nil
+    check(h.walkMove(actor,{0,0,2}) and requests[#requests].walk[3]==2,"a walk leg is sent to the server")
+    check(not Server.walkMove(player,131072,{0,0,2}) and not moved,"a walk leg only for the sender's character")
+    player.CombatParticipant={CombatHandle={}}
+    check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg in a fight")
+    player.CombatParticipant=nil
+    path.DestinationReached=false
+    check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg without a complete route")
+    path.DestinationReached=true
+    check(not Server.walkMove(player,65536,{0,0,9}) and not moved,"no walk leg when the route ends away from the point")
+    local nodes=path.Nodes
+    path.Nodes={{Position={0,0,30}},{Position={0,0,0}},{Position={0,0,30}},{Position={0,0,2}}}
+    check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg longer than 45 m of walking")
+    path.Nodes=nodes
+    check(Server.walkMove(player,65536,{0,0,2}) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
+    local purged
+    Osi.PurgeOsirisQueue=function(id) purged=id end
+    check(h.walkStop(actor) and requests[#requests].stop==true,"a stop is sent to the server")
+    check(Server.walkStop(player,65536) and purged=="player","the server stops the walk as the game's scripts do")
+    Osi.PurgeOsirisQueue=nil; Ext.Events=nil
     Osi.GetPosition=nil; Osi.CharacterMoveToPosition=nil; player.TurnBased=nil
 end
 check(not h.accept({actor="other",sequence=1,entities={},tiles={}}),"sight snapshot cannot cross actors")
@@ -256,7 +280,7 @@ check(not h.path({0,0,0},{0,6,2},player).reached,"horizontal overlap never promo
 check(h.lastPath.destinationReached and h.lastPath.gap==6 and not h.lastPath.reached,
     "path diagnostics distinguish a found route from an endpoint on the wrong floor")
 path.DestinationReached=false; check(not h.path({0,0,0},{0,0,2},player).reached,"partial destination rejected")
-throwPath=true; check(not h.path({0,0,0},{0,0,2},player) and released==4,"exception still releases path allocation")
+local releasedBefore=released; throwPath=true; check(not h.path({0,0,0},{0,0,2},player) and released==releasedBefore+1,"exception still releases path allocation")
 check(h.lastPath.reason:find("path error",1,true),"path query exceptions retain their actual rejection reason")
 throwPath=false; path.DestinationReached=true
 local approach=h.path({0,0,0},{0,0,4},player,item)

@@ -94,6 +94,23 @@ function M.new()
             return true
         end)==true
     end
+    -- A walk leg the controller refused, walked by the server (a11y-world-server, M.walkMove),
+    -- which routes to the point again and refuses anything but a short complete route.
+    function h.walkMove(actor,point)
+        if not actor or not actor.id or type(point)~="table" then return false end
+        h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
+        return soft(function()
+            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,walk={point[1],point[2],point[3]}}))
+            return true
+        end)==true
+    end
+    function h.walkStop(actor)
+        if not actor or not actor.id then return false end
+        return soft(function()
+            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,stop=true}))
+            return true
+        end)==true
+    end
     function h.accept(snapshot)
         if type(snapshot)=="table" and snapshot.moveResult then
             h.diagnostic("combat-move-result",{ok=snapshot.ok,why=snapshot.why})

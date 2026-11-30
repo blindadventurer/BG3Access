@@ -357,13 +357,29 @@ function M.new(host,keys,audio,combat)
     -- 80, 50, 30, 18 or 10 m of walking that it accepts, as a player clicks ahead. A refused
     -- order changes nothing in the game, so the next one is simply tried. Never a placement:
     -- only the game's controller order, only to points of the game's own route.
+    -- When the controller refuses even that, the server walks a leg of at most 40 m of the same
+    -- route (host.walkMove), routing to it again itself; see a11y-world-server, M.walkMove.
     local LEGS={120,80,50,30,18,10}
+    local SERVER_LEG=40
+    local function farthest(nodes,from,limit)
+        local walked,last,pick=0,from,nil
+        for _,p in ipairs(nodes) do
+            walked=walked+distance(last,p); last=p
+            if walked>limit then break end
+            pick=p
+        end
+        return pick
+    end
     local function order(route,ground)
         local ok,reason=host.act(n.actor,ground,nil,true)
         if ok then return true,ground end
         local nodes=route and route.nodes
         if not nodes or #nodes<2 then return false,nil,reason end
         local from=n.actor.position
+        if host.walkMove and not n.actor.combat then
+            local pick=(route.cost or math.huge)<=SERVER_LEG and ground or farthest(nodes,from,SERVER_LEG)
+            if pick and distance(pick,from)>1 and host.walkMove(n.actor,pick) then return true,copy(pick),nil,"server" end
+        end
         for _,limit in ipairs(LEGS) do
             if limit<(route.cost or math.huge) then
                 local walked,last,pick=0,from,nil
@@ -472,8 +488,10 @@ function M.new(host,keys,audio,combat)
         local w=n.walkWatch; n.walkWatch=nil
         if w then journal("arrive",{target=w.target,quest=w.quest,result="stoppedByPlayer",legs=w.legs}) end
         if not n.actor or n.actor.combat then speak(T("MovementUnavailable", "Movement unavailable")); return end
+        -- A server leg stops on the server; a controller walk by an order at the character's feet.
+        local server=host.walkStop and host.walkStop(n.actor)
         local ok=host.act(n.actor,copy(n.actor.position),nil,true)
-        speak(ok and T("WalkStopped", "Stopped") or T("MovementUnavailable", "Movement unavailable"))
+        speak((ok or server) and T("WalkStopped", "Stopped") or T("MovementUnavailable", "Movement unavailable"))
         release()
     end
     -- Delete: the guide. The selected quest's target (or the selected object), walked to on

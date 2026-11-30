@@ -81,6 +81,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Shift+Delete stops (an order at the character's feet). Server Osi.CharacterMoveToPosition is
   NOT used out of combat: on a point it cannot reach it places the character there. Pushed live,
   not yet heard.
+- 2026-11-30, second try: still nothing. The controller refused EVERY point, even 10 m away; no
+  task got a non-negative priority (console: prepare ... preview=-1 running=-1, no candidate
+  lines). Tav had never moved in this session; server says CanMove 1, no dialogue, no fight.
+  Cause of the controller refusal unknown (as in the Avernus fight). Now, when the controller
+  refuses, the server walks a leg of at most 40 m of the route with CharacterMoveToPosition,
+  after routing to it again itself (complete route, ends within 1 m, at most 45 m walked), and
+  logs any jump over 4 m per tick; Shift+Delete stops it with PurgeOsirisQueue (as the game's
+  scripts do). Dry run: first leg 35.4 m, accepted. Not yet walked.
 
 - 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
   (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":

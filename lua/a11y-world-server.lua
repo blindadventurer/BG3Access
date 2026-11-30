@@ -277,17 +277,86 @@ function M.regions(ids)
     end
     return out
 end
+-- A walk out of a fight when the controller order is refused (live 2026-11-30, the beach after
+-- the crash: "no executable action for target" for every point, even 10 m away), by the same
+-- story command as a fight's move. That command places rather than walks a point it cannot
+-- reach, so it gets only short legs the game routes to: the client sends a point of the
+-- game's own route, and the server routes to it again from where the character stands now and
+-- refuses unless the route is complete, ends at the point and is at most 45 m of walking.
+-- While the leg lasts, a jump of more than 4 m in one tick is reported, never repeated.
+local LEG_MAX=45
+local function dist(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
+function M.walkMove(actor,user,point)
+    if not actor or type(point)~="table" then return false,"no actor" end
+    local owner=soft(function() return actor.ServerCharacter.UserID end)
+    local partyUser=soft(function() return actor.PartyMember.UserId end)
+    if not owns(owner,user) and not owns(partyUser,user) then return false,"not the sender's character" end
+    if soft(function() return actor.CombatParticipant.CombatHandle end) then return false,"in a fight" end
+    local x,y,z=tonumber(point[1]),tonumber(point[2]),tonumber(point[3])
+    if not x or not y or not z or x~=x or y~=y or z~=z then return false,"invalid point" end
+    local id=uuid(actor)
+    local px,py,pz=Osi.GetPosition(id)
+    if not px then return false,"position unknown" end
+    local path=Ext.Level.BeginPathfindingImmediate(actor,{x,y,z})
+    if not path then return false,"path allocation failed" end
+    local okPath,why=pcall(function()
+        path.CanUseLadders=true; path.CloseEnoughMin=0; path.CloseEnoughMax=0.5
+        local found=Ext.Level.FindPath(path)
+        if found~=true or path.DestinationReached~=true or #path.Nodes==0 then return "no complete route" end
+        local last,walked={px,py,pz},0
+        for _,node in ipairs(path.Nodes) do local p=node.Position; walked=walked+dist(last,{p[1],p[2],p[3]}); last={p[1],p[2],p[3]} end
+        if dist(last,{x,y,z})>1 then return "route ends away from the point" end
+        if walked>LEG_MAX then return string.format("leg %.0f m, more than %d",walked,LEG_MAX) end
+    end)
+    Ext.Level.ReleasePath(path)
+    if not okPath then return false,tostring(why) end
+    if why then return false,why end
+    local ok,err=pcall(function() Osi.CharacterMoveToPosition(id,x,y,z,"Run","A11yGuideMove") end)
+    if ok then M.watchLeg(id,{px,py,pz}) end
+    return ok,ok and nil or tostring(err)
+end
+-- Shift+Delete: stop a server leg the way the game's own scripts stop a scripted walk
+-- (PurgeOsirisQueue after CharacterMoveToPosition, 30 goal files).
+function M.walkStop(actor,user)
+    if not actor then return false,"no actor" end
+    local owner=soft(function() return actor.ServerCharacter.UserID end)
+    local partyUser=soft(function() return actor.PartyMember.UserId end)
+    if not owns(owner,user) and not owns(partyUser,user) then return false,"not the sender's character" end
+    if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
+    local ok,err=pcall(function() Osi.PurgeOsirisQueue(uuid(actor)) end)
+    return ok,ok and nil or tostring(err)
+end
+function M.watchLeg(id,from)
+    if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
+    local last,ticks=from,0
+    M.legTick=Ext.Events.Tick:Subscribe(function()
+        ticks=ticks+1
+        local x,y,z=Osi.GetPosition(id)
+        if x then
+            local here={x,y,z}
+            if dist(here,last)>4 then
+                M.jump={from=last,to=here}
+                Ext.Utils.PrintError(string.format("[a11y] guide leg: the character jumped %.1f m in one tick",dist(here,last)))
+            end
+            last=here
+        end
+        if ticks>3600 and M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
+    end)
+end
 function M.listen()
     if _G.A11Y_WORLD_SERVER then Ext.Events.NetMessage:Unsubscribe(_G.A11Y_WORLD_SERVER) end
     _G.A11Y_WORLD_SERVER=Ext.Events.NetMessage:Subscribe(function(event)
         if event.Channel~=M.channel then return end
         local request=soft(function() return Ext.Json.Parse(event.Payload) end)
-        if type(request)=="table" and type(request.actor)=="string" and (type(request.move)=="table" or type(request.use)=="table") then
+        if type(request)=="table" and type(request.actor)=="string"
+            and (type(request.move)=="table" or type(request.use)=="table" or type(request.walk)=="table" or request.stop==true) then
             local actor=Ext.Entity.Get(request.actor)
             local ok,why
             if request.use then ok,why=M.combatUse(actor,event.UserID,request.use)
+            elseif request.walk then ok,why=M.walkMove(actor,event.UserID,request.walk)
+            elseif request.stop then ok,why=M.walkStop(actor,event.UserID)
             else ok,why=M.combatMove(actor,event.UserID,request.move) end
-            M.lastMove={ok=ok,why=why,point=request.move}
+            M.lastMove={ok=ok,why=why,point=request.move or request.walk,walk=request.walk and true or nil}
             if not ok then Ext.Utils.PrintWarning("[a11y] combat move refused: "..tostring(why)) end
             soft(function() Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify({moveResult=true,ok=ok,why=why})) end)
             return

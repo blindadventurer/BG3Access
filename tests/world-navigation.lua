@@ -439,6 +439,28 @@ do
     here={0,0,50}; g.actor({context="A/player",position=here,entity="player",name="Player",combat=false}); g.tick(0.1)
     check(#g.acted==before+1,"after a stop no further leg is ordered")
 end
+-- When the controller refuses every point, the server walks a leg of at most 40 m of the route.
+do
+    local g=fixture()
+    local far={id="far2",entity="far2",name="someone",kind="quests",act="talk",near=3,position={0,0,100},visible=false}
+    g.items[#g.items+1]={id="questrow/server",questRow=true,questId="S",name="Server Quest",objective="Go",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,100},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    g.host.reach=function()
+        local nodes={}; for z=5,95,5 do nodes[#nodes+1]={0,0,z} end
+        return {reached=true,cost=99,nodes=nodes,destination={0,0,99}}
+    end
+    g.host.act=function() return false end
+    local legs={}
+    g.host.walkMove=function(_,p) legs[#legs+1]=p; return true end
+    local stops=0
+    g.host.walkStop=function() stops=stops+1; return true end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("DELETE")
+    check(#legs==1 and legs[1][3]==40,"the server leg is the farthest route point within 40 m: "..tostring(legs[1] and legs[1][3]))
+    g.key("DELETE",1)
+    check(stops==1 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
+end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
     local trip=fixture()
