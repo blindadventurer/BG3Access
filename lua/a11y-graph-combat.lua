@@ -36,7 +36,7 @@ local NAMED = { ClassIcon = true, MeleeWeapon = true, RangedWeapon = true, Melee
     ShortRestItem = true, LongRestItem = true, GoToCampItem = true, LockHotbarButton = true,
     IncreaseHotbarRowsButton = true, DecreaseHotbarRowsButton = true,
     HotbarDeckButton_Common = true, HotbarDeckButton_Class = true, HotbarDeckButton_Items = true,
-    HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true }
+    HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true, ReactionsLineBtn = true, ActionResourcesList = true }
 
 function M.keyboard(widget) return M.open == true and M.WIDGETS[widget.name] == true end
 
@@ -139,6 +139,10 @@ function M.new(ui)
             row.role = row.role or "Button"
             row.speechRole = row.role == "TickBox"
             if row.enabled == nil then row.enabled = true end
+            -- Enter presses a row only when it says so (a11y-graph-nav): every row with a
+            -- command does. Without this the sections, resources, reactions and turn buttons
+            -- ran on a direct call (the tests) but Enter did nothing (heard 2026-11-30).
+            if row.activate == nil and not binding.passive then row.activate = true end
             if used[row.key] then local n = 2; while used[row.key .. "/" .. n] do n = n + 1 end; row.key = row.key .. "/" .. n end
             used[row.key] = true
             binding.combat = true
@@ -157,6 +161,51 @@ function M.new(ui)
             end, 6000, 80)
         end
         local function enabled(name) return named[name] ~= nil and read(named[name], "IsEnabled") ~= false end
+        -- Enter clicks the game's own button (HotBar.xaml): its Click triggers pick the command
+        -- and turn the authored text into the parameter the command wants. Running a command
+        -- from Lua with a string was refused or ignored (deck tabs said "unavailable", the class
+        -- icon and the reactions line opened nothing, 2026-11-30).
+        local function buttonIn(control)
+            if not control then return nil end
+            if tostring(control.Type or ""):find("Button", 1, true) then return control end
+            local found
+            if ui.walk then
+                pcall(ui.walk, control, function(o)
+                    if found then return true end
+                    if o ~= control and tostring(o.Type or ""):find("Button", 1, true) then found = o; return true end
+                end, 200, 12)
+            end
+            return found
+        end
+        local function clickBinding(control, fallback)
+            local button = buttonIn(control)
+            if button then return { click = button, tooltipControl = button } end
+            -- The command fallback still shows the control's tooltip on Space.
+            if fallback and control then fallback.tooltipControl = control end
+            return fallback
+        end
+        -- Space: the tooltip the game hangs on this control (or on an element inside it,
+        -- which H.tooltip searches for).
+        local function withTip(binding, control)
+            if control then binding.tooltipControl = control end
+            return binding
+        end
+        -- An action's own card is the LSTooltip on its slot's contentContainer border
+        -- (HotBar.xaml HotBarTemplate), bound to that slot. Found on Space only: the bar
+        -- holds dozens of slots and the scan is not worth doing on every tick.
+        local function slotTooltip(slot)
+            return function()
+                local found, want = nil, tostring(slot)
+                if not ui.walk then return nil end
+                pcall(ui.walk, root, function(o)
+                    if found then return true end
+                    if read(o, "Name") == "contentContainer" and tostring(read(o, "DataContext")) == want then
+                        found = o; return true
+                    end
+                end, 8000, 96)
+                return found
+            end
+        end
         -- A button's caption and shortcut from the game's input events (FindInputEventConverter).
         local events = {}
         for _, e in ipairs(list(uiData, "InputEvents")) do
@@ -180,7 +229,7 @@ function M.new(ui)
             add({ key = "character/portrait", label = line, stop = "character", role = "Text" }, { passive = true })
         end
         if named.ClassIcon and plain(TIP.ClassIcon) then
-            add({ key = "character/sheet", label = plain(TIP.ClassIcon), stop = "character" }, command("CustomEvent", "ToggleCharacterPanel"))
+            add({ key = "character/sheet", label = plain(TIP.ClassIcon), stop = "character" }, clickBinding(named.ClassIcon, command("CustomEvent", "ToggleCharacterPanel")))
         end
         local move = read(uiData, "MovementResourceCostPreview")
         local moveValue = tonumber(read(move, "Value") or read(read(move, "ActionResource"), "Value"))
@@ -196,22 +245,24 @@ function M.new(ui)
             local item = vm and (read(vm, "Item") or vm)
             local name = item and plain(read(item, "Name"))
             if named[w[1]] and name then
-                add({ key = "weapons/" .. w[1], label = name, stop = "weapons", enabled = enabled(w[1]) }, command(w[3]))
+                add({ key = "weapons/" .. w[1], label = name, stop = "weapons", enabled = enabled(w[1]) },
+                    withTip(command(w[3]), named[w[1]]))
             end
         end
         local setLabel = caption("ToggleWeaponSet")
         if named.MeleeToggle and setLabel then
             add({ key = "weapons/set", label = setLabel, stop = "weapons", role = "TickBox", value = read(pcp, "HasRangedSetActive") == true,
-                enabled = enabled("RangedToggle") or enabled("MeleeToggle") }, command("SwitchWeaponSetCommand"))
+                enabled = enabled("RangedToggle") or enabled("MeleeToggle") }, withTip(command("SwitchWeaponSetCommand"), named.MeleeToggle))
         end
         local dualLabel = caption("ToggleDualWielding")
         if named.DualWieldToggle and dualLabel and read(pcp, "IsDualWieldingAllowed") == true then
             add({ key = "weapons/dual", label = dualLabel, stop = "weapons", role = "TickBox",
-                value = read(pcp, "IsDualWieldingToggledOn") == true, enabled = enabled("DualWieldToggle") }, command("ToggleDualWieldingCommand"))
+                value = read(pcp, "IsDualWieldingToggledOn") == true, enabled = enabled("DualWieldToggle") },
+                withTip(command("ToggleDualWieldingCommand"), named.DualWieldToggle))
         end
         if named.LightSourceToggle and plain(TIP.LightSourceToggle) then
             add({ key = "weapons/light", label = plain(TIP.LightSourceToggle), stop = "weapons",
-                enabled = enabled("LightSourceToggle") }, command("SwapLightSourceCommand"))
+                enabled = enabled("LightSourceToggle") }, withTip(command("SwapLightSourceCommand"), named.LightSourceToggle))
         end
 
         -- Actions: one zone per bar, in the order the bar draws them; Ctrl+Up/Down jumps.
@@ -223,8 +274,30 @@ function M.new(ui)
             if kind == "FixedSideBar" then kind = "CommonHotBar" end
             return TAB[kind] and plain(TAB[kind]) or nil
         end
-        for b, bar in ipairs(list(pcp, "KeyboardHotBars")) do
-            local kind = enum(read(bar, "HotBarType")) or tostring(b)
+        -- Only what the bar shows now (HotBar.xaml, heard 2026-11-30: a filter picked and every
+        -- action still listed). The Passives and Custom decks and the resource filter's
+        -- SingleHotBar are drawn over the bars; otherwise the Concertina gives the whole width
+        -- to CurrentShownDeck (HYPOTHESIS: the side bar goes with Common), or shows all.
+        local deckShown = enum(read(read(model, "CurrentShownDeck"), "HotBarType"))
+        local filterText = plain(read(model, "CurrentSingleHotbarFilter"))
+        local bars, forced = list(pcp, "KeyboardHotBars"), nil
+        if read(model, "IsShowingPassivesDeck") == true and read(pcp, "PassivesHotBar") then
+            bars, forced = { read(pcp, "PassivesHotBar") }, "PassivesHotBar"
+        elseif read(model, "IsShowingCustomDeck") == true and read(pcp, "CustomHotBar") then
+            bars, forced = { read(pcp, "CustomHotBar") }, "CustomHotBar"
+        elseif filterText and filterText ~= "" and read(model, "SingleHotBar") then
+            bars, forced = { read(model, "SingleHotBar") }, "SingleHotBar"
+            snapshot.regionTitles["zone/SingleHotBar"] = filterText
+        elseif deckShown and deckShown ~= "InvalidHotBar" then
+            local only = {}
+            for _, bar in ipairs(bars) do
+                local kind = enum(read(bar, "HotBarType"))
+                if kind == deckShown or (deckShown == "CommonHotBar" and kind == "FixedSideBar") then only[#only + 1] = bar end
+            end
+            if #only > 0 then bars = only end
+        end
+        for b, bar in ipairs(bars) do
+            local kind = forced or enum(read(bar, "HotBarType")) or tostring(b)
             local region = "zone/" .. (kind == "FixedSideBar" and "CommonHotBar" or kind)
             snapshot.regionTitles[region] = snapshot.regionTitles[region] or barTitle(kind)
             local any = false
@@ -238,7 +311,7 @@ function M.new(ui)
                     local upcasts = (not item) and list(content, "SpellUpcast") or {}
                     local key = add({ key = "slot/" .. kind .. "/" .. id, label = label, stop = "actions", region = region,
                         activate = true, secondary = #upcasts > 1 or nil },
-                        { slot = slot, usable = usable,
+                        { slot = slot, usable = usable, findTooltip = slotTooltip(slot),
                           description = plain(read(content, "Description")) or plain(read(content, "ShortDescription")) })
                     snapshot.initialKey = snapshot.initialKey or key
                     if #upcasts > 1 and M.expanded[key] then
@@ -260,7 +333,18 @@ function M.new(ui)
             end
         end
 
-        -- Resources: what the turn has left; a click filters the bar to actions that use it.
+        -- Resources: what the turn has left; a click filters the bar to actions that use it, and
+        -- a click on the filtering one shows every action again (the button's Click triggers).
+        local resourceButtons = {}
+        if named.ActionResourcesList and ui.walk then
+            pcall(ui.walk, named.ActionResourcesList, function(o)
+                if tostring(o.Type or ""):find("Button", 1, true) then
+                    local dc = read(o, "DataContext")
+                    if dc ~= nil then resourceButtons[tostring(dc)] = o end
+                    return true
+                end
+            end, 600, 24)
+        end
         for i, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
             local res = read(r, "ActionResource")
             local name = plain(read(res, "Name")) or plain(read(r, "Name"))
@@ -268,38 +352,46 @@ function M.new(ui)
             if name then
                 local label = name
                 if have and max then label = label .. ", " .. have .. "/" .. max elseif have then label = label .. ", " .. have end
-                add({ key = "resources/" .. i .. "/" .. name, label = label, stop = "resources" }, command("FilterActionResourceCommand", r))
+                add({ key = "resources/" .. i .. "/" .. name, label = label, stop = "resources" }, clickBinding(resourceButtons[tostring(r)], command("FilterActionResourceCommand", r)))
             end
         end
         if named.CantripResourceButton and plain(TIP.Cantrips) then
-            add({ key = "resources/cantrips", label = plain(TIP.Cantrips), stop = "resources" }, command("FilterCantripsCommand", TIP.Cantrips))
+            add({ key = "resources/cantrips", label = plain(TIP.Cantrips), stop = "resources" }, clickBinding(named.CantripResourceButton, command("FilterCantripsCommand", TIP.Cantrips)))
         end
 
-        -- Reactions: each with its on/off state; a click opens the game's reactions panel.
+        -- Reactions: each with its on/off state. They are switched on the character panel's
+        -- reactions page (CharacterSheetTemplates_k InterruptPanelTemplate), which a click on
+        -- the bar's reactions line opens; the row is that button, not a switch of its own.
         for i, interrupt in ipairs(list(pcp, "Interrupts")) do
             local name = plain(read(interrupt, "Name")) or plain(read(read(interrupt, "Interrupt"), "Name"))
             if name then
-                add({ key = "reactions/" .. i .. "/" .. name, label = name, stop = "reactions", role = "TickBox",
-                    value = read(interrupt, "Enabled") == true }, command("CustomEvent", "ToggleInterrupts"))
+                add({ key = "reactions/" .. i .. "/" .. name, label = name, stop = "reactions",
+                    value = read(interrupt, "Enabled") == true },
+                    clickBinding(named.ReactionsLineBtn, command("CustomEvent", "ToggleInterrupts")))
             end
         end
 
         -- Sections: the tabs under the bar; a second click on the shown tab shows all again.
+        -- Enter clicks the tab's own button (HotBar.xaml BottomLinks): its Click triggers pick
+        -- the command and turn the authored text into the deck enum, and Passives runs
+        -- SetIsShowingPassivesDeckCommand after its storyboard. Calling
+        -- SetCurrentShownDeckCommand with a Lua string was refused: "unavailable" (2026-11-30).
         local shown = enum(read(read(model, "CurrentShownDeck"), "HotBarType"))
+        local passives = read(model, "IsShowingPassivesDeck") == true
         local tabs = { { "HotbarDeckButton_Common", "CommonHotBar" }, { "HotbarDeckButton_Class", "ClassHotBar" },
             { "HotbarDeckButton_Items", "ItemHotBar" }, { "HotbarDeckButton_Passives", "PassivesHotBar" } }
         for _, tab in ipairs(tabs) do
             local title = barTitle(tab[2])
             if named[tab[1]] and title then
-                local on = shown == tab[2]
+                local on = tab[2] == "PassivesHotBar" and passives or shown == tab[2]
                 add({ key = "sections/" .. tab[2], label = title, stop = "sections", selected = on or nil },
-                    command("SetCurrentShownDeckCommand", on and "InvalidHotBar" or tab[2]))
+                    clickBinding(named[tab[1]], command("SetCurrentShownDeckCommand", on and "InvalidHotBar" or tab[2])))
             end
         end
         if named.HotbarDeckButton_Custom and barTitle("CustomHotBar") then
             local custom = read(model, "IsShowingCustomDeck") == true
             add({ key = "sections/CustomHotBar", label = barTitle("CustomHotBar"), stop = "sections", selected = custom or nil },
-                command("SetIsShowingCustomDeckCommand", not custom))
+                clickBinding(named.HotbarDeckButton_Custom, command("SetIsShowingCustomDeckCommand", not custom)))
         end
 
         -- Turn and rest.
@@ -319,18 +411,18 @@ function M.new(ui)
                     local cause = plain(read(pcp, "FleeBlockCause"))
                     if cause then row.label = row.label .. ", " .. cause end
                 end
-                add(row, command(t[3]))
+                add(row, withTip(command(t[3]), named[t[1]]))
             end
         end
 
         -- Bar options.
         if named.LockHotbarButton and plain(TIP.LockHotbarButton) then
             add({ key = "options/lock", label = plain(TIP.LockHotbarButton), stop = "options", role = "TickBox",
-                value = read(pcp, "HotBarUnlocked") ~= true }, command("LockHotBarCommand", model))
+                value = read(pcp, "HotBarUnlocked") ~= true }, withTip(command("LockHotBarCommand", model), named.LockHotbarButton))
         end
         for _, o in ipairs({ { "IncreaseHotbarRowsButton", "IncreaseRowsCommand" }, { "DecreaseHotbarRowsButton", "DecreaseRowsCommand" } }) do
             if named[o[1]] and plain(TIP[o[1]]) then
-                add({ key = "options/" .. o[1], label = plain(TIP[o[1]]), stop = "options", enabled = enabled(o[1]) }, command(o[2]))
+                add({ key = "options/" .. o[1], label = plain(TIP[o[1]]), stop = "options", enabled = enabled(o[1]) }, withTip(command(o[2]), named[o[1]]))
             end
         end
 
@@ -369,6 +461,12 @@ function M.new(ui)
             return true
         end
         if action ~= "activate" then return false end
+        -- A section tab: the game's own button is clicked.
+        if binding.click then
+            if not ui.press then return false end
+            local ok, done = pcall(ui.press, binding.click)
+            return ok and done == true
+        end
         -- A button runs the command its click runs (HotBar.xaml).
         if binding.command then
             local command = read(binding.model, binding.command)

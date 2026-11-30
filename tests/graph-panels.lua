@@ -171,7 +171,8 @@ local campModel = node("ls.DCMakeCamp", { SelectedSuppliesAmount = 12,
     PartyCampSupplies = node("ls.VMInventory", { Slots = { breadSlot, appleSlot } }),
     CancelCampCommand = command("CancelCampCommand") })
 local breadItem = node("ListBoxItem", { DataContext = breadSlot, IsSelected = true })
-local appleItem = node("ListBoxItem", { DataContext = appleSlot, IsSelected = false })
+local appleItem = node("ListBoxItem", { DataContext = appleSlot, IsSelected = false },
+    { node("Grid", {}, { node("ls.LSEntityObject", { ToolTip = "Apple. Restores 1 hit point." }) }) })
 local campWidget = node("ls.UIWidget", { Name = "MakeCamp", ContextName = "MakeCamp", DataContext = campModel }, {
     node("ls.LSListBox", { Name = "SuppliesView" }, { breadItem, appleItem }),
     button("AutoSelectBtn", "Auto-select"), button("StartRestBtn", "Partial rest") })
@@ -180,6 +181,8 @@ s = assert(Host.snapshot())
 check(s.key == "MakeCamp" and s.title == "Long rest" and s.initialKey == "button/AutoSelectBtn", "the camp opens on Auto-select")
 check(entry(s, "supplies").label == "Supplies chosen: 12 of 40", "how much is chosen against the need")
 check(entry(s, "supply/br").label == "Bread, quantity 3, using 3" and entry(s, "supply/br").selected, "a chosen supply says so")
+local appleTip = Host.tooltip(s.context, "supply/ap")
+check(appleTip and #appleTip.lines > 0, "Space on a supply reads the game's own item tooltip")
 check(Host.perform(s.context, "supply/ap", "activate") and appleItem.props.IsSelected, "Enter adds a supply through the list's own selection")
 check(Host.perform(s.context, "button/StartRestBtn", "activate") and clicks[#clicks] == "StartRestBtn", "rest starts by the game's button")
 check(entry(s, "button/StartRestBtn").label == "Partial rest", "the button says whether the rest is partial")
@@ -225,7 +228,9 @@ local amulet = item("Amulet", { EntityUUID = "amu" })
 local rewardModel = node("ls.DCReward", { QuestName = "Rescue the Grand Duke", QuestDescription = "Duke Ravengard is safe.",
     ReceiverCharacter = node("ls.Character", { Name = "Tav" }),
     MandatoryItems = slots({ item("Gold", { EntityUUID = "gold", Count = 200 }) }),
-    OptionalItems = { node("VMOptional", { Object = ring }), node("VMOptional", { Object = amulet, IsSelected = true }) },
+    OptionalItems = { node("VMOptional", { Object = ring }), node("VMOptional", { Object = amulet }) },
+    -- The chosen ones, as RewardPanel.xaml reads them (CollectionContainsItemBehavior).
+    SelectedItems = { amulet },
     ToggleOptionalItemCommand = command("ToggleOptionalItemCommand"), GetRewardsAndClose = command("GetRewardsAndClose") })
 local rewardWidget = node("ls.UIWidget", { Name = "RewardPanel", ContextName = "RewardPanel", DataContext = rewardModel },
     { button("CloseButton", "Accept") })
@@ -235,8 +240,8 @@ check(s.title == "Rescue the Grand Duke" and s.initialKey == "choose/amu", "the 
 check(entry(s, "given/gold").label == "Gold, quantity 200" and entry(s, "receiver").label == "For Tav", "what is given and to whom")
 check(Host.perform(s.context, "choose/ring", "activate") and last().name == "ToggleOptionalItemCommand" and last().parameter == ring,
     "Enter picks an optional reward as its click does")
-check(entry(s, "accept").label == "Accept" and Host.perform(s.context, "accept", "activate") and last().name == "GetRewardsAndClose",
-    "the reward is taken through its own command")
+check(entry(s, "accept").label == "Accept" and Host.perform(s.context, "accept", "activate") and clicks[#clicks] == "CloseButton",
+    "the reward is taken through its own button")
 
 -- Generic panels: split a stack (SplitItem.xaml) over the trade window.
 local slider = node("Slider", { Name = "Slider", Value = 3, Minimum = 1, Maximum = 5, SmallChange = 1, LargeChange = 2 })
@@ -251,13 +256,18 @@ s = assert(Host.snapshot())
 check(entry(s, "slider/Slider").value == "4", "the new amount is read back")
 check(Host.perform(s.context, "button/ConfirmSplitButton", "activate") and clicks[#clicks] == "ConfirmSplitButton", "the split is confirmed by its button")
 -- Learning from scrolls: rows of a multi-select list.
-local scroll = node("ListBoxItem", { IsSelected = false }, { textBlock("Magic Missile"), textBlock("1"), textBlock("50") })
+-- Its tooltip hangs on an element inside the row, as the game's list templates do.
+local scroll = node("ListBoxItem", { IsSelected = false }, { textBlock("Magic Missile"), textBlock("1"), textBlock("50"),
+    node("Border", { ToolTip = "Three glowing darts." }) })
 local learn = node("ls.UIWidget", { Name = "LearnSpells", ContextName = "LearnSpellsContext" }, {
     node("ListBox", { Name = "ScrollList" }, { scroll }), button("TranscribeButton", "Learn"), button("CloseButton", nil) })
 canvas.children = { hotbar, learn }
 s = assert(Host.snapshot())
 check(entry(s, "row/1").label == "Magic Missile, 1, 50" and s.back == "button/CloseButton", "a scroll row says its name, level and cost")
 check(Host.perform(s.context, "row/1", "activate") and scroll.props.IsSelected, "Enter selects a scroll as a click does")
+s = assert(Host.snapshot())
+local scrollTip = Host.tooltip(s.context, "row/1")
+check(scrollTip and #scrollTip.lines > 0, "Space finds the tooltip on an element inside the row (2026-11-30: \"No tooltip\")")
 check(Host.perform(s.context, "button/TranscribeButton", "activate") and clicks[#clicks] == "TranscribeButton", "Learn runs its button")
 canvas.children = {}
 
@@ -273,10 +283,41 @@ for _, row in ipairs(s.entries) do if row.label == "Trials of Tav, 2.1" then mod
 check(s.key == "ModBrowserInstalled" and entry(s, "button/BrowseTab") and modRow and modRow.value == false and modRow.stop == "rows",
     "the installed mods page names each mod's switch by its row and keeps Home's tabs")
 check(Host.perform(s.context, modRow.key, "activate") and clicks[#clicks] == "modEnableToggle", "a mod is switched by its own toggle")
+-- As the game draws it (live 2026-11-29): the switch is a plain LSButton, its state the row's model.
+local modModel = node("Noesis::BaseComponent", { Name = "Expansion", EnabledCurrent = true })
+local liveRow = node("ListBoxItem", { DataContext = modModel }, { textBlock("Expansion"), textBlock("4"), button("modEnableCheckBox", nil) })
+installed.children[1].children = { liveRow }
+canvas.children = { home, installed }
+s = assert(Host.snapshot())
+local expRow
+for _, row in ipairs(s.entries) do if row.label == "Expansion, 4" then expRow = row end end
+check(expRow and expRow.value == true and expRow.role == "TickBox", "an installed mod says whether it is on, from its model")
+check(Host.perform(s.context, expRow.key, "activate") and clicks[#clicks] == "modEnableCheckBox", "Enter presses the row's own switch")
 local splash = node("ls.UIWidget", { Name = "ModBrowserSplashScreen", ContextName = "ModBrowserHome" }, { textBlock("Mods policy"), button("AcceptButton", "Accept") })
 canvas.children = { splash }
 s = assert(Host.snapshot())
 check(s.key == "ModBrowserSplashScreen" and entry(s, "button/AcceptButton"), "the policy page is told from Home by its x:Name")
+-- The browse page: lines of text between buttons (memory used, filter headings). The graph
+-- refuses a stop met twice, so stops must come out as one run each (live, 2026-11-29).
+local browse = node("ls.UIWidget", { Name = "ModBrowser", ContextName = "ModBrowserDownload" }, {
+    textBlock("Memory used:"), button("installedButton", "Installed"), textBlock("Search filters"),
+    button("ClearFilters", "Clear filters"), textBlock("Type"), button("TagButton", "Spells", { IsChecked = false }, "ls.LSToggleButton"),
+    node("ListBox", { Name = "ModList" }, { node("ListBoxItem", {}, { textBlock("Some mod") }) }), textBlock("Pick a mod") })
+canvas.children = { browse }
+s = assert(Host.snapshot())
+local seen, runs, prev = {}, true, nil
+for _, row in ipairs(s.entries) do
+    if row.stop ~= prev then
+        if seen[row.stop] then runs = false end
+        seen[row.stop], prev = true, row.stop
+    end
+end
+local tag = entry(s, "button/TagButton")
+local heading = entry(s, "text/5")
+check(runs, "every stop of a generic page is one run, so the graph builds")
+check(heading and heading.label == "Type" and heading.stop == "actions" and tag and tag.region == heading.key,
+    "a heading joins the buttons after it and starts their region")
+check(entry(s, "text/1").stop == "actions" and entry(s, "text/8").stop == "content", "a line before controls joins them, a line after stays the description")
 canvas.children = {}
 
 -- @next-panel

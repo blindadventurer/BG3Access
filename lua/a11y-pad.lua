@@ -7101,7 +7101,10 @@ end
 -- The focus is no help here and that is why following it was not enough: it sits on a
 -- `ContentControl` called ContentHolder whose own text is the word "Grid".
 
-M.MOD_SCREENS = { ModBrowser_c = true, ModBrowser = true }
+-- The keyboard page (ModBrowser) is the graph's (PanelsGraph, 2026-11-28): left here, this
+-- reader took it whenever the graph did not hold the screen and spoke its old review hint
+-- over the new menu (heard 2026-11-29). Only the controller page stays here.
+M.MOD_SCREENS = { ModBrowser_c = true }
 
 --- Every data child of a node, in the order the rows are in.
 ---

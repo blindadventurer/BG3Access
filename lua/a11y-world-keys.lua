@@ -41,10 +41,11 @@ M.defaults={
     bind("subcategoryNext","Next scanner subcategory",{"PAGEDOWN"},1,true),
     bind("subcategoryPrevious","Previous scanner subcategory",{"PAGEUP"},1,true),
     bind("reviewToCursor","Move cursor to review target",{"HOME","SLASH"}),
-    bind("position","Announce cursor position",{"K","KP_5"}),
+    -- Not numpad 5 as well: mod keys stay off the numpad, NVDA's own (the player's rule).
+    bind("position","Announce cursor position",{"K"}),
     bind("partyPosition","Announce character position",{"K"},1),
     bind("interactReview","Interact with review target",{"I"}),
-    bind("interactCursor","Interact at cursor",{"RETURN","KP_ENTER"}),
+    bind("interactCursor","Interact at cursor",{"RETURN"}),
     bind("move","Move to cursor",{"BACKSPACE"}), bind("recenter","Recenter on character",{"C"}),
     bind("where","Where am I",{"Z"}), bind("describe","Describe review target",{"X"}),
     bind("describePlace","Describe current place",{"X"},1),

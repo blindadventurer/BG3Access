@@ -329,6 +329,33 @@ Other map data in the same context, not used yet: `WorldMap.Rooms` (room polygon
 `RoomState` Shrouded, SemiShrouded or Visible and a `Floor`), `CurrentBuilding.Floors`,
 `WorldMap.Floor`, and `CurrentPlayer.Overheads` and `WorldText` (empty when read).
 
+## Quest helper without spoilers (2026-11-30)
+
+The player's rule (2026-11-29): hints say only where to go and what to do now, as a sighted
+player would see it; never a name not met yet, what a chest holds, or a fight to come. The
+quest helper below was built before the rule and is now held to it at every level:
+
+- `h.noteSeen` keeps every entity id the sight snapshot ever held, all levels together, in
+  `A11y/seen-<avatar UUID>.json`, one file per playthrough (saved at most every 5 s). `h.seen(id)` is that set or sight now. It
+  starts empty on 2026-11-30, so people met before (the Nautiloid) are named once seen again.
+- A script target or a journal objective's object is named only when seen. Otherwise it is
+  said by what the step wants: "someone, talk", "item, take", "target, go there".
+- A story item in a chest or on a body is that chest or body with the act "search"; the item
+  is never named. A body not seen yet is "body" (its name would be someone not met).
+- Steps won by "defeat" are no target at all: they tell of a fight, and of a choice the game
+  has not offered yet.
+- Enemies and neutrals who sneak (SNEAKING status) or are invisible (`Osi.IsInvisible`)
+  are left out of the sight snapshot, so the scanner gives no ambush away.
+- "Other story items" lists only items lying in the open where the party has seen them.
+- The scanner no longer says "inside: story item" on a body or chest; "story item" stays on an
+  item in sight.
+
+Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); pushed live
+2026-11-30, not yet heard in play.
+
+The sections below describe the helper as first built; the rules above override them where
+they differ (the "inside: story item" and "on the body" lines no longer exist).
+
 ## Quest helper (2026-11-28)
 
 "Quest helper" in the navigation settings (Ctrl+Shift+M) replaces the "Story item hints"

@@ -862,13 +862,10 @@
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] лестница</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] лестницы</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] лестниц</content>
-  <content contentuid="BG3AccessHoldsStoryItem" version="1">внутри: [1]</content>
   <content contentuid="BG3AccessWorldSettingquestHelp" version="1">Помощник по заданиям</content>
   <content contentuid="BG3AccessWorldhints" version="1">подсказки</content>
   <content contentuid="BG3AccessWorldguide" version="1">помощь</content>
   <content contentuid="BG3AccessWorldlead" version="1">проводник</content>
-  <content contentuid="BG3AccessStoryItemOnBody" version="1">на теле: [1]</content>
-  <content contentuid="BG3AccessStoryItemInContainer" version="1">в: [1]</content>
   <content contentuid="BG3AccessOtherStoryItems" version="1">Прочие сюжетные предметы</content>
   <content contentuid="BG3AccessNearestReachable" version="1">ближайшая доступная точка, [1] от цели</content>
   <content contentuid="BG3AccessQuestActtake" version="1">взять</content>
@@ -924,6 +921,12 @@
   <content contentuid="BG3AccessCampSupplyUsing" version="1">[1], используется [2]</content>
   <content contentuid="BG3AccessCampCancel" version="1">Отмена</content>
   <content contentuid="BG3AccessQuestActtalk" version="1">поговорить</content>
+  <content contentuid="BG3AccessQuestActsearch" version="1">обыскать</content>
+  <content contentuid="BG3AccessQuestUnseenCharacter" version="1">персонаж</content>
+  <content contentuid="BG3AccessQuestUnseenItem" version="1">предмет</content>
+  <content contentuid="BG3AccessQuestUnseenBody" version="1">тело</content>
+  <content contentuid="BG3AccessSpellbookTabs" version="1">Книги заклинаний</content>
+  <content contentuid="BG3AccessReactionAsk" version="1">спрашивать</content>
   <content contentuid="BG3AccessMap" version="1">Карта</content>
   <content contentuid="BG3AccessMapZone" version="1">Область</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">Точки перемещения не найдены</content>

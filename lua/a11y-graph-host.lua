@@ -289,6 +289,8 @@ reactionPresent = function(widget) return reactionAdapterFor().present(widget) e
 local function combatAdapterFor()
     if not combatAdapter then
         combatAdapter = _G.CombatGraph.new({ read = read, text = text, walk = walk,
+            -- A real click on a game button (its Click triggers run), as the mod manager's rows.
+            press = function(control) return api().Activate(control) == true end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             speak = function(line) H.speak(line, true) end })
@@ -691,6 +693,17 @@ function H.clearTooltips()
         local binding = bindings[item.key]
         if binding and snapshot.context == item.context then
             local origin = tooltipOrigin(binding, item.kind)
+            if not origin and item.kind == "control" and binding.findTooltip then origin = binding.findTooltip() end
+            -- The tooltip may have been opened on an element found inside the row
+            -- (findTooltip, or H.tooltip's search): look for that element there.
+            if origin and item.kind == "control" and tostring(origin) ~= item.origin then
+                local inner
+                pcall(walk, origin, function(object)
+                    if inner then return true end
+                    if tostring(object) == item.origin then inner = object; return true end
+                end, 600, 32)
+                origin = inner or origin
+            end
             if item.kind == "preview" then
                 walk(widget.object, function(object)
                     if tostring(object) == item.origin then origin = object; return true end
@@ -793,6 +806,26 @@ function H.tooltip(context, key, target)
     if not target and not page and not reason and binding.control then
         origin, originKind = binding.tooltipControl or binding.control, "control"
         page, reason = source.control(origin, title)
+    end
+    -- The game often hangs the tooltip on an element inside the row: a list item's inner
+    -- cell, the StackPanel of a toggle's template (the reactions page's "ask" switch), a
+    -- weapon slot's Root grid. Search the row's own control for the first element that has
+    -- one (as the inventory's tooltipFinder does). Passive text rows may name the whole page
+    -- as their control, so they never search (2026-11-30, "No tooltip" on many panels).
+    if not target and not page and not reason and not binding.passive then
+        local owner = binding.tooltipControl or binding.control
+        if owner and not read(owner, "ToolTip") then
+            local inner
+            pcall(walk, owner, function(object)
+                if inner then return true end
+                if object ~= owner and read(object, "ToolTip") ~= nil then inner = object; return true end
+            end, 600, 32)
+            if inner then
+                binding.tooltipControl = inner
+                origin, originKind = inner, "control"
+                page, reason = source.control(inner, title)
+            end
+        end
     end
     if page and origin then
         local function stamp(refs)

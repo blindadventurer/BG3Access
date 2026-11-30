@@ -151,14 +151,24 @@ function M.snapshot(actor,user,sequence,story,quests)
             if not isCharacter and soft(function() return Osi.IsStoryItem(id)==1 end) then state.story=true end
             if hasInventory and (dead or not isCharacter) and M.holdsStoryItem(entity) then state.storyInside=true end
             if next(state) then out.states[id]=state end
+            local hidden=false
             if isCharacter then
                 -- A corpse is neither enemy nor ally, so check death first;
                 -- otherwise every body would be listed as a neutral character.
                 kind=dead and "corpses"
                     or soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
                     or soft(function() return Osi.IsAlly(actorId,id)==1 end) and "allies" or "neutrals"
+                -- Someone not on our side who sneaks or is invisible is not seen by a sighted
+                -- player either: the game's own story checks use the SNEAKING status and
+                -- IsInvisible (Act1_DEN_Apprentice, Act1_HAG_HagLair_Combat goals). Listing
+                -- them would give an ambush away (no-spoilers rule, 2026-11-30).
+                if kind=="enemies" or kind=="neutrals" then
+                    hidden=soft(function() return Osi.HasActiveStatus(id,"SNEAKING")==1 end)==true
+                        or soft(function() return Osi.IsInvisible(id)==1 end)==true
+                end
             end
-            out.entities[id]=kind or "visible"; count=count+1
+            if hidden then out.states[id]=nil
+            else out.entities[id]=kind or "visible"; count=count+1 end
             if count>=4096 then break end
         end
     end

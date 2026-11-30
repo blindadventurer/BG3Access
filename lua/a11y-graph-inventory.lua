@@ -66,6 +66,8 @@ local PARTY_GOLD = "ha6564037g4678g44cdga274gadc09cbef56f"
 local LOCK = "h1cc952dag4592g47e8gb4e7g2e3790f409e7"
 local CLOSE = "h6fefa28bg2149g4cacga071gd95b236b2d0b"
 local EMPTY = "h823595e6g550fg4614gb1ddgdcd323bb4c69"
+-- The reactions page's "Ask" switch caption (InterruptPanelTemplate, CharacterSheetTemplates_k).
+local REACTION_ASK = "h0b717014gd250g44ccg9653g68b111f2fefb"
 local MENU_WAIT = 1000 -- ms a requested context menu may take to open
 
 function M.keyboard(widget, read)
@@ -386,8 +388,60 @@ function M.new(host)
             -- Headings and counters ("Prepared spells 4/6") are the panel's own text.
             local spells, groupStop, groups = 0, "spells", 0
             snapshot.stopTitles.spells = host.translate("SpellbookSpells", "Spells")
+            snapshot.stopTitles.books = host.translate("SpellbookTabs", "Spellbooks")
+            snapshot.stopTitles.reactions = host.translate("CombatHudReactions", "Reactions")
+            local function lines(root)
+                local out = {}
+                pcall(walk, root, function(o)
+                    if class(o):find("TextBlock", 1, true) then
+                        local line = host.renderedText(o)
+                        if line and line ~= "" and not line:match("^[%s%p]+$") then out[#out + 1] = line end
+                        return true
+                    end
+                end, 200, 24)
+                return out
+            end
             walk(spellbook, function(object)
                 local name, kind = read(object, "Name"), class(object)
+                -- The books (CharacterSheetTemplates_k "Tabs", ls:VMSpellBook): each class, and the
+                -- tadpole tab, which in keyboard mode is the reactions page. A click selects the
+                -- row, so Enter selects it too.
+                if name == "Tabs" and kind:find("ListBox", 1, true) then
+                    walk(object, function(item)
+                        if not class(item):find("ListBoxItem", 1, true) then return end
+                        local dc = read(item, "DataContext")
+                        local tadpole = dc ~= nil and tostring(read(dc, "SpellBookType")) == "TadPole"
+                        local label = tadpole and host.translate("CombatHudReactions", "Reactions")
+                            or table.concat(lines(item), ", ")
+                        if label == "" then label = dc and text(read(dc, "Name")) or nil end
+                        if label then
+                            local selected = read(item, "IsSelected") == true
+                            add({ key = "book/" .. tostring(dc and (read(dc, "SpellBookType") or read(dc, "Name")) or label)
+                                .. "/" .. tostring(read(item, "TabIndex") or ""), label = label, stop = "books",
+                                selected = selected or nil, activate = not selected, enabled = read(item, "IsEnabled") ~= false },
+                                { select = item })
+                        end
+                        return true
+                    end, 400, 24)
+                    return true
+                end
+                -- A reaction's two switches (InterruptPanelTemplate): on or off
+                -- (InterruptToggleDisableCommand, enabled while Available) and ask before use
+                -- (InterruptChangeAskCommand). Their state is the view model's Enabled and Ask.
+                if (name == "ToggleEnableButton" or name == "ToggleManagementButton") and kind:find("Button", 1, true) then
+                    local dc = read(object, "DataContext")
+                    local reaction = dc and text(read(dc, "Name"))
+                    if not reaction then return true end
+                    local ask = name == "ToggleManagementButton"
+                    local value = dc and read(dc, ask and "Ask" or "Enabled")
+                    if type(value) ~= "boolean" then value = read(object, "IsChecked") == true end
+                    local label = ask and (reaction .. ", " .. (text(REACTION_ASK) or host.translate("ReactionAsk", "ask first")))
+                        or reaction
+                    add({ key = "reaction/" .. (ask and "ask/" or "on/") .. tostring(read(dc, "Id") or reaction), label = label,
+                        stop = "reactions", role = "TickBox", speechRole = true, value = value, activate = true,
+                        enabled = read(object, "IsEnabled") ~= false }, { control = object })
+                    return true
+                end
                 if name == "GroupName" and kind:find("TextBlock", 1, true) then
                     local title = host.renderedText(object)
                     if title then
@@ -440,6 +494,20 @@ function M.new(host)
                 activate = true }, { control = buttons.CloseButton })
         end
         if #snapshot.entries == 0 then return nil, "character panel opening" end
+        -- The graph takes each Tab stop as one run and refuses a stop met again (as on the
+        -- generic panels, 2026-11-29): the spellbook's counters and texts sit between its
+        -- groups. Stops keep the order they first appear in; rows keep their order inside one.
+        do
+            local order, byStop = {}, {}
+            for _, row in ipairs(snapshot.entries) do
+                local stop = row.stop or false
+                if not byStop[stop] then byStop[stop] = {}; order[#order + 1] = stop end
+                byStop[stop][#byStop[stop] + 1] = row
+            end
+            local out = {}
+            for _, stop in ipairs(order) do for _, row in ipairs(byStop[stop]) do out[#out + 1] = row end end
+            snapshot.entries = out
+        end
         snapshot.initialKey = snapshot.initialKey or (slots[1] and "slot/" .. (enum(read(slots[1].slot, "SlotType")) or "?"))
             or snapshot.entries[1].key
         if not entriesByKey[snapshot.initialKey] then snapshot.initialKey = snapshot.entries[1].key end
@@ -486,6 +554,10 @@ function M.new(host)
             return true
         end
         if action ~= "activate" then return false end
+        if binding.select then
+            if read(binding.select, "IsEnabled") == false then return false end
+            return api.SetControlValue(binding.select, "IsSelected", true)
+        end
         if binding.item then
             local command = read(binding.owner, "UseGameObject")
             if not command then return false end

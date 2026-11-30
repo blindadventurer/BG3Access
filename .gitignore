@@ -26,3 +26,5 @@ build/
 *.log
 *.bak
 *.bak-a11y
+
+.claude/settings.local.json

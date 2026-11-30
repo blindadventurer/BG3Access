@@ -139,14 +139,20 @@ do
     check((loot.spoken[#loot.spoken] or ""):find("Mind flayer, corpses, nothing to search",1,true),
         "a body with no inventory is announced as nothing to search")
 end
--- A body holding a story item says so, in the game's own word, unless the setting is off.
+-- A story item in sight says so, unless the setting is off. A body holding one does not: what
+-- is inside stays unknown until searched (no-spoilers rule, 2026-11-30).
 do
     local story=fixture()
     story.items[#story.items+1]={id="thrall",name="Dead Thrall",kind="corpses",contents="unsearched",
         storyInside=true,position={0.5,0,0},visible=true}
+    story.items[#story.items+1]={id="idol",name="Idol",kind="items",story=true,position={0.6,0,0},visible=true}
     story.tick(1); story.key("PAGEDOWN")
-    check((story.spoken[#story.spoken] or ""):find("Dead Thrall, corpses, not searched, inside: story item",1,true),
-        "a body holding a story item is announced with it: "..tostring(story.spoken[#story.spoken]))
+    local said=story.spoken[#story.spoken] or ""
+    check(said:find("Dead Thrall, corpses, not searched",1,true) and not said:find("story item",1,true),
+        "a body holding a story item does not tell what is inside: "..said)
+    story.key("PAGEDOWN")
+    check((story.spoken[#story.spoken] or ""):find("Idol, items, story item",1,true),
+        "a story item in sight is marked: "..tostring(story.spoken[#story.spoken]))
     story.nav.config.questHelp="off"; story.key("PAGEUP"); story.key("PAGEDOWN")
     check(not (story.spoken[#story.spoken] or ""):find("story item",1,true),"the quest helper off turns story-item hints off")
 end
@@ -154,8 +160,8 @@ end
 do
     local q=fixture()
     local helm={id="quest/helm",name="Helm",kind="quests",questMarker=true,marker=true,near=3,position={0,0,30},visible=true}
-    local rune={id="trigger/rune",name="Otherworldly Rune",kind="quests",storyTarget=true,act="take",body=true,
-        holder="Dead Thrall",questMarker=true,marker=true,near=3,position={5,0,0},visible=true}
+    local rune={id="trigger/rune",name="Dead Thrall",kind="quests",act="search",body=true,
+        questMarker=true,marker=true,near=3,position={5,0,0},visible=true}
     local captive={id="quest/captive",name="Captive",kind="quests",questMarker=true,marker=true,near=3,position={0,0,8},visible=true}
     q.items[#q.items+1]={id="questrow/escape",questRow=true,questId="ESC",name="Escape the Nautiloid",objective="Reach the helm",
         main=true,rank=10,kind="quests",marker=true,visible=true,position={0,0,30},targets={helm}}
@@ -170,7 +176,7 @@ do
     end
     q.tick(1); q.key("PAGEDOWN",2)
     local said=q.spoken[#q.spoken] or ""
-    check(said:find("Quest targets, followed, Rescue the captive, Free her. Otherworldly Rune, story item, take, on the body: Dead Thrall",1,true)
+    check(said:find("Quest targets, followed, Rescue the captive, Free her. Dead Thrall, search",1,true)
         and said:find("target 1 of 2",1,true) and said:find("1 of 2",1,true),
         "the followed quest comes first and its row says the objective and the first target: "..said)
     check(not said:find("Helm",1,true),"the quest's row says only its own targets")
@@ -273,6 +279,27 @@ check(wall.loops[0].gain==0,"visibility boundaries do not masquerade as physical
 local Fixture=assert(loadfile(root.."/tests/localization-fixture.lua"))()
 local ru=Fixture.read(root,"Russian")
 for _,entry in ipairs(Keys.defaults) do check(type(ru["BG3AccessWorldBinding"..entry.id])=="string","Russian binding label: "..entry.label) end
+-- Browsing keeps its order while things move (2026-11-30): the second object moving behind the
+-- third between presses is still heard second, and the third after it, none skipped or repeated.
+do
+    local tour=fixture()
+    for i=#tour.items,1,-1 do table.remove(tour.items,i) end
+    local a={id="a",entity="a",name="Alpha",kind="items",position={1,0,0},visible=true}
+    local b={id="b",entity="b",name="Beta",kind="items",position={2,0,0},visible=true}
+    local c={id="c",entity="c",name="Gamma",kind="items",position={3,0,0},visible=true}
+    tour.items[1],tour.items[2],tour.items[3]=a,b,c
+    tour.tick(1); tour.key("PAGEDOWN")
+    check((tour.spoken[#tour.spoken] or ""):find("Alpha",1,true),"the tour starts nearest first")
+    b.position={5,0,0}
+    tour.tick(1); tour.key("PAGEDOWN")
+    check((tour.spoken[#tour.spoken] or ""):find("Beta",1,true),"an object that moved farther is still next: "..tostring(tour.spoken[#tour.spoken]))
+    tour.tick(1); tour.key("PAGEDOWN")
+    check((tour.spoken[#tour.spoken] or ""):find("Gamma",1,true),"and the one after it is not skipped")
+    -- The selected object leaves the list: the next press goes on from where it stood.
+    table.remove(tour.items,3)
+    tour.tick(1); tour.key("PAGEDOWN")
+    check((tour.spoken[#tour.spoken] or ""):find("Alpha",1,true),"after the last one gone, the tour wraps to the first")
+end
 -- Parser coverage uses the game's Lua dialect, including injected bootstrap chunks.
 for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do check(loadfile(root.."/lua/"..name..".lua")~=nil,"parse "..name) end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

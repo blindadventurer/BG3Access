@@ -64,6 +64,31 @@ function M.new(ui)
     local function run(owner, name, parameter)
         return function() return P.execute(owner, name, parameter) end
     end
+    -- Space: the game's own card (an item's LSTooltip) instead of the bare description. The
+    -- element with the ToolTip is searched only when Space is pressed (H.tooltip runs
+    -- findTooltip), inside a known control, or inside the first element bound to a model.
+    local function tipInside(owner)
+        local found
+        if owner then
+            -- The host's walk raises past its cap; a tooltip search must not.
+            pcall(walk, owner, function(o)
+                if found then return true end
+                if read(o, "ToolTip") ~= nil then found = o; return true end
+            end, 600, 32)
+        end
+        return found
+    end
+    local function tipFinder(owner) return function() return tipInside(owner) end end
+    local function modelTipFinder(root, model)
+        return function()
+            local holder, want = nil, tostring(model)
+            pcall(walk, root, function(o)
+                if holder then return true end
+                if tostring(read(o, "DataContext")) == want then holder = o; return true end
+            end, 12000, 96)
+            return tipInside(holder)
+        end
+    end
     local function itemRow(item)
         local name = text(read(item, "Name")) or ui.translate("Item", "item")
         local count = tonumber(read(item, "Count")) or 1
@@ -92,6 +117,23 @@ function M.new(ui)
             return row
         end
         local function finish(extra)
+            -- The graph takes each Tab stop as one run: a stop met again after another one is
+            -- a duplicate, and the whole page then fails to build ("empty graph", the mod
+            -- manager on 2026-11-29). Entries keep their order inside a stop; stops keep the
+            -- order in which they first appear.
+            local order, byStop = {}, {}
+            for _, row in ipairs(snapshot.entries) do
+                local s = row.stop or false
+                if not byStop[s] then byStop[s] = {}; order[#order + 1] = s end
+                byStop[s][#byStop[s] + 1] = row
+            end
+            if #order > 1 then
+                local out = {}
+                for _, s in ipairs(order) do
+                    for _, row in ipairs(byStop[s]) do out[#out + 1] = row end
+                end
+                snapshot.entries = out
+            end
             signature[#signature + 1] = token(extra)
             snapshot.context = table.concat(signature)
             if not snapshot.initialKey and snapshot.entries[1] then snapshot.initialKey = snapshot.entries[1].key end
@@ -165,7 +207,7 @@ function M.new(ui)
                     local command = bag and "UseGameObject" or (barter and "MoveTradeItem" or "TradeItemCommand")
                     local key = prefix .. "/" .. tostring(read(item, "EntityUUID") or read(slot, "Index") or s)
                     add({ key = key, label = label, stop = stop, activate = true },
-                        { run = run(model, command, item), description = description })
+                        { run = run(model, command, item), description = description, findTooltip = modelTipFinder(root, slot) })
                 end
             end
             if n == 0 then
@@ -265,7 +307,7 @@ function M.new(ui)
                     { run = function()
                         if not container or not ui.api then return false end
                         return ui.api().SetControlValue(container, "IsSelected", not (read(container, "IsSelected") == true))
-                    end, control = container })
+                    end, control = container, findTooltip = container and tipFinder(container) or nil })
             end
         end
         if n == 0 then
@@ -392,20 +434,35 @@ function M.new(ui)
                     { passive = true, control = root, description = details })
             end
         end
+        -- The chosen ones are the model's SelectedItems (CollectionContainsItemBehavior over
+        -- SelectedItems, RewardPanel.xaml); each option is an LSButton whose click runs
+        -- ToggleOptionalItemCommand(Object), so Enter clicks that button when it is realized.
+        local picked = {}
+        for _, it in ipairs(list(model, "SelectedItems")) do picked[tostring(it)] = true end
+        local optionButtons = {}
+        walk(root, function(o)
+            if class(o):find("Button", 1, true) then
+                local dc = read(o, "DataContext")
+                if dc ~= nil then optionButtons[tostring(dc)] = o end
+            end
+        end, 4000, 48)
         local chosen
         for s, option in ipairs(list(model, "OptionalItems")) do
             local item = read(option, "Object") or option
             local label, _, details = itemRow(item)
-            local selected = read(option, "IsSelected") == true or read(option, "Selected") == true
+            local selected = picked[tostring(item)] == true
             local key = "choose/" .. tostring(read(item, "EntityUUID") or s)
+            local button = optionButtons[tostring(option)]
             add({ key = key, label = label, stop = "choose", activate = true, selected = selected or nil, role = "TickBox" },
-                { run = run(model, "ToggleOptionalItemCommand", read(option, "Object") or option), description = details })
+                button and { control = button, description = details, findTooltip = tipFinder(button) }
+                or { run = run(model, "ToggleOptionalItemCommand", item), description = details })
             if selected then chosen = key end
             snapshot.initialKey = snapshot.initialKey or key
         end
         local found = named(root, { CloseButton = true })
         local accept = found.CloseButton and words(found.CloseButton)[1] or ui.translate("RewardAccept", "Take the reward")
-        add({ key = "accept", label = accept, stop = "actions", activate = true }, { run = run(model, "GetRewardsAndClose") })
+        add({ key = "accept", label = accept, stop = "actions", activate = true },
+            found.CloseButton and { control = found.CloseButton } or { run = run(model, "GetRewardsAndClose") })
         snapshot.initialKey = chosen or snapshot.initialKey or "accept"
         return finish(tostring(model))
     end
@@ -478,6 +535,18 @@ function M.new(ui)
                     walk(o, function(c)
                         if c ~= o and class(c):find("Button", 1, true) then inner[#inner + 1] = c; return true end
                     end, 800, 32)
+                    -- The installed mods' switch is a plain LSButton (modEnableCheckBox) drawing
+                    -- an icon from the row's model, so its state is the model's EnabledCurrent
+                    -- (ModEnableButtonTemplate, Lib_Keyboard.xaml; read live 2026-11-29).
+                    local model = read(o, "DataContext")
+                    local enabled = nil
+                    if model ~= nil then
+                        enabled = read(model, "EnabledCurrent")
+                        if enabled == nil then
+                            local ok, v = pcall(function() return model.EnabledCurrent end)
+                            if ok then enabled = v end
+                        end
+                    end
                     if #parts > 0 and #inner > 0 then
                         for i, b in ipairs(inner) do
                             n = n + 1
@@ -486,6 +555,7 @@ function M.new(ui)
                                 stop = "rows", activate = true, enabled = read(b, "IsEnabled") ~= false }
                             if i == 1 and own then row.label = row.label .. ", " .. own end
                             if class(b):find("Toggle", 1, true) then row.value = read(b, "IsChecked") == true; row.role = "TickBox" end
+                            if i == 1 and type(enabled) == "boolean" then row.value = enabled; row.role = "TickBox" end
                             add(row, { control = b, tooltipControl = o })
                         end
                     elseif #parts > 0 then
@@ -538,9 +608,25 @@ function M.new(ui)
             for _, other in ipairs(siblings()) do walk(other, visit, 4000, 64) end
             walk(root, visit, 20000, 96)
             if #snapshot.entries == 0 then return nil, spec.name .. " opening" end
+            -- A line of text heads the controls after it ("Search filters", then the filter
+            -- switches): it joins their stop, and each heading starts a region there, so
+            -- Ctrl+Up/Down jumps from one group to the next. Lines after the last control
+            -- stay in the description.
+            local entries, nextStop = snapshot.entries, nil
+            for i = #entries, 1, -1 do
+                local row = entries[i]
+                if row.stop == "content" then
+                    if nextStop then row.stop = nextStop end
+                else nextStop = row.stop end
+            end
+            local region = {}
+            for _, row in ipairs(entries) do
+                if row.role == "Text" and row.stop ~= "content" then region[row.stop] = row.key end
+                row.region = region[row.stop]
+            end
             snapshot.back = closeKey
             for _, row in ipairs(snapshot.entries) do
-                if row.stop == "rows" then snapshot.initialKey = row.key break end
+                if row.stop == "rows" and row.role ~= "Text" then snapshot.initialKey = row.key break end
             end
             return finish(tostring(root))
         end

@@ -36,7 +36,7 @@ local model = {
         UIData = { InputEvents = events, MovementResourceCostPreview = { Value = 9 },
             ActionResourcesCostPreview = { { ActionResource = { Name = "Action point" }, Value = 1, MaxValue = 1 } } },
     },
-    CurrentShownDeck = { HotBarType = "ClassHotBar" }, IsShowingCustomDeck = false,
+    CurrentShownDeck = { HotBarType = "InvalidHotBar" }, IsShowingCustomDeck = false,
     UseSlotCommand = cmd("UseSlotCommand"), EndTurn = cmd("EndTurn"), SetCurrentShownDeckCommand = cmd("SetCurrentShownDeckCommand"),
     SetIsShowingCustomDeckCommand = cmd("SetIsShowingCustomDeckCommand"), SwitchWeaponSetCommand = cmd("SwitchWeaponSetCommand"),
     LockHotBarCommand = cmd("LockHotBarCommand"), FilterActionResourceCommand = cmd("FilterActionResourceCommand"),
@@ -45,9 +45,17 @@ local model = {
 -- The visible named controls; FleeButton is absent (hidden), EndTurnButton is shown.
 local controls = {}
 for _, name in ipairs({ "ClassIcon", "MeleeWeapon", "MeleeToggle", "RangedToggle", "EndTurnButton", "LockHotbarButton",
-    "HotbarDeckButton_Common", "HotbarDeckButton_Class", "HotbarDeckButton_Custom" }) do
-    controls[#controls + 1] = { Name = name, IsEnabled = true }
+    "HotbarDeckButton_Common", "HotbarDeckButton_Class", "HotbarDeckButton_Custom", "HotbarDeckButton_Passives" }) do
+    local control = { Name = name, IsEnabled = true }
+    -- A section tab is a ListBoxItem holding the LSButton whose Click triggers run its command.
+    if name:find("^HotbarDeckButton") then control.controls = { { Type = "ls.LSButton", Name = name .. "/button" } } end
+    if name == "ClassIcon" then control.Type = "ls.LSButton" end
+    controls[#controls + 1] = control
 end
+-- The reactions line and the resource buttons (an LSButton per ActionResourcesCostPreview entry).
+controls[#controls + 1] = { Name = "ReactionsLineBtn", Type = "ls.LSButton", IsEnabled = true }
+controls[#controls + 1] = { Name = "ActionResourcesList", IsEnabled = true, controls = {
+    { Type = "ls.LSButton", Name = "resource/button", DataContext = model.CurrentPlayer.UIData.ActionResourcesCostPreview[1] } } }
 local widget = { object = { DataContext = model, controls = controls }, name = "HotBar" }
 local ui = {
     read = function(o, k) if type(o) == "table" then return o[k] end end,
@@ -56,7 +64,8 @@ local ui = {
         if v:find("^h%x+g") then return "tr:" .. v:sub(1, 9) end
         return v
     end,
-    walk = function(r, visit) for _, c in ipairs(r.controls) do visit(c) end end,
+    walk = function(r, visit) for _, c in ipairs(r.controls or {}) do visit(c) end end,
+    press = function(control) ran[#ran + 1] = { "click", control.Name }; return true end,
     translate = function(_, fallback) return fallback end,
     format = function(_, fallback, ...) return string.format(fallback, ...) end,
     speak = function() end,
@@ -78,6 +87,15 @@ check(byKey["weapons/set"].label == "Switch weapon set, F" and byKey["weapons/se
 
 -- Actions: a zone per bar with the game's titles; the side bar joins Common.
 local jump, flame = byKey["slot/CommonHotBar/Jump"], byKey["slot/ClassHotBar/Sacred Flame"]
+-- Space on an action opens the game's card: the LSTooltip on the slot's contentContainer,
+-- found by the slot it is bound to (2026-11-30: Rage said "No tooltip" three times).
+local jumpSlot = bindings[jump.key].slot
+local card = { Name = "contentContainer", DataContext = jumpSlot, ToolTip = {} }
+controls[#controls + 1] = card
+check(bindings[jump.key].findTooltip and bindings[jump.key].findTooltip() == card, "an action's tooltip is its slot's own card")
+table.remove(controls)
+check(bindings["character/sheet"].tooltipControl and bindings["weapons/MeleeWeapon"].tooltipControl
+    and bindings["sections/ClassHotBar"].tooltipControl, "the bar's buttons carry the control the game hangs their tooltip on")
 check(jump.region == "zone/CommonHotBar" and flame.region == "zone/ClassHotBar", "slots carry their bar's zone")
 check(snapshot.regionTitles["zone/CommonHotBar"] == "tr:haf48b625" and snapshot.regionTitles["zone/ClassHotBar"] == "Cleric",
     "zone titles are the game's tab names (class tab = class name)")
@@ -86,22 +104,64 @@ check(byKey["slot/CustomHotBar/empty"] and byKey["slot/CustomHotBar/empty"].regi
     "the empty Custom bar is still a zone")
 check(snapshot.initialKey == "slot/CommonHotBar/Jump", "focus starts on the first action")
 
--- Buttons run the command their click runs.
+-- Buttons run the command their click runs, and Enter reaches them: the keyboard presses only a
+-- row marked activate (a11y-graph-nav), which the sections missed (heard 2026-11-30).
+local unpressable
+for _, row in ipairs(snapshot.entries) do
+    if not row.activate and row.role ~= "Text" then unpressable = row.key end
+end
+check(byKey["sections/ClassHotBar"].activate and byKey["turn/EndTurnButton"].activate and not unpressable,
+    "every row with a command answers Enter: " .. tostring(unpressable))
 check(G.perform(bindings["turn/EndTurnButton"], "activate") and ran[#ran][1] == "EndTurn", "End turn runs EndTurn")
 check(byKey["turn/EndTurnButton"].label == "End turn, Space", "End turn is the game's caption")
 check(byKey["turn/FleeButton"] == nil, "a hidden button is not listed")
-G.perform(bindings["sections/ClassHotBar"], "activate")
-check(ran[#ran][1] == "SetCurrentShownDeckCommand" and ran[#ran][2] == "InvalidHotBar" and byKey["sections/ClassHotBar"].selected,
-    "the shown tab is selected; clicking it again shows every section")
+-- Enter on a section clicks the tab's own button: the game's Click triggers choose the command
+-- and its enum parameter (a Lua string to SetCurrentShownDeckCommand was refused, 2026-11-30).
+check(G.perform(bindings["sections/ClassHotBar"], "activate") and ran[#ran][1] == "click"
+    and ran[#ran][2] == "HotbarDeckButton_Class/button" and not byKey["sections/ClassHotBar"].selected,
+    "with every section shown no tab is selected, and Enter clicks the tab's button")
 G.perform(bindings["sections/CommonHotBar"], "activate")
-check(ran[#ran][2] == "CommonHotBar", "another tab shows its section")
+check(ran[#ran][2] == "HotbarDeckButton_Common/button", "another tab clicks its own button")
 G.perform(bindings["sections/CustomHotBar"], "activate")
-check(ran[#ran][1] == "SetIsShowingCustomDeckCommand" and ran[#ran][2] == true, "the Custom tab toggles the custom deck")
+check(ran[#ran][2] == "HotbarDeckButton_Custom/button", "the Custom tab clicks its button")
+check(byKey["sections/PassivesHotBar"] and not byKey["sections/PassivesHotBar"].selected,
+    "Passives is selected by IsShowingPassivesDeck, not by the shown deck")
 check(byKey["options/lock"].value == true and byKey["options/lock"].role == "TickBox", "the bar lock is a checkbox, locked")
 check(byKey["reactions/1/Opportunity Attack"].value == true, "reactions with their state")
 G.perform(bindings["resources/1/Action point"], "activate")
-check(ran[#ran][1] == "FilterActionResourceCommand", "a resource filters the bar")
+check(ran[#ran][1] == "click" and ran[#ran][2] == "resource/button",
+    "a resource clicks its own button: the game's triggers filter or show all again")
+-- The class icon and the reactions line are the game's buttons too (CustomEvent with a Lua
+-- string opened nothing, 2026-11-30).
+check(G.perform(bindings["character/sheet"], "activate") and ran[#ran][2] == "ClassIcon", "the class icon opens the sheet by its click")
+check(G.perform(bindings["reactions/1/Opportunity Attack"], "activate") and ran[#ran][2] == "ReactionsLineBtn"
+    and byKey["reactions/1/Opportunity Attack"].role == "Button",
+    "a reaction row opens the reactions page through the bar's reactions line")
 check(byKey["resources/1/Action point"].label == "Action point, 1/1", "resource left of max")
+
+-- The actions list follows the bar's filter (heard 2026-11-30: Class picked, all still listed).
+local function slotsOf(s)
+    local out = {}
+    for _, e in ipairs(s.entries) do if e.stop == "actions" and e.role ~= "Text" then out[#out + 1] = e.key end end
+    return table.concat(out, ",")
+end
+model.CurrentShownDeck = { HotBarType = "ClassHotBar" }
+local filtered = assert(G.inspect(widget))
+local filteredKeys = {}
+for _, e in ipairs(filtered.entries) do filteredKeys[e.key] = e end
+check(slotsOf(filtered) == "slot/ClassHotBar/Sacred Flame" and filteredKeys["sections/ClassHotBar"].selected,
+    "a section picked lists only its actions: " .. slotsOf(filtered))
+pcp.PassivesHotBar = { HotBarType = "PassivesHotBar", SlotList = { slot("Rage Passive", { type = "Passive" }) } }
+model.IsShowingPassivesDeck = true
+check(slotsOf(assert(G.inspect(widget))) == "slot/PassivesHotBar/Rage Passive", "Passives lists the passives deck only")
+model.IsShowingPassivesDeck = false; model.CurrentShownDeck = { HotBarType = "InvalidHotBar" }
+model.CurrentSingleHotbarFilter = "Action point"
+model.SingleHotBar = { HotBarType = "CommonHotBar", SlotList = { slot("Sacred Flame", { cost = "Action" }) } }
+local single = assert(G.inspect(widget))
+check(slotsOf(single) == "slot/SingleHotBar/Sacred Flame" and single.regionTitles["zone/SingleHotBar"] == "Action point",
+    "a resource filter lists the game's filtered bar under the resource's name: " .. slotsOf(single))
+model.CurrentSingleHotbarFilter = nil; model.SingleHotBar = nil
+check(slotsOf(assert(G.inspect(widget))):find("slot/CommonHotBar/Jump", 1, true), "no filter: every bar again")
 
 -- A slot readies its action and closes the screen.
 CombatGraph.open = true

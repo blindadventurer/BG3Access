@@ -112,7 +112,19 @@ local widget = node("ls.UIWidget", { Name = "CharacterPanel", ContextName = "Alc
             node("ls.LSButton", { Name = "Container", DataContext = node("ls.VMCharacterAction",
                 { Name = "Command", PrototypeID = "Command", SpellSlotLevel = 1 }) }) }),
         node("ls.LSButton", { Name = "SlotButton", DataContext = node("ls.VMCharacterAction",
-            { Name = "Bless", PrototypeID = "Bless", SpellSlotLevel = 1 }) }) }),
+            { Name = "Bless", PrototypeID = "Bless", SpellSlotLevel = 1 }) }),
+        -- The books (Tabs) and the reactions page (InterruptPanelTemplate), 2026-11-30.
+        node("ListBox", { Name = "Tabs" }, {
+            node("ListBoxItem", { IsSelected = true, DataContext = node("ls.VMSpellBook", { SpellBookType = "Class", Name = "Cleric" }) },
+                { text("Cleric") }),
+            node("ListBoxItem", { IsSelected = false, DataContext = node("ls.VMSpellBook", { SpellBookType = "TadPole" }) },
+                { text("Tadpole") }) }),
+        text("Level 2 counter"),
+        node("ItemsControl", { Name = "InterruptList" }, {
+            node("ls.LSToggleButton", { Name = "ToggleEnableButton", IsEnabled = true,
+                DataContext = node("ls.VMInterrupt", { Name = "Shield", Id = "Shield", Enabled = true, Ask = false }) }),
+            node("ls.LSToggleButton", { Name = "ToggleManagementButton", IsEnabled = true,
+                DataContext = node("ls.VMInterrupt", { Name = "Shield", Id = "Shield", Enabled = true, Ask = false }) }) }) }),
     node("Grid", { Name = "AlchemyPanel", Visibility = "Collapsed" }, { text("Ingredients") }),
     node("Control", { Name = "PopoutFilters" }, { popup }) })
 local hud = node("ls.UIWidget", { Name = "HotBar" }, { node("ls.LSButton", { Name = "EndTurn" }) })
@@ -330,6 +342,30 @@ check(entry(snapshot, "spellbook/text").label == "Prepared spells 1/2", "the pan
 local before = #activated
 check(Host.perform(snapshot.context, "spell/Command", "activate") and #activated == before + 1,
     "Enter presses the spell's own button to prepare it")
+local stopRuns, seenStops, lastStop = true, {}, nil
+for _, row in ipairs(snapshot.entries) do
+    if row.stop ~= lastStop then
+        if seenStops[row.stop] then stopRuns = false end
+        seenStops[row.stop], lastStop = true, row.stop
+    end
+end
+check(stopRuns, "every stop of the spellbook is one run, so the graph builds")
+local reactionsTab, clericTab
+for _, row in ipairs(snapshot.entries) do
+    if row.stop == "books" and row.label == "Reactions" then reactionsTab = row end
+    if row.stop == "books" and row.label == "Cleric" then clericTab = row end
+end
+check(clericTab and clericTab.selected and reactionsTab and reactionsTab.activate and snapshot.stopTitles.books,
+    "the spellbook's books are tabs; the tadpole one is the reactions page")
+check(Host.perform(snapshot.context, reactionsTab.key, "activate") and values[#values].name == "IsSelected"
+    and values[#values].value == true, "Enter selects a book as its click does")
+local on, ask = entry(snapshot, "reaction/on/Shield"), entry(snapshot, "reaction/ask/Shield")
+check(on and on.value == true and on.role == "TickBox" and on.stop == "reactions" and ask and ask.value == false
+    and ask.label ~= on.label, "each reaction has two switches, on and ask first, with their states: "
+    .. tostring(on and on.label) .. " / " .. tostring(ask and ask.label))
+before = #activated
+check(Host.perform(snapshot.context, "reaction/on/Shield", "activate") and #activated == before + 1,
+    "Enter clicks the reaction's own switch")
 -- Other pages offer only their tabs and Close.
 widget.children[6].props.Visibility = "Collapsed"
 widget.children[7].props.Visibility = "Visible"

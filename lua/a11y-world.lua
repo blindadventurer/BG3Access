@@ -160,16 +160,13 @@ function M.new(host,keys,audio,combat)
         end
         return ", "..T("NoRoute","no route")
     end
-    -- One target of a quest: its name, what the story wants done with it, what holds it, the
-    -- game's route and where it is.
+    -- One target of a quest: its name, what the story wants done with it, the game's route
+    -- and where it is. A story item in a chest or on a body arrives as that chest or body to
+    -- search (a11y-world-host), so what lies inside is never said.
     local function targetText(t)
         local text=t.name
         if t.storyTarget then text=text..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item") end
         if t.act then text=text..", "..T("QuestAct"..t.act, t.act) end
-        if t.holder then
-            text=text..", "..(t.body and F("StoryItemOnBody", "on the body: %s", t.holder)
-                or F("StoryItemInContainer", "in: %s", t.holder))
-        end
         return text..routeText(t)..", "..spatial(t.position)
     end
     local function describeQuest(item,index,count,prefix)
@@ -200,12 +197,10 @@ function M.new(host,keys,audio,combat)
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
         elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched")
         elseif item.contents=="none" then text=text..", "..T("NothingToSearch", "nothing to search") end
-        -- The game's story-item flag: a hint beyond what the screen shows for a body or
-        -- container (its contents are hidden until searched), so the player can turn it off.
-        if n.config.questHelp~="off" then
-            local story=T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
-            if item.story then text=text..", "..story
-            elseif item.storyInside then text=text..", "..F("HoldsStoryItem", "inside: %s", story) end
+        -- The game's story-item flag, on an item in sight. A body or chest holding one is not
+        -- marked: its contents are hidden until searched (no-spoilers rule, 2026-11-30).
+        if n.config.questHelp~="off" and item.story then
+            text=text..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
         end
         text=text..", "..spatial(item.position)
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
@@ -225,10 +220,48 @@ function M.new(host,keys,audio,combat)
             else speak(lead(prefix,T("NoObjectsInThisCategory", "No objects in this category"))) end
             return
         end
-        local index
-        for i,item in ipairs(list) do if item.id==n.selected then index=i; break end end
-        index=index and ((index-1+dir)%#list+1) or (dir>0 and 1 or #list)
-        n.selected=list[index].id; describe(list[index],index,#list,prefix)
+        -- A tour keeps the order the list had when browsing began, so walking or moving the
+        -- cursor between presses neither skips nor repeats an object (2026-11-30): what left
+        -- the list drops out of the tour, what came in joins at its end. A new category, a
+        -- recentre, or a press with nothing selected starts the tour again, nearest first.
+        local tourKey=group or (n.category..":"..n.subcategory)
+        local present={}
+        for _,item in ipairs(list) do present[item.id]=item end
+        local anchor=n.selected or n.tourAnchor
+        if n.tourKey~=tourKey or not n.tour or not anchor then
+            n.tour={}; for _,item in ipairs(list) do n.tour[#n.tour+1]=item.id end
+            n.tourKey=tourKey
+        else
+            local kept,inTour={},{}
+            for _,id in ipairs(n.tour) do
+                if present[id] or id==anchor then kept[#kept+1]=id; inTour[id]=true end
+            end
+            for _,item in ipairs(list) do if not inTour[item.id] then kept[#kept+1]=item.id end end
+            n.tour=kept
+        end
+        local index,at
+        for i,id in ipairs(n.tour) do if id==anchor then at=i; break end end
+        if at then
+            -- Step from the anchor in the tour to the next object still in the list.
+            for k=1,#n.tour do
+                local id=n.tour[(at-1+dir*k)%#n.tour+1]
+                if present[id] then index=id; break end
+            end
+        end
+        if not index then
+            for k=1,#n.tour do
+                local id=n.tour[dir>0 and k or #n.tour-k+1]
+                if present[id] then index=id; break end
+            end
+        end
+        -- The anchor itself is dropped from the tour once it has left the list.
+        local tour={}
+        for _,id in ipairs(n.tour) do if present[id] then tour[#tour+1]=id end end
+        n.tour=tour
+        local position=1
+        for i,id in ipairs(tour) do if id==index then position=i; break end end
+        n.selected=index; n.tourAnchor=index
+        describe(present[index],position,#tour,prefix)
     end
     -- Steps a category or subcategory, passing over the ones with nothing in range. When all
     -- are empty it stays where it was and says so.
@@ -261,6 +294,7 @@ function M.new(host,keys,audio,combat)
     end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
+        n.tour=nil; n.tourAnchor=nil
         local room=host.roomAt and host.roomAt(n.cursor); n.roomId=room and room.id
     end
     local function surface(point,maxDelta)

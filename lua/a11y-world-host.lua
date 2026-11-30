@@ -104,6 +104,7 @@ function M.new()
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
+        if h.noteSeen then h.noteSeen(snapshot.entities) end
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
         if type(snapshot.storyItems)=="table" then h.storyItems={scene=h.scene,list=snapshot.storyItems} end
         if type(snapshot.questSteps)=="table" then
@@ -852,9 +853,48 @@ function M.new()
         h.stores[key]=s; return s
     end
     local function flush(s,force)
-        if not s.dirty or (not force and h.time()-s.savedAt<5) then return end
+        if not s.file or not s.dirty or (not force and h.time()-s.savedAt<5) then return end
         soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows})) end)
         s.dirty=false; s.savedAt=h.time()
+    end
+    -- Everything the party has had in sight, on any level, kept across sessions. The quest
+    -- helper names only what is in here (the player's no-spoilers rule, 2026-11-30): a
+    -- character not met yet is "someone", an item not seen is "item", a story item in a chest
+    -- or on a body is the place to search and never what lies in it.
+    -- One file per playthrough, named by the party's avatar (the eoc::tag Avatar component):
+    -- a new hero is a new list, so a second game does not name what only the first one met.
+    -- An origin hero has the same UUID in every game and shares the list (2026-11-30).
+    local function avatarKey()
+        local ids={}
+        for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("Avatar") end) or {}) do
+            local id=uuid(e); if id then ids[#ids+1]=id end
+        end
+        table.sort(ids)
+        return ids[1]
+    end
+    local function seenEver()
+        local s=h.seenStore
+        if s and s.scene==h.scene and s.key then return s end
+        local key=avatarKey()
+        if s and s.key==key then s.scene=h.scene; return s end
+        if s and s.file then flush(s,true) end
+        -- No avatar yet (a load in progress): a list kept in memory only, asked again later.
+        local file=key and ("A11y/seen-" .. key .. ".json") or nil
+        local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
+        h.seenStore={file=file,key=key,scene=h.scene,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
+            next=1,dirty=false,savedAt=h.time()}
+        if s and not s.key then for id in pairs(s.rows) do h.seenStore.rows[id]=true end; h.seenStore.dirty=true end
+        return h.seenStore
+    end
+    function h.noteSeen(entities)
+        local s=seenEver()
+        for id in pairs(entities) do
+            if type(id)=="string" and s.rows[id]~=true then s.rows[id]=true; s.dirty=true end
+        end
+        flush(s)
+    end
+    function h.seen(id)
+        return type(id)=="string" and (h.visible[id]~=nil or seenEver().rows[id]==true)
     end
     local function onMap(position) return h.fogAt(position)~=false end
     function h.marks() return store("marks").rows end
@@ -1014,7 +1054,8 @@ function M.new()
                     for _,m in ipairs(ok and type(marks)=="table" and marks or {}) do
                         local id=uuid(m.entity)
                         if id and type(m.pos)=="table" then
-                            target(r,{id="objective/"..tostring(m.marker).."/"..id,position=copy(m.pos),name=m.name,journal=true})
+                            target(r,{id="objective/"..tostring(m.marker).."/"..id,position=copy(m.pos),journal=true,
+                                name=h.seen(id) and m.name or h.translate("h036798aag09c4g43abg9d5dg1e2c5153d973","target")})
                         end
                     end
                 end
@@ -1028,17 +1069,33 @@ function M.new()
                         -- Only what moves the objective open now: later steps of the quest
                         -- would give its course away (2026-11-28, Act 1's whole map at once).
                         local now=r.stepObjective and r.current and r.current[r.stepObjective[t[2]] or ""]
-                        if t[1]==r.questId and now then
-                            act=t[3]
-                            if not r.reached[t[2]] and not heard[t[1].."/"..t[2]] then open=true end
+                        if t[1]==r.questId and now and not r.reached[t[2]] and not heard[t[1].."/"..t[2]] then
+                            -- The act is an open step's, and "defeat" only when no other open
+                            -- step names the object: an object both to talk to and to defeat is
+                            -- offered for talking, which tells of no fight (2026-11-30).
+                            open=true
+                            if act==nil or act=="defeat" then act=t[3] end
                         end
                     end
                     local s=storyById[id]
-                    local p,name,holder,body
+                    local p,name,body,storyTarget
                     claimed[id]=s and true or claimed[id]
+                    -- "Defeat" tells of a fight to come, and of a choice the player has not
+                    -- seen offered: never a target (no-spoilers rule, 2026-11-30).
+                    if act=="defeat" then open=false end
                     if s then
                         p=type(s.position)=="table" and tonumber(s.position[1]) and {s.position[1],s.position[2],s.position[3]}
-                        name=loca(s.name); holder=s.holderName and loca(s.holderName); body=s.body==true
+                        body=s.body==true
+                        if s.holderName then
+                            -- In a chest or on a body: where to search, never what lies there.
+                            -- A body is named only once seen (a name of someone not met).
+                            act="search"
+                            name=(not body or h.seen(s.holder)) and loca(s.holderName)
+                                or h.translate("QuestUnseenBody","body")
+                        else
+                            storyTarget=h.seen(id)
+                            name=storyTarget and loca(s.name) or nil
+                        end
                     else
                         local e=soft(function() return Ext.Entity.Get(id) end)
                         -- And by its own state: taken by the party (live 2026-11-28: the rune,
@@ -1048,28 +1105,37 @@ function M.new()
                         -- A speaker who died, or who already travels with us, is no lead.
                         if e and act=="talk" and (component(e,"Death") or component(e,"PartyMember")) then open=false end
                         p=open and e and _G.Nav.positionOf(e)
-                        name=e and _G.Nav.nameOf(e)
+                        name=e and h.seen(id) and _G.Nav.nameOf(e) or nil
+                    end
+                    -- Not seen yet: said by what the step wants, not by its name.
+                    if not name then
+                        if act=="talk" then name=h.translate("QuestUnseenCharacter","someone")
+                        elseif act=="take" or act=="read" or act=="open" or act=="use" then
+                            name=h.translate("QuestUnseenItem","item")
+                        else name=h.translate("h036798aag09c4g43abg9d5dg1e2c5153d973","target") end
                     end
                     if open and p and allowed(p) then
-                        target(r,{id="trigger/"..id,position=copy(p),trigger=true,act=act,storyTarget=s~=nil,body=body,
-                            holder=holder,name=name or h.translate("h036798aag09c4g43abg9d5dg1e2c5153d973","target")})
+                        target(r,{id="trigger/"..id,position=copy(p),trigger=true,act=act,storyTarget=storyTarget==true,
+                            body=body,name=name})
                     end
                 end
             end
             -- Story items no open quest's scripts name: only on explored ground and within the
             -- scanner's range, at both levels. They belong to quests not yet open, and on
-            -- Act 1's map "lead" listed them all, a spoiler of the act (2026-11-28).
+            -- Act 1's map "lead" listed them all, a spoiler of the act (2026-11-28). And only
+            -- items lying where the party has seen them: one in a chest or on a body would tell
+            -- what is inside before it is searched (2026-11-30).
             local loose
             local range=options and tonumber(options.range) or 40
             local here=actor and actor.position
             for _,s in ipairs(story) do
                 local p=type(s.position)=="table" and tonumber(s.position[1]) and {s.position[1],s.position[2],s.position[3]}
-                if p and type(s.id)=="string" and not claimed[s.id] and onMap(p) and (not here or distance(here,p)<=range) then
+                if p and type(s.id)=="string" and not claimed[s.id] and not s.holderName and h.seen(s.id)
+                    and onMap(p) and (not here or distance(here,p)<=range) then
                     loose=loose or {id="questrow/story",kind="quests",questRow=true,visible=true,marker=true,storyRow=true,
                         name=h.translate("OtherStoryItems","Other story items"),targets={},rank=-1}
-                    target(loose,{id="story/"..s.id,position=p,storyTarget=true,body=s.body==true,
-                        name=loca(s.name) or h.translate("h489da407g8c63g442bgb59dg4f13763ceedd","story item"),
-                        holder=s.holderName and loca(s.holderName) or nil})
+                    target(loose,{id="story/"..s.id,position=p,storyTarget=true,
+                        name=loca(s.name) or h.translate("h489da407g8c63g442bgb59dg4f13763ceedd","story item")})
                 end
             end
             if loose then loose.quest=nil; for _,t in ipairs(loose.targets) do t.quest=nil end; rows[#rows+1]=loose end

@@ -57,10 +57,15 @@ local released=0; local throwPath=false; local failPath=false
 local rayBlocked,rayFail,rayCalls=false,false,0
 local rayTransparent,rayFloor,rayOpaqueBehind=false,false,false
 local fire=false
+-- The party's avatar names the seen list's file (one per playthrough).
+avatars={{Uuid={EntityUuid="hero"}}}
 Ext={
     Utils={MonotonicTime=function() return now end,PrintWarning=function() end},
     Entity={Get=function(id) reads[#reads+1]=id; return entities[id] end,
-        GetAllEntitiesWithComponent=function(kind) return kind=="ServerSightAggregatedData" and {aggregate} or {} end},
+        GetAllEntitiesWithComponent=function(kind)
+            if kind=="Avatar" then return avatars or {} end
+            return kind=="ServerSightAggregatedData" and {aggregate} or {}
+        end},
     StaticData={GetAll=function() return {"movement"} end,Get=function() return {Name="Movement"} end},
     IO={LoadFile=function(name) files[#files+1]=name; if name:find(".wav",1,true) then return "wav" end end,
         SaveFile=function(name,data) reports[name]=data end},
@@ -126,6 +131,16 @@ local Server=module("a11y-world-server")
 local snapshot=Server.snapshot(player,65536,1)
 check(snapshot and snapshot.entities.upper=="enemies" and snapshot.entities.item=="visible","server maps observer sight GUIDs to actual visible entities and relations")
 check(not snapshot.entities.hidden and #snapshot.tiles==2,"server sends visible entities and tiles only")
+-- An enemy who sneaks (the SNEAKING status) or is invisible is not seen by a sighted player:
+-- the scanner must not give an ambush away (2026-11-30).
+Osi.HasActiveStatus=function(id,status) return id=="upper" and status=="SNEAKING" and 1 or 0 end
+local sneaky=Server.snapshot(player,65536,1)
+check(sneaky and not sneaky.entities.upper and sneaky.entities.item=="visible","a sneaking enemy is left out of sight")
+Osi.HasActiveStatus=nil
+Osi.IsInvisible=function(id) return id=="upper" and 1 or 0 end
+local unseen=Server.snapshot(player,65536,1)
+check(unseen and not unseen.entities.upper,"an invisible enemy is left out of sight")
+Osi.IsInvisible=nil
 check(snapshot.states.lootBody and snapshot.states.lootBody.storyInside and not snapshot.states.lootBody.story
     and snapshot.entities.lootBody=="corpses","server marks a body holding a story item with the game's own flag")
 check(not snapshot.states.bareBody and not (snapshot.states.chest and snapshot.states.chest.storyInside),
@@ -322,11 +337,24 @@ do
         {"TakeBook","htb","RES_Free"},{"UsedRune","hur","RES_Talk"},{"Freed","hfd","RES_COMPLETION"}}}
     _G.QuestData.steps=resSteps
     _G.QuestTriggers={t={rune={{"RES","FoundRune","take"}},book={{"RES","ReadBook","read"}},other={{"OTHER","X","take"}},
-        later={{"RES","UsedRune","use"}}},
-        byQuest={RES={"rune","book","later"},OTHER={"other"}}}
+        later={{"RES","UsedRune","use"}},guard={{"RES","FindCaptive","defeat"}},stranger={{"RES","FindCaptive","talk"}}},
+        byQuest={RES={"rune","book","later","guard","stranger"},OTHER={"other"}}}
+    local guard=entity("guard",{0,0,12},{["ecl::Character"]=true})
+    local stranger=entity("stranger",{12,0,0},{["ecl::Character"]=true})
     local later=entity("later",{3,0,3},{["ecl::Item"]=true})
-    h.storyItems={scene=h.scene,list={{id="rune",name="hrune",holderName="hthrall",body=true,position={20,0,20}},
-        {id="loose",name="hloose",position={6,0,6}}}}
+    h.storyItems={scene=h.scene,list={{id="rune",name="hrune",holder="thrall",holderName="hthrall",body=true,position={20,0,20}},
+        {id="loose",name="hloose",position={6,0,6}},{id="unseen",name="hunseen",position={6,0,7}},
+        {id="chestrune",name="hchestrune",holder="chest2",holderName="hchest",position={6,0,8}}}}
+    -- Seen by the party at some time: the thrall's body, the book, the loose item (no-spoilers
+    -- rule, 2026-11-30: the helper names only what was seen).
+    h.noteSeen({thrall="corpses",book="visible",loose="visible"})
+    check(h.seen("thrall") and h.seenStore.file=="A11y/seen-hero.json" and h.seenStore.dirty,
+        "what the party sees is remembered in one file per playthrough, named by the avatar")
+    -- Another hero (a new game): another list, so the first game's names are not given.
+    local keepStore=h.seenStore
+    avatars={{Uuid={EntityUuid="otherhero"}}}; h.seenStore.scene=nil
+    check(not h.seen("thrall") and h.seenStore.file=="A11y/seen-otherhero.json", "a new hero starts an empty seen list")
+    avatars={{Uuid={EntityUuid="hero"}}}; h.seenStore=keepStore
     local guide=questRows({questHelp="guide"})
     check(h.storyWanted==true,"guide asks the server for the level's story items")
     local function ids(r) local s={} for _,t in ipairs(r.targets) do s[t.id]=t end return s end
@@ -335,8 +363,11 @@ do
     check(r["objective/CaptiveMk/captive"] and r["objective/CaptiveMk/captive"].journal,
         "an objective's object without a map marker becomes a target of its quest")
     local rune=r["trigger/rune"]
-    check(rune and rune.storyTarget and rune.act=="take" and rune.body and rune.name=="Localized hrune"
-        and rune.holder=="Localized hthrall","the story item the quest's scripts name is a target of that quest")
+    check(rune and not rune.storyTarget and rune.act=="search" and rune.body and rune.name=="Localized hthrall"
+        and not rune.holder,"a story item on a seen body is that body to search, never the item's name")
+    check(not r["trigger/guard"],"a step won by defeating someone is never a target: it tells of a fight to come")
+    check(r["trigger/stranger"] and r["trigger/stranger"].act=="talk" and r["trigger/stranger"].name=="someone",
+        "someone not met yet is a person to talk to, not a name")
     check(r["trigger/book"] and r["trigger/book"].act=="read" and not r["trigger/book"].storyTarget,
         "an object the scripts name is a target too, with what the story wants done")
     -- Done with: a step heard from the story, a step in the journal, an item the party took.
@@ -375,7 +406,11 @@ do
     book.InventoryMember=nil; entities.tav=nil
     local loose=guide["questrow/story"]
     check(loose and loose.storyRow and #loose.targets==1 and loose.targets[1].id=="story/loose",
-        "story items no open quest names have a row of their own")
+        "story items no open quest names have a row of their own, only the ones lying where they were seen")
+    local seen=h.seenStore.rows; h.seenStore.rows={}
+    local unseenBody=ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"]
+    check(unseenBody and unseenBody.name=="body","a body not seen yet is not named")
+    h.seenStore.rows=seen
     local fogAt=h.fogAt; h.fogAt=function(p) return p[1]<15 end
     check(not ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"],"guide leaves out targets on unexplored ground")
     check(ids(questRows({questHelp="lead"})["questrow/hrescue"])["trigger/rune"],"the guide level lists them anywhere on the level")
@@ -389,6 +424,7 @@ do
     check(not questRows()["questrow/hrescue"].followed,"and can be unfollowed")
     check(not questRows({questHelp="lead",range=5})["questrow/story"],"loose story items stay within the scanner range")
     h.storyItems=nil; _G.Nav=nav; _G.QuestTriggers=nil; _G.QuestData.steps=nil; entities.captive=nil; entities.book=nil; entities.later=nil
+    entities.guard=nil; entities.stranger=nil
 end
 _G.QuestData=nil
 h.questCache=nil

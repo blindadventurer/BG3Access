@@ -862,13 +862,10 @@
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] ladder</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] ladders</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] ladders</content>
-  <content contentuid="BG3AccessHoldsStoryItem" version="1">inside: [1]</content>
   <content contentuid="BG3AccessWorldSettingquestHelp" version="1">Quest helper</content>
   <content contentuid="BG3AccessWorldhints" version="1">hints</content>
   <content contentuid="BG3AccessWorldguide" version="1">help</content>
   <content contentuid="BG3AccessWorldlead" version="1">guide</content>
-  <content contentuid="BG3AccessStoryItemOnBody" version="1">on the body: [1]</content>
-  <content contentuid="BG3AccessStoryItemInContainer" version="1">in: [1]</content>
   <content contentuid="BG3AccessOtherStoryItems" version="1">Other story items</content>
   <content contentuid="BG3AccessNearestReachable" version="1">nearest reachable point, [1] from it</content>
   <content contentuid="BG3AccessQuestActtake" version="1">take</content>
@@ -924,6 +921,12 @@
   <content contentuid="BG3AccessCampSupplyUsing" version="1">[1], using [2]</content>
   <content contentuid="BG3AccessCampCancel" version="1">Cancel</content>
   <content contentuid="BG3AccessQuestActtalk" version="1">talk</content>
+  <content contentuid="BG3AccessQuestActsearch" version="1">search</content>
+  <content contentuid="BG3AccessQuestUnseenCharacter" version="1">someone</content>
+  <content contentuid="BG3AccessQuestUnseenItem" version="1">item</content>
+  <content contentuid="BG3AccessQuestUnseenBody" version="1">body</content>
+  <content contentuid="BG3AccessSpellbookTabs" version="1">Spellbooks</content>
+  <content contentuid="BG3AccessReactionAsk" version="1">ask first</content>
   <content contentuid="BG3AccessMap" version="1">Map</content>
   <content contentuid="BG3AccessMapZone" version="1">Region</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">No waypoints discovered</content>
