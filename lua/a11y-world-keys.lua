@@ -45,6 +45,10 @@ M.defaults={
     bind("position","Announce cursor position",{"K"}),
     bind("partyPosition","Announce character position",{"K"},1),
     bind("interactReview","Interact with review target",{"I"}),
+    -- The quest guide (the player's choice, 2026-11-30): go toward the selected target along
+    -- the game's own route, even out of sight. The game has Delete only as a second camera
+    -- rotate key (Q stays) and as UIDelete in its own screens, where this layer is not active.
+    bind("guide","Go toward the quest target",{"DELETE"}),
     bind("interactCursor","Interact at cursor",{"RETURN"}),
     bind("move","Move to cursor",{"BACKSPACE"}), bind("recenter","Recenter on character",{"C"}),
     bind("where","Where am I",{"Z"}), bind("describe","Describe review target",{"X"}),

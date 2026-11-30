@@ -48,6 +48,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   CRE_Main_A Act 1, SCL_Main_A and INT_Main_A Act 2, BGO, CTY, IRN, END, EPI Act 3. A quest
   with no marker takes its journal section's act, then its id prefix's.
 - IGN blocks automated web search and fetch; its pages open in the built-in browser.
+- The quest guide is its own key, Delete (player's choice 2026-11-30): it walks toward the
+  selected quest target even out of sight, on the game's route, to the target or to the walkable
+  ground nearest it (WorldHost.reach). I stays the standard "act on what is selected and seen".
+  Delete in the game is only a second camera-rotate key (Q stays) and UIDelete in its screens.
 
 ## Pitfalls
 
@@ -63,6 +67,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   2026-11-30).
 
 ## Test log
+
+- 2026-11-30 night, path probes (server and client, read-only): ErrorCause 3 comes with found
+  routes too, it is not a failure; ErrorCause 1 with 0 nodes is "no route". Lae'zel stands on a
+  rock (heights 26.7 and 22.8 at her spot): every route to her failed, the ground under her
+  routes (235 m, 116 nodes, 49 ms on the client). Along the straight line toward her, 4 m points
+  route and 8-48 m points do not (rocks, a ravine): straight-line hops are a poor fallback.
+  WorldHost.reach now tries the target, then every height under it, then rings of 1.5/3/5 m.
+  Delete pushed live; the walk itself not yet tried (needs the player in game).
 
 - 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
   (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":

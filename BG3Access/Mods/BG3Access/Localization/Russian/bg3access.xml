@@ -960,4 +960,7 @@
   <content contentuid="BG3AccessModVerification" version="1">Моды, нужные сохранению</content>
   <content contentuid="BG3AccessModioSignIn" version="1">Вход в mod.io</content>
   <content contentuid="BG3AccessAccountManagement" version="1">Учётные записи</content>
+  <content contentuid="BG3AccessWorldBindingguide" version="1">Идти к цели задания</content>
+  <content contentuid="BG3AccessMovingNearTarget" version="1">Иду к ближайшему месту, куда можно дойти; до цели [1]</content>
+  <content contentuid="BG3AccessGuideNoRoute" version="1">Нет пути к цели</content>
 </contentList>

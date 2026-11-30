@@ -331,6 +331,42 @@ function M.new()
         h.lastPath.durationMs=(h.time()-began)*1000
         return ok and result or nil
     end
+    -- A target can stand where nobody walks: live 2026-11-30, a quest character 160 m away
+    -- stood on a rock 4 m above the ground (heights 26.7 and 22.8 at her spot). Every route to
+    -- her, as an entity or a point, failed (ErrorCause 1), while the ground below and around
+    -- her had routes of 110-130 nodes. So when the route to the target fails, go to the
+    -- nearest walkable ground the game routes to: every height under the target first, then
+    -- rings of 1.5, 3 and 5 m. Only the game's own path search decides; the result's
+    -- `approach` says the end is near the target, not at it.
+    local RINGS={1.5,3,5}
+    function h.reach(from,to,entity,target,near)
+        local route=h.path(from,to,entity,target,near)
+        if route and route.reached then return route end
+        local tried=0
+        local function try(point)
+            tried=tried+1
+            local r=h.path(from,point,entity,nil,1)
+            if r and r.reached then r.approach=true; return r end
+        end
+        local under={}
+        for _,y in ipairs(h.heights(to[1],to[3]) or {}) do under[#under+1]=y end
+        table.sort(under,function(a,b) return math.abs(a-to[2])<math.abs(b-to[2]) end)
+        for _,y in ipairs(under) do
+            if math.abs(y-to[2])>0.3 then local r=try({to[1],y,to[3]}); if r then return r end end
+        end
+        for _,radius in ipairs(RINGS) do
+            for k=0,7 do
+                local a=k*math.pi/4; local x,z=to[1]+radius*math.cos(a),to[3]+radius*math.sin(a)
+                local best
+                for _,y in ipairs(h.heights(x,z) or {}) do
+                    if not best or math.abs(y-to[2])<math.abs(best-to[2]) then best=y end
+                end
+                if best then local r=try({x,best,z}); if r then return r end end
+            end
+        end
+        h.lastReach={to=copy(to),tried=tried}
+        return route
+    end
     local function record(entity,id,kind)
         local position=_G.Nav.positionOf(entity)
         if not position then return nil end

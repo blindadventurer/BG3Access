@@ -142,6 +142,8 @@ function M.new(host,keys,audio,combat)
     -- interrupt it.
     local function lead(prefix,text) return prefix and (prefix..", "..text) or text end
     -- The target a quest row stands for: the one picked with Shift+Page Up/Down, else its first.
+    -- The game's route to a target, or to the walkable ground nearest it (host.reach).
+    local function reach(...) return (host.reach or host.path)(...) end
     local function activeTarget(item)
         if not item or not item.questRow then return item end
         local list=item.targets or {}
@@ -152,7 +154,7 @@ function M.new(host,keys,audio,combat)
     end
     local function routeText(t)
         if not n.actor then return "" end
-        local route=host.path(n.actor.position,t.position,n.actor.entity,nil,t.near)
+        local route=reach(n.actor.position,t.position,n.actor.entity,nil,t.near)
         if route and route.reached then
             local text=", "..F("RouteLength","route %s",length(route.cost))
             if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end
@@ -349,11 +351,17 @@ function M.new(host,keys,audio,combat)
             end
         end
     end
-    local function walk(target)
+    -- guide: Delete (the quest guide) goes toward a target out of sight too, to where it
+    -- stands, never through its entity.
+    local function walk(target,guide)
         local item=target or cursorItem()
-        local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil}
+        local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil,
+            guide=guide or nil}
         local fresh=item and item.entity and host.resolve(item.id,n.actor)
-        if fresh and (fresh.visible~=true or not fresh.entity) then fresh=nil end
+        if fresh and (fresh.visible~=true or not fresh.entity) then
+            fresh=guide and fresh.position and {position=copy(fresh.position)} or nil
+        end
+        if guide and not fresh and not item.marker and item.position then fresh={position=copy(item.position)} end
         -- An unexplored opening or a room exit is walked to on the game's own path; the
         -- host checks it is still walkable navigation ground.
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
@@ -362,15 +370,15 @@ function M.new(host,keys,audio,combat)
             what.route="blocked"; journal("walk",what)
             speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return
         end
-        local near=opening and opening.near
-        local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
+        local near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil
+        local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
         local hopLeft
         if not route or not route.reached then
             local goal=fresh and fresh.position or ground
             local hop,left=hopToward(goal)
             if not hop then
                 what.route="noRoute"; journal("walk",what)
-                speak(T("NoPathToCursor", "No path to cursor")); return
+                speak(guide and T("GuideNoRoute", "No route toward the target") or T("NoPathToCursor", "No path to cursor")); return
             end
             route,hopLeft=hop,left
             ground=hop.destination
@@ -392,6 +400,9 @@ function M.new(host,keys,audio,combat)
                 still=host.time(),last=copy(n.actor.position)}
         end
         if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft)))
+        elseif ok and route.approach then
+            speak(F("MovingNearTarget", "Moving to the nearest reachable spot, %s from the target",
+                length(distance(ground,fresh and fresh.position or ground))))
         else speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable"))) end
         release()
     end
@@ -413,6 +424,19 @@ function M.new(host,keys,audio,combat)
             n.walkWatch=nil
             journal("arrive",{target=w.target,quest=w.quest,result=result,left=math.floor(left+0.5)})
         end
+    end
+    -- Delete: the guide. The selected quest's target (or the selected object), walked to on
+    -- the game's route: to it, to the walkable ground nearest it, or part of the way.
+    local function guideWalk()
+        local item=selected()
+        if not item then speak(T("NothingSelected", "Nothing selected")); return end
+        if item.questRow then
+            local row=item
+            item=activeTarget(item)
+            if not item then speak(noTargetText(row)); return end
+        end
+        if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
+        return walk(item,true)
     end
     local function interact(item)
         if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
@@ -591,7 +615,7 @@ function M.new(host,keys,audio,combat)
                 local spot=not item.questMarker and groundNear(item.position)
                 local gap
                 if not spot and n.actor then
-                    local route=host.path(n.actor.position,item.position,n.actor.entity,item.entity,item.near or 3)
+                    local route=reach(n.actor.position,item.position,n.actor.entity,item.entity,item.near or 3)
                     if route and route.reached and route.destination then
                         spot=copy(route.destination); gap=distance(spot,item.position)
                     end
@@ -605,6 +629,7 @@ function M.new(host,keys,audio,combat)
             else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
+        elseif id=="guide" then guideWalk()
         elseif id=="interactCursor" then
             refresh(host.time(),true)
             local item=cursorItem()

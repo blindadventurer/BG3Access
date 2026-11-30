@@ -279,6 +279,25 @@ path.Nodes={{Position={0,0,1},Portal="Entity (01c0000100002bfa)"},{Position={0,3
     {Position={0,0,2},Portal="Entity (0000000000000000)"}}
 check(h.path({0,0,0},{0,0,2},player).ladders==1,"a route counts each ladder it climbs once and ignores empty portals")
 path.Nodes=flatNodes
+-- A target on a rock above the ground (live 2026-11-30: heights 26.7 and 22.8 under a quest
+-- character, no route to her): the guide goes to the ground under her that the game routes to.
+do
+    local realPath=h.path; local asked={}
+    h.path=function(_,to,_,target)
+        asked[#asked+1]={to=to,target=target}
+        if math.abs(to[2])<0.01 and not target then return {reached=true,cost=9,destination={to[1],to[2],to[3]}} end
+        return {reached=false}
+    end
+    local r=h.reach({0,0,0},{3,6,4},player,item,3)
+    check(r and r.reached and r.approach and r.destination[2]==0 and r.destination[1]==3 and r.destination[3]==4
+        and asked[1].target==item and #asked==2,"a target standing where nobody walks is reached at the ground under it")
+    h.path=function() return {reached=false} end
+    local none=h.reach({0,0,0},{3,6,4},player)
+    check(none and not none.reached and h.lastReach.tried==25,"with no ground the game routes to near it, the failed route is kept")
+    h.path=function() return {reached=true,cost=2,destination={0,0,2}} end
+    check(not h.reach({0,0,0},{0,0,2},player).approach,"a route to the target itself is not an approach")
+    h.path=realPath
+end
 -- The game's map markers (HUD data context, CurrentPlayer.WorldMap.Markers).
 local function uiObject(values) return {GetAllProperties=function() return values end,GetProperty=function(_,key) return values[key] end} end
 local function collection(list) return list end

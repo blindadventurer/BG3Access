@@ -369,6 +369,31 @@ do
     check(walked and walked.move and walked.position[3]>25 and walked.position[3]<35 and said:find("Moving toward it",1,true)
         and said:find("70",1,true), "with no route to a far target the party walks the farthest routable stretch toward it: "..said)
 end
+-- Delete, the quest guide (2026-11-30): toward a target out of sight, to the nearest ground the
+-- game routes to; I keeps its standard meaning and refuses a target it cannot see.
+do
+    local g=fixture()
+    local far={id="laezel",entity="laezel",name="someone",kind="quests",act="talk",near=3,position={0,26,150},visible=false}
+    g.items[#g.items+1]={id="questrow/guide",questRow=true,questId="G",name="Guide Quest",objective="Find her",
+        rank=1,kind="quests",marker=true,visible=true,position={0,26,150},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    local asked
+    g.host.reach=function(_,to,_,target,near)
+        asked={to=to,target=target,near=near}
+        return {reached=true,approach=true,cost=160,destination={0,22,148}}
+    end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    check(#g.acted==0 and (g.spoken[#g.spoken] or ""):find("Target no longer available",1,true),"I still acts only on a target in sight")
+    g.key("DELETE")
+    local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
+    check(walked and walked.move and not walked.target and walked.position[3]==148 and asked and asked.target==nil and asked.near==3
+        and said:find("nearest reachable spot",1,true),"Delete walks toward an unseen target to the nearest ground: "..said)
+    g.host.reach=function() return {reached=false} end
+    g.host.path=function() return {reached=false} end
+    g.key("DELETE")
+    check((g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),"with no route at all the guide says so")
+end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
     local trip=fixture()

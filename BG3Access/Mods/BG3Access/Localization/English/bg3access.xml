@@ -960,4 +960,7 @@
   <content contentuid="BG3AccessModVerification" version="1">Mods needed by this save</content>
   <content contentuid="BG3AccessModioSignIn" version="1">Sign in to mod.io</content>
   <content contentuid="BG3AccessAccountManagement" version="1">Accounts</content>
+  <content contentuid="BG3AccessWorldBindingguide" version="1">Go toward the quest target</content>
+  <content contentuid="BG3AccessMovingNearTarget" version="1">Moving to the nearest reachable spot, [1] from the target</content>
+  <content contentuid="BG3AccessGuideNoRoute" version="1">No route toward the target</content>
 </contentList>
