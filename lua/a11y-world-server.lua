@@ -252,11 +252,25 @@ function M.combatUse(actor,user,use)
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
     if not owns(owner,user) and not owns(partyUser,user) then return false,"not the sender's character" end
-    if soft(function() return actor.TurnBased.IsActiveCombatTurn end)~=true then return false,"not its turn" end
-    if not knows(actor,use.spell) then return false,"spell not in its spell book" end
     local target=Ext.Entity.Get(use.target)
-    if not target or soft(function() return Osi.IsDead(use.target)==1 end) then return false,"no living target" end
-    if not soft(function() return target.CombatParticipant.CombatHandle end) then return false,"target not in the fight" end
+    if not target then return false,"no target" end
+    -- A breakable object (an item with health, live 2026-11-30: the weak bottom of a cage) can
+    -- be struck in a fight or out of one, as a sighted player clicks it with an attack readied;
+    -- out of a fight nothing else is allowed. Only one in sight range (20 m).
+    local breakable=soft(function() return target.ServerItem end)~=nil and (soft(function() return target.Health.Hp end) or 0)>0
+    local fighting=soft(function() return actor.CombatParticipant.CombatHandle end)~=nil
+        or soft(function() return actor.TurnBased.IsActiveCombatTurn end)==true
+    if fighting then
+        if soft(function() return actor.TurnBased.IsActiveCombatTurn end)~=true then return false,"not its turn" end
+    elseif not breakable then return false,"out of a fight only a breakable object" end
+    if not knows(actor,use.spell) then return false,"spell not in its spell book" end
+    if breakable then
+        local ax,ay,az=Osi.GetPosition(uuid(actor)); local tx,ty,tz=Osi.GetPosition(use.target)
+        if not ax or not tx or math.sqrt((ax-tx)^2+(ay-ty)^2+(az-tz)^2)>20 then return false,"object out of sight range" end
+    else
+        if soft(function() return Osi.IsDead(use.target)==1 end) then return false,"no living target" end
+        if not soft(function() return target.CombatParticipant.CombatHandle end) then return false,"target not in the fight" end
+    end
     local ok,err=pcall(function() Osi.UseSpell(uuid(actor),use.spell,use.target) end)
     return ok,ok and nil or tostring(err)
 end

@@ -85,7 +85,8 @@ function M.new(host)
     function c.review(item)
         if not c.armed or not item then return end
         -- Moving the scanner off creatures releases the aim; the hover follows the pointer again.
-        if not item.entity or not CREATURES[item.kind] and item.kind ~= "corpses" then clearAim(); return end
+        -- A breakable object (a cage's weak bottom) is aimed at like a creature.
+        if not item.entity or not CREATURES[item.kind] and item.kind ~= "corpses" and not item.breakable then clearAim(); return end
         c.aim = { id = item.id, entity = item.entity, name = item.name }
         host.aim(item.entity)
         c.pending = { id = item.id, at = host.time() }

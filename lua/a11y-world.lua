@@ -220,6 +220,7 @@ function M.new(host,keys,audio,combat)
             text=text..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item")
         end
         text=text..", "..spatial(item.position)
+        if item.breakable then text=text..", "..T("Breakable", "can be broken") end
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(lead(prefix,text)); n.audio.review(item,n)

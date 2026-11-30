@@ -206,6 +206,15 @@ g.tick(2); g.combat.review(imp3)
 g.combat.action("interactReview", { item = imp3 })
 check(g.cast[#g.cast].spell == "Projectile_Shortbow" and g.last() == "Shortbow on Imp 3",
     "a readied action is cast by the game's command: " .. g.last())
+-- A breakable object is aimed at and struck like a creature (a cage's weak bottom, 2026-11-30).
+local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
+g.tick(2); g.combat.review(bottom)
+g.combat.action("interactReview", { item = bottom })
+check(g.cast[#g.cast].entity == "BOTTOM" and g.last() == "Shortbow on Weak bottom", "a readied attack strikes a breakable object: " .. g.last())
+local lever = { id = "lever", entity = "LEVER", name = "Lever", kind = "objects", position = { 0, 0, 1 } }
+g.combat.review(lever)
+g.combat.action("interactReview", { item = lever })
+check(g.cast[#g.cast].entity == "BOTTOM" and g.last() == "No target", "an object that cannot be broken is not aimed at: " .. g.last())
 
 -- Answer keys.
 f.order = { { name = "Tav", current = false, health = { hp = 20, max = 30 } },

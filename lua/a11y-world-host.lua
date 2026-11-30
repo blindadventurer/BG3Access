@@ -397,8 +397,15 @@ function M.new()
             -- (Nautiloid, 2026-11-20: salt tubers 5-12 m up the walls, an unnamed object
             -- on the player, the exploded brine pool) offer nothing, so they are not listed.
             local isItem=components["ecl::Item"] or components.ClientItem
+            -- An item the game lets an attack target and that has health is breakable (live
+            -- 2026-11-30: the weak bottom of a cage, 5 of 5, the only way to free its captive):
+            -- a sighted player sees its name and health bar on hover.
+            -- Only a fixed one: a bottle or pot one can pick up stays an item.
+            local breakable=isItem and components.Health and components.CanBeTargeted
+                and not components["eoc::item_template::CanMoveComponent"]
+                and (soft(function() return entity.Health.Hp end) or 0)>0
             if isItem and (components.InteractionDisabled or components["eoc::item_template::DestroyedComponent"]
-                or not (components.UseAction or components["eoc::item_template::CanMoveComponent"] or components.Ladder
+                or not (breakable or components.UseAction or components["eoc::item_template::CanMoveComponent"] or components.Ladder
                     or components.IsDoor or components.Door or components["eoc::item::PortalComponent"] or components.ItemPortal
                     or components.LevelTransition or components.Trap or components.CanInteract
                     or components["eoc::inventory::OwnerComponent"] or components.InventoryOwner)) then
@@ -409,7 +416,7 @@ function M.new()
                 or components.Ladder then kind="exits"
             elseif components.Trap then kind="traps"
             elseif components["eoc::inventory::OwnerComponent"] or components.InventoryOwner then kind="containers"
-            elseif components.CanInteract or components.UseAction then kind="objects"
+            elseif components.CanInteract or components.UseAction or breakable then kind="objects"
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
             elseif components["ecl::Character"] or components.ClientCharacter then
                 kind=component(entity,"Death") and "corpses" or "neutrals"
@@ -453,6 +460,8 @@ function M.new()
             story=type(state)=="table" and state.story==true or nil,
             storyInside=type(state)=="table" and state.storyInside==true or nil,
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
+            breakable=kind=="objects" and components.Health and components.CanBeTargeted
+                and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,
             health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
     end
     function h.resolve(id,actor)

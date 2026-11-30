@@ -96,6 +96,15 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   the controller refuses only MoveTo (cause unknown). Closing the journal threw "visual child
   count of type BaseObject" in the graph walk: children() now reads nothing from such an object.
   Not yet seen: a whole multi-leg walk to the end.
+- 2026-11-30, the walk to the first quest target: two server legs, then a dialogue on the way
+  (the walk timed out 14 m short), then Delete again: arrived (2 m). A fight began during a leg:
+  the character had 0 of 9 m on its first turn, and I on an enemy 1.6 m away said "too far"
+  (the mod's route check refused before the game was asked). Fixed: a fight purges the leg on
+  the server; the attack trusts the game's preview. The captive hangs in a cage whose weak bottom
+  (S_CHA_CageBottom, Health 5, CanBeTargeted, no use action) the scanner left out and nothing
+  could attack. Now fixed items with health that an attack can target are "objects, can be
+  broken", aimed at like creatures; the server lets an attack strike such an object out of a
+  fight (within 20 m) by Osi.UseSpell. Pushed live, not yet heard.
 
 - 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
   (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":

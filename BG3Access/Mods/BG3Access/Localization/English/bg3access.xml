@@ -966,4 +966,5 @@
   <content contentuid="BG3AccessWorldBindingstopWalk" version="1">Stop walking</content>
   <content contentuid="BG3AccessGuideArrived" version="1">Arrived; the target is near</content>
   <content contentuid="BG3AccessWalkStopped" version="1">Stopped</content>
+  <content contentuid="BG3AccessBreakable" version="1">can be broken</content>
 </contentList>

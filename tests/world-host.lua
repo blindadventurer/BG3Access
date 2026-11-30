@@ -167,6 +167,22 @@ local scan=h.scan({0,0,0},10,actor)
 local seen={}; for _,entry in ipairs(scan) do seen[entry.id]=true end
 check(seen.item and seen.upper and not seen.hidden,"scan includes visible items and upper floor only")
 check(not seen.scenery,"scan leaves out set dressing a sighted player cannot act on")
+-- A fixed item an attack can target and that has health is breakable (a cage's weak bottom,
+-- live 2026-11-30); one that can be picked up stays what it was.
+do
+    local plain=scenery._components
+    scenery._components={["ecl::Item"]=true,Health=true,CanBeTargeted=true}; scenery.Health={Hp=5,MaxHp=5}
+    local found; for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="scenery" then found=entry end end
+    check(found and found.kind=="objects" and found.breakable and found.health,"a breakable object is listed as one that can be broken")
+    scenery.Health.Hp=0; found=nil
+    for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="scenery" then found=entry end end
+    check(not found,"a broken one is not")
+    scenery._components={["ecl::Item"]=true,Health=true,CanBeTargeted=true,["eoc::item_template::CanMoveComponent"]=true}
+    scenery.Health.Hp=5; found=nil
+    for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="scenery" then found=entry end end
+    check(found and found.kind=="items" and not found.breakable,"an item one can pick up stays an item")
+    scenery._components=plain; scenery.Health=nil
+end
 check(snapshot.states.door.open==false and snapshot.states.door.locked and snapshot.states.openDoor.open
     and not snapshot.states.openDoor.locked and not snapshot.states.chest and not snapshot.states.item,
     "server reports door open/locked state from the game's own queries, for doors and locks only")
@@ -243,6 +259,19 @@ do
     check(not Server.combatUse(player,65536,{spell="Fireball",target="boar"}) and not cast,"not a spell it does not have")
     check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and cast and cast.target=="boar",
         "its own attack on a living combatant is cast")
+    -- Out of a fight only a breakable object within 20 m (the cage's weak bottom).
+    player.TurnBased.IsActiveCombatTurn=false; cast=nil
+    local bottom=entity("bottom",{1,0,1},{["ecl::Item"]=true}); bottom.ServerItem={}; bottom.Health={Hp=5}
+    Osi.GetPosition=function(id) if id=="bottom" then return 1,0,1 end return 0,0,0 end
+    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and not cast,
+        "out of a fight a creature is not attacked")
+    check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}) and cast and cast.target=="bottom",
+        "out of a fight a breakable object is struck")
+    cast=nil; Osi.GetPosition=function(id) if id=="bottom" then return 30,0,0 end return 0,0,0 end
+    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}) and not cast,"not beyond 20 m")
+    bottom.Health.Hp=0
+    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}),"not one already broken")
+    entities.bottom=nil; Osi.GetPosition=function() return 0,0,0 end
     Osi.UseSpell=nil; player.SpellBook=nil; entities.boar=nil
     -- A walk leg out of a fight (live 2026-11-30: the controller refused every point): only a
     -- short complete route the server finds again itself, and a stop by PurgeOsirisQueue.
