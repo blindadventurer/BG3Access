@@ -140,7 +140,12 @@ inventoryWidget = function(widget) return _G.InventoryGraph ~= nil and _G.Invent
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
-    for _, child in ipairs(api().Children(object)) do
+    -- A screen being closed can hand over an object that is no longer a visual (live
+    -- 2026-11-30, closing the journal: "Trying to get visual child count of type
+    -- BaseObject?"). It has no children to read; the next snapshot sees the screen gone.
+    local ok, list = pcall(api().Children, object)
+    if not ok then return out end
+    for _, child in ipairs(list) do
         if child and not seen[tostring(child)] then
             seen[tostring(child)] = true
             out[#out + 1] = child

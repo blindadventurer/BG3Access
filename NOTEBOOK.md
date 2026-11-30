@@ -89,6 +89,13 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   after routing to it again itself (complete route, ends within 1 m, at most 45 m walked), and
   logs any jump over 4 m per tick; Shift+Delete stops it with PurgeOsirisQueue (as the game's
   scripts do). Dry run: first leg 35.4 m, accepted. Not yet walked.
+- 2026-11-30, third try, HEARD: Delete walked by the server leg (about 24 m in 7 s), Shift+Delete
+  stopped it (PurgeOsirisQueue). No jump over 4 m logged. A companion quest with no target sent
+  the guide to an unexplored place 31 m off: arrived (2 m), the companion 2 m behind (followers
+  follow a server walk). I on a character still goes through the controller and worked (dialogue);
+  the controller refuses only MoveTo (cause unknown). Closing the journal threw "visual child
+  count of type BaseObject" in the graph walk: children() now reads nothing from such an object.
+  Not yet seen: a whole multi-leg walk to the end.
 
 - 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
   (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":
