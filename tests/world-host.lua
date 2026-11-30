@@ -265,6 +265,11 @@ do
     check(Server.walkMove(player,65536,{0,0,2}) and moved and moved.z==2 and moved.kind=="Run","a short checked leg is walked")
     local purged
     Osi.PurgeOsirisQueue=function(id) purged=id end
+    Osi.GetPosition=function() return 0,0,1 end
+    player.CombatParticipant={CombatHandle={}}
+    for _,fn in ipairs(ticks) do if fn then fn() end end
+    check(purged=="player" and Server.legCombat,"a fight starting during a leg stops it on the server")
+    player.CombatParticipant=nil; purged=nil; Osi.GetPosition=function() return 0,0,0 end
     check(h.walkStop(actor) and requests[#requests].stop==true,"a stop is sent to the server")
     check(Server.walkStop(player,65536) and purged=="player","the server stops the walk as the game's scripts do")
     Osi.PurgeOsirisQueue=nil; Ext.Events=nil

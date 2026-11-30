@@ -312,7 +312,7 @@ function M.walkMove(actor,user,point)
     if not okPath then return false,tostring(why) end
     if why then return false,why end
     local ok,err=pcall(function() Osi.CharacterMoveToPosition(id,x,y,z,"Run","A11yGuideMove") end)
-    if ok then M.watchLeg(id,{px,py,pz}) end
+    if ok then M.watchLeg(id,{px,py,pz},actor) end
     return ok,ok and nil or tostring(err)
 end
 -- Shift+Delete: stop a server leg the way the game's own scripts stop a scripted walk
@@ -326,11 +326,20 @@ function M.walkStop(actor,user)
     local ok,err=pcall(function() Osi.PurgeOsirisQueue(uuid(actor)) end)
     return ok,ok and nil or tostring(err)
 end
-function M.watchLeg(id,from)
+-- A fight stops the leg at once (live 2026-11-30: a fight began during a leg and the character
+-- had 0 of 9 m of movement on its first turn): the story command would walk on in turn-based
+-- mode and spend the movement.
+function M.watchLeg(id,from,actor)
     if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
     local last,ticks=from,0
     M.legTick=Ext.Events.Tick:Subscribe(function()
         ticks=ticks+1
+        if actor and soft(function() return actor.CombatParticipant.CombatHandle end) then
+            pcall(function() Osi.PurgeOsirisQueue(id) end)
+            M.legCombat=true
+            if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
+            return
+        end
         local x,y,z=Osi.GetPosition(id)
         if x then
             local here={x,y,z}
