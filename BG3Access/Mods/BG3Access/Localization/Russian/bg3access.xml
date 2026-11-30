@@ -927,6 +927,11 @@
   <content contentuid="BG3AccessQuestUnseenBody" version="1">тело</content>
   <content contentuid="BG3AccessSpellbookTabs" version="1">Книги заклинаний</content>
   <content contentuid="BG3AccessReactionAsk" version="1">спрашивать</content>
+  <content contentuid="BG3AccessQuestFastTravel" version="1">быстрое перемещение: [1]</content>
+  <content contentuid="BG3AccessQuestTowardTarget" version="1">переход к цели</content>
+  <content contentuid="BG3AccessQuestOtherArea" version="1">цель в другой области</content>
+  <content contentuid="BG3AccessQuestOtherAreaNamed" version="1">цель в области: [1]</content>
+  <content contentuid="BG3AccessQuestFastTravelHow" version="1">Откройте карту клавишами Ctrl+M и переместитесь в эту точку</content>
   <content contentuid="BG3AccessMap" version="1">Карта</content>
   <content contentuid="BG3AccessMapZone" version="1">Область</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">Точки перемещения не найдены</content>

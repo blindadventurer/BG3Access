@@ -24,6 +24,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (see `docs/world-navigation.md`, "More targets from the story scripts"). Objects 69 -> 642.
   Act 1 objectives with no source 170 -> 108 (82% covered); Act 2 183 of 223 (82%); Act 3
   256 of 322 (80%). Not yet heard in play. Rebuilding takes about 10 minutes (9220 dialogues).
+- Goal 4 done: a quest whose targets are all on another level leads to a found shrine there
+  (fast travel) or to the nearest unexplored opening ("passage toward the target"); the area is
+  named once visited. Script objects' levels come live from `Osi.GetRegion` on the server.
+  Not yet heard in play.
 
 ## Decisions
 

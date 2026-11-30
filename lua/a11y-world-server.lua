@@ -95,7 +95,7 @@ function M.questSteps(actor,quests)
     end
     return out
 end
-function M.snapshot(actor,user,sequence,story,quests)
+function M.snapshot(actor,user,sequence,story,quests,regions)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
@@ -178,6 +178,7 @@ function M.snapshot(actor,user,sequence,story,quests)
     out.terrainAvailable=viewshed~=nil
     if story then out.storyItems=M.storyItems(actor) end
     if quests then out.questSteps=M.questSteps(actor,quests) end
+    if regions then out.regions=M.regions(regions) end
     out.sightRange=soft(function() return actor.SightData.Sight end)
         or soft(function() return actor.Sight.Sight end)
     if viewshed then
@@ -259,6 +260,23 @@ function M.combatUse(actor,user,use)
     local ok,err=pcall(function() Osi.UseSpell(uuid(actor),use.spell,use.target) end)
     return ok,ok and nil or tostring(err)
 end
+-- Which level each asked object stands on, by the game's own query (Osi.GetRegion, as the
+-- story uses it: GetRegion(S_Player_Laezel, "CRE_Main_A") in the Act 1 goals). The quest
+-- helper asks for the objects of an open objective that the client does not hold, to lead to
+-- the level they are on (2026-11-30).
+function M.regions(ids)
+    local out,asked={},0
+    if type(ids)~="table" then return out end
+    for _,id in ipairs(ids) do
+        asked=asked+1
+        if asked>64 then break end
+        if type(id)=="string" then
+            local level=soft(function() return Osi.GetRegion(id) end)
+            if type(level)=="string" and level~="" then out[id]=level end
+        end
+    end
+    return out
+end
 function M.listen()
     if _G.A11Y_WORLD_SERVER then Ext.Events.NetMessage:Unsubscribe(_G.A11Y_WORLD_SERVER) end
     _G.A11Y_WORLD_SERVER=Ext.Events.NetMessage:Subscribe(function(event)
@@ -276,7 +294,7 @@ function M.listen()
         end
         if type(request)~="table" or type(request.actor)~="string" or type(request.sequence)~="number" then return end
         local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence,request.story==true,
-            type(request.quests)=="table" and request.quests or nil)
+            type(request.quests)=="table" and request.quests or nil,type(request.regions)=="table" and request.regions or nil)
         if not ok then
             M.error=tostring(snapshot)
             if M.error~=M.reportedError then Ext.Utils.PrintError("[a11y] world sight: "..M.error); M.reportedError=M.error end

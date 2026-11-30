@@ -300,6 +300,29 @@ do
     tour.tick(1); tour.key("PAGEDOWN")
     check((tour.spoken[#tour.spoken] or ""):find("Alpha",1,true),"after the last one gone, the tour wraps to the first")
 end
+-- Goal 4 (2026-11-30): a quest whose target is on another level says where and how to go.
+do
+    local far=fixture()
+    local toward={id="toward/f1",name="passage toward the target",kind="quests",questMarker=true,marker=true,near=3,
+        otherLevel=true,position={8,0,0},visible=true}
+    far.items[#far.items+1]={id="questrow/far",questRow=true,questId="FAR",name="Far Quest",objective="Go there",
+        rank=1,kind="quests",marker=true,visible=true,position={8,0,0},targets={toward}}
+    local resolve=far.host.resolve
+    far.host.resolve=function(id) if id==toward.id then return toward end return resolve(id) end
+    far.tick(1); far.key("PAGEDOWN",2)
+    local said=far.spoken[#far.spoken] or ""
+    check(said:find("Far Quest, Go there. target in another area, passage toward the target",1,true)
+        and said:find("metres",1,true),"a way toward a target on another level is said with its direction and distance: "..said)
+    local travel={id="travel/L",name="fast travel: Shrine",kind="quests",questMarker=true,marker=true,near=3,
+        otherLevel=true,travel=true,area="The Lands",position={0,0,0},visible=true}
+    far.items[#far.items].targets={travel}
+    far.tick(1); far.key("PAGEUP",2); far.key("PAGEDOWN",2)
+    said=far.spoken[#far.spoken] or ""
+    check(said:find("target in The Lands, fast travel: Shrine",1,true) and not said:find("metres",1,true),
+        "a shrine to travel to names the visited area and says no route: "..said)
+    far.key("I")
+    check((far.spoken[#far.spoken] or ""):find("Ctrl+M",1,true) and #far.acted==0,"I on a shrine says how to travel instead of walking")
+end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
     local trip=fixture()

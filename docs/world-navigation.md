@@ -356,6 +356,30 @@ Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); pushed l
 The sections below describe the helper as first built; the rules above override them where
 they differ (the "inside: story item" and "on the body" lines no longer exist).
 
+## The way to a target on another level (2026-11-30, goal 4)
+
+Which level a target stands on:
+- the journal's own markers carry it in the files (`QuestData.mk` level names): an open
+  objective whose marker stands on another level marks its quest as led elsewhere;
+- a script object's level is not in the goal or dialogue files (it lives in each level's
+  templates). The client asks the server, which answers with the game's own query
+  `Osi.GetRegion(object)` (the story uses it the same way: `GetRegion(S_Player_Laezel,
+  "CRE_Main_A")`). The question rides on the 3 s quest request (`regions`, at most 64 ids,
+  only objects the client does not hold), and the answers are kept in `h.regions`.
+
+When every target of an open quest is on another level (guide and lead levels):
+- a fast-travel shrine of that level the save has found (`Nav.wpUnlocked`, `PlaceData.wp`) is
+  the target: "target in another area, fast travel: <shrine>". I says to open the map
+  (Ctrl+M) and travel there;
+- otherwise the nearest unexplored opening on this level: "target in another area, passage
+  toward the target", with route, direction and distance, walked to with I or Backspace;
+- the area is named ("target in <area>") only once the party has been there
+  (`h.noteLevel`, kept with the seen list of the playthrough).
+
+Portals (`PortalData`) join the islands of one level and are not level transitions, so the
+exact door that leads to another level is not known offline; the unexplored opening stands in.
+Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); not yet heard in play.
+
 ## More targets from the story scripts (2026-11-30, goal 3)
 
 `tools/build-trigger-index.ps1` now reads every way the game moves a journal step, not only a

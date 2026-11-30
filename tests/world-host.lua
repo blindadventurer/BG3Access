@@ -431,6 +431,31 @@ do
     h.storyItems=nil; _G.Nav=nav; _G.QuestTriggers=nil; _G.QuestData.steps=nil; entities.captive=nil; entities.book=nil; entities.later=nil
     entities.guard=nil; entities.stranger=nil; entities.lockbox=nil
 end
+-- Goal 4 (2026-11-30): a quest whose target stands on another level. The journal's marker names
+-- the level; a found shrine there is the way, else the nearest unexplored opening here, and
+-- the area is named only once the party has been there.
+do
+    _G.QuestData.obj.RES_Free={"RES","hfree","FarMk"}
+    _G.QuestData.mk={FarMk={{"SCL_Main_A","Item","far","hfar"}}}
+    _G.PlaceData={wp={SCL_Main_A={{"wpScl","hwp","wpuuid",1,2,3}}},lvl={SCL_Main_A="hscl"}}
+    _G.Nav.wpUnlocked={wpScl=true}; _G.Nav.wpName=function() return "Shrine" end
+    local rescue=questRows({questHelp="guide"})["questrow/hrescue"]
+    local travel=rescue and rescue.targets[1]
+    check(travel and travel.travel and travel.name=="fast travel: Shrine" and rescue.otherArea==true and not travel.area,
+        "a target on another level leads to a found shrine there; an area not visited is not named")
+    h.noteLevel("SCL_Main_A")
+    travel=questRows({questHelp="guide"})["questrow/hrescue"].targets[1]
+    check(travel and travel.area=="Localized hscl","a visited area is named")
+    _G.Nav.wpUnlocked={}
+    local frontier=h.frontier
+    h.frontier=function() return {{id="frontier/9",position={30,0,0},cells=1}} end
+    local toward=questRows({questHelp="guide"})["questrow/hrescue"].targets[1]
+    check(toward and toward.name=="passage toward the target" and toward.position[1]==30,
+        "with no shrine found there, the nearest unexplored opening is the way toward the target")
+    check(#questRows({questHelp="hints"})["questrow/hrescue"].targets==0, "the hints level does not lead off the level")
+    h.frontier=frontier
+    _G.QuestData.obj.RES_Free={"RES"}; _G.QuestData.mk=nil; _G.PlaceData=nil; _G.Nav.wpUnlocked=nil; _G.Nav.wpName=nil
+end
 _G.QuestData=nil
 h.questCache=nil
 -- Remembered objects: what was in sight stays listed, where it was last seen, once out of sight.

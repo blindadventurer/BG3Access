@@ -164,6 +164,13 @@ function M.new(host,keys,audio,combat)
     -- and where it is. A story item in a chest or on a body arrives as that chest or body to
     -- search (a11y-world-host), so what lies inside is never said.
     local function targetText(t)
+        -- A target on another level (goal 4): where it is, then the way: a found shrine to
+        -- travel to (no route here), or the way out toward it.
+        if t.otherLevel then
+            local where=t.area and F("QuestOtherAreaNamed", "target in %s", t.area) or T("QuestOtherArea", "target in another area")
+            if t.travel then return where..", "..t.name end
+            return where..", "..t.name..routeText(t)..", "..spatial(t.position)
+        end
         local text=t.name
         if t.storyTarget then text=text..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item") end
         if t.act then text=text..", "..T("QuestAct"..t.act, t.act) end
@@ -378,6 +385,8 @@ function M.new(host,keys,audio,combat)
             item=activeTarget(item)
             if not item then speak(T("NoQuestTarget", "no target on this level")); return end
         end
+        -- A shrine on another level is reached by the map's fast travel, not by walking.
+        if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
         -- There is nothing to use at an opening or a room exit; acting on it means going there.
         if item.marker then return walk(item) end
         -- Resolve the entity, visibility and position again immediately before acting.

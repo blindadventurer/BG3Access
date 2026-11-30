@@ -114,6 +114,12 @@ function M.new()
             for _,key in ipairs(snapshot.questSteps) do if type(key)=="string" then set[key]=true end end
             h.questSteps=set
         end
+        if type(snapshot.regions)=="table" then
+            h.regions=h.regions or {}
+            for id,level in pairs(snapshot.regions) do
+                if type(id)=="string" and type(level)=="string" then h.regions[id]=level end
+            end
+        end
         h.terrainAvailable=snapshot.terrainAvailable~=false
         h.sightRange=type(snapshot.sightRange)=="number" and snapshot.sightRange==snapshot.sightRange
             and math.max(0,math.min(100,snapshot.sightRange)) or nil
@@ -165,6 +171,7 @@ function M.new()
         if h.scene~=scene then
             h.scene=scene; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             h.playtest("level",{level=level})
+            if h.noteLevel then h.noteLevel(level) end
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
             h.storyItems=nil; h.storyRequestedAt=nil
         end
@@ -182,9 +189,11 @@ function M.new()
             local due=now-(h.storyRequestedAt or -math.huge)>=3
             local story=due and h.storyWanted==true
             local quests=due and h.questAsk and #h.questAsk>0 and h.questAsk or nil
-            if story or quests then h.storyRequestedAt=now end
+            -- And the levels of an open objective's objects the client does not hold.
+            local regions=due and h.regionAsk and #h.regionAsk>0 and h.regionAsk or nil
+            if story or quests or regions then h.storyRequestedAt=now end
             Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil,
-                quests=quests}))
+                quests=quests,regions=regions}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
         h.advanceRooms()
@@ -857,7 +866,7 @@ function M.new()
     end
     local function flush(s,force)
         if not s.file or not s.dirty or (not force and h.time()-s.savedAt<5) then return end
-        soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows})) end)
+        soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows,levels=s.levels})) end)
         s.dirty=false; s.savedAt=h.time()
     end
     -- Everything the party has had in sight, on any level, kept across sessions. The quest
@@ -885,8 +894,13 @@ function M.new()
         local file=key and ("A11y/seen-" .. key .. ".json") or nil
         local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
         h.seenStore={file=file,key=key,scene=h.scene,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
+            levels=type(saved)=="table" and type(saved.levels)=="table" and saved.levels or {},
             next=1,dirty=false,savedAt=h.time()}
-        if s and not s.key then for id in pairs(s.rows) do h.seenStore.rows[id]=true end; h.seenStore.dirty=true end
+        if s and not s.key then
+            for id in pairs(s.rows) do h.seenStore.rows[id]=true end
+            for level in pairs(s.levels or {}) do h.seenStore.levels[level]=true end
+            h.seenStore.dirty=true
+        end
         return h.seenStore
     end
     function h.noteSeen(entities)
@@ -896,6 +910,12 @@ function M.new()
         end
         flush(s)
     end
+    -- The levels this playthrough has been on: an area is named only once visited.
+    function h.noteLevel(level)
+        local s=seenEver()
+        if type(level)=="string" and not s.levels[level] then s.levels[level]=true; s.dirty=true; flush(s,true) end
+    end
+    function h.visitedLevel(level) return type(level)=="string" and seenEver().levels[level]==true end
     function h.seen(id)
         return type(id)=="string" and (h.visible[id]~=nil or seenEver().rows[id]==true)
     end
@@ -1045,8 +1065,26 @@ function M.new()
                 position=copy(m.position),name=m.name})
         end
         local claimed={}
+        h.regionAsk={}
         if more then
             local allowed=function(p) return help=="lead" or onMap(p) end
+            -- Where an open objective's target stands on another level (goal 4, 2026-11-30): the
+            -- journal's own markers name their level; a script object the client does not hold
+            -- is asked of the server (Osi.GetRegion).
+            local levelNow=roomLevel()
+            local function remote(r,level)
+                if type(level)=="string" and level~=levelNow then r.remote=r.remote or {}; r.remote[level]=true end
+            end
+            local qdata=_G.QuestData
+            for _,r in ipairs(rows) do
+                for _,handle in ipairs(r.objectives or {}) do
+                    local oid=qdata and qdata.oh and qdata.oh[handle]
+                    local o=oid and qdata.obj and qdata.obj[oid]
+                    for i=3,o and #o or 0 do
+                        for _,m in ipairs(qdata.mk and qdata.mk[o[i]] or {}) do remote(r,m[1]) end
+                    end
+                end
+            end
             local triggers=_G.QuestTriggers
             local story=h.storyItems and h.storyItems.scene==h.scene and h.storyItems.list or {}
             local storyById={}
@@ -1107,6 +1145,10 @@ function M.new()
                         if e and act=="defeat" and component(e,"Death") then open=false end
                         -- A speaker who died, or who already travels with us, is no lead.
                         if e and act=="talk" and (component(e,"Death") or component(e,"PartyMember")) then open=false end
+                        if open and not e then
+                            if #h.regionAsk<64 then h.regionAsk[#h.regionAsk+1]=id end
+                            remote(r,h.regions and h.regions[id])
+                        end
                         p=open and e and _G.Nav.positionOf(e)
                         name=e and h.seen(id) and _G.Nav.nameOf(e) or nil
                     end
@@ -1158,6 +1200,53 @@ function M.new()
             r.position=r.targets[1] and copy(r.targets[1].position) or copy(actor and actor.position or {0,0,0})
             -- A finished quest has no row, whatever the HUD's journal copy still says.
             if not r.finished then out[#out+1]=r; h.markers[r.id]=r end
+        end
+    end
+    -- A quest whose targets all stand on other levels (goal 4): lead out of this one. A found
+    -- fast-travel shrine of that level is the way (the map's own travel); else the nearest
+    -- unexplored opening here, said as the way toward the target. The level is named only once
+    -- the party has been there (no-spoilers rule).
+    function h.leadToOtherLevels(out,actor)
+        local places=_G.PlaceData
+        local unlocked=_G.Nav and _G.Nav.wpUnlocked
+        local here=actor and actor.position
+        for _,r in ipairs(out) do
+            if r.questRow and r.remote and #r.targets==0 then
+                local levels={}
+                for level in pairs(r.remote) do levels[#levels+1]=level end
+                table.sort(levels)
+                local level=levels[1]
+                local area=h.visitedLevel(level) and places and places.lvl and loca(places.lvl[level]) or nil
+                local t
+                for _,w in ipairs(places and places.wp and places.wp[level] or {}) do
+                    if unlocked and unlocked[tostring(w[1])] then
+                        local name=_G.Nav.wpName and _G.Nav.wpName(w) or loca(w[2]) or h.translate("Waypoint","waypoint")
+                        t={id="travel/"..level,travel=true,position=copy(here or {0,0,0}),area=area,
+                            name=h.format("QuestFastTravel","fast travel: %s",name)}
+                        break
+                    end
+                end
+                if not t and here then
+                    local best,gap
+                    for _,m in ipairs(out) do
+                        if m.kind=="unexplored" and m.position then
+                            local d=distance(here,m.position)
+                            if not gap or d<gap then best,gap=m,d end
+                        end
+                    end
+                    if best then
+                        t={id="toward/"..tostring(best.id),position=copy(best.position),near=3,area=area,
+                            name=h.translate("QuestTowardTarget","passage toward the target")}
+                    end
+                end
+                r.otherArea=area or true
+                if t then
+                    t.kind="quests"; t.visible=true; t.marker=true; t.questMarker=true; t.near=t.near or 3; t.quest=r.name
+                    t.otherLevel=true
+                    r.targets[#r.targets+1]=t; h.markers[t.id]=t
+                    r.position=copy(t.position)
+                end
+            end
         end
     end
     function h.scan(center,range,actor,options)
@@ -1219,6 +1308,7 @@ function M.new()
                 kind="unexplored",visible=true,cells=opening.cells,marker=true}
             out[#out+1]=marker; h.markers[marker.id]=marker
         end
+        h.leadToOtherLevels(out,actor)
         -- The exits of the room the cursor is in (WrathAccess/WH40KRTAccess): doors, ladders
         -- and transitions in or beside it, and the gaps to neighbouring rooms that have no
         -- door within 2.5 m. A door or ladder says where it leads.
