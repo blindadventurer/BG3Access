@@ -2,7 +2,7 @@
 
 For Claude only: this report names every quest and objective of the game. Do not read it to the player.
 
-Made 2026-11-30 19:33 by tools/guide-coverage.ps1. An objective is covered when the helper has at least one
+Made 2026-11-30 19:39 by tools/guide-coverage.ps1. An objective is covered when the helper has at least one
 target for it: the journal's own map marker, or an object the story scripts name for one of its steps
 (not "defeat" steps, which the helper never offers). Story items are found live and are not counted.
 Quests in the hidden "booster" sections are not in the journal and are left out.

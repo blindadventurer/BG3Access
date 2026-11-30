@@ -31,6 +31,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 - Goal 5 done: a quest row with no target says so plainly: in a fight "fight; when it is quiet,
   a target will appear"; otherwise "no target on the map" with the nearest unexplored place to
   walk to; a fully explored level sends to the journal. Not yet heard in play.
+- Goal 6 done (2026-11-30): every check passes (30 tests, localization, Lua, coverage, report
+  over the sample); the mod is installed (46 modules match, pak 19:38). The player's memo:
+  `docs/playtest-plan.md` and `Documents\BG3 - памятка живого теста.html` (no spoilers).
+  Next: the big live test; after it the player says "готово" and Claude runs
+  `tools/playtest-report.ps1` and reads `docs/playtest-report.md`.
 
 ## Decisions
 
