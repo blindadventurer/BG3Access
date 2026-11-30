@@ -483,7 +483,16 @@ function M.new(ui)
         if not command then return false end
         local ok = pcall(function() command:Execute(binding.slot) end)
         -- Back to the world: aiming happens there (period, comma, I, Enter, Backspace).
-        if ok then M.open = false end
+        if ok then
+            M.open = false
+            -- The combat layer keeps what was chosen: out of a fight the main-hand attack was
+            -- chosen and the game showed nothing readied (live 2026-11-30).
+            local content = read(binding.slot, "Content")
+            local combat = _G.WorldUI and _G.WorldUI.combat
+            if content and combat and combat.chose then
+                combat.chose(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name")))
+            end
+        end
         return ok
     end
     return G

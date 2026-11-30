@@ -165,6 +165,10 @@ check(slotsOf(assert(G.inspect(widget))):find("slot/CommonHotBar/Jump", 1, true)
 
 -- A slot readies its action and closes the screen.
 CombatGraph.open = true
+local chosen
+_G.WorldUI = { combat = { chose = function(spell, name) chosen = { spell = spell, name = name } end } }
 check(G.perform(bindings[jump.key], "activate") and ran[#ran][1] == "UseSlotCommand" and CombatGraph.open == false,
     "Enter on a slot readies it")
+check(chosen and chosen.spell ~= "" and chosen.name, "and the combat layer remembers the choice")
+_G.WorldUI = nil
 print("Graph combat: " .. checks .. " action bar layout and command checks passed")

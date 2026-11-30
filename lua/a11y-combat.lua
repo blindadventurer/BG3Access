@@ -111,8 +111,13 @@ function M.new(host)
         -- The readied action, cast by the game's own command (see attackNow); the click is
         -- kept for a build without it.
         if c.armed.spell and host.useSpellOn and host.useSpellOn(c.armed.spell, item.entity) then
-            say(F("CombatUsingOn", "%s on %s", c.armed.name, item.name)); return
+            say(F("CombatUsingOn", "%s on %s", c.armed.name, item.name))
+            -- A choice the game never showed as readied is used once.
+            if c.armed.chosen then c.chosen = nil end
+            return
         end
+        -- Without the game's own readied state there is nothing to click.
+        if c.armed.chosen then say(T("CombatActionRefused", "The game refused the action")); return end
         local ok, reason = host.useOn(item.entity)
         say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
     end
@@ -355,7 +360,7 @@ function M.new(host)
                 return true
             end
             if id == "move" then
-                clearAim(); host.cancel(); c.armed = nil
+                clearAim(); host.cancel(); c.armed = nil; c.chosen = nil
                 say(T("CombatActionCancelled", "Action cancelled")); return true
             end
             return false
@@ -397,6 +402,7 @@ function M.new(host)
         if speaking and #fresh > 0 and #fresh <= LOG_BURST then for _, line in ipairs(fresh) do say(line, false) end end
     end
 
+    local CHOSEN_FOR = 60
     local tickBody
     function c.tick()
         if host.frame then host.frame(true) end
@@ -421,6 +427,17 @@ function M.new(host)
                 readLog(s.inCombat)
             end
             local armed = host.armed()
+            -- What was chosen in the action bar counts as readied for a minute, until used once
+            -- or cancelled, when the game shows nothing readied (live 2026-11-30: the main-hand
+            -- attack chosen out of a fight was never seen as readied, and I did an ordinary
+            -- interaction). It is used by the game's own command (useSpellOn), not a click.
+            -- Once the game shows that choice readied, the game owns it.
+            if armed and c.chosen and armed.spell == c.chosen.spell then c.chosen = nil end
+            if not armed and c.chosen then
+                if now - c.chosen.at <= CHOSEN_FOR then
+                    armed = { key = c.chosen.spell .. "/chosen", name = c.chosen.name, spell = c.chosen.spell, chosen = true }
+                else c.chosen = nil end
+            end
             local before = c.armed
             if armed and not before and c.hoverUntil and now < c.hoverUntil then armed = nil end
             if armed and (not before or before.key ~= armed.key) then
@@ -444,7 +461,11 @@ function M.new(host)
         end
     end
 
-    function c.stop() clearAim(); c.armed = nil; c.plan = nil end
+    function c.chose(spell, name)
+        if type(spell) ~= "string" or spell == "" then return end
+        c.chosen = { spell = spell, name = name or spell, at = host.time() }
+    end
+    function c.stop() clearAim(); c.armed = nil; c.chosen = nil; c.plan = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
             turn = c.turnKey, logSeen = c.logSeen }

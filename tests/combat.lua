@@ -206,6 +206,30 @@ g.tick(2); g.combat.review(imp3)
 g.combat.action("interactReview", { item = imp3 })
 check(g.cast[#g.cast].spell == "Projectile_Shortbow" and g.last() == "Shortbow on Imp 3",
     "a readied action is cast by the game's command: " .. g.last())
+-- An action chosen in the action bar that the game never shows readied (the main-hand attack
+-- out of a fight, live 2026-11-30) is still readied for the mod, used once by the game's command.
+do
+    local k = fixture(true)
+    k.tick(1)
+    k.combat.chose("Target_MainHandAttack", "Main Hand Attack"); k.tick(0.25)
+    check(k.last() == "Aiming Main Hand Attack", "a chosen action is announced as readied: " .. k.last())
+    local boar = { id = "boar", entity = "BOAR", name = "Boar", kind = "neutrals", position = { 0, 0, 2 } }
+    k.combat.review(boar)
+    k.combat.action("interactReview", { item = boar })
+    check(#k.cast == 1 and k.cast[1].spell == "Target_MainHandAttack" and k.cast[1].entity == "BOAR",
+        "I uses the chosen action on the aimed creature by the game's command")
+    k.tick(0.25)
+    k.combat.action("interactReview", { item = boar })
+    check(#k.cast == 1, "a chosen action is used once")
+    k.combat.chose("Zone_Cleave", "Cleave"); k.tick(0.25)
+    k.combat.action("move", {})
+    check(k.last() == "Action cancelled", "Backspace cancels a chosen action")
+    k.tick(0.25)
+    k.combat.review(boar); k.combat.action("interactReview", { item = boar })
+    check(#k.cast == 1, "and it is not used afterwards")
+    k.combat.chose("Zone_Cleave", "Cleave"); k.clock = k.clock + 61; k.tick(0.25)
+    check(not k.combat.status().armed, "a choice older than a minute is forgotten")
+end
 -- A breakable object is aimed at and struck like a creature (a cage's weak bottom, 2026-11-30).
 local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
 g.tick(2); g.combat.review(bottom)

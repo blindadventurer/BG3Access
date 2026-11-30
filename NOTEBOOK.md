@@ -113,6 +113,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Target_MainHandAttack from the action bar out of a fight may not ready it. Not explained yet.
   The player's rule: no protective limits on attacks (out of a fight any living creature may be
   attacked through a readied action, as in the game). Distance limit dropped too.
+- 2026-11-30, why the main-hand attack was not readied: in the bar it is slot index 9 (not -1).
+  Readying it (and Cleave) by UseSlotCommand from the console while the game window was
+  unfocused set no ActiveSlot at all, so the game's readied state cannot be probed remotely.
+  Now the action bar tells the combat layer what was chosen (combat.chose); when the game shows
+  nothing readied, that choice counts as readied for 60 s, is announced "Aiming ...", is aimed
+  with the scanner, and I uses it once through Osi.UseSpell (server). Backspace cancels it.
+  Not yet heard. If the player hears "Aiming Main hand attack" and then the attack works, the
+  game itself was not readying it; the open question is only why.
 
 - 2026-11-30 evening, first live test: the quest row "Find a cure" offered "someone, talk"
   (Lae'zel, 160 m off, 25 m up; unnamed because the seen list started that day). I gave "no path":
