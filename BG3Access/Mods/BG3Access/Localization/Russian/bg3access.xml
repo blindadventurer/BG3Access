@@ -932,6 +932,10 @@
   <content contentuid="BG3AccessQuestOtherArea" version="1">цель в другой области</content>
   <content contentuid="BG3AccessQuestOtherAreaNamed" version="1">цель в области: [1]</content>
   <content contentuid="BG3AccessQuestFastTravelHow" version="1">Откройте карту клавишами Ctrl+M и переместитесь в эту точку</content>
+  <content contentuid="BG3AccessQuestFightFirst" version="1">Сражайтесь; когда станет тихо, появится цель</content>
+  <content contentuid="BG3AccessQuestNoMapTarget" version="1">Цели на карте нет</content>
+  <content contentuid="BG3AccessQuestExploreHere" version="1">неисследованное место</content>
+  <content contentuid="BG3AccessQuestAllExplored" version="1">Цели на карте нет, а этот уровень уже исследован: загляните в журнал</content>
   <content contentuid="BG3AccessMap" version="1">Карта</content>
   <content contentuid="BG3AccessMapZone" version="1">Область</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">Точки перемещения не найдены</content>

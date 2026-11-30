@@ -452,9 +452,28 @@ do
     local toward=questRows({questHelp="guide"})["questrow/hrescue"].targets[1]
     check(toward and toward.name=="passage toward the target" and toward.position[1]==30,
         "with no shrine found there, the nearest unexplored opening is the way toward the target")
-    check(#questRows({questHelp="hints"})["questrow/hrescue"].targets==0, "the hints level does not lead off the level")
+    local hinted=questRows({questHelp="hints"})["questrow/hrescue"].targets[1]
+    check(not (hinted and hinted.otherLevel), "the hints level does not lead off the level")
     h.frontier=frontier
     _G.QuestData.obj.RES_Free={"RES"}; _G.QuestData.mk=nil; _G.PlaceData=nil; _G.Nav.wpUnlocked=nil; _G.Nav.wpName=nil
+end
+-- Goal 5 (2026-11-30): a quest with no target at all says so, with something to do now.
+do
+    local frontier=h.frontier
+    h.frontier=function() return {{id="frontier/7",position={0,0,20},cells=1}} end
+    local rescue=questRows({questHelp="hints"})["questrow/hrescue"]
+    check(rescue and rescue.noTarget=="map" and rescue.targets[1] and rescue.targets[1].explore
+        and rescue.targets[1].name=="unexplored place" and rescue.targets[1].position[3]==20,
+        "no target: the nearest unexplored place is offered to go to now")
+    actor.combat=true
+    rescue=questRows({questHelp="hints"})["questrow/hrescue"]
+    check(rescue.noTarget=="combat" and #rescue.targets==0, "in a fight the row says to fight, and offers nothing to walk to")
+    actor.combat=false
+    h.frontier=function() return {} end
+    rescue=questRows({questHelp="hints"})["questrow/hrescue"]
+    check(rescue.noTarget=="explored" and #rescue.targets==0, "with nothing left unexplored the row says so")
+    check(not questRows({questHelp="off"})["questrow/hrescue"].noTarget, "with the helper off nothing is added")
+    h.frontier=frontier
 end
 _G.QuestData=nil
 h.questCache=nil

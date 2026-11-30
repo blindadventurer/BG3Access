@@ -28,6 +28,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (fast travel) or to the nearest unexplored opening ("passage toward the target"); the area is
   named once visited. Script objects' levels come live from `Osi.GetRegion` on the server.
   Not yet heard in play.
+- Goal 5 done: a quest row with no target says so plainly: in a fight "fight; when it is quiet,
+  a target will appear"; otherwise "no target on the map" with the nearest unexplored place to
+  walk to; a fully explored level sends to the journal. Not yet heard in play.
 
 ## Decisions
 

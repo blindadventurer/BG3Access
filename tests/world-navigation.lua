@@ -323,6 +323,31 @@ do
     far.key("I")
     check((far.spoken[#far.spoken] or ""):find("Ctrl+M",1,true) and #far.acted==0,"I on a shrine says how to travel instead of walking")
 end
+-- Goal 5 (2026-11-30): what a quest row says when there is no target.
+do
+    local none=fixture()
+    local explore={id="explore/f2",name="unexplored place",kind="quests",questMarker=true,marker=true,near=3,
+        explore=true,position={0,0,6},visible=true}
+    local row={id="questrow/none",questRow=true,questId="NONE",name="Lost Quest",objective="Find it",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,6},targets={explore},noTarget="map"}
+    none.items[#none.items+1]=row
+    local resolve=none.host.resolve
+    none.host.resolve=function(id) if id==explore.id then return explore end return resolve(id) end
+    none.tick(1); none.key("PAGEDOWN",2)
+    local said=none.spoken[#none.spoken] or ""
+    check(said:find("Lost Quest, Find it. No target on the map, unexplored place",1,true) and said:find("metres",1,true),
+        "no target: the row says so and offers the nearest unexplored place with its distance: "..said)
+    row.targets={}; row.noTarget="combat"; row.position={0,0,0}
+    none.tick(1); none.key("PAGEUP",2); none.key("PAGEDOWN",2)
+    check((none.spoken[#none.spoken] or ""):find("Lost Quest, Find it. Fight; when it is quiet, a target will appear",1,true),
+        "in a fight the row says to fight first: "..tostring(none.spoken[#none.spoken]))
+    none.key("I")
+    check((none.spoken[#none.spoken] or ""):find("Fight; when it is quiet",1,true),"I on it says the same instead of walking")
+    row.noTarget="explored"
+    none.tick(1); none.key("PAGEUP",2); none.key("PAGEDOWN",2)
+    check((none.spoken[#none.spoken] or ""):find("this level is explored: look in the journal",1,true),
+        "a fully explored level says to look in the journal")
+end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
     local trip=fixture()

@@ -176,15 +176,23 @@ function M.new(host,keys,audio,combat)
         if t.act then text=text..", "..T("QuestAct"..t.act, t.act) end
         return text..routeText(t)..", "..spatial(t.position)
     end
+    -- What a quest with no target here says (goal 5): the fight first, then the map.
+    local function noTargetText(item)
+        if item and item.noTarget=="combat" then return T("QuestFightFirst", "Fight; when it is quiet, a target will appear") end
+        if item and item.noTarget=="explored" then
+            return T("QuestAllExplored", "No target on the map, and this level is explored: look in the journal")
+        end
+        return T("NoQuestTarget", "no target on this level")
+    end
     local function describeQuest(item,index,count,prefix)
         local text=item.name
         if item.followed then text=T("QuestFollowedMark", "followed")..", "..text end
         if item.objective then text=text..", "..item.objective end
         local t,i=activeTarget(item)
         if t then
-            text=text..". "..targetText(t)
+            text=text..". "..(t.explore and (T("QuestNoMapTarget", "No target on the map")..", ") or "")..targetText(t)
             if #item.targets>1 then text=text..", "..F("TargetOf", "target %s of %s", i, #item.targets) end
-        else text=text..", "..T("NoQuestTarget", "no target on this level") end
+        else text=text..". "..noTargetText(item) end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(lead(prefix,text))
         if t then n.audio.review(t,n) end
@@ -382,8 +390,9 @@ function M.new(host,keys,audio,combat)
         if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
         -- A quest row is acted on through the target it stands for: going there.
         if item.questRow then
+            local row=item
             item=activeTarget(item)
-            if not item then speak(T("NoQuestTarget", "no target on this level")); return end
+            if not item then speak(noTargetText(row)); return end
         end
         -- A shrine on another level is reached by the map's fast travel, not by walking.
         if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end

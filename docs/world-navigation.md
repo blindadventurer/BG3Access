@@ -356,6 +356,21 @@ Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); pushed l
 The sections below describe the helper as first built; the rules above override them where
 they differ (the "inside: story item" and "on the body" lines no longer exist).
 
+## When a quest has no target (2026-11-30, goal 5)
+
+The no-spoilers rule's own words: when the game shows no target, say so plainly with the
+immediate action. A quest row with no target on this level and none on another (all help
+levels but "off"):
+- in a fight: "Fight; when it is quiet, a target will appear" (`noTarget="combat"`), with
+  nothing to walk to; I on the row says the same;
+- otherwise: "No target on the map", then the nearest unexplored opening of the fog as the
+  row's target ("unexplored place", route, direction, distance), walked to with I or Backspace
+  (`noTarget="map"`, target `explore`);
+- with nothing left unexplored: "No target on the map, and this level is explored: look in the
+  journal" (`noTarget="explored"`).
+
+Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); not yet heard in play.
+
 ## The way to a target on another level (2026-11-30, goal 4)
 
 Which level a target stands on:

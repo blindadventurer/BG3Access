@@ -1206,12 +1206,38 @@ function M.new()
     -- fast-travel shrine of that level is the way (the map's own travel); else the nearest
     -- unexplored opening here, said as the way toward the target. The level is named only once
     -- the party has been there (no-spoilers rule).
-    function h.leadToOtherLevels(out,actor)
+    --
+    -- And a quest with no target at all (goal 5, the no-spoilers rule's own words): in a fight
+    -- "fight; when it is quiet, a target will appear"; otherwise "no target on the map" and the
+    -- nearest unexplored opening to go to now; with nothing left unexplored, say so.
+    function h.leadToOtherLevels(out,actor,options)
         local places=_G.PlaceData
         local unlocked=_G.Nav and _G.Nav.wpUnlocked
         local here=actor and actor.position
+        local help=options and options.questHelp or "hints"
+        local function nearestUnexplored()
+            local best,gap
+            if not here then return nil end
+            for _,m in ipairs(out) do
+                if m.kind=="unexplored" and m.position then
+                    local d=distance(here,m.position)
+                    if not gap or d<gap then best,gap=m,d end
+                end
+            end
+            return best
+        end
+        local function add(r,t)
+            t.kind="quests"; t.visible=true; t.marker=true; t.questMarker=true; t.near=t.near or 3; t.quest=r.name
+            r.targets[#r.targets+1]=t; h.markers[t.id]=t
+            r.position=copy(t.position)
+        end
         for _,r in ipairs(out) do
-            if r.questRow and r.remote and #r.targets==0 then
+            if r.questRow and not r.storyRow and #r.targets==0 and help~="off" and actor and actor.combat then
+                r.noTarget="combat"
+            end
+        end
+        for _,r in ipairs(out) do
+            if r.questRow and r.remote and #r.targets==0 and not r.noTarget then
                 local levels={}
                 for level in pairs(r.remote) do levels[#levels+1]=level end
                 table.sort(levels)
@@ -1240,12 +1266,17 @@ function M.new()
                     end
                 end
                 r.otherArea=area or true
-                if t then
-                    t.kind="quests"; t.visible=true; t.marker=true; t.questMarker=true; t.near=t.near or 3; t.quest=r.name
-                    t.otherLevel=true
-                    r.targets[#r.targets+1]=t; h.markers[t.id]=t
-                    r.position=copy(t.position)
-                end
+                if t then t.otherLevel=true; add(r,t) end
+            end
+        end
+        for _,r in ipairs(out) do
+            if r.questRow and not r.storyRow and #r.targets==0 and not r.noTarget and help~="off" then
+                local m=nearestUnexplored()
+                if m then
+                    add(r,{id="explore/"..tostring(m.id),position=copy(m.position),near=3,explore=true,
+                        name=h.translate("QuestExploreHere","unexplored place")})
+                    r.noTarget="map"
+                else r.noTarget="explored" end
             end
         end
     end
@@ -1308,7 +1339,7 @@ function M.new()
                 kind="unexplored",visible=true,cells=opening.cells,marker=true}
             out[#out+1]=marker; h.markers[marker.id]=marker
         end
-        h.leadToOtherLevels(out,actor)
+        h.leadToOtherLevels(out,actor,options)
         -- The exits of the room the cursor is in (WrathAccess/WH40KRTAccess): doors, ladders
         -- and transitions in or beside it, and the gaps to neighbouring rooms that have no
         -- door within 2.5 m. A door or ladder says where it leads.
