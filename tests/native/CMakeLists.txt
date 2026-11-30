@@ -59,6 +59,9 @@ set_tests_properties(graph-inventory PROPERTIES TIMEOUT 15)
 add_test(NAME graph-panels COMMAND lua-check "${ROOT}/tests/graph-panels.lua" "${ROOT}")
 set_tests_properties(graph-panels PROPERTIES TIMEOUT 15)
 
+add_test(NAME guide-coverage COMMAND lua-check "${ROOT}/tests/guide-coverage.lua" "${ROOT}")
+set_tests_properties(guide-coverage PROPERTIES TIMEOUT 15)
+
 add_test(NAME playtest COMMAND lua-check "${ROOT}/tests/playtest.lua" "${ROOT}")
 set_tests_properties(playtest PROPERTIES TIMEOUT 15)
 

@@ -12,6 +12,13 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   in game; 8 is for Acts 2-3 later).
 - Goal 1 done: the live test journal (`docs/playtest-journal.md`) and
   `tools/playtest-report.ps1`. Not yet seen in the running game.
+- Goal 2 done: `tools/guide-coverage.ps1` (logic in `tools/guide-coverage.lua`, run by the
+  tests' `lua-check.exe`) writes `docs/guide-coverage.md`. Baseline 2026-11-30, before goal 3:
+  Act 1 587 objectives, 417 covered (71%), 170 with no source; Act 2 152 of 223 (68%);
+  Act 3 215 of 322 (67%); 18 quests of unknown act (main and companion quests that span acts,
+  no marker), 27 of 30 objectives blind. IGN Act 1 list (`tools/data/ign-act1.txt`): 42 of 43
+  titles found (two by journal alias, a few by close wording); "The Scholar" is IGN's own page
+  title. Goal 3 target: Act 1 objectives with no source at most 113.
 
 ## Decisions
 
@@ -20,6 +27,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 - Enter on game controls clicks the game's own button (Ext.Graph.Activate); a command run
   from Lua with a string parameter was refused or ignored.
 - `docs/playtest-report.md` and `docs/guide-coverage.md` are for Claude only (they name quests).
+- Acts by level (QuestData.mk level names): TUT_Avernus_C prologue (with Act 1), WLD_Main_A and
+  CRE_Main_A Act 1, SCL_Main_A and INT_Main_A Act 2, BGO, CTY, IRN, END, EPI Act 3. A quest
+  with no marker takes its journal section's act, then its id prefix's.
+- IGN blocks automated web search and fetch; its pages open in the built-in browser.
 
 ## Pitfalls
 

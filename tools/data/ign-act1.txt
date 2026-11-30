@@ -1,0 +1,47 @@
+# Act 1 quests as IGN's Baldur's Gate 3 walkthrough lists them (titles only, read 2026-11-30 from
+# https://www.ign.com/wikis/baldurs-gate-3/Walkthrough). Used by tools/guide-coverage.ps1 to
+# check the mod's quest data against an outside list. Format: area|quest title[|journal title]
+# The third field, added by Claude, is the game's own journal title where IGN words it its own way.
+Prologue|Escape the Nautiloid
+Main quest|Finding a Cure
+Main quest|Get Help from Healer Nettie
+Main quest|Find the Githyanki Creche
+Main quest|Rescuing the Druid Halsin
+Main quest|Reach Moonrise Towers
+Main quest|The Scholar
+Main quest|Get Help From Auntie Ethel
+Main quest|Tell Omeluum About the Parasite|Help Omeluum Investigate the Parasite
+Main quest|Travel to Moonrise Towers (Underdark Route)
+Main quest|Travel to Moonrise Towers (Mountain Pass Route)|Travel through the Mountain Pass
+Nautiloid Crash Region|Free Lae'zel
+Nautiloid Crash Region|Explore the Ruins
+Nautiloid Crash Region|Find the Nightsong
+Nautiloid Crash Region|Save Mayrina
+Nautiloid Crash Region|Rescue the Gnome
+Nautiloid Crash Region|Search the Cellar
+Nautiloid Crash Region|Unlock the Ancient Tome
+Nautiloid Crash Region|Finish the Masterwork Weapon
+Nautiloid Crash Region|Hunt the Devil
+Nautiloid Crash Region|Find the Missing Shipment
+Nautiloid Crash Region|Rescue the Trapped Man
+Nautiloid Crash Region|Rescue the Grand Duke
+Druids' Grove|Save the Refugees
+Druids' Grove|Investigate Kagha
+Druids' Grove|Defeat the Goblins
+Druids' Grove|Raid the Emerald Grove
+Druids' Grove|Save Arabella
+Druids' Grove|Save the Goblin Sazza
+Druids' Grove|Investigate the Beach
+Druids' Grove|Steal the Sacred Idol
+Druids' Grove|Rescue Volo
+Underdark|Find the Mushroom Picker
+Underdark|The Adamantine Forge
+Underdark|Defeat the Duergar Intruders
+Underdark|Cure the Poisoned Gnome
+Underdark|Find the Missing Boots
+Underdark|Free True Soul Nere
+Underdark|Deliver Nere's Head
+Underdark|Save the Grymforge Gnomes
+Underdark|Avenge Glut's Circle
+Githyanki Creche|Steal a Githyanki Egg
+Githyanki Creche|Find the Blood of Lathander
