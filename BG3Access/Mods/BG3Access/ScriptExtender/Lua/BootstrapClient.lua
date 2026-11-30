@@ -27,6 +27,8 @@ local DEV = "A11y/"
 -- Translations are loaded by BG3 from the module's Localization resources.
 local ORDER = {
     { name = "a11y-lang",      global = "Lang",      optional = true },
+    -- The live test's journal (playtest-<date>.jsonl); every module may record into it.
+    { name = "a11y-playtest",  global = "Playtest",  optional = true },
     { name = "a11y-questdata", global = "QuestData", optional = true },
     { name = "a11y-questtriggers", global = "QuestTriggers", optional = true },
     { name = "a11y-placedata", global = "PlaceData", optional = true },

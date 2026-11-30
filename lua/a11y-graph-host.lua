@@ -1000,6 +1000,9 @@ function H.blackbox(kind, detail)
         end
     elseif detail ~= nil then entry.detail = tostring(detail) end
     blackbox[#blackbox + 1] = entry
+    if (kind == "attach" or kind == "detach") and _G.Playtest then
+        _G.Playtest.record("screen", { state = kind, screen = entry.screen, reason = entry.reason, entries = entry.entries })
+    end
     if #blackbox > 120 then table.remove(blackbox, 1) end
     pcall(function() Ext.IO.SaveFile("A11y/blackbox.json", Ext.Json.Stringify(blackbox)) end)
 end
@@ -1020,6 +1023,14 @@ function H.recordIssue(reason)
     Ext.IO.SaveFile("A11y/graph-issues.json", Ext.Json.Stringify(issues))
     Ext.Utils.PrintError("[graph] screen not readable: " .. tostring(reason))
 end
-function H.log(message) Ext.Utils.PrintError("[graph] " .. tostring(message)) end
+function H.log(message)
+    Ext.Utils.PrintError("[graph] " .. tostring(message))
+    -- A refused press is the journal's "activate" event already, not an error.
+    if _G.Playtest and not tostring(message):find("^Action unavailable") then _G.Playtest.error("graph", message) end
+end
+-- The live test's journal (a11y-playtest); a no-op when the module is not loaded.
+function H.playtest(kind, detail)
+    if _G.Playtest then _G.Playtest.record(kind, detail) end
+end
 function H.trace(message) Ext.Utils.Print("[graph] " .. tostring(message)) end
 return H

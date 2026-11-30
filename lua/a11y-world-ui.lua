@@ -25,12 +25,16 @@ function M.start()
             local ok,err=pcall(M.combat.tick)
             if not ok and M.combatError~=tostring(err) then
                 M.combatError=tostring(err); Ext.Utils.PrintError("[a11y] combat: "..M.combatError)
+                if _G.Playtest then _G.Playtest.error("combat",M.combatError) end
             end
         end
         local ok,err=pcall(M.nav.tick)
         if not ok then
             M.nav.stop()
-            if M.error~=tostring(err) then Ext.Utils.PrintError("[a11y] world navigation: "..tostring(err)); M.error=tostring(err) end
+            if M.error~=tostring(err) then
+                Ext.Utils.PrintError("[a11y] world navigation: "..tostring(err)); M.error=tostring(err)
+                if _G.Playtest then _G.Playtest.error("world",M.error) end
+            end
         end
     end)
     return true

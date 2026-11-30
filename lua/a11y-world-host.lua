@@ -49,6 +49,8 @@ function M.new()
         end)
     end
     function h.speak(text,interrupt) _G.Nav.say(text,interrupt) end
+    -- The live test's journal (a11y-playtest); nothing when the module is not loaded.
+    function h.playtest(kind,detail) if _G.Playtest then _G.Playtest.record(kind,detail) end end
     function h.loadConfig() return soft(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/world-navigation.json")) end) end
     function h.saveConfig(config) Ext.IO.SaveFile("A11y/world-navigation.json",Ext.Json.Stringify(config)) end
     function h.publish(context,chords) return api.SetInputContext(context,chords) end
@@ -162,6 +164,7 @@ function M.new()
         local scene=level.."/"..id
         if h.scene~=scene then
             h.scene=scene; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            h.playtest("level",{level=level})
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
             h.storyItems=nil; h.storyRequestedAt=nil
         end
@@ -1139,6 +1142,15 @@ function M.new()
                 end
             end
             if loose then loose.quest=nil; for _,t in ipairs(loose.targets) do t.quest=nil end; rows[#rows+1]=loose end
+        end
+        -- The journal: each quest's objective once, then every change of it.
+        h.objectivesHeard=h.objectivesHeard or {}
+        for _,r in ipairs(rows) do
+            local id=r.questId or r.title
+            if id and r.objective and not r.finished and h.objectivesHeard[id]~=r.objective then
+                h.objectivesHeard[id]=r.objective
+                h.playtest("objective",{quest=r.name,questId=r.questId,objective=r.objective,targets=#r.targets})
+            end
         end
         for _,r in ipairs(rows) do
             r.followed=r.questId and follow[r.questId]==true or nil

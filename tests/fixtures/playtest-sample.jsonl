@@ -1,0 +1,15 @@
+{"kind":"screen","at":"20:00:00","state":"attach","screen":"CombatHud","entries":43}
+{"kind":"activate","at":"20:00:05","screen":"CombatHud","key":"sections/ClassHotBar","label":"Варвар","action":"activate","ok":false}
+{"kind":"activate","at":"20:00:06","screen":"CombatHud","key":"sections/ClassHotBar","label":"Варвар","action":"activate","ok":false}
+{"kind":"activate","at":"20:00:07","screen":"CombatHud","key":"turn/EndTurnButton","label":"Конец хода","action":"activate","ok":true}
+{"kind":"tooltip","at":"20:00:09","screen":"CombatHud","key":"slot/ClassHotBar/Shout_Rage","label":"Ярость","found":false}
+{"kind":"tooltip","at":"20:00:10","screen":"CombatHud","key":"slot/CommonHotBar/Jump","label":"Прыжок","found":true}
+{"kind":"walk","at":"20:01:00","target":"Дверь","objectKind":"doors","route":"noRoute"}
+{"kind":"walk","at":"20:01:10","target":"Сундук","route":"reached","metres":12}
+{"kind":"arrive","at":"20:01:20","target":"Сундук","result":"stopped","left":5}
+{"kind":"walk","at":"20:02:00","target":"Лестница","route":"reached","metres":8}
+{"kind":"arrive","at":"20:02:09","target":"Лестница","result":"arrived","left":1}
+{"kind":"error","at":"20:03:00","where":"graph","message":"attempt to index a nil value (field 'model')"}
+{"kind":"level","at":"20:04:00","level":"WLD_Main_A"}
+{"kind":"objective","at":"20:04:01","quest":"Quest A","objective":"Find the thing","targets":2}
+this line is broken

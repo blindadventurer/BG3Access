@@ -148,8 +148,17 @@ check(n.status().focus == "button/OptionsButton", "graph moves independently of 
 local count = #spoken
 step()
 check(#spoken == count, "unchanged snapshot does not repeat speech")
+-- The live test's journal sees every press and whether the game took it.
+local journal = {}
+Playtest = { record = function(kind, detail) journal[#journal + 1] = { kind = kind, detail = detail } end,
+    error = function() end }
 step("RETURN")
 check(mode == "settings" and calls == 1 and not published, "activation releases old input context")
+local pressed
+for _, e in ipairs(journal) do if e.kind == "activate" then pressed = e.detail end end
+check(pressed and pressed.ok == true and pressed.key == "button/OptionsButton" and pressed.label,
+    "the journal records the press, its row and that the game took it")
+Playtest = nil
 step()
 check(n.status().screen == "GameOptions/GameOptions", "settings attaches")
 check(n.status().focus == "option/Tutorials", "setting uses stable semantic ID")

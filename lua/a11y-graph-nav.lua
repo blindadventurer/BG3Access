@@ -111,6 +111,11 @@ function M.new(host, K, T)
             return
         end
         n.waitingTooltip = nil
+        if host.playtest then
+            local asked = entryFor(key)
+            host.playtest("tooltip", { screen = n.snapshot.key, key = key, label = asked and asked.label,
+                found = page ~= nil })
+        end
         if page then
             n.tooltipContext, n.tooltipKey = n.snapshot.context, key
             if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key) end
@@ -373,6 +378,13 @@ function M.new(host, K, T)
             local dispatched = host.perform(n.snapshot.context, before, action, direction, shift)
             trace("action=" .. action .. " screen=" .. n.snapshot.key .. " key=" .. before
                 .. " dispatched=" .. tostring(dispatched))
+            -- The live test's journal: every press and whether the game took it (focus moves are
+            -- not presses and are left out).
+            if host.playtest and action ~= "focus" then
+                local pressed = entryFor(before)
+                host.playtest("activate", { screen = n.snapshot.key, key = before, action = action,
+                    label = pressed and pressed.label, ok = dispatched and true or false })
+            end
             n.lastScan = -math.huge
             if not dispatched then
                 host.log("Action unavailable: " .. before)

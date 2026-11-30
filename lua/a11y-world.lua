@@ -313,27 +313,63 @@ function M.new(host,keys,audio,combat)
             end
         end
     end
+    -- The live test's journal (a11y-playtest): each walk, and how it ended.
+    local function journal(kind,detail) if host.playtest then host.playtest(kind,detail) end end
     local function walk(target)
         local item=target or cursorItem()
+        local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil}
         local fresh=item and item.entity and host.resolve(item.id,n.actor)
         if fresh and (fresh.visible~=true or not fresh.entity) then fresh=nil end
         -- An unexplored opening or a room exit is walked to on the game's own path; the
         -- host checks it is still walkable navigation ground.
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
         local ground=not fresh and (opening and copy(opening.position) or surface(n.cursor,0.4))
-        if not fresh and not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
+        if not fresh and not ground then
+            what.route="blocked"; journal("walk",what)
+            speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return
+        end
         local near=opening and opening.near
         local route=host.path(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
-        if not route or not route.reached then speak(T("NoPathToCursor", "No path to cursor")); return end
+        if not route or not route.reached then
+            what.route="noRoute"; journal("walk",what)
+            speak(T("NoPathToCursor", "No path to cursor")); return
+        end
         if fresh or near then ground=route.destination end
-        if not ground then speak(T("NoPathToCursor", "No path to cursor")); return end
+        if not ground then what.route="noRoute"; journal("walk",what); speak(T("NoPathToCursor", "No path to cursor")); return end
         -- In a fight the server walks the move (host.combatMove): the controller order and the
         -- click were refused there. The ground is the end of the game's own route.
         local ok,reason
         if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground)
         else ok,reason=host.act(n.actor,ground,nil,true) end
+        what.route=ok and "reached" or "refused"; what.metres=route.cost and math.floor(route.cost+0.5) or nil
+        journal("walk",what)
+        -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
+        if ok then
+            if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+            n.walkWatch={target=what.target,quest=what.quest,position=copy(ground),started=host.time(),
+                still=host.time(),last=copy(n.actor.position)}
+        end
         speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable")))
         release()
+    end
+    -- How a watched walk ended: within 2 m of where it was going (arrived), standing still for
+    -- 4 s anywhere else (stopped), or 90 s without either (timeout).
+    local function watchWalk(now)
+        local w=n.walkWatch
+        if not w or not n.actor then return end
+        local here=n.actor.position
+        local left=distance(here,w.position)
+        local result
+        if left<=2 then result="arrived"
+        else
+            if distance(here,w.last)>0.2 then w.still=now; w.last=copy(here)
+            elseif now-w.still>=4 then result="stopped" end
+            if not result and now-w.started>=90 then result="timeout" end
+        end
+        if result then
+            n.walkWatch=nil
+            journal("arrive",{target=w.target,quest=w.quest,result=result,left=math.floor(left+0.5)})
+        end
     end
     local function interact(item)
         if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
@@ -674,6 +710,7 @@ function M.new(host,keys,audio,combat)
             release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil
         else n.actor=actor end
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
+        watchWalk(now)
         publish()
         local context=n.context
         local pressedHeld={}

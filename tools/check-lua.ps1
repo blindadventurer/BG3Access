@@ -109,10 +109,16 @@ print("%d checked, %d failed" % (len(sys.argv) - 1, len(bad)))
 sys.exit(1 if bad else 0)
 '@
 
-$script = Join-Path ([IO.Path]::GetTempPath()) "bg3access-check-lua.py"
+# Not in %TEMP%: Python puts the script's folder first on sys.path, and a stray types.py there
+# (one sat in %TEMP% on 2026-11-30) replaced the standard module and crashed every check with an
+# access violation. The script lives in the project's build folder, and -P keeps its folder off
+# sys.path anyway (Python 3.11+).
+$buildDir = Join-Path $root "build"
+if (-not (Test-Path $buildDir)) { New-Item -ItemType Directory -Force -Path $buildDir | Out-Null }
+$script = Join-Path $buildDir "bg3access-check-lua.py"
 [IO.File]::WriteAllText($script, $py, (New-Object Text.UTF8Encoding($false)))
 
-& py -3 $script $files
+& py -3 -P $script $files
 $code = $LASTEXITCODE
 
 Remove-Item $script -Force -ErrorAction SilentlyContinue

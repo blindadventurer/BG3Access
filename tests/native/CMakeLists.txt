@@ -59,6 +59,9 @@ set_tests_properties(graph-inventory PROPERTIES TIMEOUT 15)
 add_test(NAME graph-panels COMMAND lua-check "${ROOT}/tests/graph-panels.lua" "${ROOT}")
 set_tests_properties(graph-panels PROPERTIES TIMEOUT 15)
 
+add_test(NAME playtest COMMAND lua-check "${ROOT}/tests/playtest.lua" "${ROOT}")
+set_tests_properties(playtest PROPERTIES TIMEOUT 15)
+
 add_test(NAME tooltips COMMAND lua-check "${ROOT}/tests/tooltips.lua" "${ROOT}")
 set_tests_properties(tooltips PROPERTIES TIMEOUT 15)
 
@@ -93,6 +96,10 @@ if(POWERSHELL_EXECUTABLE AND NOT EXISTS "${POWERSHELL_EXECUTABLE}")
     unset(POWERSHELL_EXECUTABLE CACHE)
 endif()
 find_program(POWERSHELL_EXECUTABLE NAMES pwsh REQUIRED)
+add_test(NAME playtest-report COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile
+    -File "${ROOT}/tests/playtest-report.ps1" -Root "${ROOT}")
+set_tests_properties(playtest-report PROPERTIES TIMEOUT 30)
+
 add_test(NAME localization-install COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile
     -File "${ROOT}/tests/localization-install.ps1" -Root "${ROOT}")
 set_tests_properties(localization-install PROPERTIES TIMEOUT 15)

@@ -300,6 +300,25 @@ do
     tour.tick(1); tour.key("PAGEDOWN")
     check((tour.spoken[#tour.spoken] or ""):find("Alpha",1,true),"after the last one gone, the tour wraps to the first")
 end
+-- The live test's journal: a walk, and how it ended (2026-11-30).
+do
+    local trip=fixture()
+    local journal={}
+    trip.host.playtest=function(kind,detail) journal[#journal+1]={kind=kind,detail=detail} end
+    trip.host.path=function() return {reached=true,cost=4,destination={0,0,4}} end
+    trip.tick(1); trip.key("PAGEDOWN"); trip.key("HOME"); trip.key("BACKSPACE")
+    local started; for _,e in ipairs(journal) do if e.kind=="walk" then started=e.detail end end
+    check(started and started.route=="reached" and started.target and started.metres==4,"a walk is journaled with its route")
+    trip.actor({context="A/player",position={0,0,3},entity="player",name="Player",combat=false})
+    trip.tick(0.1)
+    local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
+    check(ended and ended.result=="arrived","reaching the target ends the walk as arrived")
+    trip.host.path=function() return {reached=true,cost=6,destination={0,0,9}} end
+    trip.key("BACKSPACE")
+    for _=1,10 do trip.tick(0.5) end
+    ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
+    check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
+end
 -- Parser coverage uses the game's Lua dialect, including injected bootstrap chunks.
 for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do check(loadfile(root.."/lua/"..name..".lua")~=nil,"parse "..name) end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")
