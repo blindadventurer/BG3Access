@@ -389,8 +389,21 @@ local function current()
     return candidate
 end
 
+-- A Tag is a caption when the game binds one there (controller prompts, message box buttons);
+-- a literal Tag in the XAML is a marker for its own triggers and never text: noEdit,
+-- OnlyWithProfile, ExpanderGroup, notEnabled, UI_HUD_..., numbers, True/False. Markers are
+-- ASCII words without spaces that start lowercase, run capitalised words together, or carry
+-- digits or underscores. (Heard live 2026-12-02: every mod row read "noEdit".)
+local MARKER_WORDS = { True = true, False = true, Checked = true }
+local function caption(value)
+    local s = text(value)
+    if not s or s:find("%s") then return s end
+    for i = 1, #s do if s:byte(i) > 127 then return s end end -- translated text, never a marker
+    if MARKER_WORDS[s] or s:match("^%l") or s:find("%l%u") or s:find("[%d_]") then return nil end
+    return s
+end
 local function label(object)
-    local direct = text(read(object, "Tag")) or text(read(object, "Content")) or renderedText(object)
+    local direct = caption(read(object, "Tag")) or text(read(object, "Content")) or renderedText(object)
     if direct then return direct end
     local content = read(object, "Content")
     if content and type(content) ~= "string" and type(content) ~= "number" and type(content) ~= "boolean" then

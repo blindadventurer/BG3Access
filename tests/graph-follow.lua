@@ -263,7 +263,8 @@ check(published == nil and #driven == 0, "no keys taken, nothing pressed")
 Nav.stop()
 
 -- The controller mod check: the game's cursor walks the mod rows.
-local rowA = node("ContentControl", { Name = "contentHolder", DataContext = node("VMMod") }, { text("Some Mod") })
+-- Each row carries the marker Tag="noEdit" (ModVerification_c.xaml); heard live as the label once.
+local rowA = node("ContentControl", { Name = "contentHolder", Tag = "noEdit", DataContext = node("VMMod") }, { text("Some Mod") })
 local rowB = node("ContentControl", { Name = "contentHolder", DataContext = node("VMMod") }, { text("Other Mod") })
 local check_ = node("ls.UIWidget", { Name = "ModVerification_c", ContextName = "ModVerification" }, {
     text("Mods changed", "Title"), text("This save uses different mods.", "SubTitle"),
@@ -276,6 +277,7 @@ check_.props.FocusedElement = rowA
 canvas.children = { mainMenu, loadPad, check_ }
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.focusKey == "mod/Some Mod", "the mod check follows the game's focused mod row")
+check(not snapshot.title:find("noEdit", 1, true) and not entry(snapshot, "mod/noEdit"), "a marker Tag is never spoken as a caption")
 check(snapshot.title:find("Mods changed. This save uses different mods.", 1, true)
     and snapshot.title:find("Continue, Y", 1, true) and snapshot.title:find("Cancel, B", 1, true)
     and not snapshot.title:find("Some Mod", 1, true), "its title holds the explanation and the pad's choices, not the rows")

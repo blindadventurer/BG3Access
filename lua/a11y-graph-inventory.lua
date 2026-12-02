@@ -111,9 +111,11 @@ local SEARCH_TITLE = "hd3ed8394g34a6g4e76g9a43gcaf52ddb2dd4"
 local STEAL = "h884b6c13g5338g497dga91bg582640938cf9"
 -- Prompts held rather than tapped (ControllerDelayedHoldButtonStyle).
 local HOLD = { ToggleInventoryLockButton = true, StartMultiSelectButton = true }
+-- The rows the game's focus lands on (FocusedElement, heard live 2026-12-02): each resistance
+-- and condition is its own row, not its container.
 local EXAMINE_ROWS = { PortraitHP = true, ACInfo = true, RaceTypeInfo = true, NPCRaceInfo = true, PlayerRaceInfo = true,
     InitiativeStat = true, MovementStat = true, DarkVisionStat = true, SizeStat = true, weightStat = true,
-    ResistanceContainer = true, ItemHealth = true, ResistanceContainerItems = true }
+    ResistanceRow = true, ConditionsListTemplate = true, ItemHealth = true }
 local EXAMINE_LISTS = { AbilitiesRow = true, StatusHolder = true, FeaturesHolder = true, SavingThrowRow = true }
 -- The reactions page's "Ask" switch caption (InterruptPanelTemplate, CharacterSheetTemplates_k).
 local REACTION_ASK = "h0b717014gd250g44ccg9653g68b111f2fefb"
