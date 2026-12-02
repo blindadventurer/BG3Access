@@ -956,7 +956,10 @@ game binds Escape to FinishTutorial, so the graph leaves Escape alone; in
 `TutorialPopup`, Escape presses its Close button.
 
 `lua/a11y-notices.lua` reads the `Notifications` banner and `SideTutorials` cards in
-`NotificationWidget` every 250 ms in keyboard mode. It speaks visible rendered text
+`NotificationWidget` every 250 ms, and in its controller twin `Notification_c`: it finds
+widgets by ContextName (`Notifications`, `Overheads`, `Dialogue`), which both twins share,
+so it reads on the pad too. While it runs, the old pad reader leaves the ambient subtitle to
+it instead of saying it a second time. It speaks visible rendered text
 when it appears, without interrupting, and forgets it when it disappears, so a
 repeated notification is spoken again. It takes no input. `tests/graph-tutorial.lua`
 covers both against simulated objects; neither has been heard in the game yet.

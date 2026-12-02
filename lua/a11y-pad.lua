@@ -6706,6 +6706,9 @@ function M.subtitleTick(ws)
     -- is on screen now. The box blinks out for a pass on some transitions, and one pass is all
     -- it takes to say a line the dialogue reader is about to say again.
     if M.inDialogue then M.lastSubtitle = nil return false end
+    -- The notices reader (a11y-notices) reads the same line from the screen in both modes, as
+    -- the player sees it; while it runs, this one would say every remark twice.
+    if _G.Notices and _G.Notices.running and _G.Notices.running() then M.lastSubtitle = nil return false end
     for i = 1, #ws do
         if ws[i].visible ~= false and str(ws[i].name):find("Dialogue", 1, true) then
             M.lastSubtitle = nil

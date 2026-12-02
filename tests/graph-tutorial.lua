@@ -67,7 +67,7 @@ local tutorial = node("ls.UIWidget", { Name = "ModalTutorial", ContextName = "Tu
 local hotbar = node("ls.UIWidget", { Name = "HotBar" }, { button("slot", "Attack") })
 local banner = node("Control", { Name = "Notifications" })
 local side = node("ItemsControl", { Name = "SideTutorials" })
-local notification = node("ls.UIWidget", { Name = "NotificationWidget" }, { banner, side })
+local notification = node("ls.UIWidget", { Name = "NotificationWidget", ContextName = "Notifications" }, { banner, side })
 local idleRoll = node("ls.UIWidget", { Name = "ActiveRoll", ContextName = "ActiveRoll" })
 canvas.children = { hotbar, notification, tutorial }
 local none, reason = Host.snapshot()
@@ -162,12 +162,12 @@ local targetText = text("Target text")
 local target = node("DockPanel", { Visibility = "Collapsed" }, { targetText })
 local presenter = node("ContentPresenter", {}, { node("Canvas", {}, {
     node("StackPanel", {}, { barks, messages, damages, target, rolls }) }) })
-local overhead = node("ls.UIWidget", { Name = "OverheadInfo" }, { node("Grid", {}, {
+local overhead = node("ls.UIWidget", { Name = "OverheadInfo", ContextName = "Overheads" }, { node("Grid", {}, {
     subtitleGrid, node("ItemsControl", {}, { presenter }) }) })
 local activeDialogue = node("ls.VMDialogue", { BodyText = "" })
 local dialogueModel = node("ls.DCDialogue", { CurrentPlayer = node("P", { SelectedCharacter = node("C", {
     PlayerCharacterProperties = node("PCP", { ActiveDialogue = activeDialogue }) }) }) })
-local dialogueWidget = node("ls.UIWidget", { Name = "Dialogue", DataContext = dialogueModel })
+local dialogueWidget = node("ls.UIWidget", { Name = "Dialogue", ContextName = "Dialogue", DataContext = dialogueModel })
 canvas.children = { hotbar, notification, overhead, dialogueWidget }
 count = #spoken
 pass()
@@ -214,4 +214,16 @@ barks.children = { message("Wake up.") }
 messages.children = {}
 pass()
 check(#spoken == count, "a line the dialogue window shows is left to the dialogue reader")
+
+-- On the pad the game shows the controller twins: other x:Names, the same ContextNames.
+notification.props.Name, overhead.props.Name, dialogueWidget.props.Name = "Notification_c", "OverheadInfo_c", "Dialogue_c"
+pass()
+check(#spoken == count, "the dialogue line is still left to the dialogue reader on the pad")
+banner.children = { text("Quest updated"), text("Find a healer") }
+pass()
+check(last() == "Quest updated. Find a healer" and #spoken == count + 1, "the controller banner is spoken")
+barks.children = {}
+subtitleText.props.Text, subtitleGrid.props.Opacity = "Lae'zel: Keep up.", 1
+pass()
+check(last() == "Lae'zel: Keep up." and #spoken == count + 2, "the controller subtitle is spoken")
 print("graph-tutorial: " .. checks .. " checks passed")
