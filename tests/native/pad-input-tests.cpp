@@ -1,0 +1,185 @@
+#include "PadInput.h"
+#include <iostream>
+#include <stdexcept>
+
+using bg3se::pad::Input;
+using Action = Input::Action;
+void Check(bool ok, char const* message) { if (!ok) throw std::runtime_error(message); }
+
+// SDL controller button numbers.
+constexpr int A = 0, B = 1, X = 2, Y = 3, Back = 4, Start = 6, DpadUp = 11, DpadDown = 12;
+
+int main() {
+    try {
+        Input input;
+        auto time = Input::Time{};
+        Input::Bindings chords{};
+        chords[Input::Chord(DpadDown, B)] = chords[Input::Chord(Y, B)] = true;
+        chords[Input::Chord(B, Back)] = chords[Input::Chord(Back, B)] = chords[Input::Chord(Y, Back)] = true;
+        auto press = [&](int button) { return input.Process(button, true, 7, time); };
+        auto release = [&](int button) { return input.Process(button, false, 7, time); };
+        auto replays = [&]() { int count = 0; while (input.TakeReplay(time)) ++count; return count; };
+
+        Check(press(B) == Action::Pass && release(B) == Action::Pass, "nothing published: the pad is the game's");
+        Check(input.Publish("world/1", chords, time) && input.Owned(time), "world chords published");
+
+        Check(press(B) == Action::Consume && !input.Poll(time), "modifier press swallowed without a command");
+        Check(press(DpadDown) == Action::Consume, "chord button swallowed");
+        auto event = input.Poll(time);
+        Check(event && event->Chord == Input::Chord(DpadDown, B) && event->Context == "world/1", "chord queued once");
+        Check(!input.Poll(time), "one press, one command");
+        Check(release(DpadDown) == Action::Consume, "chord button release consumed");
+        Check(release(B) == Action::Consume && replays() == 0, "modifier after a chord is swallowed, not replayed");
+
+        Check(press(B) == Action::Consume, "lone tap held back");
+        Check(release(B) == Action::Replay, "lone tap replayed on release");
+        auto down = input.TakeReplay(time);
+        Check(down && down->Button == B && down->Pressed && down->Which == 7, "replay presses the modifier first");
+        Check(!input.TakeReplay(time), "replayed release waits for the hold time");
+        time += Input::ReplayHold;
+        auto up = input.TakeReplay(time);
+        Check(up && up->Button == B && !up->Pressed, "replayed release follows");
+        Check(replays() == 0 && !input.Poll(time), "exactly one press and one release, and no command");
+
+        // Y ends the turn: it must never leak, whatever order the buttons come up in.
+        press(B);
+        Check(press(Y) == Action::Consume && input.Poll(time)->Chord == Input::Chord(Y, B), "B + Y is a command");
+        Check(release(B) == Action::Consume, "modifier let go first");
+        Check(release(Y) == Action::Consume && replays() == 0, "Y release still swallowed");
+
+        press(B);
+        Check(press(A) == Action::Consume && !input.Poll(time), "unbound button under a modifier is swallowed");
+        Check(release(A) == Action::Consume, "its release too");
+        Check(release(B) == Action::Consume && replays() == 0, "a hold that touched another button is not a tap");
+
+        press(Back);
+        Check(press(B) == Action::Consume && input.Poll(time)->Chord == Input::Chord(B, Back), "first modifier down wins; B is the chord key");
+        release(B); release(Back);
+        Check(replays() == 0, "neither modifier replayed after their chord");
+        Check(press(A) == Action::Pass && release(A) == Action::Pass, "unbound bare button is the game's");
+
+        // Context change mid-hold: no replay into the new context, no leaked release.
+        press(B);
+        input.Publish("world/2", chords, time);
+        Check(press(Y) == Action::Consume && !input.Poll(time), "a hold from the old context swallows Y without a command");
+        release(Y);
+        Check(release(B) == Action::Consume && replays() == 0, "old hold neither replayed nor leaked");
+        press(B); press(DpadDown);
+        input.Publish("world/3", chords, time);
+        Check(!input.Poll(time), "context change drops the queued chord");
+        Check(release(DpadDown) == Action::Consume && release(B) == Action::Consume && replays() == 0, "both releases consumed once");
+        press(B); release(B);
+        input.Reset();
+        Check(input.TakeReplay(time) && !input.TakeReplay(time), "a replayed press is out before the reset");
+        time += Input::ReplayHold;
+        Check(input.TakeReplay(time) && replays() == 0, "its release still follows, once");
+
+        // A context that binds the modifier alone (the graph's reader on bare Back) takes its lone
+        // tap as a command and gives the game nothing; its chords still work.
+        {
+            Input::Bindings reader{};
+            reader[Input::Chord(Back)] = reader[Input::Chord(X, Back)] = reader[Input::Chord(Y, Back)] = true;
+            input.Publish("graph/1", reader, time);
+            Check(press(Back) == Action::Consume && !input.Poll(time), "bound bare modifier is still held back");
+            Check(release(Back) == Action::Consume && replays() == 0, "its lone tap is not replayed");
+            auto tap = input.Poll(time);
+            Check(tap && tap->Chord == Input::Chord(Back) && tap->Context == "graph/1", "its lone tap is the layer's command");
+            press(Back);
+            Check(press(X) == Action::Consume && input.Poll(time)->Chord == Input::Chord(X, Back), "Back + X still a chord");
+            release(X);
+            Check(release(Back) == Action::Consume && !input.Poll(time) && replays() == 0, "no bare command after a chord");
+        }
+
+        // Lease expiry releases everything.
+        input.Publish("world/4", chords, time);
+        press(B);
+        time += Input::Lease;
+        Check(!input.Owned(time), "expired lease owns nothing");
+        Check(press(Y) == Action::Consume && !input.Poll(time), "Y under a hold that outlived its lease stays swallowed");
+        release(Y);
+        Check(release(B) == Action::Consume && replays() == 0, "expired hold not replayed");
+        Check(press(B) == Action::Pass && release(B) == Action::Pass, "after expiry B is the game's");
+        Check(press(Y) == Action::Pass && release(Y) == Action::Pass, "after expiry Y is the game's");
+
+        // A removed controller sends no releases.
+        input.Publish("world/5", chords, time);
+        press(B);
+        input.Disconnect();
+        Check(press(Y) == Action::Pass && release(Y) == Action::Pass, "disconnect leaves nothing captured");
+        release(B);
+
+        // Bare owned buttons (navigation settings on the pad).
+        Input::Bindings menu{};
+        menu[Input::Chord(DpadUp)] = menu[Input::Chord(B)] = true;
+        input.Publish("menu/1", menu, time);
+        Check(press(B) == Action::Consume && input.Poll(time)->Chord == Input::Chord(B), "bare B owned, not a modifier");
+        Check(release(B) == Action::Consume && replays() == 0, "bare release consumed, no replay");
+        Check(press(X) == Action::Pass && release(X) == Action::Pass, "unowned button passes");
+
+        input.Publish("world/6", chords, time);
+        for (size_t i = 0; i <= Input::Capacity; ++i) { press(B); press(Y); release(Y); release(B); }
+        Check(!input.Poll(time), "overflow cancels the whole burst");
+
+        input.WindowFocus(false);
+        Check(!input.Available() && !input.Publish("world/7", chords, time), "background client owns nothing");
+        Check(press(B) == Action::Pass && release(B) == Action::Pass, "background pad passes");
+        input.WindowFocus(true);
+
+        // The off switch: everything passes, nothing is replayed.
+        input.Publish("world/8", chords, time);
+        press(B);
+        input.SetEnabled(false);
+        Check(!input.Enabled() && !input.Available(), "switched off");
+        Check(!input.Publish("world/8", chords, time) && !input.Owned(time), "switched off cannot publish");
+        release(B);
+        Check(replays() == 0, "a hold cut by the switch is not replayed");
+        for (int button : {A, B, X, Y, Back, Start, DpadDown}) {
+            Check(press(button) == Action::Pass && release(button) == Action::Pass, "switched off passes every button");
+        }
+        Check(!input.Poll(time) && replays() == 0, "switched off queues and replays nothing");
+        input.SetEnabled(true);
+        Check(input.Publish("world/9", chords, time) && press(B) == Action::Consume, "switched on again");
+        release(B);
+
+        time += Input::ReplayHold;
+        Check(replays() == 2, "the lone tap above was replayed, press and release");
+        // The scanner on the bare d-pad: bare d-pad and R3 owned beside B + d-pad chords.
+        constexpr int R3 = 8, DpadLeft = 13;
+        Input::Bindings scanner = chords;
+        scanner[Input::Chord(DpadUp)] = scanner[Input::Chord(DpadDown)] = scanner[Input::Chord(DpadLeft)] = true;
+        scanner[Input::Chord(R3)] = scanner[Input::Chord(DpadUp, B)] = true;
+        input.Publish("world/10", scanner, time);
+        Check(press(DpadUp) == Action::Consume && input.Poll(time)->Chord == Input::Chord(DpadUp), "bare d-pad up owned");
+        Check(release(DpadUp) == Action::Consume, "its release consumed");
+        Check(press(R3) == Action::Consume && input.Poll(time)->Chord == Input::Chord(R3), "bare R3 owned");
+        release(R3);
+        press(B);
+        Check(press(DpadUp) == Action::Consume && input.Poll(time)->Chord == Input::Chord(DpadUp, B), "B + d-pad up is a chord, not the bare button");
+        release(DpadUp);
+        Check(release(B) == Action::Consume && replays() == 0, "B after its chord is not replayed");
+        // Jump from B + d-pad up: the game gets its own d-pad up, once, press then release.
+        Check(input.Tap(DpadUp, time), "tap accepted");
+        auto tapDown = input.TakeReplay(time);
+        Check(tapDown && tapDown->Button == DpadUp && tapDown->Pressed && tapDown->Which == 7, "tap presses the game's button");
+        Check(!input.TakeReplay(time), "tap release waits for the hold time");
+        time += Input::ReplayHold;
+        auto tapUp = input.TakeReplay(time);
+        Check(tapUp && tapUp->Button == DpadUp && !tapUp->Pressed && replays() == 0, "tap releases once");
+        Check(!input.Poll(time), "a tap queues no command");
+        Check(press(DpadUp) == Action::Consume && input.Poll(time), "a tap leaves the bare ownership as it was");
+        release(DpadUp);
+        Check(!input.Tap(-1, time) && !input.Tap(Input::Buttons, time), "out-of-range tap refused");
+        // Leaving the plain HUD (aiming): the bare buttons are not published and go to the game.
+        input.Publish("world/10", chords, time);
+        Check(press(DpadUp) == Action::Pass && release(DpadUp) == Action::Pass, "unpublished bare d-pad is the game's");
+        Check(press(R3) == Action::Pass && release(R3) == Action::Pass, "unpublished bare R3 is the game's");
+
+        Check(input.Process(-1, true, 0, time) == Action::Pass && input.Process(Input::Buttons, true, 0, time) == Action::Pass,
+            "out-of-range button rejected");
+        std::cout << "Pad chord ownership, replay, lease and off switch checks passed\n";
+        return 0;
+    } catch (std::exception const& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

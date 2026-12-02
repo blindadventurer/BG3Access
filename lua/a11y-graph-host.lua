@@ -1337,6 +1337,8 @@ function H.padAvailable()
 end
 function H.padPublish(context, chords) return api().SetPadContext(context, chords) end
 function H.padPoll() return api().PollPad() end
+-- A press and release of the game's own button, which the layer held back (Ext.Graph.TapPad).
+function H.padTap(button) local graph = api(); return graph.TapPad and graph.TapPad(button) or false end
 function H.padRelease() if Ext.Graph and Ext.Graph.ResetPad then api().ResetPad() end end
 -- A value one of the prompts carries: a name padButton gives, held or not.
 function H.isPadButton(value)

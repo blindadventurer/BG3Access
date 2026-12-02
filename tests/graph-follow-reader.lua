@@ -1,5 +1,5 @@
 -- The tooltip reader on the pad, on screens the graph follows. The game drives these screens;
--- the graph owns Back + Y (open the reader) and Back + X (the prompts), and the reader's bare
+-- the graph owns Back alone (open the reader), Back + Y (the game's own Back) and Back + X (the prompts), and the reader's bare
 -- buttons only while it is open. Nothing on a keyboard screen, nothing with the chords off.
 local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
@@ -10,6 +10,8 @@ local checks = 0
 local function check(ok, message) checks = checks + 1; assert(ok, message) end
 
 local BACK_Y, BACK_X = P.padChord("Y", "BACK"), P.padChord("X", "BACK")
+-- Back alone opens the reader; Back + Y is the game's own Back (pinning a tooltip), tapped through.
+local OPEN = P.padChord("BACK")
 local UP, DOWN, RIGHT = P.padChord("DPAD_UP"), P.padChord("DPAD_DOWN"), P.padChord("DPAD_RIGHT")
 local A, B = P.padChord("A"), P.padChord("B")
 
@@ -58,6 +60,7 @@ local host = {
         if context == current.context and key:match("^history/") then return T.page("Line", { { text = "Said before." } }) end
     end,
     padAvailable = function() return pad.enabled end,
+    padTap = function(button) pad.taps = pad.taps or {}; pad.taps[#pad.taps + 1] = button; return true end,
     padPublish = function(context, chords)
         local map = {}
         for _, chord in ipairs(chords) do map[chord] = true end
@@ -91,7 +94,7 @@ end
 current = screen("b")
 tick()
 check(has(last(), "Test screen") and has(last(), "Beta"), "the followed screen is said on the game's cursor")
-check(owned() == set(BACK_Y, BACK_X), "closed reader: the graph owns Back + Y and Back + X only")
+check(owned() == set(OPEN, BACK_Y, BACK_X), "closed reader: the graph owns Back, Back + Y and Back + X only")
 check(keyPublished == 0, "a followed screen takes no keyboard keys")
 press(DOWN); press(A); press(B)
 tick()
@@ -101,10 +104,14 @@ check(#pad.queue == 0 and has(last(), "Beta"), "the d-pad, A and B stay the game
 press(BACK_X); tick()
 check(last() == "Accept, A. Back, B, unavailable", "Back + X says the prompts with their buttons, in screen order")
 
--- Back + Y opens the reader on the entry under the game's cursor.
+-- Back + Y gives the game its own Back.
 press(BACK_Y); tick()
-check(n.status().tooltipDepth == 1 and starts(last(), "Beta. Line one"), "Back + Y opens the reader on the first line")
-check(owned() == set(BACK_Y, BACK_X, UP, DOWN, P.padChord("DPAD_LEFT"), RIGHT, A, B),
+check(pad.taps and pad.taps[#pad.taps] == P.padButtons.BACK and n.status().tooltipDepth == 0,
+    "Back + Y taps the game's Back and opens nothing")
+-- Back alone opens the reader on the entry under the game's cursor.
+press(OPEN); tick()
+check(n.status().tooltipDepth == 1 and starts(last(), "Beta. Line one"), "Back alone opens the reader on the first line")
+check(owned() == set(OPEN, BACK_Y, BACK_X, UP, DOWN, P.padChord("DPAD_LEFT"), RIGHT, A, B),
     "an open reader owns the d-pad, A and B as bare buttons")
 press(DOWN); tick()
 check(starts(last(), "Line two has Advantage"), "d-pad down reads the next line")
@@ -119,26 +126,26 @@ check(starts(last(), "Take the higher."), "d-pad right is the last line, as End"
 -- B pops one level, back on the line the reference was followed from.
 press(B); tick()
 check(n.status().tooltipDepth == 1 and starts(last(), "Line two has Advantage"), "B returns one level to the originating line")
--- Back + Y inside the reader follows, as Space does.
-press(BACK_Y); tick()
-check(n.status().tooltipDepth == 2, "Back + Y inside the reader follows the line's reference")
+-- Back inside the reader follows, as Space does.
+press(OPEN); tick()
+check(n.status().tooltipDepth == 2, "Back inside the reader follows the line's reference")
 press(B); tick()
 -- B at the top level closes the reader: the game's control again.
 press(B); tick()
 check(n.status().tooltipDepth == 0 and has(last(), "Beta"), "B at the top closes the reader and says the entry")
-check(owned() == set(BACK_Y, BACK_X), "a closed reader gives the bare buttons back to the game")
+check(owned() == set(OPEN, BACK_Y, BACK_X), "a closed reader gives the bare buttons back to the game")
 -- An entry with no tooltip says so and opens nothing.
 current = screen("a"); tick()
 check(has(last(), "Alpha"), "the game's cursor moving is followed")
-press(BACK_Y); tick()
+press(OPEN); tick()
 check(n.status().tooltipDepth == 0 and last() == "No tooltip", "an entry without content says so")
 
 -- The game moving its cursor under an open reader discards it.
 current = screen("b"); tick()
-press(BACK_Y); tick()
+press(OPEN); tick()
 check(n.status().tooltipDepth == 1, "reader open again")
 current = screen("a"); tick()
-check(n.status().tooltipDepth == 0 and owned() == set(BACK_Y, BACK_X), "a moved game cursor discards the reader")
+check(n.status().tooltipDepth == 0 and owned() == set(OPEN, BACK_Y, BACK_X), "a moved game cursor discards the reader")
 
 -- Chords switched off: nothing is owned and nothing is read from the pad.
 pad.enabled = false
@@ -150,7 +157,7 @@ tick(); tick()
 check(pad.publishes == publishes and pad.published == nil, "chords off publishes nothing")
 pad.enabled = true
 tick()
-check(owned() == set(BACK_Y, BACK_X), "chords on again: the Back chords return")
+check(owned() == set(OPEN, BACK_Y, BACK_X), "chords on again: the Back chords return")
 
 -- A keyboard screen: the pad context is released and never published.
 current = screen("a", false)
@@ -171,7 +178,7 @@ local history = { key = "DialogueHistory", context = "history", follow = true, f
     } }
 current = history; tick()
 check(has(last(), "We must reach the helm"), "the history opens on its latest line")
-check(owned() == set(BACK_Y, BACK_X, UP, DOWN), "the history owns the bare d-pad up and down, not A or B")
+check(owned() == set(OPEN, BACK_Y, BACK_X, UP, DOWN), "the history owns the bare d-pad up and down, not A or B")
 press(UP); tick()
 check(has(last(), "Tsk'va") and n.status().focus == "history/2", "d-pad up reads the line before")
 local count = #spoken
@@ -180,8 +187,8 @@ check(#spoken == count and n.status().focus == "history/2", "the game's unchange
 press(DOWN); press(DOWN); tick()
 check(has(last(), "We must reach the helm") and n.status().focus == "history/3", "d-pad down walks forward, the last line repeats")
 press(UP); tick()
-press(BACK_Y); tick()
-check(n.status().tooltipDepth == 1 and starts(last(), "Line. Said before."), "Back + Y opens the reader on the history line")
+press(OPEN); tick()
+check(n.status().tooltipDepth == 1 and starts(last(), "Line. Said before."), "Back opens the reader on the history line")
 press(B); tick()
 check(n.status().tooltipDepth == 0 and n.status().focus == "history/2", "closing it returns to the same line")
 

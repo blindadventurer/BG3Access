@@ -195,7 +195,7 @@ do
     check(not G.perform(radialBindings["radial/1"], "activate"), "the game uses the slot, not the graph")
     radialRoot.Tag = nil
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
-    check(radial.focusKey == nil, "the stick at rest points at nothing")
+    check(radial.focusKey == "radial/2", "between two slots the last slot stands, so the radial is not opened again")
     hotBarList.Tag = nil; radialRoot.Tag = rage
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
     check(#radial.entries == 1 and radial.focusKey == "radial/1", "without the page, the slot under the stick alone")

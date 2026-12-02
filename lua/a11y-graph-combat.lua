@@ -129,27 +129,55 @@ function M.new(ui)
     -- The radial page in play: HotBarList.Tag is the page the stick last moved on, and its
     -- ItemsSource the twelve slots its wheel draws (PreloadedActionRadials_c.xaml, HotBarRadial).
     -- ActionRadials.Tag is the slot under the stick (LocalFocus.DataContext), nil at rest.
+    -- ActionButton is the panel beside the wheel that describes what the stick points at (name,
+    -- description, why it cannot be used): the radial's tooltip, which the reader opens.
     local RADIAL_STOP = { HotBarRadial = true, SingleBar = true }
-    local function radialList(root)
-        local found
+    local function radialParts(root)
+        local found, panel
         if ui.walk then
             pcall(ui.walk, root, function(object)
-                if found then return true end
+                if found and panel then return true end
                 local name = read(object, "Name")
-                if name == "HotBarList" then found = object; return true end
+                if name == "HotBarList" then found = found or object; return true end
+                if name == "ActionButton" then panel = panel or object; return true end
                 if RADIAL_STOP[name] then return true end
             end, 3000, 24)
         end
-        return found
+        return found, panel
     end
+    -- The stick passes between slots through a moment with nothing under it (Tag nil); the radial
+    -- is still open, so the last slot stands until the next one, rather than the screen closing
+    -- and opening again ("Radial menu" before every slot, heard 2026-12-03).
+    local lastPointed = {}
+    local radialTrace
     local function inspectRadial(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         local pointed = read(root, "Tag")
-        local hotBarList = radialList(root)
+        if pointed then lastPointed = { root = tostring(root), slot = pointed }
+        elseif lastPointed.root == tostring(root) then pointed = lastPointed.slot end
+        local hotBarList, panel = radialParts(root)
         local page = hotBarList and read(hotBarList, "Tag")
         local slots = page and list(page, "ItemsSource") or {}
+        -- Else the page the list has selected, as the keyboard bar reads a bar (SlotList).
+        local selected = #slots == 0 and hotBarList and read(hotBarList, "SelectedItem") or nil
+        if selected then slots = list(selected, "SlotList") end
         if #slots == 0 and pointed then slots = { pointed } end
+        -- The stick's slot is a radial item; the model behind it is its DataContext.
+        local pointedModel = pointed and read(pointed, "DataContext")
+        local function isPointed(slot)
+            return pointed ~= nil and (tostring(slot) == tostring(pointed)
+                or pointedModel ~= nil and tostring(slot) == tostring(pointedModel))
+        end
+        -- Which of these the live radial has: the page is not found yet (one slot, no "of 12").
+        local seen = tostring(hotBarList ~= nil) .. "/" .. tostring(page ~= nil) .. "/" .. #slots .. "/" .. tostring(panel ~= nil)
+        if seen ~= radialTrace and Ext and Ext.Utils then
+            radialTrace = seen
+            Ext.Utils.Print("[graph] radial list=" .. tostring(hotBarList ~= nil) .. " page=" .. tostring(page ~= nil)
+                .. " selectedItem=" .. tostring(hotBarList and read(hotBarList, "SelectedItem") ~= nil)
+                .. " slots=" .. #slots .. " panel=" .. tostring(panel ~= nil)
+                .. " selected=" .. tostring(hotBarList and read(hotBarList, "SelectedIndex")))
+        end
         local snapshot = { key = "CombatRadial", title = T("RadialMenu", "Radial menu"), entries = {}, back = "close",
             context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page), noGameFocus = true }
         local index, pages = tonumber(hotBarList and read(hotBarList, "SelectedIndex")), hotBarList and #list(hotBarList, "ItemsSource") or 0
@@ -165,12 +193,15 @@ function M.new(ui)
                 local item = enum(read(slot, "SlotType")) == "Item"
                 local label, usable = slotLabel(slot, content, item, true)
                 row.label = label
-                binding.usable, binding.description = usable, description(content)
+                binding.usable = usable
+                if panel and isPointed(slot) then
+                    binding.document, binding.documentControl = true, panel
+                else binding.description = description(content) end
             else
                 row.label = T("CombatEmptySlot", "empty")
             end
             snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
-            if pointed and tostring(slot) == tostring(pointed) then snapshot.focusKey = row.key end
+            if isPointed(slot) then snapshot.focusKey = row.key end
         end
         if #snapshot.entries == 0 then return nil, "radial empty" end
         snapshot.focusSource = "ActionRadials.Tag"

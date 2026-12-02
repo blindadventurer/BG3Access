@@ -146,16 +146,17 @@ check(assert(Host.snapshot()).focusKey == "reply/0", "a lone Continue reply is t
 dialogue.children[2].children = { answerList }
 tick()
 check(quiet(), "following the conversation drove nothing")
--- No line to say (subtitles off, a narrated object): the first reply is the arrival, not silence
--- (heard 2026-12-02: a pod conversation opened silent).
+-- No line to say (subtitles off, a narrated object): arriving is as quiet as on the keyboard, no
+-- "Dialogue" title (heard 2026-12-03: said on every line of a conversation); moving says a reply.
 Nav.stop()
 local savedInlines = body.props.Inlines
 body.props.Inlines = {}
 rowA.props.IsSelected, rowB.props.IsSelected = true, nil
 spoken = {}
 Nav.start(); tick()
-check(#spoken >= 1 and has(last(), "Who are you?") and has(last(), "1 of 2"),
-    "with no line, opening a conversation says the reply under the cursor")
+check(#spoken == 0, "with no line, opening a conversation says nothing more than the keyboard does")
+rowA.props.IsSelected, rowB.props.IsSelected = nil, true; tick()
+check(#spoken == 1 and has(last(), "Continue.") and has(last(), "2 of 2"), "moving says the reply alone, without a title")
 Nav.stop()
 body.props.Inlines = savedInlines
 Nav.start(); tick()

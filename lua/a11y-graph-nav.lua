@@ -16,7 +16,10 @@ function M.new(host, K, T, P)
     T = T or _G.Tooltips
     local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, serial = 0, lastScan = -math.huge }
     local pad = P and P.padChord and P.padMenu
-        and { open = P.padChord("Y", "BACK"), prompts = P.padChord("X", "BACK"), keys = {} } or nil
+        -- Back alone opens the reader, as Space does on the keyboard: the game binds it to pinning
+        -- a tooltip, which shows a picture and says nothing, so the game's own Back moves to Back + Y.
+        and { open = P.padChord("BACK"), gameBack = P.padChord("Y", "BACK"), prompts = P.padChord("X", "BACK"),
+            back = P.padButtons and P.padButtons.BACK, keys = {} } or nil
     if pad then for button, key in pairs(P.padMenu) do pad.keys[P.padChord(button)] = key end end
     local openTooltip
     local function trace(message) if host.trace then host.trace(message) end end
@@ -488,8 +491,12 @@ function M.new(host, K, T, P)
     local function padOperate(chord)
         trace("pad chord=" .. chord .. " screen=" .. n.snapshot.key .. " reader=" .. n.reader.depth())
         if chord == pad.prompts then sayPrompts(); return end
+        if chord == pad.gameBack then
+            if pad.back and host.padTap then host.padTap(pad.back) end
+            return
+        end
         if n.reader.depth() > 0 then
-            -- Back + Y inside the reader follows the line's reference, as Space does.
+            -- Back inside the reader follows the line's reference, as Space does.
             local key = chord == pad.open and "SPACE" or pad.keys[chord]
             if key then readerKey(READER_KEY[key] or key) end
             return
@@ -516,7 +523,7 @@ function M.new(host, K, T, P)
             releasePad()
             return
         end
-        local chords = { pad.open, pad.prompts }
+        local chords = { pad.open, pad.gameBack, pad.prompts }
         for chord, key in pairs(pad.keys) do
             if n.reader.depth() > 0 or (n.snapshot.padBrowse and (key == "UP" or key == "DOWN")) then
                 chords[#chords + 1] = chord
