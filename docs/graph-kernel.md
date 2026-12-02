@@ -849,6 +849,45 @@ device change swaps the twins a few frames apart; within 1.5 seconds the other t
 of the same screen continues where the cursor was, without the title, and says the
 entry only if the cursor moved. `tests/graph-follow.lua` covers it.
 
+The menu and settings recipe in the host follows its own twins the same way:
+`MainMenu_c`, `GameMenu_c` and the options pages, whose controller roots are all named
+`Options_c` while keeping each page's ContextName. The recipe is the keyboard one with a
+few differences the controller files force. Some buttons are renamed (`QuitButton` on
+the main menu, `SaveButton`, `LoadButton` and `CurrentGameSettings` on the game menu);
+they keep the keyboard twin's keys, so the cursor survives a device change. The
+controller main menu shows its mod warnings as icons (`*WarningImage`) rather than
+grids, and its footer TextBlocks have no `x:Name`, so the legal line and version come
+from the model (`LegalLine`, `Data.VersionString`) under the keyboard's `text/` keys.
+The controller game menu has no tooltip on a blocked Save or Load; it writes the reason
+in visible `SaveError` / `LoadError` text, which becomes the entry's reason. When both
+are blocked for one cause the game shows a single line in `LoadError`, and Save borrows
+it.
+
+Every bottom-bar button is a prompt (`ControllerButtonHint`, captioned by `Tag`): Select,
+quick save, the held quick load, the unnamed Resume prompt on B, the account prompts,
+reset to default (held) and Close. They are read-only entries with their pad button
+from the legacy reader's table, "hold" for a held one, and no button at all where the
+table does not know the event (`UICreate`, `UIKickPlayer`), rather than a guess. The
+account prompts are authored disabled and unfocusable and still answer their button,
+so they are never said as unavailable.
+
+On an options page the rows are `ContentPresenter`s in the `ItemsControl` `Options`, not
+`ListBoxItem`s, and the game's `FocusedElement` is the row itself. Headings (`String`
+rows) cannot take the pad's focus; they are left out of the list and title the rows
+below them as regions, said once when the cursor crosses into a new group, so "3 of 12"
+counts settings only. The inner controls are disabled whenever the row is not focused,
+so availability is the option's own `Enabled`, as on the keyboard. An ordinary slider
+hides `PART_ValueLabel` and shows its value in `SelectedOptionText`, which is read
+first. The tab carousel is read as before, its selected tab the page's title; a bumper
+builds a new page, so the tab and the focused setting are said together. The
+controller bindings page (`ControllerOptions_c`) has nothing focusable: it is a picture
+of the pad with what each button does. Each visible list item's `Functionality` is read
+with its button, named by the game's own words for the D-pad and the sticks, by the
+layer's for the triggers, bumpers, View and Menu, and by the prompt letter for the face
+buttons; the PlayStation and Switch lists are read instead when the game shows them.
+Nobody can arrow through it, so the whole list is said when it opens, like a
+controller message box. `tests/graph-follow-menus.lua` covers the four screens.
+
 ## Quest journal
 
 `lua/a11y-graph-journal.lua` adapts the keyboard `JournalQuests.xaml` (`x:Name`

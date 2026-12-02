@@ -471,10 +471,12 @@ settings = node("ls.UIWidget", { Name = "Options_c", ContextName = "GameOptions"
     { controllerTab, row, close })
 step()
 local controllerCalls = calls
-check(Host.perform(n.snapshot.context, "tab/AudioOptions", "activate"), "controller tab has a real action")
+-- The controller page is the game's to drive (tests/graph-follow-menus.lua): its tabs are read, never pressed.
+check(n.snapshot.follow and not Host.perform(n.snapshot.context, "tab/AudioOptions", "activate"),
+    "a controller tab is followed, not pressed")
 step()
-check(widgetModel.props.ActiveOptionsID == "AudioOptions" and calls == controllerCalls + 1,
-    "controller tab selection dispatches CustomEvent exactly once")
+check(widgetModel.props.ActiveOptionsID == "GameOptions" and calls == controllerCalls,
+    "the controller tab strip dispatches nothing from the graph")
 
 -- Match the live page: 97 model rows, only 15 realized controls. Containers are
 -- recycled, and ScrollIntoView is allowed to finish on a later client update.

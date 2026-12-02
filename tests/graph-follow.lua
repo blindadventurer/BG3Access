@@ -294,8 +294,8 @@ keyboardMode = false
 local none, reason = Host.snapshot()
 check(none == nil and reason == "controller input", "a keyboard screen still waits for a keyboard key")
 -- An unadapted controller screen stays with the legacy reader.
-canvas.children = { node("ls.UIWidget", { Name = "GameMenu_c", ContextName = "GameMenu" }, {
-    node("ls.LSButton", { Name = "ResumeButton" }, { text("Resume") }) }) }
+canvas.children = { node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade" }, {
+    node("ls.LSButton", { Name = "TradeButton" }, { text("Trade") }) }) }
 none, reason = Host.snapshot()
 check(none == nil and reason == "controller input", "a controller screen without a follow adapter is left alone")
 print("graph-follow: " .. checks .. " checks passed")

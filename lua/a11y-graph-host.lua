@@ -47,6 +47,48 @@ local MENU_PRIMARY = {
 local MENU_WARNINGS = {
     SettingsHaveUnofficialModWarning = "button/NewGameButton",
     SavegameHasUnofficialModWarning = "button/ContinueButton",
+    -- MainMenu_c.xaml has no warning grids: its warning icons are shown by triggers instead.
+    SettingsHaveUnofficialModWarningImage = "button/NewGameButton",
+    SettingsHaveUnofficialModWarningImage2 = "button/NewGameSingleButton",
+    SavegameHasUnofficialModWarningImage = "button/ContinueButton",
+}
+-- The controller twins rename a few buttons; both twins share the keyboard's key and cursor.
+local TWIN_NAMES = {
+    MainMenu = { QuitButton = "QuitGameButton" },
+    GameMenu = { SaveButton = "SaveGameButton", LoadButton = "LoadGameButton",
+        CurrentGameSettings = "CurrentGameSettingsButton" },
+}
+-- Controller prompts (ControllerButtonHint buttons, captioned by Tag): the game presses them by
+-- their input event, and its focus never lands on them. They are read-only entries with their
+-- pad button. Held ones (ControllerHoldButtonStyle) carry their event on the glyph only, as does
+-- GameMenu_c's unnamed Resume prompt. A prompt with no x:Name is keyed by its CommandParameter.
+local PROMPTS = {
+    SelectButton = "actions", SignUpButton = "account", OpenAccountManagementButton = "account",
+    SplitScreenKickButton = "actions", SelectPrompt = "actions", QuickSave = "actions", QuickLoad = "actions",
+    OpenFriends = "multiplayer", RestoreToDefaultButton = "actions", PrevTabBtn = "actions", NextTabBtn = "actions",
+}
+local PROMPT_EVENT = { QuickLoad = "UIMessageBoxX", RestoreToDefaultButton = "UICreate",
+    SplitScreenKickButton = "UIKickPlayer", ["command/CloseGameMenuWidget"] = "UICancel" }
+local PROMPT_HOLD = { QuickLoad = true, RestoreToDefaultButton = true, SplitScreenKickButton = true }
+-- ControllerOptions_c.xaml: a read-only diagram of what each pad button does. Each list item's
+-- DataContext is one of these model properties, its text the binding's Functionality. The game's
+-- own names where it has them (the D-pad and the sticks); the face buttons by their prompt event.
+local PAD_BINDING_LISTS = { LeftBindings = true, LeftBindingsPS5 = true, RightBindings = true, RightBindingsSwitch = true }
+local PAD_BINDINGS = {
+    ButtonBack = { key = "PadView", fallback = "View button" },
+    LeftTrigger = { key = "PadLeftTrigger", fallback = "Left trigger" },
+    LeftBumper = { key = "PadLeftBumper", fallback = "Left bumper" },
+    LeftStick = { key = "hd0f7db42gc41fg4bc6g8b51gee80361ac6d4", fallback = "Left Stick" },
+    DPadUp = { key = "ha755dcbagd81ag4c6bg8d42gf0d1adcd4654", fallback = "D-pad Up" },
+    DPadLeft = { key = "hb5eda3d1g2411g4e6cgbea8g05f956cf7cc4", fallback = "D-pad Left" },
+    DPadDown = { key = "hce3dae4ega46cg4228ga2b5ge7e28707a870", fallback = "D-pad Down" },
+    DPadRight = { key = "h9e46d015g118bg4e9dgb762g5070150c2852", fallback = "D-pad Right" },
+    ButtonStart = { key = "PadMenu", fallback = "Menu button" },
+    RightTrigger = { key = "PadRightTrigger", fallback = "Right trigger" },
+    RightBumper = { key = "PadRightBumper", fallback = "Right bumper" },
+    ButtonY = { event = "UIMessageBoxY" }, ButtonB = { event = "UICancel" },
+    ButtonA = { event = "UIAccept" }, ButtonX = { event = "UIMessageBoxX" },
+    RightStick = { key = "h8fd16343geaf9g4277gbf8cg6ebcc35905b0", fallback = "Right Stick" },
 }
 local TABS = {
     gameplayButton = true, keybindingButton = true, controllerButton = true,
@@ -147,8 +189,9 @@ end
 -- is. The screen on display decides, not the device flag: Escape or a letter switches the
 -- game's layout without switching IsKeyboardMode. Most twins share their ContextName, so the
 -- root's x:Name tells them apart. Each adapter declares its twins in M.CONTROLLER; the menu
--- and settings recipe below declares its own in HOST_CONTROLLER.
-local HOST_CONTROLLER = {}
+-- and settings recipe below declares its own in HOST_CONTROLLER: MainMenu_c.xaml, GameMenu_c.xaml,
+-- and the options pages, whose controller roots are all named Options_c.
+local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true }
 local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
     "JournalGraph", "InventoryGraph", "CharacterGraph" }
 local function followedBy(widget)
@@ -438,6 +481,10 @@ local function inspectUncached(widget)
     local byModel, optionsList, realized = {}, nil, 0
     local options = settings and read(model, "Options") or nil
     local controllerTemplate = tostring(read(root, "Name") or ""):match("_c$") ~= nil
+    -- A controller twin the game drives: read where things are, press nothing.
+    local follow = HOST_CONTROLLER[tostring(read(root, "Name") or "")] == true
+    local twinNames = follow and TWIN_NAMES[name] or {}
+    local inOptions, saveErrors, padBindings = {}, {}, {}
     local page = SETTINGS_PAGES[name]
     local pageText = {}
     if page then snapshot.title = H.translate(page.title, page.fallback) end
@@ -504,6 +551,9 @@ local function inspectUncached(widget)
             if id == "PART_ValueLabel" then
                 row.displayValue = text(read(child, "Text"))
             end
+            -- OptionTemplates_c hides PART_ValueLabel on ordinary sliders and shows the value
+            -- inside the slider instead.
+            if follow and id == "SelectedOptionText" then row.shownValue = text(read(child, "Text")) end
             if (kind:find("TextBox", 1, true) or kind:find("PasswordBox", 1, true))
                 and (read(child, "IsKeyboardFocused") == true or read(child, "IsFocused") == true) then editing = true end
             if id == "Container" then binding.hover = child end
@@ -536,13 +586,35 @@ local function inspectUncached(widget)
             elseif kind:find("Button", 1, true) and row.role == "Button" then binding.control = child end
         end, 512, 24)
     end
-    walk(root, function(object)
+    walk(root, function(object, _, parent)
         local kind = class(object)
         if (kind:find("TextBox", 1, true) or kind:find("PasswordBox", 1, true))
             and (read(object, "IsKeyboardFocused") == true or read(object, "IsFocused") == true) then
             editing = true
         end
         local id = read(object, "Name")
+        if follow then
+            -- OptionTemplates_c's rows are ContentPresenters inside the ItemsControl Options.
+            if (parent and inOptions[tostring(parent)]) or (settings and id == "Options") then
+                inOptions[tostring(object)] = true
+            end
+            -- GameMenu_c says why Save or Load is unavailable as visible text, not a tooltip.
+            if gameMenu and (id == "SaveError" or id == "LoadError") then
+                saveErrors[id] = renderedText(object)
+                return true
+            end
+            if settings and PAD_BINDING_LISTS[id] then
+                walk(object, function(item)
+                    if class(item):find("ListBoxItem", 1, true) then
+                        local dc = read(item, "DataContext")
+                        local line = dc and (label(item) or text(read(dc, "Functionality")))
+                        if line then padBindings[#padBindings + 1] = { model = dc, label = line, control = item } end
+                        return true
+                    end
+                end, 512, 24)
+                return true
+            end
+        end
         if gameMenu and id == "PlayerSlot" then
             local tip = read(object, "ToolTip")
             local title = tip and text(read(tip, "Content"))
@@ -578,7 +650,7 @@ local function inspectUncached(widget)
             end
             return true
         end
-        local isRow = settings and kind:find("ListBoxItem", 1, true)
+        local isRow = settings and (kind:find("ListBoxItem", 1, true) or (follow and parent and inOptions[tostring(parent)]))
         local dc = isRow and read(object, "DataContext") or nil
         local itemType = dc and read(dc, "ListItemType") or nil
         local event = dc and read(dc, "EventString") or nil
@@ -602,7 +674,22 @@ local function inspectUncached(widget)
         end
         local parameter = read(object, "CommandParameter")
         if (id == nil or id == "") and type(parameter) == "string" then id = "command/" .. parameter end
+        if follow and kind:find("Button", 1, true) and type(id) == "string" and (PROMPTS[id] or id:match("^command/")) then
+            local title = label(object)
+            local key = "button/" .. id
+            if title and title:match("%S") and not bindings[key] then
+                local pad = padButton(PROMPT_EVENT[id] or read(object, "BoundEvent"))
+                if pad and PROMPT_HOLD[id] then pad = H.format("PadHold", "hold %s", pad) end
+                -- The account prompts are authored disabled and unfocusable, and still answer their button.
+                buttons[#buttons + 1] = { key = key, label = title, value = pad, stop = PROMPTS[id] or "actions",
+                    enabled = PROMPTS[id] == "account" or read(object, "IsEnabled") ~= false, role = "Button" }
+                bindings[key] = { passive = true, control = object }
+                if parameter == "CloseWidget" then snapshot.back = key end
+            end
+            return true
+        end
         if kind:find("Button", 1, true) and type(id) == "string" and id ~= "" then
+            id = twinNames[id] or id
             local title = label(object)
             if gameMenu and id == "inviteButton" then
                 title = text("h5bacb1e0geecag4473g9aa1g3f3ed207377e")
@@ -635,13 +722,22 @@ local function inspectUncached(widget)
     local function add(entry) snapshot.entries[#snapshot.entries + 1] = entry end
     for _, button in ipairs(buttons) do if button.stop == "tabs" then add(button) end end
     for _, entry in ipairs(pageText) do add(entry) end
+    local region
     for _, key in ipairs(order) do
         local row, binding = rows[key], bindings[key]
         local control = binding.control
+        if follow and row.role == "String" then
+            -- A heading is never focused on the pad: it titles the rows below it, said once
+            -- when the game's cursor crosses into them.
+            row.omit, region = true, key
+            snapshot.regionTitles = snapshot.regionTitles or {}
+            snapshot.regionTitles[key] = row.label
+        elseif follow then row.region = region end
         if row.role == "TickBox" then row.value = read(binding.model, "Value")
         elseif row.role == "Slider" then
-            row.value = row.displayValue or read(binding.model, "Value")
-            row.valueSource = row.displayValue and "PART_ValueLabel.Text" or "model.Value"
+            row.value = row.displayValue or row.shownValue or read(binding.model, "Value")
+            row.valueSource = row.displayValue and "PART_ValueLabel.Text"
+                or row.shownValue and "SelectedOptionText.Text" or "model.Value"
         elseif row.role == "ComboBox" then
             local selected = read(binding.model, "SelectedItem")
             local displayed = control and text(read(control, "Text")) or nil
@@ -650,12 +746,52 @@ local function inspectUncached(widget)
         end
         binding.list = optionsList
         row.ready = binding.container ~= nil and (not binding.keybinding or row.value ~= nil)
-        row.activate = row.role == "Button" or row.role == "TickBox" or binding.keybinding
-        row.adjust = row.role == "Slider" or row.role == "ComboBox"
+        row.activate = not follow and (row.role == "Button" or row.role == "TickBox" or binding.keybinding)
+        row.adjust = not follow and (row.role == "Slider" or row.role == "ComboBox")
         if not row.omit then add(row) end
     end
+    if follow and #padBindings > 0 then
+        -- Nothing on this page takes the pad's focus: the list is said whole when it opens.
+        local names, whole = {}, {}
+        for property, spec in pairs(PAD_BINDINGS) do
+            local vm = read(model, property)
+            if vm then names[tostring(vm)] = spec end
+        end
+        for i, item in ipairs(padBindings) do
+            local spec = names[tostring(item.model)]
+            local button = spec and (spec.event and padButton(spec.event) or (spec.key and H.translate(spec.key, spec.fallback)))
+            local key = "binding/" .. i
+            add({ key = key, label = item.label, value = button, stop = "bindings", role = "Text" })
+            bindings[key] = { passive = true, control = item.control }
+            whole[#whole + 1] = button and H.format("PadPrompt", "%s, %s", item.label, button) or item.label
+        end
+        snapshot.title = (snapshot.title or H.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options"))
+            .. ". " .. table.concat(whole, ". ")
+        snapshot.noGameFocus = true
+    end
+    if follow and gameMenu then
+        local disabled = {}
+        for _, button in ipairs(buttons) do if button.enabled == false then disabled[button.key] = button end end
+        local save, load = disabled["button/SaveGameButton"], disabled["button/LoadGameButton"]
+        -- When both are blocked for one reason the game shows one line, in LoadError.
+        if save then save.reason = saveErrors.SaveError or (load and saveErrors.LoadError) or nil end
+        if load then load.reason = saveErrors.LoadError end
+    end
+    if follow and not settings then
+        -- The twins' footer TextBlocks have no x:Name; they bind these model fields.
+        local footer = { LegalLine = read(model, "LegalLine"), VersionString = read(read(model, "Data"), "VersionString") }
+        for _, id in ipairs({ "LegalLine", "VersionString" }) do
+            local value = text(footer[id])
+            if value then
+                local key = "text/" .. id
+                menuText[#menuText + 1] = { key = key, label = value, stop = "information" }
+                bindings[key] = { passive = true, control = root }
+            end
+        end
+    end
     for _, button in ipairs(buttons) do
-        button.activate = button.key ~= "button/RestoreToDefaultButton" -- controller hold action, not a tap
+        -- RestoreToDefaultButton is a controller hold action, not a tap; on a followed twin the game presses everything.
+        button.activate = not follow and button.key ~= "button/RestoreToDefaultButton"
         if menuWarnings[button.key] then
             -- This is the authored tooltip of the visible warning icon.
             button.value = text("h61df9aeag7c90g43cbgaac8g1c3d458ebcee")

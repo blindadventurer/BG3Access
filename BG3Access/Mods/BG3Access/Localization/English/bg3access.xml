@@ -739,6 +739,12 @@
   <content contentuid="BG3AccessSavesEmpty" version="1">No saves</content>
   <content contentuid="BG3AccessPadHold" version="1">hold [1]</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessPadView" version="1">View button</content>
+  <content contentuid="BG3AccessPadMenu" version="1">Menu button</content>
+  <content contentuid="BG3AccessPadLeftTrigger" version="1">Left trigger</content>
+  <content contentuid="BG3AccessPadRightTrigger" version="1">Right trigger</content>
+  <content contentuid="BG3AccessPadLeftBumper" version="1">Left bumper</content>
+  <content contentuid="BG3AccessPadRightBumper" version="1">Right bumper</content>
   <content contentuid="BG3AccessSaveList" version="1">Saves</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">updated</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">No quests</content>

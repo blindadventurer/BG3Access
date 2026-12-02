@@ -739,6 +739,12 @@
   <content contentuid="BG3AccessSavesEmpty" version="1">Сохранений нет</content>
   <content contentuid="BG3AccessPadHold" version="1">удерживать [1]</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessPadView" version="1">Кнопка просмотра</content>
+  <content contentuid="BG3AccessPadMenu" version="1">Кнопка меню</content>
+  <content contentuid="BG3AccessPadLeftTrigger" version="1">Левый триггер</content>
+  <content contentuid="BG3AccessPadRightTrigger" version="1">Правый триггер</content>
+  <content contentuid="BG3AccessPadLeftBumper" version="1">Левый бампер</content>
+  <content contentuid="BG3AccessPadRightBumper" version="1">Правый бампер</content>
   <content contentuid="BG3AccessSaveList" version="1">Сохранения</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">обновлено</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Заданий нет</content>
