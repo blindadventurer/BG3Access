@@ -796,7 +796,6 @@ M.SCREEN_TITLES = {
     -- nothing about what has just opened in front of the player.
     Container_c = T("h53036495g7042g4fceg9318g99ad1bf3c679", "Container"),
     Trade_c = T("Trade", "Trade"),
-    Loot_c = T("Loot", "Loot"),
     -- The options screen has no title text either, and its first string is the name of the
     -- first tab - which the tab strip is about to announce in its own right. So arriving
     -- there said "Игра. Игра." and never the word the player pressed to get there.
@@ -2018,9 +2017,6 @@ local MODAL_NAMES = M.MODAL_NAMES
 M.PANEL_NAMES = {
     Container_c = true,          -- a chest, a crate, a body, a rucksack on the sand
     Trade_c = true,              -- the same panel's other half
-    PartyInventory_c = true,
-    Inventory_c = true,
-    Loot_c = true,
 }
 
 --- The confirmation box on top of everything, read whole: what it asks, and what answering
