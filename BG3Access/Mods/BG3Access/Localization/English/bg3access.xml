@@ -740,6 +740,8 @@
   <content contentuid="BG3AccessSaveUnnamed" version="1">Unnamed save</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">No saves</content>
   <content contentuid="BG3AccessPadHold" version="1">hold [1]</content>
+  <content contentuid="BG3AccessPadLeftStickPress" version="1">Left stick press</content>
+  <content contentuid="BG3AccessPadRightStickPress" version="1">Right stick press</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
   <content contentuid="BG3AccessPadView" version="1">View button</content>
   <content contentuid="BG3AccessPadMenu" version="1">Menu button</content>

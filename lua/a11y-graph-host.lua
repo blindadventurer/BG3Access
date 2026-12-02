@@ -214,9 +214,40 @@ local function followRank(widget)
     local value = global and global ~= "host" and _G[global].CONTROLLER[read(widget.object, "Name")]
     return type(value) == "number" and value or nil
 end
--- The pad button that raises a controller prompt's input event (the legacy reader's table).
+-- Which pad button raises the interface events the prompts carry beyond the face buttons the
+-- legacy reader's table knows, from the game's default controller bindings
+-- (Engine.pak PlayerProfiles/Eoc/controller_1.json). Face buttons by their letter; the rest by
+-- the controller-options names above.
+local EVENT_BUTTON = {
+    UIAddClass = "X", UIAddPoints = "X", UICallAllies = "X", UICreate = "X", UIEditTextBox = "X",
+    UIRefresh = "X", UIMapAddCustomMarker = "X", UIMapRemoveCustomMarker = "X",
+    UICreateLobby = "Y", UIEndTurn = "Y", UIInvite = "Y", UIMapToggleWaypoints = "Y",
+    UIRemovePoints = "Y", UIRequestTrade = "Y", UITakeAll = "Y", UIToggleCharacterOverview = "Y",
+    UIMapShowInJournal = "A", UIRename = "A", UISkipDialog = "A", UICancelEndTurn = "B",
+    UITabPrev = "LeftBumper", UITabNext = "RightBumper", UIStartPoll = "RightBumper",
+    UIPinTooltip = "ButtonBack", UISwitchMode = "ButtonBack", UIRenameLobby = "ButtonBack",
+    UITogglePhotoPreview = "LeftTrigger", UIPhotoModeTakePicture = "RightTrigger",
+    UIFilter = "LeftStickPress", UISort = "LeftStickPress", UIKickPlayer = "LeftStickPress",
+    UIDirectConnect = "LeftStickPress", UIMapReset = "LeftStickPress", UITogglePhotoMode = "LeftStickPress",
+    UIShowInfo = "RightStickPress", UICompareItems = "RightStickPress", UIMarkWares = "RightStickPress",
+    UIMutePlayer = "RightStickPress", UIEnterCode = "RightStickPress", UITradeBalance = "RightStickPress",
+    UITogglePhotoModeSecondary = "RightStickPress",
+}
+local STICK_PRESS = {
+    LeftStickPress = { key = "PadLeftStickPress", fallback = "Left stick press" },
+    RightStickPress = { key = "PadRightStickPress", fallback = "Right stick press" },
+}
+-- The pad button that raises a controller prompt's input event.
 local function padButton(event)
-    return event ~= nil and _G.Pad and _G.Pad.PROMPT_BUTTON and _G.Pad.PROMPT_BUTTON[tostring(event)] or nil
+    if event == nil then return nil end
+    event = tostring(event)
+    local letter = _G.Pad and _G.Pad.PROMPT_BUTTON and _G.Pad.PROMPT_BUTTON[event]
+    if letter then return letter end
+    local button = EVENT_BUTTON[event]
+    if not button then return nil end
+    local named = PAD_BINDINGS[button] or STICK_PRESS[button]
+    if not named then return button end
+    return H.translate(named.key, named.fallback)
 end
 -- The controller journal shares the ContextName: the keyboard page, or a twin the journal follows.
 journalWidget = function(widget)

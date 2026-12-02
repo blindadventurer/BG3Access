@@ -106,7 +106,7 @@ check(entry(snapshot, "reply/0").label == "[GITHYANKI] Who are you?", "a reply k
 check(not entry(snapshot, "reply/0").activate and not entry(snapshot, "action/TradeButton").activate,
     "nothing in the conversation is the graph's to press")
 check(entry(snapshot, "action/StopListeningButton_Main").value == "B", "a prompt is its caption and its pad button")
-check(entry(snapshot, "action/TradeButton").value == nil, "an event without a known pad button is its caption alone")
+check(entry(snapshot, "action/TradeButton").value == "Y", "a prompt beyond the face-button table is named from the game's controller bindings")
 rowA.props.IsSelected = nil
 active.props.LocalHighlightedAnswer = modelB
 snapshot = assert(Host.snapshot())

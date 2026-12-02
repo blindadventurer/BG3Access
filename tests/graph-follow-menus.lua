@@ -105,8 +105,8 @@ check(select and select.value == "A" and select.stop == "actions", "a prompt is 
 check(not entry(snapshot, "button/SignUpButton") and not entry(snapshot, "button/SplitScreenKickButton"),
     "hidden prompts are not listed")
 local account = entry(snapshot, "button/OpenAccountManagementButton")
-check(account and account.stop == "account" and account.enabled ~= false and account.value == nil,
-    "the account prompt is read in the account group, never as unavailable, with no guessed button")
+check(account and account.stop == "account" and account.enabled ~= false and account.value == "X",
+    "the account prompt is read in the account group, never as unavailable, with the button the game binds")
 check(entry(snapshot, "text/LegalLine").label == "Legal line" and entry(snapshot, "text/VersionString").label == "v4.1",
     "the footer comes from the model, under the keyboard's keys")
 check(nothingActivates(snapshot) and #driven == 0, "nothing on the controller main menu is the graph's to press")
@@ -235,8 +235,9 @@ check(entry(snapshot, "option/CAMERA_SPEED").value == "35.3" and entry(snapshot,
     "a slider says the value the slider shows")
 check(entry(snapshot, "option/TEXT_SPEED").value == "Fast" and entry(snapshot, "option/TEXT_SPEED").enabled == false,
     "a list says its choice, and the option's own Enabled decides availability")
-check(entry(snapshot, "button/RestoreToDefaultButton").value == nil and entry(snapshot, "button/command/CloseWidget").value == "B",
-    "close is on B; a prompt whose button is not known is its caption alone")
+check(tostring(entry(snapshot, "button/RestoreToDefaultButton").value):find("X", 1, true)
+    and entry(snapshot, "button/command/CloseWidget").value == "B",
+    "close is on B; reset to default is held on the X the game binds to UICreate")
 check(not entry(snapshot, "button/PrevTabBtn"), "the bumper glyphs carry no caption and are not listed")
 check(nothingActivates(snapshot), "no row or tab is the graph's to press or adjust")
 
