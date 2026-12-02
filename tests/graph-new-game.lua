@@ -271,7 +271,9 @@ canvas.children = { dm }; dm.props.Name, dm.props.ContextName = "DMSettings_c", 
 check(Host.snapshot() == nil, "controller template is not driven as keyboard controls")
 dm.props.Name = "DMSettings"
 dm.children = { presetList, button("StartGameButton", "Start game"), button("CancelButton", "Back") }
-check(Host.snapshot() == nil, "actual shared-root controller layout is identified by its authored controls")
+local followed = Host.snapshot()
+check(followed and followed.follow and not entry(followed, "button/StartGameButton").activate,
+    "the shared-root controller layout is told by its authored controls and followed, never pressed")
 
 -- Character creation uses selection controls, not settings containers. Browsing
 -- must not call the native focus helper with a selectable container or target.

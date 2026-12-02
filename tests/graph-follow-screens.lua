@@ -1,0 +1,312 @@
+-- Following the game on the remaining controller screens: the camp's supplies (MakeCamp_c), the
+-- reward chooser (RewardPanel_c, and RewardPanel on the keyboard), trade (Trade_c), the
+-- difficulty screens (NewGameSettings_c, NewGameSettingsInformationPopup_c) and the context
+-- menu the pad opens on X (WorldContextMenu, or a focused cell's own). The trees use the names in
+-- the game's XAML. On a followed screen the graph must never press, focus, scroll or take a key.
+local root = assert(arg[1])
+local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
+Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
+TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+LootGraph = assert(loadfile(root .. "/lua/a11y-graph-loot.lua"))()
+InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
+NewGameGraph = assert(loadfile(root .. "/lua/a11y-graph-new-game.lua"))()
+local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
+local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
+local checks, serial = 0, 0
+local function check(ok, message) checks = checks + 1; assert(ok, message) end
+local function node(kind, props, children)
+    serial = serial + 1
+    local id = serial
+    return setmetatable({ Type = kind, props = props or {}, children = children or {} },
+        { __tostring = function() return kind .. ":" .. id end })
+end
+local function text(s, name) return node("TextBlock", { Text = s, Name = name }) end
+local now, published, queue, spoken, logs = 0, nil, {}, {}, {}
+local keyboardMode, driven = false, {}
+Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return handle end } }
+Lang = { t = function(key, fallback) return fallback or key end,
+    f = function(_, fallback, ...) return string.format(fallback, ...) end }
+Pad = { HUD_WIDGETS = { HotBar = true, WorldContextMenu = true },
+    PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y" } }
+local canvas = node("Canvas")
+function Ext.Graph.GetRoot() return canvas end
+function Ext.Graph.Read(o, name)
+    assert(not (o.Type == "ls.LSButton" and name == "Content"), "a prompt's input-event Content is never read")
+    return o.props[name] ~= nil, o.props[name]
+end
+function Ext.Graph.Children(o) return o.children end
+function Ext.Graph.IsAvailable() return true end
+function Ext.Graph.IsKeyboardMode() return keyboardMode end
+function Ext.Graph.CanOwnInput() return keyboardMode end
+for _, name in ipairs({ "FocusControl", "Activate", "ScrollItemIntoView", "SetControlValue", "ClickControl",
+    "SelectTab", "PressControl", "OpenContextMenu" }) do
+    Ext.Graph[name] = function(o) driven[#driven + 1] = { name = name, object = o }; return true end
+end
+function Host.time() return now end
+function Host.speak(line, interrupt) spoken[#spoken + 1] = { text = line, interrupt = interrupt } end
+function Host.log(s) logs[#logs + 1] = tostring(s) end
+function Host.trace() end
+function Host.publish(context, keys) published = { context = context, keys = keys }; return true end
+function Host.poll() local e = table.remove(queue, 1); if e then return e.context, e.key end end
+function Host.release() published, queue = nil, {} end
+local tickFn
+function Host.subscribe(fn) tickFn = fn; return 1 end
+function Host.unsubscribe() tickFn = nil end
+GraphHost, GraphCore = Host, K
+local function tick() now = now + 100; tickFn() end
+local function last() return spoken[#spoken] and spoken[#spoken].text or "" end
+local function has(s, word) return s ~= nil and s:find(word, 1, true) ~= nil end
+local function entry(s, key) for _, row in ipairs(s.entries) do if row.key == key then return row end end end
+local function quiet() return published == nil and #driven == 0 end
+local function prompt(name, tag, event, extra)
+    local props = { Name = name, Tag = tag, BoundEvent = event }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.LSButton", props)
+end
+local function item(name, extra)
+    local props = { Name = name, EntityUUID = name:lower() }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.VMItem", props)
+end
+local hotbar = node("ls.UIWidget", { Name = "HotBar" }, { prompt("unrelated", "Attack") })
+local function fresh() spoken, driven = {}, {} end
+
+-- MakeCamp_c: the keyboard's x:Name, told apart by MakeCampHolder.
+local bread, apple = item("Bread", { Count = 3 }), item("Apple")
+local breadCell = node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = bread }) })
+local appleCell = node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = apple }) })
+local emptyCell = node("ListBoxItem", { DataContext = node("ls.VMInventorySlot") })
+local campModel = node("ls.DCMakeCamp", { SelectedSuppliesAmount = 40,
+    CurrentPlayer = node("ls.Player", { RequiredPartySupplies = 80 }) })
+local camp = node("ls.UIWidget", { Name = "MakeCamp", ContextName = "MakeCamp", DataContext = campModel }, {
+    node("Grid", { Name = "root" }, { node("Grid", { Name = "PanelHolder" }, {
+        text("Camp supplies"),
+        node("Grid", { Name = "MakeCampHolder" }, {
+            node("StackPanel", { Name = "SuppliesPart" }, {
+                node("ListBox", { Name = "SuppliesView" }, { node("ls.LSGrid", { Name = "ContainerGrid" },
+                    { breadCell, appleCell, emptyCell }) }) }),
+            prompt("StartRestBtn", "Partial rest", "UITakeAll") }),
+        node("ls.AlignableWrapPanel", { Name = "ButtonHints" }, {
+            prompt(nil, "Select", "UIAccept"), prompt(nil, "Auto-select", "ContextMenu"),
+            prompt("CancelButton", "Cancel", "UICancel") }) }) }) })
+camp.props.FocusedElement = breadCell
+canvas.children = { hotbar, camp }
+local snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "Camp" and snapshot.focusKey == "item/supplies/bread",
+    "the controller camp is followed on the focused supply")
+check(snapshot.title == "Camp supplies. supplies 40 of 80, not enough for a long rest",
+    "its title is the panel, the total and what it buys: " .. snapshot.title)
+check(entry(snapshot, "button/CancelButton").value == "B" and entry(snapshot, "button/StartRestBtn").value == "Y"
+    and entry(snapshot, "button/ContextMenu").value == "X", "the prompts are listed with their pad buttons")
+fresh(); Nav.start(); tick()
+check(has(last(), "Camp supplies. supplies 40 of 80") and has(last(), "Bread, quantity 3") and has(last(), "1 of 3"),
+    "opening says the total and the supply under the cursor: " .. last())
+camp.props.FocusedElement = appleCell
+tick()
+check(has(last(), "Apple") and has(last(), "2 of 3") and not has(last(), "supplies 40"), "moving says the next supply only")
+appleCell.props.IsSelected, campModel.props.SelectedSuppliesAmount = true, 80
+tick()
+check(has(last(), "supplies 80 of 80, enough for a long rest") and has(last(), "Apple") and has(last(), "selected"),
+    "a pick that changes the total says it with the supply: " .. last())
+check(quiet(), "the camp takes no key and drives nothing")
+Nav.stop()
+local keyboardCamp = node("ls.UIWidget", { Name = "MakeCamp", ContextName = "MakeCamp", DataContext = campModel },
+    { node("ListBox", { Name = "SuppliesView" }) })
+canvas.children = { hotbar, keyboardCamp }
+local none, reason = Host.snapshot()
+check(none == nil and reason == "controller input", "the keyboard camp stays with the gamepad reader")
+
+-- RewardPanel_c: what the quest gives, what to choose, and the choice.
+local ring, sword, shield = item("Ring"), item("Sword"), item("Shield")
+local rewardModel = node("ls.DCRewardPanel", { QuestName = "Save the Refugees", QuestDescription = "The grove is safe.",
+    SelectedItems = {}, MaxSelectedItems = 1 })
+local function rewardCell(it, slotProps)
+    local slot = node("ls.VMInventorySlot", { Object = it })
+    local container = node("Grid", { Name = "Container", DataContext = slotProps and slot or it })
+    return node("ListBoxItem", { DataContext = slot }, { container }), container
+end
+local ringCell, ringContainer = rewardCell(ring)
+local swordCell, swordContainer = rewardCell(sword, true)
+local shieldCell = rewardCell(shield, true)
+local rewardPad = node("ls.UIWidget", { Name = "RewardPanel_c", ContextName = "RewardPanel", DataContext = rewardModel }, {
+    node("Grid", { Name = "root" }, {
+        node("StackPanel", { Name = "QuestInfo" }, { text("Rewards", "Title"), text("Save the Refugees", "QuestName"),
+            text("The grove is safe.", "Description") }),
+        node("StackPanel", { Name = "FixedSection" }, { text("You receive", "YouReceive"),
+            node("ItemsControl", { Name = "MandatoryTreasure" }, { ringCell }) }),
+        node("StackPanel", { Name = "OptionalSection" }, { text("Choose 0 of 1", "Choose"),
+            node("ListBox", { Name = "OptionalTreasure" }, { swordCell, shieldCell }) }),
+        text("Shadowheart", "CharacterName"),
+        node("Grid", { Name = "AcceptContainer" }, { prompt("AcceptSelectionButton", "Accept", "UIEndTurn") }),
+        node("StackPanel", { Name = "ButtonHints" }, { prompt("SelectItemButton", "Select", "UIAccept") }) }) })
+rewardPad.props.FocusedElement = ringContainer
+canvas.children = { hotbar, rewardPad }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "RewardPanel" and snapshot.focusKey == "item/receive/ring",
+    "the controller rewards are followed on the focused item")
+check(snapshot.title == "Rewards. Save the Refugees. The grove is safe.", "the title is the quest: " .. snapshot.title)
+check(snapshot.stopTitles.choose == "Choose 0 of 1" and entry(snapshot, "button/AcceptSelectionButton").value == "Y",
+    "the choice is its own group and Accept is the game's Y")
+check(not entry(snapshot, "item/choose/sword").activate, "choosing is the game's")
+fresh(); Nav.start(); tick()
+check(has(last(), "Save the Refugees") and has(last(), "Ring"), "opening says the quest and the item under the cursor")
+rewardPad.props.FocusedElement = swordContainer
+tick()
+check(has(last(), "Choose 0 of 1") and has(last(), "Sword") and has(last(), "1 of 2"), "moving to the choice says its group: " .. last())
+rewardModel.props.SelectedItems = { sword }
+tick()
+check(last() == "selected", "choosing the item is said as its state")
+check(quiet(), "the rewards take no key and drive nothing")
+Nav.stop()
+-- The keyboard reward panel had no reader at all: Enter presses the item's own button.
+local swordButton = node("ls.LSButton", { CommandParameter = sword })
+local closeButton = node("ls.LSButton", { Name = "CloseButton" }, { text("Accept") })
+local rewardKeys = node("ls.UIWidget", { Name = "RewardPanel", ContextName = "RewardPanel", DataContext = rewardModel }, {
+    text("Save the Refugees", "QuestName"),
+    node("ItemsControl", { Name = "MandatoryTreasure" }, { node("ContentPresenter", { DataContext = node("ls.VMInventorySlot", { Object = ring }) }) }),
+    node("ListBox", { Name = "OptionalTreasure" }, { node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = sword }) },
+        { swordButton }) }),
+    closeButton })
+canvas.children = { hotbar, rewardKeys }
+keyboardMode = true
+snapshot = assert(Host.snapshot())
+check(not snapshot.follow and entry(snapshot, "item/choose/sword").activate and entry(snapshot, "item/choose/sword").selected
+    and entry(snapshot, "button/CloseButton").activate, "the keyboard rewards can be chosen and accepted")
+driven = {}
+check(Host.perform(snapshot.context, "item/choose/sword", "activate") and driven[#driven].name == "Activate"
+    and driven[#driven].object == swordButton, "Enter on an item presses its own button")
+keyboardMode = false
+
+-- Trade_c: both sides, the price of each item, and the gold.
+local tradeModel = node("ls.DCTrade", { TradePartyGold = 100, TraderInventoryGold = 500, CharacterOfferGold = 0,
+    TraderOfferGold = 0, Trader = node("ls.Character", { Name = "Arron" }) })
+local potion, dagger = item("Potion", { TradePrice = 25 }), item("Dagger", { TradePrice = 5 })
+local potionSlot = node("Grid", { Name = "SlotRoot", DataContext = potion })
+local daggerSlot = node("Grid", { Name = "SlotRoot", DataContext = dagger })
+local trade = node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade", DataContext = tradeModel }, {
+    node("Grid", { Name = "TradingModeCarousel" }, { node("ls.LSListBox", { Name = "TradingModeCarouselList" }, {
+        node("ls.LSListBoxItem", { Name = "TradeTab", Content = "Trade", IsSelected = true }),
+        node("ls.LSListBoxItem", { Name = "BarterTab", Content = "Barter" }) }) }),
+    node("Grid", { Name = "TradeMainPanel" }, {
+        node("ItemsControl", { Name = "PanelsContainer" }, { node("ls.LSGrid", { Name = "InvGrid" }, { daggerSlot }) }),
+        node("ItemsControl", { Name = "TraderInventoryContainer" }, { node("ls.LSGrid", { Name = "InvGrid" }, { potionSlot }) }) }),
+    node("ls.AlignableWrapPanel", { Name = "GlobalButtonPromptsHolder" }, {
+        prompt("ActionButton", "Buy", "UIAccept"),
+        prompt("BalanceOfferHolder", "Balance offer", nil),
+        prompt("CloseWidgetButton", "Close", "UICancel") }) })
+trade.props.FocusedElement = potionSlot
+canvas.children = { hotbar, trade }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "Trade" and snapshot.focusKey == "item/trader/potion", "trade is followed on the focused ware")
+check(snapshot.title == "Trade. your gold 100, the trader's gold 500", "its title is the mode and the gold: " .. snapshot.title)
+check(entry(snapshot, "item/trader/potion").value == "25 gold" and snapshot.stopTitles.trader == "Arron",
+    "a ware says its price, under the trader's name")
+check(entry(snapshot, "button/BalanceOfferHolder").value == "hold X" and entry(snapshot, "button/ActionButton").value == "A",
+    "balancing is held X, buying is A")
+fresh(); Nav.start(); tick()
+check(has(last(), "your gold 100") and has(last(), "Potion, 25 gold"), "opening says the gold and the ware: " .. last())
+trade.props.FocusedElement = daggerSlot
+tick()
+check(has(last(), "Inventory") and has(last(), "Dagger, 5 gold") and not has(last(), "your gold"), "moving to the party's bag says it")
+tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 105, 495
+tick()
+check(has(last(), "your gold 105, the trader's gold 495") and has(last(), "Dagger"), "a sale says the new gold with the cell")
+check(quiet(), "trade takes no key and drives nothing")
+Nav.stop()
+
+-- NewGameSettings_c: the keyboard's x:Name DMSettings, told apart by StartGameButton.
+local balanced = node("ls.VMPreset", { Title = "Balanced", Description = "The intended experience." })
+local tactician = node("ls.VMPreset", { Title = "Tactician", Description = "A real challenge." })
+local presetList = node("ListBox", { Name = "PresetList", SelectedIndex = 0 }, {
+    node("ListBoxItem", { DataContext = balanced }, { node("Grid", { Name = "base" }, { text("Balanced", "Title") }) }),
+    node("ListBoxItem", { DataContext = tactician }, { node("Grid", { Name = "base" }, { text("Tactician", "Title") }) }) })
+local dmModel = node("ls.DCDMSettings", { IsInCustomMode = false, Presets = { balanced, tactician } })
+local dm = node("ls.UIWidget", { Name = "DMSettings", ContextName = "DMSettings", DataContext = dmModel }, {
+    text("Difficulty", "TitleText"), presetList,
+    node("StackPanel", { Name = "ButtonPrompts" }, {
+        prompt("CancelButton", "Back", "UICancel", { CommandParameter = "CloseWidget" }),
+        prompt("StartGameButton", "Start", "UIAccept"),
+        prompt("RestoreToDefaultButton", "Reset to default", nil, { Visibility = "Collapsed" }) }) })
+canvas.children = { dm }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.focusKey == "preset" and entry(snapshot, "preset").value == "Balanced"
+    and entry(snapshot, "preset").reason == "The intended experience." and not entry(snapshot, "preset").nativeAdjust,
+    "the controller difficulty is followed on the preset, with what it means")
+check(entry(snapshot, "button/StartGameButton").value == "A" and not entry(snapshot, "button/StartGameButton").activate,
+    "starting is the game's A")
+fresh(); Nav.start(); tick()
+check(has(last(), "Balanced") and has(last(), "The intended experience."), "opening says the preset")
+presetList.props.SelectedIndex = 1
+tick()
+check(last() == "Tactician, A real challenge.", "the game's next preset is said with its description: " .. last())
+-- Custom settings: rows are Grid Containers; the control stays disabled until the game focuses it.
+local permadeath = node("ls.OptionRow", { ListItemType = "TickBox", Text = "Permadeath", Value = false, Enabled = true })
+local tick_ = node("ls.LSTickBox", { Name = "tickBox", IsEnabled = false })
+local row = node("Grid", { Name = "Container", DataContext = permadeath }, { text("Permadeath", "label"), tick_ })
+dmModel.props.IsInCustomMode, dmModel.props.CustomSettings = true, { permadeath }
+dm.children[#dm.children + 1] = node("ItemsControl", { Name = "Options" }, { node("ContentPresenter", {}, { row }) })
+dm.props.FocusedElement = row
+tick()
+snapshot = assert(Host.snapshot())
+local key = "option/TickBox/Permadeath"
+check(snapshot.focusKey == key and entry(snapshot, key).enabled and not entry(snapshot, key).activate,
+    "a custom row follows the game's focus and is changeable by the model, not the idle control")
+check(has(last(), "Permadeath"), "entering custom settings says the focused row: " .. last())
+permadeath.props.Value = true
+tick()
+check(last() == "on", "the game changing the row is said as its value")
+check(quiet(), "the difficulty takes no key and drives nothing")
+Nav.stop()
+local moreInfo = node("ls.UIWidget", { Name = "DMSettingsMoreInfo" }, {
+    text("Honour mode"), text("One save, no reloads."),
+    prompt("CancelButton", "Close", "UICancel", { CommandParameter = "CloseWidget" }) })
+canvas.children = { dm, moreInfo }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.title == "Honour mode. One save, no reloads.. Close, B",
+    "the more-information popup is read whole with its prompt: " .. tostring(snapshot.title))
+
+-- The world object menu: WorldContextEntity's ContextMenu, followed while it is open.
+local function menuItem(label, extra)
+    local props = { Header = node("ls.ContextMenuEntry", { Header = label }) }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.MenuItem", props)
+end
+local open_, pick, examine = menuItem("Open"), menuItem("Pick up"), menuItem("Examine")
+local menu = node("ls.ContextMenu", { IsOpen = false }, { open_, pick, examine })
+local world = node("ls.UIWidget", { Name = "WorldContextMenu" }, {
+    node("ls.LSEntityObject", { Name = "WorldContextEntity", ContextMenu = menu }) })
+canvas.children = { hotbar, world }
+none, reason = Host.snapshot()
+check(none == nil and reason ~= nil, "a closed world menu is no screen")
+menu.props.IsOpen, menu.props.FocusElement = true, pick
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "ContextMenu" and snapshot.focusKey == "menu/2"
+    and snapshot.focusSource == "WorldContextEntity/FocusElement", "the open world menu is followed on the game's row")
+check(snapshot.title == "Actions, 3" and entry(snapshot, "button/UICancel").value == "B", "it says how many, and B closes")
+fresh(); Nav.start(); tick()
+check(has(last(), "Actions, 3") and has(last(), "Pick up") and has(last(), "2 of 3"), "opening says the menu and the row: " .. last())
+check(has(table.concat(logs, "|"), "context menu open on WorldContextEntity"), "which element carried the menu is logged")
+menu.props.FocusElement = examine
+tick()
+check(has(last(), "Examine") and has(last(), "3 of 3"), "the game's next row is said")
+menu.props.IsOpen = false
+tick()
+check(quiet(), "the menu took no key and drove nothing")
+Nav.stop()
+-- A menu the pad opens on a focused cell of a followed screen is read over that screen.
+local cellMenu = node("ls.ContextMenu", { IsOpen = true, FocusElement = nil }, { menuItem("Use", { IsHighlighted = true }),
+    menuItem("Drop") })
+local cellRoot = node("Grid", { Name = "CellRoot", ContextMenu = cellMenu })
+local container = node("ls.UIWidget", { Name = "Container_c", ContextName = "ContainerInventory",
+    DataContext = node("ls.DCContainerInventory", { CurrentPlayer = node("ls.Player") }) }, {
+    node("ListBox", { Name = "ContainerListBox" }, { node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = bread }) },
+        { cellRoot }) }) })
+container.props.FocusedElement = cellRoot
+canvas.children = { hotbar, container }
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "ContextMenu" and snapshot.focusKey == "menu/1" and snapshot.focusSource == "FocusedElement/IsHighlighted",
+    "a cell's own menu is followed over its screen")
+cellMenu.props.IsOpen = false
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "Loot", "closed, the screen is read again")
+print("graph-follow-screens: " .. checks .. " checks passed")

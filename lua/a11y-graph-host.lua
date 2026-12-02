@@ -219,7 +219,7 @@ end
 -- (Engine.pak PlayerProfiles/Eoc/controller_1.json). Face buttons by their letter; the rest by
 -- the controller-options names above.
 local EVENT_BUTTON = {
-    UIAddClass = "X", UIAddPoints = "X", UICallAllies = "X", UICreate = "X", UIEditTextBox = "X",
+    ContextMenu = "X", UIAddClass = "X", UIAddPoints = "X", UICallAllies = "X", UICreate = "X", UIEditTextBox = "X",
     UIRefresh = "X", UIMapAddCustomMarker = "X", UIMapRemoveCustomMarker = "X",
     UICreateLobby = "Y", UIEndTurn = "Y", UIInvite = "Y", UIMapToggleWaypoints = "Y",
     UIRemovePoints = "Y", UIRequestTrade = "Y", UITakeAll = "Y", UIToggleCharacterOverview = "Y",
@@ -320,10 +320,21 @@ local function widgets()
     return result
 end
 
+-- The world object menu (WorldContextMenu.xaml) is always in the tree; its popup is open or not.
+local function worldMenuOpen(widget)
+    local opened = false
+    walk(widget.object, function(object)
+        local popup = read(object, "ContextMenu")
+        if popup and read(popup, "IsOpen") == true then opened = true; return true end
+    end, 256, 16)
+    return opened
+end
 local function current()
     local all = widgets()
     local candidate, priority = nil, 0
     local function rank(widget)
+        -- An open world menu is in front of everything; the game drives it, the graph follows.
+        if widget.name == "WorldContextMenu" then return worldMenuOpen(widget) and 11 or 0 end
         local declared = followRank(widget)
         if declared then return declared end
         if widget.name == "MessageBox" or widget.name == "ModVerification" then return 10 end
@@ -365,13 +376,8 @@ local function current()
     for _, widget in ipairs(all) do
         local hud = (DIALOGUE[candidate.name] or lootWidget(candidate) or tutorialWidget(candidate.name)
             or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
-        if hud and widget.name == "WorldContextMenu" then
-            local opened = false
-            walk(widget.object, function(object)
-                local popup = read(object, "ContextMenu")
-                if popup and read(popup, "IsOpen") == true then opened = true; return true end
-            end, 256, 16)
-            if opened then return nil, "world context menu open" end
+        if hud and widget ~= candidate and widget.name == "WorldContextMenu" and worldMenuOpen(widget) then
+            return nil, "world context menu open"
         end
         if widget ~= candidate and rank(widget) == 0 and not PASSIVE[widget.name] and not hud then
             local interactive = false
@@ -492,9 +498,11 @@ local function tutorialAdapterFor()
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
 local function inspectUncached(widget)
-    if reactionWidget(widget.name) then return reactionAdapterFor().inspect(widget) end
-    local panel = panelFor(widget.name, widget)
-    if panel then return panel.inspect(widget) end
+    -- A context menu the game opened on a followed screen (the pad's X) is read before the screen.
+    if _G.InventoryGraph and followedTwin(widget) then
+        local menu, menuBindings = inventoryAdapterFor().followMenu(widget)
+        if menu then return menu, menuBindings end
+    end
     if combatWidget(widget) then return combatAdapterFor().inspect(widget) end
     if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
@@ -532,7 +540,7 @@ local function inspectUncached(widget)
         if not newGameAdapter then
             if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
             newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, label = label, buttonName = padButton,
+                class = class, label = label, buttonName = padButton, hasNamed = H.hasNamed,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end

@@ -875,6 +875,13 @@
   <content contentuid="BG3AccessFogOfWar" version="1">туман войны</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Выходы</content>
   <content contentuid="BG3AccessSkillGranted" version="1">дано заранее</content>
+  <content contentuid="BG3AccessCampSuppliesCount" version="1">припасы: [1] из [2]</content>
+  <content contentuid="BG3AccessRewardPanel" version="1">Награды</content>
+  <content contentuid="BG3AccessTradeGold" version="1">ваше золото: [1], золото торговца: [2]</content>
+  <content contentuid="BG3AccessTradeOffers" version="1">вы предлагаете [1] золота, торговец предлагает [2] золота</content>
+  <content contentuid="BG3AccessTradePrice" version="1">[1] золота</content>
+  <content contentuid="BG3AccessTradeTraderOffer" version="1">Предложение торговца</content>
+  <content contentuid="BG3AccessContextMenuOpen" version="1">Действия: [1]</content>
   <content contentuid="BG3AccessWorldCategoryquests" version="1">Цели задания</content>
   <content contentuid="BG3AccessWorldquests" version="1">цель задания</content>
   <content contentuid="BG3AccessRouteLength" version="1">путь [1]</content>

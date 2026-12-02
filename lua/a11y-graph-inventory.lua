@@ -57,13 +57,20 @@
 --                         FocusableContent of InteractableObjectsList, one per
 --                         CurrentPlayer.UIData.InteractableObjects entry (Name, Count,
 --                         IsContainer, HasLoot, HasBeenOpened, HasIllegalInteraction).
--- The item context menu the pad opens on X is not read here yet: where it lives on the pad needs
--- a look in the game first.
+--
+-- The context menu the pad opens on X is followed wherever it opens, read the way the Backspace
+-- menu is: the open ls:ContextMenu of the focused element (or under it) on a followed screen, or
+-- of WorldContextMenu.xaml's WorldContextEntity for a world object, which the host ranks above
+-- everything while its popup is open. The game moves along the rows and presses them; the menu's
+-- FocusElement (the legacy reader's measurement) is the row it is on. Which of the two carried a
+-- menu is logged once per menu, until the game has been heard telling.
 local M = {}
 M.WIDGETS = { Alchemy = true }
 M.NAME = "CharacterPanel"
 -- A number ranks the screen above the one it opens over (the split box over a bag).
-M.CONTROLLER = { CharacterPanel_c = true, SplitItem_c = 9, Examine_c = 5, ActiveSearch = true }
+-- WorldContextMenu is followed only while its menu is open; the host ranks it then.
+M.CONTROLLER = { CharacterPanel_c = true, SplitItem_c = 9, Examine_c = 5, ActiveSearch = true,
+    WorldContextMenu = true }
 
 local PAGES = {
     { name = "InventoryToggleButton", handle = "h091222a8ga54fg4ac6g862dg4b260b2c37f0", panel = "CharacterSheetPage" },
@@ -189,13 +196,9 @@ function M.new(host)
         return function() return find(owner, function(object) return read(object, "ToolTip") ~= nil end, 600) end
     end
 
-    -- The open context menu as its own screen: a title per IsTitle entry, the entries, Close.
-    local function menuSnapshot(widget, menu, title, ownerKey)
-        -- Every menu is new: it opens on its first entry, not where the last menu was left.
-        local snapshot = { key = "InventoryMenu", title = title, entries = {}, stopTitles = {}, resetFocus = true,
-            context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) }
-        local bindings = {}
-        local items = {}
+    -- The rows of an open context menu: a title per IsTitle entry, then its entries.
+    local function menuRows(menu)
+        local items, rows = {}, {}
         walk(menu, function(object)
             if class(object):find("MenuItem", 1, true) then items[#items + 1] = object; return true end
         end, 4000, 48)
@@ -212,7 +215,21 @@ function M.new(host)
                     label = host.format("InventoryMenuSubItem", "%s: %s", section, label)
                 else section = nil end
                 local enabled = read(item, "IsEnabled") ~= false and not (header and read(header, "IsEnabled") == false)
-                local key = "menu/" .. i
+                rows[#rows + 1] = { index = i, item = item, label = label, heading = heading, enabled = enabled }
+            end
+        end
+        return rows
+    end
+    -- The open context menu as its own screen: a title per IsTitle entry, the entries, Close.
+    local function menuSnapshot(widget, menu, title, ownerKey)
+        -- Every menu is new: it opens on its first entry, not where the last menu was left.
+        local snapshot = { key = "InventoryMenu", title = title, entries = {}, stopTitles = {}, resetFocus = true,
+            context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) }
+        local bindings = {}
+        do
+            for _, row in ipairs(menuRows(menu)) do
+                local item, label, heading, enabled = row.item, row.label, row.heading, row.enabled
+                local key = "menu/" .. row.index
                 snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, stop = "menu",
                     role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
                     activate = not heading }
@@ -556,7 +573,64 @@ function M.new(host)
         return snapshot, bindings
     end
 
+    -- A context menu the game opened and drives (the pad's X): on the widget's focused element
+    -- or under it, or the world's. Nil while none is open, and the screen is read as it is.
+    local loggedMenu
+    function S.followMenu(widget)
+        local root, menu, source = widget.object, nil, nil
+        if read(root, "Name") == "WorldContextMenu" then
+            local entity = find(root, function(object) return read(object, "Name") == "WorldContextEntity" end, 200)
+            menu = entity and read(entity, "ContextMenu")
+            if menu and read(menu, "IsOpen") ~= true then menu = nil end
+            source = "WorldContextEntity"
+        else
+            local focused = read(root, "FocusedElement")
+            menu = focused and openMenu(focused)
+            source = "FocusedElement"
+        end
+        if not menu then return nil end
+        local rows = menuRows(menu)
+        if #rows == 0 then return nil, "context menu opening" end
+        local focus = read(menu, "FocusElement")
+        local choices = 0
+        for _, row in ipairs(rows) do if not row.heading then choices = choices + 1 end end
+        local snapshot = { key = "ContextMenu", entries = {}, stopTitles = {}, modal = true,
+            title = host.format("ContextMenuOpen", "Actions, %s", choices),
+            context = widget.name .. ":followMenu:" .. id(menu) }
+        local bindings = {}
+        for _, row in ipairs(rows) do
+            local key = "menu/" .. row.index
+            snapshot.entries[#snapshot.entries + 1] = { key = key, label = row.label, stop = "menu",
+                role = row.heading and "Text" or "Button", speechRole = false, enabled = row.heading or row.enabled }
+            bindings[key] = { inventory = true, passive = true, control = row.item }
+            if (focus and id(focus) == id(row.item)) or (not snapshot.focusKey and not focus
+                and (read(row.item, "IsHighlighted") == true or read(row.item, "IsKeyboardFocused") == true)) then
+                snapshot.focusKey, snapshot.focusSource = key, source .. (focus and "/FocusElement" or "/IsHighlighted")
+            end
+        end
+        -- Choosing and closing are the game's: A on the row, B to close.
+        for _, prompt in ipairs({ { "hd0c08193ga7f2g4a7eg8225g63748c7b3096", "Select", "UIAccept" },
+            { CLOSE, "Close", "UICancel" } }) do
+            local key = "button/" .. prompt[3]
+            snapshot.entries[#snapshot.entries + 1] = { key = key, label = text(prompt[1]) or prompt[2], stop = "actions",
+                role = "Button", speechRole = false, enabled = true, value = host.buttonName and host.buttonName(prompt[3]) or nil }
+            bindings[key] = { inventory = true, passive = true, control = menu }
+        end
+        snapshot.stopTitles.actions = host.translate("LootActions", "Actions")
+        if loggedMenu ~= id(menu) then
+            loggedMenu = id(menu)
+            host.log("context menu open on " .. source .. " of " .. tostring(widget.name) .. ": rows=" .. #rows
+                .. " focus=" .. tostring(snapshot.focusKey))
+        end
+        return snapshot, bindings
+    end
+
     function S.inspect(widget)
+        if read(widget.object, "Name") == "WorldContextMenu" then
+            local snapshot, bindings = S.followMenu(widget)
+            if snapshot then return snapshot, bindings end
+            return nil, bindings or "world context menu closed"
+        end
         local screen = M.CONTROLLER[tostring(read(widget.object, "Name") or "")]
         if screen then
             local name = read(widget.object, "Name")

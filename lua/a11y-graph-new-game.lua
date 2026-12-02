@@ -5,7 +5,20 @@ local M = {}
 -- ModVerification_c.xaml. The game presses every button; the graph reads the box whole on
 -- arrival, each button with the pad button that raises it, and in the mod check the mod row
 -- the game's cursor (the widget's FocusedElement, a ContentControl contentHolder) is on.
-M.CONTROLLER = { MessageBox_c = true, ModVerification_c = true }
+--
+-- The difficulty screens keep the keyboard's x:Name on the pad, so each is told apart by a control
+-- only its controller layout names: NewGameSettings_c.xaml (DMSettings) by StartGameButton, and
+-- NewGameSettingsInformationPopup_c.xaml (DMSettingsMoreInfo) by CancelButton. On the presets
+-- the game's focus is the preset itself (focusing one selects it, PresetList.SelectedIndex); in
+-- custom mode it is the focused row, a Grid Container whose DataContext is the row model, its
+-- control an LSTickBox, LSComboBox or LSSlider the game changes with left and right. Every
+-- prompt is the game's: StartGameButton (UIAccept), CancelButton (UICancel), MoreInfoButton
+-- (UIRefresh, Honour only), CrossplayBtn (UIDelete) and RestoreToDefaultButton, held, whose
+-- event (UIMessageBoxX) sits on its glyph only.
+M.CONTROLLER = { MessageBox_c = true, ModVerification_c = true, DMSettings = "StartGameButton",
+    DMSettingsMoreInfo = "CancelButton" }
+local PAD_PROMPTS = { StartGameButton = true, CancelButton = true, MoreInfoButton = true, CrossplayBtn = true,
+    RestoreToDefaultButton = "UIMessageBoxX" }
 
 function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
@@ -22,7 +35,9 @@ function M.new(host)
         -- Controller custom rows are display-only controls driven by their
         -- parent input bindings. Do not claim them through the keyboard recipe.
         local rootName = tostring(read(root, "Name") or "")
-        local controller = M.CONTROLLER[rootName] == true
+        local claim = M.CONTROLLER[rootName]
+        local controller = claim == true
+            or (type(claim) == "string" and host.hasNamed ~= nil and host.hasNamed(root, claim))
         if rootName:match("_c$") and not controller then
             return nil, "new game controller template"
         end
@@ -54,7 +69,7 @@ function M.new(host)
                     if rows[key] then error("Duplicate custom setting: " .. key) end
                     rows[key] = { key = key, label = title, role = role, stop = "options",
                         ready = false, enabled = read(dc, "Enabled") ~= false,
-                        activate = role == "TickBox", adjust = role ~= "TickBox" }
+                        activate = role == "TickBox" and not controller, adjust = role ~= "TickBox" and not controller }
                     bindings[key] = { model = dc, choiceItems = role == "ComboBox" and read(dc, "Options") or nil }
                     order[#order + 1], byModel[tostring(dc)] = key, key
                 elseif role ~= "None" then
@@ -66,7 +81,7 @@ function M.new(host)
             local kind, id = class(object), read(object, "Name")
             -- Both XAML files call the root DMSettings; their action names and
             -- custom row templates, not the root name, distinguish layouts.
-            if name == "DMSettings" and (id == "StartGameButton" or id == "CancelButton") then
+            if name == "DMSettings" and not controller and (id == "StartGameButton" or id == "CancelButton") then
                 unsupported = "new game controller template"; return true
             end
             if kind:find("TextBox", 1, true) or kind:find("PasswordBox", 1, true) then
@@ -85,17 +100,21 @@ function M.new(host)
                 return true
             end
             local key = byModel[tostring(read(object, "DataContext"))]
-            if key and kind:find("ListBoxItem", 1, true) then
+            -- The controller rows are the ItemsControl's Grid Containers, not ListBoxItems.
+            if key and (kind:find("ListBoxItem", 1, true) or (controller and id == "Container")) then
                 local row, binding = rows[key], bindings[key]
                 binding.container = object
                 walk(object, function(child)
                     local childKind, childId = class(child), read(child, "Name")
                     if childId == "Container" then binding.hover = child end
-                    if (row.role == "TickBox" and childKind:find("ToggleButton", 1, true))
+                    if (row.role == "TickBox" and (childKind:find("ToggleButton", 1, true)
+                            or (controller and childKind:find("TickBox", 1, true))))
                         or (row.role == "ComboBox" and childKind:find("ComboBox", 1, true))
                         or (row.role == "Slider" and childKind:match("Slider$")) then
                         binding.control = child
-                        row.enabled = row.enabled and read(child, "IsEnabled") ~= false
+                        -- A controller row's control is disabled until the game focuses the row:
+                        -- only the model says whether it can be changed.
+                        row.enabled = row.enabled and (controller or read(child, "IsEnabled") ~= false)
                         if row.role == "ComboBox" then row.value = text(read(child, "Text")) end
                         return true
                     end
@@ -107,6 +126,7 @@ function M.new(host)
                 local toggle = kind:find("Toggle", 1, true) or kind:find("TickBox", 1, true)
                 local allowed = dialog or id == "ConfirmBtn" or id == "CancelBtn"
                     or id == "DefaultCustom" or id == "MoreInfoButton" or id == "CrossplayBtn"
+                    or (controller and PAD_PROMPTS[id] ~= nil)
                 if allowed then
                     local checkbox = dialog and id == "CheckBox" and toggle
                     local dc = checkbox and read(object, "DataContext") or nil
@@ -114,7 +134,10 @@ function M.new(host)
                     -- toggle. Both fields belong to its DCMessageBox binding.
                     local title = checkbox and display(read(dc, "CheckBoxLabelProperty")) or host.label(object)
                     -- A controller prompt is pressed on the pad, never by the graph: name the button.
-                    local pad = controller and not checkbox and host.buttonName and host.buttonName(read(object, "BoundEvent")) or nil
+                    local held = controller and type(PAD_PROMPTS[id]) == "string" and PAD_PROMPTS[id] or nil
+                    local pad = controller and not checkbox and host.buttonName
+                        and host.buttonName(held or read(object, "BoundEvent")) or nil
+                    if pad and held then pad = host.format("PadHold", "hold %s", pad) end
                     local value
                     if checkbox then value = read(dc, "CheckBoxValueProperty")
                     elseif toggle and id == "CrossplayBtn" then value = read(model, "Crossplay")
@@ -224,11 +247,20 @@ function M.new(host)
             end, 2048, 32)
             if not title then return nil, "difficulty title not ready" end
             snapshot.stopTitles = { description = host.translate("Description", "Description") }
-            add({ key = "preset", label = host.translate("h46616d84g0ebag4586g9230gca30c54e7596", "Difficulty"), value = title, role = "ComboBox",
-                speechRole = false, stop = "presets",
-                enabled = read(presetList, "IsEnabled") ~= false, nativeAdjust = true },
-                { control = presetList, description = description })
-            if description then
+            if controller then
+                -- The game moves its focus from preset to preset and selects each: the cursor
+                -- stays on the one entry, which says the preset and what it means as it changes.
+                add({ key = "preset", label = host.translate("h46616d84g0ebag4586g9230gca30c54e7596", "Difficulty"), value = title,
+                    reason = description, role = "ComboBox", speechRole = false, stop = "presets" },
+                    { control = presetList, description = description })
+                snapshot.focusKey, snapshot.focusSource = "preset", "PresetList.SelectedIndex"
+            else
+                add({ key = "preset", label = host.translate("h46616d84g0ebag4586g9230gca30c54e7596", "Difficulty"), value = title, role = "ComboBox",
+                    speechRole = false, stop = "presets",
+                    enabled = read(presetList, "IsEnabled") ~= false, nativeAdjust = true },
+                    { control = presetList, description = description })
+            end
+            if description and not controller then
                 add({ key = "preset/description", label = description, stop = "description" },
                     { passive = true, control = presetList, description = description })
             end

@@ -1192,8 +1192,7 @@ none of the three.
   flow. Each option is its caption (never its English `Tag`), and the selected one carries the
   description and warning beside the list, and "unavailable" when the game will not accept it.
 
-The camp's supply grid and the reward panel are not part of this. Camp stays with the gamepad
-reader, which speaks its totals in both modes; the reward panel has no reader in either mode.
+The camp's supply grid and the reward panel were left out here; a later section takes them up.
 
 ## The tooltip reader on the pad (2026-12-02)
 
@@ -1245,3 +1244,53 @@ in the game yet: whether Back held back as a modifier costs any followed screen 
 binds to Back (pinning a tooltip, `UIPinTooltip`), whether the world really publishes nothing
 over every followed screen (Active Search sits on the world HUD), and whether a tooltip owner
 resolves on the controller twins as it does on the keyboard pages.
+
+## Camp, rewards, trade, difficulty and the X menu on the controller (2026-12-03)
+
+The rest of the controller plan's screens are read in follow mode too. As before, nothing here
+has been heard in the game yet; `tests/graph-follow-screens.lua` covers them against trees with
+the game's XAML names, and asserts that no key is taken and nothing is pressed.
+
+Two of the twins keep the keyboard's x:Name again and are told by a control only the controller
+layout names: the camp (`MakeCamp`, by `MakeCampHolder`) and the difficulty screens
+(`DMSettings` by `StartGameButton`, `DMSettingsMoreInfo` by `CancelButton`). The new-game
+adapter used to refuse a `DMSettings` holding `StartGameButton` as a controller layout it could
+not drive; it now follows it, and `tests/graph-new-game.lua` says so.
+
+The item screens are read by the loot adapter, which already knew the item view models:
+
+- **Camp.** The game's cursor walks `SuppliesView`; A picks a supply (`IsSelected`). The total
+  (`SelectedSuppliesAmount` of `RequiredPartySupplies`) and whether it buys a long rest are the
+  screen's title, so a pick that changes the total says the total again before the supply, and
+  a plain move says only the supply. The keyboard camp stays with the gamepad reader.
+- **Rewards**, in both layouts: they had no reader in either. The quest's name and description
+  are the title; what is received and what can be chosen are two groups, named by the game's own
+  captions ("You receive", "Choose 0 of 1"); a chosen item is "selected". On the keyboard Enter
+  presses the item's own button and Accept; on the pad the game does, and the prompts carry
+  their buttons (Accept is Y, UIEndTurn).
+- **Trade** (`Trade_c`). The trader's wares, the party's bags and the two offers are groups;
+  each item says its trade price. The mode (Trade or Barter) and both sides' gold are the title,
+  so a sale says the new gold with the cell the cursor is on. The keyboard trade window still has
+  no recipe: buying there means acting on items, which needs its own design.
+
+On the difficulty screen the game selects each preset as its focus reaches it, so the cursor
+stays on the one preset entry and says the new preset with its description as it changes. In
+custom mode the focused row is a Grid `Container` whose model is the row; its control stays
+disabled until the game focuses the row, so only the model says whether it can be changed. The
+"more information" popup is read whole on arrival with its prompt.
+
+The menu the pad opens on X is followed wherever it opens. A world object's menu belongs to
+`WorldContextMenu`'s `WorldContextEntity`: the host used to stand down while it was open; now it
+ranks the open menu above every other screen and the inventory adapter reads it. On a followed
+screen, an open `ContextMenu` on the widget's `FocusedElement` (or under it) is read before the
+screen. Either way the rows are labelled as for the Backspace menu, the row the game is on is
+the menu's `FocusElement`, and the title counts the choices ("Actions, 3"). Which of the two
+carried a menu is logged once per menu (`context menu open on ...`), because only the game can
+say where the pad's inventory menu lives.
+
+The loading screen's tips and the splash prompt are not graph screens, but they had the same
+hole the controller tutorials had: the game draws the button as a picture inside the sentence,
+and the rendered text skips it ("Verwende , um die Kamera zu drehen.", heard live). The startup
+reader now names the picture where it stands, with the tutorial adapter's
+`TutorialGraph.inputGlyphText`: the pad's button on the controller layout, the key's `Shortcut`
+on the keyboard one. A text without a picture is read exactly as before.

@@ -875,6 +875,13 @@
   <content contentuid="BG3AccessFogOfWar" version="1">fog of war</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Exits</content>
   <content contentuid="BG3AccessSkillGranted" version="1">granted</content>
+  <content contentuid="BG3AccessCampSuppliesCount" version="1">supplies [1] of [2]</content>
+  <content contentuid="BG3AccessRewardPanel" version="1">Rewards</content>
+  <content contentuid="BG3AccessTradeGold" version="1">your gold [1], the trader's gold [2]</content>
+  <content contentuid="BG3AccessTradeOffers" version="1">you offer [1] gold, the trader offers [2] gold</content>
+  <content contentuid="BG3AccessTradePrice" version="1">[1] gold</content>
+  <content contentuid="BG3AccessTradeTraderOffer" version="1">The trader's offer</content>
+  <content contentuid="BG3AccessContextMenuOpen" version="1">Actions, [1]</content>
   <content contentuid="BG3AccessWorldCategoryquests" version="1">Quest targets</content>
   <content contentuid="BG3AccessWorldquests" version="1">quest target</content>
   <content contentuid="BG3AccessRouteLength" version="1">route [1]</content>
