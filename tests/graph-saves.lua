@@ -188,6 +188,10 @@ check(last():find("Ancient", 1, true) and last():find("tr:h4cb97c56g2888g45c4g8b
     and model.props.SelectedSave == old, "Right on an expanded character enters its first save, with the game's reason")
 key(nav, "RETURN")
 check(#activated == 1 and last() == "unavailable", "Enter on an unloadable save does nothing")
+old.props.Validity = "PatchNeeded"
+check(entry(assert(Host.snapshot()), oldKey).reason == "tr:h878832dcg5cd8g42c2g8875gf4674c24c591",
+    "a save that needs a game patch says so, in the game's words")
+old.props.Validity = "TooOld"
 tick(nav)
 key(nav, "LEFT")
 check(last():find("Mira", 1, true) and not last():find("Ancient", 1, true), "Left on a save goes to its character")

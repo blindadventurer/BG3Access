@@ -30,13 +30,15 @@ local DIFFICULTY = "h46616d84g0ebag4586g9230gca30c54e7596"
 local TYPES = { Quicksave = "h07880ddcgf66eg4c24g9fd5g6ad2c8cf67c3",
     Autosave = "habeee505g3007g49cag8398gca3ebc53911b" }
 local MANUAL = "hc41b7af0g94d7g4e1ag979cg904a9146c941"
--- SaveLoad.xaml SavePresenterTemplate: the reasons the Load button is disabled.
+-- SaveLoad.xaml SavePresenterTemplate: the reasons the Load button is disabled. PatchNeeded is
+-- only in SaveLoad_c.xaml; the keyboard template shows nothing for it.
 local INVALID = {
     TooOld = "h4cb97c56g2888g45c4g8b54ga92efe29d05f",
     TooNew = "h1a72f51bg19b8g489cg875dg60e3ca119f57",
     DataNotReady = "hbe37675cg33d5g4f00gbcf0gd82ef213b101",
     LoadHonourModeWhilePlaying = "hb276a3ccg5e63g47fag8820gb751dc159b4e",
     ModdedCrossSaveConsole = "hfa5b8049g1dfag44f8g83e6gb65c58849d71",
+    PatchNeeded = "h878832dcg5cd8g42c2g8875gf4674c24c591",
 }
 -- The small X duplicates CloseBtn; the debug button is never shown to players.
 local SKIP = { CloseButton = true, DeleteDeprecatedDbg = true, ExpanderButton = true }
