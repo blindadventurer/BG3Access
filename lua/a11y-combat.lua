@@ -543,6 +543,17 @@ function M.new(host)
                     say(T("CombatEnds", "Combat over"), false)
                 end
                 announceTurn(s)
+                -- What the end-turn button shows: requested (Y, Space), or taken back while the
+                -- turn is still ours. Its end is the next turn's announcement, not a cancel. The
+                -- button is the selected character's: picking another in a shared turn is no change.
+                local who = s.actor and (s.actor.entity or s.actor.name)
+                if s.inCombat and s.endTurnRequested ~= nil then
+                    if c.endTurn ~= nil and c.endTurnWho == who and s.endTurnRequested ~= c.endTurn then
+                        if s.endTurnRequested then say(T("CombatEndTurnRequested", "End turn requested"), false)
+                        elseif s.myTurn then say(T("CombatEndTurnCancelled", "End turn cancelled"), false) end
+                    end
+                    c.endTurn, c.endTurnWho = s.endTurnRequested, who
+                elseif not s.inCombat then c.endTurn, c.endTurnWho = nil, nil end
             end
             watchHealth(now)
             if c.fighting then c.harm = nil end
@@ -571,6 +582,13 @@ function M.new(host)
             elseif not armed and before then
                 c.armed = nil
                 clearAim()
+            end
+            -- On the pad the game cycles its own target (d-pad); its preview follows the name the
+            -- target reader has just said, as a creature aimed from the scanner does.
+            local target = c.armed and host.padTarget and host.padTarget() or nil
+            if target ~= c.padTarget then
+                c.padTarget = target
+                if target then c.pending = { id = target, at = now } end
             end
         end
         if c.attackPending and now - c.attackPending.at >= PREVIEW_DELAY then

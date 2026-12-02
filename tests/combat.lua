@@ -42,6 +42,7 @@ local function fixture(spellsOn)
         worldActive = function() return true end,
         logLines = function() return f.lines end,
         openHud = function() f.hud = f.hud + 1; return true end,
+        padTarget = function() return f.padTarget end,
     }
     f.combat = Combat.new(host)
     function f.tick(dt) f.clock = f.clock + (dt or 0.25); f.combat.tick() end
@@ -310,6 +311,90 @@ do
         "the turn order comes from the overlay found by its ContextName, not from initiative")
 end
 
+-- The controller HUD has no HotBar: the player comes from the Minimap (or ActionResources_c).
+do
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local function widget(name, context, data)
+        return { Type = "ls::UIWidget", GetProperty = function(_, key)
+            return ({ Name = name, ContextName = context, DataContext = data })[key] end }
+    end
+    local fight = { CombatState = { Participants = {} } }
+    local me = { Uuid = { EntityUuid = "tav" }, TurnBased = { CombatTeam = "1", IsActiveCombatTurn = true },
+        CombatParticipant = { CombatHandle = fight, Flags = "CanFight", InitiativeRoll = 10 } }
+    fight.CombatState.Participants[1] = me
+    local pcp = { EndTurnRequested = true }
+    local slotContent = vm({ Name = "Fire Bolt", PrototypeID = "Projectile_FireBolt", SpellSlotLevel = 0 })
+    local uiData = { ActiveSlot = vm({ SlotIndex = 3, Content = slotContent }), CurrentPartyCharactersInTurn = {} }
+    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav", Name = "Tav", PlayerCharacterProperties = vm(pcp) }),
+        UIData = vm(uiData) })
+    local children = { widget("Minimap", nil, vm({ CurrentPlayer = player })) }
+    local root = { Type = "Canvas", VisualChildrenCount = #children, VisualChild = function(_, i) return children[i] end }
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    local subscribed, keyboardMode = 0, false
+    _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return uuid == "tav" and me or nil end,
+        OnSystemPostUpdate = function() subscribed = subscribed + 1; return 1 end, Unsubscribe = function() end },
+        Graph = { IsKeyboardMode = function() return keyboardMode end },
+        Input = { InjectRawInput = function() error("no click on the pad") end }, StaticData = { GetAll = function() return {} end } }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, currentTarget = { entity = "imp-entity", name = "Imp" } }
+    local h = module("a11y-combat-host").new()
+    local state = h.state()
+    check(state and state.inCombat and state.actor.name == "Tav", "the fight is read from the Minimap's player on the controller HUD")
+    check(state.endTurnRequested == true, "the end-turn request is read from the character")
+    local armed = h.armed()
+    check(armed and armed.name == "Fire Bolt", "the readied action is read without a HotBar")
+    h.aim(me)
+    check(subscribed == 0, "on the pad the layer never installs its aim override over the game's own hover")
+    local ok, reason = h.useOn(me)
+    check(not ok and reason == "On the pad, A uses the readied action", "on the pad the layer's click is refused, saying why")
+    check(h.padTarget() == "imp-entity", "the game's own cycled target comes from the target reader, with no picking read")
+    keyboardMode = true
+    check(h.padTarget() == nil, "the keyboard aims with the scanner, not the game's cycle")
+    h.aim(me); check(subscribed == 1, "the keyboard still installs its aim override")
+    _G.Ext, _G.Nav = saved.Ext, saved.Nav
+end
+-- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
+do
+    local g = fixture()
+    g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.state.endTurnRequested = false
+    g.tick(); g.tick()
+    local n = #g.queued
+    g.state.endTurnRequested = true; g.tick()
+    check(g.queued[n + 1] == "End turn requested", "an end-turn request is announced: " .. tostring(g.queued[n + 1]))
+    g.state.endTurnRequested = false; g.tick()
+    check(g.queued[n + 2] == "End turn cancelled", "taking it back is announced: " .. tostring(g.queued[n + 2]))
+    g.state.endTurnRequested = true; g.tick()
+    g.state.endTurnRequested = false; g.state.myTurn = false; g.state.acting = { "Imp" }; g.state.actingEnemy = true; g.tick()
+    check(g.queued[#g.queued] == "Imp's turn, enemy", "the turn passing is not called a cancel: " .. tostring(g.queued[#g.queued]))
+end
+-- On the pad the game cycles its target with the d-pad; its preview follows each new target.
+do
+    local g = fixture()
+    g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true
+    g.armed = { key = "bolt/0", name = "Fire Bolt" }
+    g.tick(); g.tick()
+    local n = #g.spoken
+    g.padTarget = "imp"; g.tick(); g.tick()
+    check(g.spoken[n + 1] == "85% to hit, 2 to 7 damage", "the preview follows the game's target: " .. tostring(g.spoken[n + 1]))
+    g.tick(); g.tick()
+    check(#g.spoken == n + 1, "the same target is not previewed again")
+    g.padTarget = "goblin"; g.tick(); g.tick()
+    check(#g.spoken == n + 2, "the next target gets its preview")
+    g.armed = nil; g.tick(); g.padTarget = "imp"; g.tick(); g.tick()
+    check(#g.spoken == n + 2, "no preview without a readied action")
+end
+-- In a shared turn the button is the selected character's: picking another whose request differs
+-- is no cancel.
+do
+    local g = fixture()
+    g.state.inCombat = true; g.state.acting = { "Tav", "Lae'zel" }; g.state.myTurn = true
+    g.state.actor = { name = "Lae'zel", health = { hp = 10, max = 10 } }; g.state.endTurnRequested = false
+    g.tick(); g.tick()
+    g.state.endTurnRequested = true; g.tick()
+    local n = #g.queued
+    g.state.actor = { name = "Tav", health = { hp = 10, max = 10 } }; g.state.endTurnRequested = false; g.tick()
+    local said = table.concat(g.queued, " | ", n + 1)
+    check(not said:find("cancelled", 1, true), "switching characters is not called a cancel: " .. said)
+end
 for _, name in ipairs({ "a11y-combat-host", "a11y-graph-combat" }) do
     check(loadfile(root .. "/lua/" .. name .. ".lua") ~= nil, "parse " .. name)
 end

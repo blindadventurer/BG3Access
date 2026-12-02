@@ -114,8 +114,26 @@ function M.new()
     local function team(entity) return soft(function() return tostring(entity.TurnBased.CombatTeam) end) end
     local function isPartyEntity(entity) return soft(function() return entity.PartyMember end) ~= nil end
 
+    -- The shared player view model. Every HUD widget's DataContext carries CurrentPlayer; the
+    -- controller HUD has no HotBar, so the Minimap (x:Name kept on both HUDs) and the
+    -- controller's ActionResources_c stand in (controller plan, combat-world B).
+    local PLAYER_WIDGETS = { "HotBar", "Minimap", "ActionResources_c" }
+    local function currentPlayer()
+        for _, name in ipairs(PLAYER_WIDGETS) do
+            local player = prop(dc(name), "CurrentPlayer")
+            if player then return player end
+        end
+    end
+    h.currentPlayer = currentPlayer
+    -- The pad: the game steers the hover and uses the action itself (A); the layer's aim
+    -- override and click are keyboard machinery and would fight it.
+    local function padMode()
+        return soft(function() return Ext.Graph.IsKeyboardMode() end) == false
+    end
+    h.padMode = padMode
+
     local function selected()
-        local player = prop(dc("HotBar"), "CurrentPlayer")
+        local player = currentPlayer()
         local vm = prop(player, "SelectedCharacter")
         local entity, uuid = entityOf(vm)
         return player, vm, entity, uuid
@@ -159,14 +177,19 @@ function M.new()
     -- has ended its turn (TurnBased.IsActiveCombatTurn stays true then). Enemies come from
     -- TurnBased.
     function h.state()
-        if not widget("HotBar") then return nil end
         local player, vm, entity = selected()
+        if not player then return nil end
         if not entity then return nil end
         local fighters = roster(entity)
         local s = { inCombat = fighters ~= nil, acting = {} }
         s.actor = { name = nameOf(vm, entity), entity = entity, health = health(entity) }
         s.resources = resourcesOf(entity)
         if not fighters then return s end
+        -- Y on the pad, Space on the keyboard: the turn ends once the party agrees.
+        local pcp = prop(vm, "PlayerCharacterProperties")
+        local requested = prop(pcp, "EndTurnRequested")
+        if requested == nil then requested = prop(player, "EndTurnRequested") end
+        if type(requested) == "boolean" then s.endTurnRequested = requested end
         local inTurn = list(prop(player, "UIData"), "CurrentPartyCharactersInTurn")
         for _, cvm in ipairs(inTurn) do
             if prop(cvm, "IsCurrentTurn") == true then s.acting[#s.acting + 1] = nameOf(cvm, (entityOf(cvm))) end
@@ -223,7 +246,7 @@ function M.new()
     -- The readied action: { key, name } (the slot and its level), or nil. from: the
     -- CurrentPlayer of another HUD widget (the controller HUD has no HotBar).
     function h.armed(from)
-        local player = from or prop(dc("HotBar"), "CurrentPlayer")
+        local player = from or currentPlayer()
         local slot = prop(prop(player, "UIData"), "ActiveSlot")
         if not slot then return nil end
         -- Hovering a creature or a body makes the game preview its default attack in a slot that
@@ -246,7 +269,7 @@ function M.new()
         return out
     end
     function h.preview()
-        local player = prop(dc("HotBar"), "CurrentPlayer")
+        local player = currentPlayer()
         local ui = prop(player, "UIData")
         if not ui then return nil end
         local task, hit, damage = prop(ui, "ActiveTask"), prop(ui, "HitChanceDesc"), prop(ui, "DamagePreviewWithResistances")
@@ -316,7 +339,14 @@ function M.new()
             soft(function() Ext.ClientUI.GetPickingHelper(1).TargetOverride = nil end)
         end
     end
-    function h.aim(entity) setAim(entity, false, nil) end
+    function h.aim(entity) setAim(not padMode() and entity or nil, false, nil) end
+    -- The game's own target while it cycles it on the pad (d-pad while an action is readied),
+    -- as the legacy reader's target pass last read it: no picking read of our own.
+    function h.padTarget()
+        if not padMode() then return nil end
+        local t = _G.Nav and _G.Nav.currentTarget
+        return t and t.entity ~= nil and tostring(t.entity) or nil
+    end
 
     -- Using an action is the player's left click (live 2026-11-20: installing the Spell task
     -- through ActAt left it ready and unused; an SDL mouse button event was ignored). The hover
@@ -349,6 +379,7 @@ function M.new()
         return ok
     end
     local function click(target, isPoint)
+        if padMode() then return false, h.translate("CombatPadUsesA", "On the pad, A uses the readied action") end
         if not Ext.Input or not Ext.Input.InjectRawInput then return false, "no click injection in this extender build" end
         soft(function()
             local a, p = h.armed(), h.preview()
@@ -383,7 +414,7 @@ function M.new()
         return true
     end
     -- A short hover with nothing readied, so the game previews its default attack.
-    function h.hover(entity) if entity then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
+    function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
     function h.useOn(entity)
         if not entity then return false end
         return click(entity, false)
