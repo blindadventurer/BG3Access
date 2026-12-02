@@ -45,6 +45,7 @@ M.defaults={
     bind("position","Announce cursor position",{"K"}),
     bind("partyPosition","Announce character position",{"K"},1),
     bind("interactReview","Interact with review target",{"I"}),
+    bind("menuReview","Game menu for review target",{"I"},1),
     -- The quest guide (the player's choice, 2026-11-30): go toward the selected target along
     -- the game's own route, even out of sight. The game has Delete only as a second camera
     -- rotate key (Q stays) and as UIDelete in its own screens, where this layer is not active.
@@ -108,7 +109,7 @@ local function tap(modifier,button,gameButton) return {tap=gameButton,chord=M.pa
 M.pad={
     pad("subcategoryNext","B","RIGHTSHOULDER"), pad("subcategoryPrevious","B","LEFTSHOULDER"),
     pad("interactReview","B","A"), pad("describe","B","Y"),
-    pad("exits","B","X"), pad("objects","B","BACK"), pad("markers","B","LEFTSTICK"),
+    pad("menuReview","B","X"), pad("exits","B","RIGHTSTICK"), pad("objects","B","BACK"), pad("markers","B","LEFTSTICK"),
     pad("settings","B","START"),
     pad("where","BACK","A"), pad("position","BACK","B"),
     pad("combatStatus","BACK","Y","aimDetails"), pad("combatOrder","BACK","X"),

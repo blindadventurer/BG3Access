@@ -725,7 +725,7 @@ function M.new(host,keys,audio,combat)
                 end})
             if handled then
                 -- A game command can replace what the input context is about.
-                if id=="interactReview" or id=="interactCursor" or id=="move" then release() end
+                if id=="interactReview" or id=="interactCursor" or id=="move" or id=="menuReview" then release() end
                 return
             end
         end
@@ -790,6 +790,10 @@ function M.new(host,keys,audio,combat)
             else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
+        elseif id=="menuReview" then
+            local item=selected()
+            if not item then speak(T("NothingSelected", "Nothing selected"))
+            elseif not host.contextMenu or not host.contextMenu(item) then speak(T("GameMenuUnavailable", "Game menu unavailable")) end
         elseif id=="guide" then guideWalk()
         elseif id=="stopWalk" then stopWalk()
         elseif id=="interactCursor" then
