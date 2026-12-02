@@ -149,6 +149,66 @@ Final keys must be checked against world navigation (L is taken) and the game de
 - End turn stays the game's Space. Optional: with an action or bonus action left, warn once
   and require a second press.
 
+## On the pad (December 3)
+
+The pad is another input to the same fight, not another fight: what the keyboard says, the
+pad says, from the same code. Played on December 3 against the intellect devourers on the
+beach, in German, with Shadowheart.
+
+- The fight speaks on the pad. It used to need a widget called `HotBar`, which the pad's HUD
+  does not have, so a fight on the pad was silent; it is now read from whichever HUD widget is
+  up. Turns ("Your turn: lenar, Shadowheart. Shadowheart: action, bonus action, reaction, 9 m
+  movement"; "Intellect devourer's turn, enemy"), the combat log and an end-turn request are
+  said as on the keyboard.
+- Actions come from the game's own radial, not from the Tab screen. The graph follows the slot
+  under the stick, short (name and state), with the radial's tooltip in the reader on Back.
+  The spell variants fly-out (Chromatic Orb's elements) and the quick menu on the view button
+  (character sheet, spellbook, rests, camp, turn-based mode, combat log, map) are followed the
+  same way. Choosing a slot is announced as a readied action is on the keyboard: "Aiming Fire
+  Bolt".
+- Targets are the game's own d-pad cycle, each said as period says it, preview included
+  ("Intellect devourer, enemy, south-west, 3.4 m, 9 of 15 health, 1 of 3", then "50% to hit,
+  1 to 8 damage"); see Targeting. A is the game's own confirm, where Enter and I are on the
+  keyboard: the spell was cast and the log read it.
+- The reaction prompt is followed in the graph: the reactions, the spell being cast, the
+  buttons.
+- The keys that answer sit under a held Back: Back + Y status (R; the aim breakdown, O, while
+  aiming), Back + X turn order (Shift+R), Back + Start the summary (U), Back + LB / RB the log
+  (L / Shift+L). End turn is the game's Y, cancel it the game's B.
+
+Moving in a fight is not moving out of one, and the movement record of the world diagnostics
+shows the difference. Out of a fight the left stick walks the character: the running task is
+`MoveController`, and the camera's `SelectMode` is off. In a fight the game never runs
+`MoveController`. On our turn `SelectMode` is on, the stick moves the game's own selector
+over the ground, the preview task is `MoveTo` with its cost, and the character stays where it
+is until A, when `MoveTo` runs and it walks. On an enemy's turn `SelectMode` goes off again.
+(December 3 log, about fifty records in the fight, none with `MoveController`.) So the stick
+is the pad's first Backspace, the plan, and A its second, the walk. The game said the plan
+in its cursor text, "Move, 2.7 m", and "Move, 0.2 m, provokes attacks of opportunity", and
+that was what the player heard.
+
+That text is no longer read on the pad since the same morning (8eae1ee): the game rewrites it
+after every action and it cut the combat log short. So the stick's plan may now be silent.
+Next time: listen whether a stick move in a fight still says its cost, and if not, say the
+plan from `UIData.MovementResourceCostPreview` when the `MoveTo` preview changes, as
+Backspace does, instead of the cursor text. Even before that, the player heard the cost once
+("2.7 m") and then nothing more while the stick went on.
+
+The stick in a fight is also silent to the ear: no wall tones, no sonar. On the pad the world
+layer's cursor is the camera's aim, but only out of a fight (`a11y-world.lua`, "Not in a
+fight: the game swings the view onto whoever acts there"); in a fight it stays on the
+character, which does not move until A. The keyboard's cursor has no such rule: W, A, S, D
+glide it at 4.6 m a second with the wall tones, Shift with them steps it a 1.5 m cell at a
+time and says the cell (direction and distance, walkable, up, down or a drop, fog, what is
+there), and the "Primary cursor mode" setting swaps the two. The cost is said only on
+Backspace. So on our turn, with the game's `SelectMode` on, the cursor should follow the
+selector as it does the aim out of a fight.
+
+Still to compare by ear, since the pad has no Tab screen: what the screen gives that the pad's
+HUD and radials may not. Spell slots and other resources (R names action, bonus action,
+reaction and movement only), reactions on or off, Flee, casting at a higher level, the weapon
+set and the light source.
+
 ## Data and commands (live, 2026-11-20)
 
 `HotBar` widget, `gui::DCHotBar` data context:

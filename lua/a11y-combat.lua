@@ -583,13 +583,6 @@ function M.new(host)
                 c.armed = nil
                 clearAim()
             end
-            -- On the pad the game cycles its own target (d-pad); its preview follows the name the
-            -- target reader has just said, as a creature aimed from the scanner does.
-            local target = c.armed and host.padTarget and host.padTarget() or nil
-            if target ~= c.padTarget then
-                c.padTarget = target
-                if target then c.pending = { id = target, at = now } end
-            end
         end
         if c.attackPending and now - c.attackPending.at >= PREVIEW_DELAY then
             local pending = c.attackPending; c.attackPending = nil

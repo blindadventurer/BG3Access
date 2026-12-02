@@ -340,13 +340,6 @@ function M.new()
         end
     end
     function h.aim(entity) setAim(not padMode() and entity or nil, false, nil) end
-    -- The game's own target while it cycles it on the pad (d-pad while an action is readied),
-    -- as the legacy reader's target pass last read it: no picking read of our own.
-    function h.padTarget()
-        if not padMode() then return nil end
-        local t = _G.Nav and _G.Nav.currentTarget
-        return t and t.entity ~= nil and tostring(t.entity) or nil
-    end
 
     -- Using an action is the player's left click (live 2026-11-20: installing the Spell task
     -- through ActAt left it ready and unused; an SDL mouse button event was ignored). The hover
