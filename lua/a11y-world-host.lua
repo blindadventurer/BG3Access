@@ -1761,6 +1761,15 @@ function M.new()
         h.diagnostic("controller-inspect",{accepted=ok,reason=detail,target=fresh.id})
         return ok
     end
+    -- The game's menu for the review target, through the combat host's aim override.
+    function h.contextMenu(item)
+        local fresh=h.resolve(item.id,h.actor)
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        if not fresh or not fresh.entity or not combat or not combat.contextMenu then return false end
+        local ok,reason=combat.contextMenu(fresh.entity)
+        h.diagnostic("context-menu",{accepted=ok,reason=reason,target=fresh.id})
+        return ok
+    end
     function h.place(point)
         if not h.surface(point) then return h.translate("LocationUnknown", "Location unknown") end
         local name=soft(function() return _G.Nav.placeOf({pos=point}) end)

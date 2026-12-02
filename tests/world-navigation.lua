@@ -597,12 +597,12 @@ do
         end
         check(layers[Keys.padButtons.BACK]==8,layout..": eight information chords")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==12,"chords only: twelve navigation chords and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==13,"chords only: thirteen navigation chords and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==12,"scanner on d-pad: twelve B chords, Jump and Sneak among them")
+            check(layers[b.B]==13,"scanner on d-pad: thirteen B chords, Jump and Sneak among them")
         end
     end
     -- Scanner on the d-pad, the default.
@@ -617,6 +617,13 @@ do
     d.button("DPAD_RIGHT","B")
     check((d.spoken[#d.spoken] or ""):find("enemies"),"B + d-pad right is the next subcategory: "..tostring(d.spoken[#d.spoken]))
     d.button("RIGHTSTICK"); check(d.spoken[#d.spoken]=="Upper","bare R3 describes the review target")
+    -- B + X and Shift+I: the game's own menu for the review target, the same command.
+    local menus={}; d.host.contextMenu=function(item) menus[#menus+1]=item.id; return true end
+    k.host.contextMenu=d.host.contextMenu
+    d.button("X","B"); k.key("I",1)
+    check(menus[1]=="upper" and menus[2]==k.nav.selected,"B + X and Shift+I open the game's menu for the review target")
+    d.host.contextMenu=function() return false end
+    d.button("X","B"); check(d.spoken[#d.spoken]=="Game menu unavailable","a refused menu says so")
     local spoken=#d.spoken
     d.button("DPAD_UP","B"); d.button("DPAD_DOWN","B")
     check(d.pad.taps[1]==Keys.padButtons.DPAD_UP and d.pad.taps[2]==Keys.padButtons.DPAD_DOWN and #d.spoken==spoken,

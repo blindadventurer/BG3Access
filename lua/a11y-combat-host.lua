@@ -343,9 +343,8 @@ function M.new()
         if not (wait and soft(function() wait(1000, write); return true end)) then write() end
     end
     h.trace = trace
-    local function inject(pressed)
-        if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox, "combat-click", { pressed = pressed == true }) end
-        local ok, err = pcall(Ext.Input.InjectRawInput, "left2", pressed, 1)
+    local function inject(pressed, input)
+        local ok, err = pcall(Ext.Input.InjectRawInput, input or "left2", pressed, 1)
         if not ok then Ext.Utils.PrintError("[combat] click: " .. tostring(err)) end
         return ok
     end
@@ -361,6 +360,24 @@ function M.new()
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
                 if inject(true) then Ext.OnNextTick(function() inject(false) end) end
+            end)
+        end)
+        return true
+    end
+    -- The game's own menu for an entity (Examine, Talk, Pick up...): the aim override names it,
+    -- as for a click, and the game's own menu input opens it: the right button on the keyboard,
+    -- X on the pad (handed to the game as a tap, so the pad stays the pad).
+    function h.contextMenu(entity)
+        if not entity then return false end
+        local pad = padMode()
+        if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
+        if not pad and not (Ext.Input and Ext.Input.InjectRawInput) then return false, "no click injection in this extender build" end
+        trace("menu " .. entityName(entity) .. " pad=" .. tostring(pad))
+        setAim(entity, false, h.time() + CLICK_HOLD)
+        Ext.OnNextTick(function()
+            Ext.OnNextTick(function()
+                if pad then soft(function() return Ext.Graph.TapPad(2) end)
+                elseif inject(true, "right2") then Ext.OnNextTick(function() inject(false, "right2") end) end
             end)
         end)
         return true
