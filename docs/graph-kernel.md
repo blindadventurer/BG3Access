@@ -714,6 +714,59 @@ instead of treating those bytes as a pointer. The native `graph-value` regressio
 suite covers the captured crash value, indeterminate state, and both SDK boolean
 states. All ten offline suites pass; a new live launch is still required.
 
+### The controller twin in follow mode (2026-12-02)
+
+`CharacterCreation_c` shares the keyboard page's ContextName and `DCCharacterCreation`,
+so for months the only thing that kept the keyboard recipe off it was the host's
+`IsKeyboardMode` gate; the adapter's own guard compared `widget.name`, which is the
+ContextName on both, and could never fire. Its test passed only because the fixture
+had no ContextName. The fixture now carries the real one, and the adapter tells the
+twins apart by the root's `x:Name`, as the saves adapter does.
+
+The controller screen is not the keyboard page with other names. Its pages are
+Visibility flips (`gamePlayPage`, `namingPage`, `daisyPage`, `readyInfoPage`), and
+`CharacterCreationStep` is set only on the way into appearance, naming and the guardian,
+never back, so the step goes stale and is not used at all: the visible page decides.
+Appearance is a tab, the skills are three tabs of their own (`raceSkillsTab`,
+`skillsTab`, `expertiseTab`), the subtabs sit inline in the tab bar, and a disabled
+tab collapses to nothing, so the bumpers never reach it and it is not offered. Most of
+all, every carousel commits its press: d-pad right on the race carousel is the next
+race on the model, not a hover. There is nothing to browse without choosing.
+
+So the adapter declares `CONTROLLER = { CharacterCreation_c = true }` and reads the
+screen in follow mode, keeping its recipe beside the keyboard one rather than in a new
+module (whether level-up and respec should later share it is a question for the
+maintainer). The tab the bumpers turned is the page title, "Race, 2 of 6", with
+points or skills chosen of allowed on the tabs that have them and "a choice is needed"
+from the same model conditions the game colours the tab by. Under it are rows, one per
+place the game's focus can land: the authored `base` of each CCLib_c carousel, list
+button and toggle, and the spell icons. A carousel says its tab's name or its own
+title, the committed value and its place ("Elf, 1 of 3"); a locked origin says the
+game's reason. The ability tab's rows say the score and the points still to spend,
+skills their bonus and "granted" when the background already gives them, spells which
+group they are in and whether the class may take them. The appearance tab and the
+guardian page share one recipe in the guardian adapter: rows keyed by their list's
+`Tag` or `x:Name`, sliders read from their record as a percent (the bar is a picture),
+the sub-headers spoken as the focus crosses them, and the icon grid behind A said by
+item name. Captioned buttons anywhere on the page are its prompts, each with the pad
+button that raises it, "hold" for Venture Forth.
+
+Staying on a row, the navigator says only what changed, which is what a carousel needs:
+each committed value is heard as it commits. A held repeat button speaks every value,
+each interrupting the last, so the final one is what stays. The naming and ready pages
+hold no focus until A, so each is said whole when it opens: the name or "empty", that
+it is typed with the keyboard, its validity, and the prompts. The game has no
+on-screen keyboard on PC; a sighted pad player types the name too, and the first key
+brings up the keyboard page, where the recipe above takes over.
+
+`tests/graph-follow-character.lua` builds the controller tree from the real XAML names
+and checks every page with no key taken and nothing driven. What has not been heard:
+where `FocusedElement` really lands on each row (the base, or something inside it),
+whether `ItemsSource.Count` is readable for the appearance carousels' "n of m", whether
+a repeat button commits once per press or several times, the summary sheet once it
+takes the focus, and the pad names of prompts the legacy table does not know
+(`UISort`, `UICreate`, `UIShowInfo`), which are said by caption alone for now.
+
 ### Escape menu: September 30
 
 The keyboard `GameMenu` uses the menu adapter with initial focus on Resume.

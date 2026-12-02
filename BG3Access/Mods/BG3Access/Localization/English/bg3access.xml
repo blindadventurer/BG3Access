@@ -870,6 +870,7 @@
   <content contentuid="BG3AccessWalkableDown" version="1">walkable, down [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">fog of war</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Exits</content>
+  <content contentuid="BG3AccessSkillGranted" version="1">granted</content>
   <content contentuid="BG3AccessWorldCategoryquests" version="1">Quest targets</content>
   <content contentuid="BG3AccessWorldquests" version="1">quest target</content>
   <content contentuid="BG3AccessRouteLength" version="1">route [1]</content>

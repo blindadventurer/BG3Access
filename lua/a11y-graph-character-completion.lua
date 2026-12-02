@@ -75,6 +75,64 @@ function M.new(host)
             stopTitles = { choices = host.translate("hfc928d2ega3a9g420egbeb5g0b20ab704959", "Character name"), description = host.translate("Description", "Description"),
                 actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") } }, bindings
     end
-    return { inspect = inspect }
+    -- CharacterCreation_c's namingPage and readyInfoPage hold no focus of their own: the
+    -- name box takes it only after A, and the name is typed on the keyboard there as on
+    -- PC for everyone (the game has no on-screen keyboard); the first key brings up the
+    -- keyboard page, where the recipe above takes over. So the page is said whole when it
+    -- opens, like a controller message box.
+    local function pad(root, model, page, step, kit)
+        local rows = kit.rows()
+        local whole = {}
+        if step == "Naming" then
+            local header, box, missing
+            walk(page, function(o)
+                local id = read(o, "Name")
+                if id == "CharacterNameHeader" then header = host.renderedText(o); return true end
+                if id == "characterName" then box = o; return true end
+                if id == "MissingRequirementsError" then missing = kit.words(o)[1]; return true end
+                if id == "summary" then return true end
+            end, 12000, 64)
+            local name = text(read(model, "CharacterName")) or text(read(box, "Text"))
+            local editable = read(model, "CanEditName") ~= false and read(box, "IsEnabled") ~= false
+            local valid = read(read(model, "Validity"), "Name") ~= false
+            local label = header or host.translate("hfc928d2ega3a9g420egbeb5g0b20ab704959", "Character name")
+            local entry = rows.add("choices", "name", { label = label, value = name,
+                reason = not valid and host.translate("InvalidName", "Invalid name") or nil, speechPosition = false },
+                { passive = true, control = box or page })
+            whole[#whole + 1] = label .. ", " .. (name or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty"))
+            if editable then
+                local how = host.translate("TypeWithTheKeyboard", "type with the keyboard")
+                rows.add("description", "keyboard", { label = how, speechPosition = false }, { passive = true, control = page })
+                whole[#whole + 1] = how
+            end
+            if entry.reason then whole[#whole + 1] = entry.reason end
+            if missing then
+                rows.add("description", "missing", { label = missing, speechPosition = false }, { passive = true, control = page })
+                whole[#whole + 1] = missing
+            end
+        else
+            walk(page, function(o)
+                if class(o) == "TextBlock" then
+                    local line = host.renderedText(o)
+                    if line then
+                        rows.add("description", "text/" .. (#whole + 1), { label = line, speechPosition = false },
+                            { passive = true, control = o, document = true })
+                        whole[#whole + 1] = line
+                    end
+                    return true
+                end
+                if class(o):find("Button", 1, true) then return true end
+            end, 4000, 40)
+        end
+        kit.prompts(page, rows)
+        for _, entry in ipairs(rows.entries) do
+            if entry.stop == "actions" and entry.enabled ~= false then
+                whole[#whole + 1] = entry.value ~= nil and host.format("PadPrompt", "%s, %s", entry.label, tostring(entry.value))
+                    or entry.label
+            end
+        end
+        return kit.snapshot(root, model, "CharacterCreation/" .. step, table.concat(whole, ". "), rows, { noGameFocus = true })
+    end
+    return { inspect = inspect, pad = pad }
 end
 return M

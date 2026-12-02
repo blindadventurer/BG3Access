@@ -567,7 +567,11 @@ check(Host.perform(quitSnapshot.context, "button/1", "activate") and clicks == q
     "confirmation Enter dispatches the real native button once")
 canvas.children = { cc }
 cc.props.Name = "CharacterCreation_c"
-check(Host.snapshot() == nil, "controller character creation is not driven through keyboard recipes")
+-- The controller root is followed (tests/graph-follow-character.lua), never driven by the keyboard recipe.
+local padSnapshot = Host.snapshot()
+check(padSnapshot ~= nil and (padSnapshot.follow and not padSnapshot.key:find("choice/", 1, true)
+    and not Host.perform(padSnapshot.context, padSnapshot.entries[1].key, "activate")),
+    "controller character creation is not driven through keyboard recipes")
 
 -- Guardian shares the appearance editor, but its tabs and unnamed race list
 -- must never resolve to the hidden player-character controls.

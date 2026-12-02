@@ -55,6 +55,46 @@ local ABILITY_NAMES = {
 local STAT_NAMES = { statInitiative = "h8c8cc7e3gdaf7g46d2g9d3bg04a31d8f0599",
     statHealth = "hc410bc67g130dg4ccdgbb36g42bb0a72c08e", statMovement = "hb827daf0gcc2eg4d22g99b8g23e9219cfca1" }
 
+-- CharacterCreation_c.xaml with CCLib_c.xaml, the controller twin. It shares the keyboard
+-- page's ContextName and view-model, but not its shape: pages are Visibility flips (the
+-- model's CharacterCreationStep goes stale here), appearance is a tab, skills are three tabs,
+-- and every carousel commits each press to the model. The game moves its own focus and does
+-- every press; the graph only says where that focus is.
+M.CONTROLLER = { CharacterCreation_c = true }
+local PAD_PAGES = { gamePlayPage = "gameplay", namingPage = "Naming", daisyPage = "Guardian", readyInfoPage = "Finish" }
+-- The keyboard's nine tabs and four of the controller's own, by x:Name; the game names
+-- each by its Tag (CCLib_c gameplayTabTemplate2), with these handles.
+local PAD_TABS = { originTab = "origin", raceTab = "race", subRaceTab = "subrace", classTab = "class",
+    subClassTab = "subclass", deityTab = "deity", spellPrepTab = "spellprep", backgroundTab = "background",
+    abilityTab = "ability", raceSkillsTab = "raceskills", skillsTab = "skills", expertiseTab = "expertise",
+    appearanceTab = "appearance" }
+local PAD_TAB_LABELS = {
+    origin = "hd0d4922ag7581g43eag9142g44e22c131fa8", race = "hadf27237ge191g4922ga84cg055b984c9b1f",
+    subrace = "hf4977710g272bg4334g84aegf749a3b18205", class = "h4d0d00cfg4edeg42c3gaa4agcc3908351b8d",
+    subclass = "h1e67bc9cg0f53g4218g8ce8geb6a6636f141", deity = "h5238a9c6gb90fg40bbg9335gfb37d6e91b94",
+    spellprep = "h15329947gc691g4323gac0fge3fbcecb92d9", background = "hebf1e383g9a70g42d6gb3e2g3906281a90b8",
+    ability = "h6406727cg0668g4fdag9ca1g72c679c0aeab", raceskills = "h5cba8e35g057eg4e08g84f2g186b89ba12cc",
+    skills = "h12abe296ga0fbg44feg9451gb10a0bf92acb", expertise = "hb05a8953g3596g4e62g91c4gb1a8f8babd71",
+    appearance = "h261cce55g1d1eg4c09g9675ge5c1be13e820",
+}
+-- The controller tab draws no chosen value beside its name; the model holds it.
+local PAD_TAB_CHOICES = { origin = "SelectedOrigin", race = "SelectedRace", subrace = "SelectedSubRace",
+    class = "SelectedClass", subclass = "SelectedSubClass", deity = "SelectedDeity", background = "SelectedBackground" }
+local PAD_SKILL_GROUPS = { raceskills = "RaceProficientSkills", skills = "ClassProficientSkills", expertise = "ExpertiseSkills" }
+-- Carousels named after the tab they sit on, and the collection each one cycles.
+local PAD_CAROUSELS = { customCarousel = { "origin" }, originCarousel = { "origin", "SelectableOrigins", false },
+    raceCarousel = { "race", "SelectableRaces" }, subraceCarousel = { "subrace", "SelectableSubRaces" },
+    classCarousel = { "class", "SelectableClasses" }, subclassCarousel = { "subclass", "SelectableSubClasses" },
+    deityCarousel = { "deity", "SelectableDeities" }, backgroundCarousel = { "background", "SelectableBackgrounds" } }
+-- The sub-headers above the origin tab's body type and identity carousels (CCLib_c BodyTypeChoice, IdentityChoice).
+local PAD_CAROUSEL_LABELS = { bodyTypeCarousel = "hc4f5c05bgc2feg4333ga08fg229b33c42437",
+    identityCarousel = "hcc23cfaagbc1eg4bb0gafb9g9f720497b786" }
+-- Items declared inline in XAML never enter the visual tree; their count is authored.
+local PAD_FIXED_COUNTS = { customCarousel = 2, bodyTypeCarousel = 4, identityCarousel = 3 }
+-- A hold prompt's event comes from its unreadable Content; selectButton has no BoundEvent at all.
+local PAD_HOLD = { VentureForthButton = "UIDelete" }
+local PAD_EVENTS = { selectButton = "UIAccept" }
+
 function M.new(host)
     local guardian, abilities, completion
     local read, text, walk, class = host.read, host.text, host.walk, host.class
@@ -92,10 +132,379 @@ function M.new(host)
         -- carry the reference. Only use names for a visible tooltip owner.
         return modelName(dc and read(dc, "Spell")) or modelName(dc)
     end
+    -- Controller rows. Each is one place the game's focus can land: the authored `base` of a
+    -- CCLib_c carousel, list button or toggle, or a spell icon. The game commits every press,
+    -- so a row says the value it holds now; staying on it, the navigator says only what changed.
+    local function padRowList()
+        local rows = { entries = {}, descriptions = {}, bindings = {}, regionTitles = {} }
+        function rows.add(stop, key, entry, binding)
+            local unique, n = key, 1
+            while rows.bindings[unique] do n = n + 1; unique = key .. "/" .. n end
+            entry.key, entry.stop = unique, stop
+            local destination = stop == "description" and rows.descriptions or rows.entries
+            destination[#destination + 1], rows.bindings[unique] = entry, binding
+            return entry
+        end
+        return rows
+    end
+    local function padTexts(object)
+        local named, all = {}, {}
+        walk(object, function(child)
+            if class(child) == "TextBlock" then
+                local s = host.renderedText(child)
+                if s and not s:match("^[%s%p]+$") then
+                    local id = read(child, "Name")
+                    if id and not named[id] then named[id] = s end
+                    all[#all + 1] = s
+                end
+                return true
+            end
+        end, 1024, 32)
+        return named, all
+    end
+    local function padPosition(index, count)
+        return host.format and host.format("PositionOf", "%s of %s", index, count) or (index .. " of " .. count)
+    end
+    local function padCount(list, id, model)
+        local spec = PAD_CAROUSELS[id]
+        local collection = spec and spec[2] and read(model, spec[2])
+        if collection then
+            local count = 0
+            for i = 1, #collection do
+                if spec[3] == nil or read(collection[i], "IsCustom") == spec[3] then count = count + 1 end
+            end
+            return count
+        end
+        if PAD_FIXED_COUNTS[id] then return PAD_FIXED_COUNTS[id] end
+        local count = tonumber(read(read(list, "ItemsSource"), "Count"))
+        if count then return count end
+        -- AnimatedIconCarouselTemplate draws one dot per item.
+        walk(list, function(o)
+            if read(o, "Name") == "dots" then
+                count = 0
+                walk(o, function(item)
+                    if class(item):find("ListBoxItem", 1, true) then count = count + 1; return true end
+                end, 1024, 16)
+                return true
+            end
+        end, 2048, 24)
+        return count
+    end
+    local function padPercent(dc)
+        local value = tonumber(read(dc, "Value"))
+        if not value then return nil end
+        local low, high = tonumber(read(dc, "Min")) or 0, tonumber(read(dc, "Max")) or 100
+        local percent = high > low and (value - low) * 100 / (high - low) or value
+        return tostring(math.floor(percent + 0.5)) .. host.translate("Percent", " percent")
+    end
+    local function padRow(base, ctx)
+        local id, dc = read(base, "Name"), read(base, "DataContext")
+        for _, reader in ipairs(ctx.readers) do
+            local row = reader(base, dc, ctx)
+            if row then return row end
+        end
+        local named, all = padTexts(base)
+        local list = ctx.ancestor(base, function(o) return class(o):match("ListBox$") ~= nil end)
+        if id == "spellButton" then
+            local spell = read(dc, "Spell")
+            local identity = read(spell, "Id") or read(spell, "SpellId") or modelName(spell)
+            return { key = "selection/spellButton/" .. tostring(identity or "empty"),
+                label = modelName(spell) or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty"),
+                enabled = read(dc, "NotAvailable") ~= true, selected = read(dc, "Selected") == true,
+                group = ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end),
+                model = dc }
+        end
+        local dcKind = dc and class(dc) or ""
+        if dcKind == "ls.VMCharacterCreationPassive" or dcKind == "ls.VMCharacterCreationEquipment" then
+            local title = named.text or all[1] or modelName(dc)
+            return { key = "selection/" .. dcKind .. "/" .. tostring(read(dc, "Id") or title), label = title,
+                selected = read(dc, "Value") == 1 or read(dc, "Selected") == true,
+                enabled = read(dc, "Enabled") ~= false,
+                group = ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end),
+                model = dc }
+        end
+        if list and list ~= ctx.panel then
+            local listId = read(list, "Name")
+            local tag, inherited = read(list, "Tag"), read(list, "InheritedTag")
+            local identity = listId or (type(tag) == "string" and tag ~= "True" and tag ~= "False" and tag)
+                or (type(inherited) == "string" and inherited) or #ctx.rows.entries
+            local listModel = read(list, "DataContext")
+            -- AppearanceSliderCarousel draws its value as a picture; the record holds it.
+            if tostring(read(listModel, "ListItemType")) == "Slider" then
+                return { key = "slider/" .. tostring(identity), label = named.title or named.text or ctx.heading,
+                    value = padPercent(listModel), role = "Slider", speechRole = false, speechPosition = false,
+                    model = listModel }
+            end
+            local spec = PAD_CAROUSELS[listId]
+            local label = named.title or named.text
+                or (spec and text(PAD_TAB_LABELS[spec[1]])) or text(PAD_CAROUSEL_LABELS[listId]) or ctx.heading
+            local selected = read(list, "SelectedItem")
+            local value = named.cTxt or named.selectionName
+            for name, line in pairs(named) do
+                if not value and name:match("ValueText$") then value = line end
+            end
+            value = value or modelName(selected) or display(read(selected, "Content"))
+            for _, line in ipairs(all) do -- a colour's name beside its swatch (" ~ Ash")
+                if line:match("^%s*~") then value = (value or "") .. " " .. line:gsub("^%s*~%s*", "") end
+            end
+            local index, count = tonumber(read(list, "SelectedIndex")), padCount(list, listId, ctx.model)
+            if value and index and index >= 0 and count and count > 1 then
+                value = value .. ", " .. padPosition(index + 1, count)
+            end
+            local reason = read(selected, "IsSelectable") == false and display(read(selected, "DisableReason")) or nil
+            return { key = "carousel/" .. tostring(identity), label = label or value, value = label and value or nil,
+                enabled = read(selected, "IsSelectable") ~= false, reason = reason, speechPosition = false,
+                description = display(read(selected, "Description")) }
+        end
+        -- A stepper outside any list (the random character), or a read-only row (features).
+        local label = named.text or all[1] or modelName(dc)
+        if not label then return nil end
+        local rest = {}
+        for _, line in ipairs(all) do if line ~= label then rest[#rest + 1] = line end end
+        local tooltipModel = dc and dc ~= ctx.model and dc or nil
+        return { key = "row/" .. label, label = label, value = #rest > 0 and table.concat(rest, ", ") or nil,
+            group = tooltipModel and ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end),
+            model = tooltipModel }
+    end
+    -- Walk a panel for its focus targets. Loose text between them is description; with
+    -- groups, it also names the rows below it (the appearance list's sub-headers).
+    local function padScan(panel, rows, ctx, groups)
+        local parents, region, regions = {}, nil, 0
+        ctx.panel, ctx.rows, ctx.heading = panel, rows, ctx.tabLabel
+        function ctx.ancestor(object, test)
+            local o = parents[tostring(object)]
+            while o and o ~= panel do
+                if test(o) then return o end
+                o = parents[tostring(o)]
+            end
+        end
+        local counted = {}
+        walk(panel, function(o, _, parent)
+            if parent then parents[tostring(o)] = parent end
+            local id, kind = read(o, "Name"), class(o)
+            if (id == "base" and not kind:find("Panel", 1, true)) or id == "spellButton" or id == "newRandomAppearance" then
+                local row = padRow(o, ctx)
+                if row then
+                    local group, model = row.group, row.model
+                    row.group, row.model = nil, nil
+                    -- A row says its place in its own list (below), never in the graph's stop.
+                    row.region, row.speechPosition = region, false
+                    local entry = rows.add("choices", row.key, row, { passive = true, control = o, hover = o,
+                        container = o, model = model, description = row.description })
+                    row.description = nil
+                    if group then
+                        local list = counted[tostring(group)] or {}
+                        counted[tostring(group)] = list
+                        list[#list + 1] = entry
+                    end
+                end
+                return true
+            end
+            if kind == "TextBlock" then
+                local line = host.renderedText(o)
+                if line and not line:match("^[%s%p]+$") then
+                    rows.add("description", "text/" .. (#rows.descriptions + 1), { label = line, speechPosition = false },
+                        { passive = true, control = o, document = true })
+                    if groups then
+                        regions = regions + 1
+                        region = "group/" .. regions
+                        rows.regionTitles[region] = line
+                    end
+                    ctx.heading = line
+                end
+                return true
+            end
+        end, 12000, 64)
+        -- A list's rows say their place in that list, not in the whole panel.
+        for _, list in pairs(counted) do
+            if #list > 1 then
+                for i, entry in ipairs(list) do entry.position = { index = i, count = #list } end
+            end
+        end
+    end
+    -- The prompt bar and the prompts placed beside content: captioned buttons the pad presses.
+    local function padPrompts(page, rows)
+        walk(page, function(o, _, parent)
+            if not class(o):find("Button", 1, true) then return end
+            local caption = text(read(o, "Tag"))
+            caption = caption and caption:match("^%s*(.-)%s*$")
+            if caption and caption ~= "" then
+                local id = read(o, "Name") or read(parent, "Name") or caption
+                local event = PAD_HOLD[id] or read(o, "BoundEvent") or PAD_EVENTS[id]
+                local pad = host.buttonName and host.buttonName(event)
+                if pad and PAD_HOLD[id] then pad = host.format("PadHold", "hold %s", pad) end
+                rows.add("actions", "prompt/" .. id, { label = caption, value = pad,
+                    enabled = read(o, "IsEnabled") ~= false, speechPosition = false }, { passive = true, control = o })
+            end
+            return true
+        end, 12000, 64)
+    end
+    local function padTodo(tag, model, dc)
+        local validity = read(model, "Validity")
+        if tag == "origin" then
+            return read(read(model, "SelectedOrigin"), "IsSelectable") == false
+                or read(validity, "SameOriginSelectedByMultiplePlayers") == false
+        end
+        if tag == "spellprep" then return read(read(model, "SpellPrepare"), "IsComplete") == false end
+        if tag == "ability" then return (tonumber(read(model, "UnusedAbilityPoints")) or 0) > 0 end
+        if tag == "raceskills" then return read(read(validity, "RacialSelectors"), "SkillProficiencySelectors") == false end
+        if tag == "skills" then return read(read(validity, "ClassSelectors"), "SkillProficiencySelectors") == false end
+        if tag == "expertise" then return read(read(validity, "ClassSelectors"), "SkillExpertiseSelectors") == false end
+        return dc ~= nil and read(dc, "IsComplete") == false
+    end
+    local function padTabValue(tag, model)
+        if PAD_TAB_CHOICES[tag] then return modelName(read(model, PAD_TAB_CHOICES[tag])) end
+        if tag == "ability" then
+            local used, total = read(model, "UsedAbilityPoints"), read(model, "TotalAbilityPoints")
+            if used and total then return tostring(used) .. "/" .. tostring(total) end
+        end
+        local skills = PAD_SKILL_GROUPS[tag] and read(read(model, "AllSkills"), PAD_SKILL_GROUPS[tag])
+        local chosen, most = read(skills, "SelectedSkillCount"), read(skills, "MaxSelectedSkillCount")
+        if chosen and most then return tostring(chosen) .. "/" .. tostring(most) end
+    end
+    -- The tab bar: only tabs and subtabs the bumpers reach (a disabled tab collapses to nothing).
+    local function padTabs(page, model, rows)
+        local tabs, active = {}, nil
+        walk(page, function(o)
+            local id = read(o, "Name")
+            local tag = PAD_TABS[id]
+            if not (tag and class(o):find("ListBoxItem", 1, true)) then return end
+            if read(o, "IsEnabled") == false then return true end
+            local label = words(o, "label")[1] or text(PAD_TAB_LABELS[tag]) or tag
+            local tab = { key = "tab/" .. id, id = id, tag = tag, label = label, selected = read(o, "IsSelected") == true,
+                todo = padTodo(tag, model), value = padTabValue(tag, model), control = o }
+            tabs[#tabs + 1] = tab
+            if tab.selected then active = tab end
+            -- Subtabs sit inline after their tab and come and go with the class and race.
+            walk(o, function(list)
+                local listId = read(list, "Name")
+                if not SUBTABS[listId] then return end
+                walk(list, function(item)
+                    if not class(item):find("ListBoxItem", 1, true) then return end
+                    if read(item, "IsEnabled") ~= false then
+                        local dc = read(item, "DataContext")
+                        local title = words(item, "label")[1]
+                        local identity = read(dc, "Id")
+                        if type(identity) ~= "string" and type(identity) ~= "number" then identity = title or #tabs end
+                        local sub = { key = "subtab/" .. id .. "/" .. listId .. "/" .. tostring(identity), label = title,
+                            selected = read(item, "IsSelected") == true, todo = padTodo(nil, model, dc), control = item }
+                        if sub.label then
+                            tabs[#tabs + 1] = sub
+                            if sub.selected then active = sub end
+                        end
+                    end
+                    return true
+                end, 2500, 32)
+                return true
+            end, 3000, 40)
+            return true
+        end, 12000, 64)
+        local choice = host.translate("AChoiceIsNeeded", "a choice is needed")
+        for i, tab in ipairs(tabs) do
+            rows.add("tabs", tab.key, { label = tab.label, value = tab.value, selected = tab.selected,
+                reason = tab.todo and choice or nil, position = { index = i, count = #tabs } },
+                { passive = true, control = tab.control })
+            if tab == active then active.index = i end
+        end
+        return active, #tabs
+    end
+    local function padSnapshot(root, model, key, title, rows, extra)
+        local snapshot = { key = key, context = "CharacterCreation_c:" .. tostring(root) .. ":" .. key, title = title,
+            entries = {}, regionTitles = rows.regionTitles,
+            -- No "Choices" when the game's focus moves from the tab bar into a panel.
+            stopTitles = { tabs = host.translate("Sections", "Sections"), description = host.translate("Description", "Description"),
+                actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") } }
+        for k, v in pairs(extra or {}) do snapshot[k] = v end
+        -- Tabs first: until the game's focus is found the cursor waits on the tab bar, where
+        -- nothing is said, instead of on a row the game would then land on silently.
+        local tabs, others, actions = {}, {}, {}
+        for _, entry in ipairs(rows.entries) do
+            local destination = entry.stop == "tabs" and tabs or entry.stop == "actions" and actions or others
+            destination[#destination + 1] = entry
+        end
+        for _, group in ipairs({ tabs, others, rows.descriptions, actions }) do
+            for _, entry in ipairs(group) do snapshot.entries[#snapshot.entries + 1] = entry end
+        end
+        if #snapshot.entries == 0 then return nil, "character creation page opening" end
+        return snapshot, rows.bindings
+    end
+    local function padInspect(widget)
+        local root, model = widget.object, read(widget.object, "DataContext")
+        local page, pageName
+        walk(root, function(o)
+            local id = read(o, "Name")
+            if PAD_PAGES[id] then page, pageName = o, PAD_PAGES[id]; return true end
+        end, 12000, 64)
+        if not page then return nil, "character creation page opening" end
+        if not guardian then
+            if not _G.GuardianGraph then return nil, "guardian adapter unavailable" end
+            guardian = _G.GuardianGraph.new(host)
+        end
+        if not abilities then
+            if not _G.AbilitiesGraph then return nil, "abilities adapter unavailable" end
+            abilities = _G.AbilitiesGraph.new(host)
+        end
+        local kit = { scan = padScan, prompts = padPrompts, rows = padRowList, snapshot = padSnapshot,
+            words = words, display = display, modelName = modelName }
+        if pageName == "Naming" or pageName == "Finish" then
+            if not completion then
+                if not _G.CharacterCompletionGraph then return nil, "character completion adapter unavailable" end
+                completion = _G.CharacterCompletionGraph.new(host)
+            end
+            return completion.pad(root, model, page, pageName, kit)
+        end
+        local rows = padRowList()
+        local ctx = { model = model, readers = { abilities.padRow }, abilityName = function(ability)
+            return text(ABILITY_NAMES[tostring(ability)]) end }
+        if pageName == "Guardian" then
+            local title
+            walk(page, function(o)
+                if read(o, "Name") == "pageTitle" then title = host.renderedText(o); return true end
+            end, 4000, 40)
+            local panel
+            walk(page, function(o) if read(o, "Name") == "appearancePanel" then panel = o; return true end end, 4000, 40)
+            local picker = panel and guardian.pad(panel, rows, ctx, kit)
+            padPrompts(page, rows)
+            return padSnapshot(root, model, "Guardian/appearance" .. (picker and "/picker" or ""),
+                picker and picker.title or title or host.translate("Guardian", "Guardian"), rows)
+        end
+        local active, count = padTabs(page, model, rows)
+        if not active then return nil, "character section opening" end
+        ctx.tabLabel = active.label
+        local subPanel, subpage = nil, ""
+        local panels = {}
+        walk(page, function(o)
+            local id = read(o, "Name")
+            if id == "gameplayPanel" or id == "appearancePanel" then panels[#panels + 1] = o; return true end
+            if id == "gameplaySubPanel" then subPanel = o; subpage = tostring(read(o, "Tag") or ""); return true end
+            -- The character sheet takes the game's focus only after ToggleSummaryFocus.
+            if id == "summaryPanel" then
+                if read(o, "IsEnabled") == true then panels[#panels + 1] = o end
+                return true
+            end
+            if id == "gameplayTabs" then return true end
+        end, 12000, 64)
+        local picker
+        for _, panel in ipairs(panels) do
+            if read(panel, "Name") == "appearancePanel" then picker = guardian.pad(panel, rows, ctx, kit) or picker
+            else padScan(panel, rows, ctx) end
+        end
+        if subPanel then padScan(subPanel, rows, ctx, true) end
+        padPrompts(page, rows)
+        -- The tab is the page title: the game's bumpers turn it, and its rows follow.
+        local parts = { active.label, padPosition(active.index, count) }
+        if active.tag and not PAD_TAB_CHOICES[active.tag] and padTabValue(active.tag, model) then
+            parts[#parts + 1] = padTabValue(active.tag, model)
+        end
+        if active.todo then parts[#parts + 1] = host.translate("AChoiceIsNeeded", "a choice is needed") end
+        local tabKey = active.id or active.key
+        return padSnapshot(root, model, "CharacterCreation/" .. tabKey .. "/" .. subpage .. (picker and "/picker" or ""),
+            picker and picker.title or table.concat(parts, ", "), rows)
+    end
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
         -- CharacterCreation_c shares the keyboard twin's ContextName; only its x:Name tells it apart.
-        if tostring(read(root, "Name") or ""):match("_c$") then return nil, "character creation controller template" end
+        if M.CONTROLLER[tostring(read(root, "Name") or "")] then return padInspect(widget) end
         -- CharacterLevelUp_c shares the ContextName; the keyboard page has x:Name CharacterLevelUp.
         local levelUp = widget.name == "CharacterLevelUp" and read(root, "Name") == "CharacterLevelUp"
         if widget.name ~= "CharacterCreation" and not levelUp then return nil, "character creation controller template" end
