@@ -70,6 +70,9 @@ function M.new(host,keys,audio,combat)
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
     if n.config.padLayout~="dpad" and n.config.padLayout~="chords" then n.config.padLayout="dpad" end
     n.overlay=n.config.primary
+    -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
+    -- when the layer starts, not only once the world first has a character.
+    if host.padEnabled then n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled) end
     n.bindings,n.keymap=keys.build(n.config.bindings)
     if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
     n.padMenu={}
@@ -975,9 +978,19 @@ function M.new(host,keys,audio,combat)
         if not n.actor or actor.context~=n.actor.context then
             release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
-        -- On the pad the cursor is the character: the layer moves no cursor of its own there.
-        if actor.keyboard==false and not same(n.cursor,actor.position) then
-            n.cursor=copy(actor.position); n.audio.lastHeight=nil
+        -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
+        -- looks in its pan mode (left stick click), else the character; the listener faces the
+        -- way the camera does (controller plan 5a).
+        local padMoved=false
+        if actor.keyboard==false then
+            -- Not in a fight: the game swings the view onto whoever acts there.
+            local aim=not actor.combat and actor.aim or nil
+            local at=aim and (surface(aim,3) or aim) or actor.position
+            if not same(n.cursor,at) then
+                padMoved=aim~=nil and distance(n.cursor,at)>=0.05
+                n.cursor=copy(at); n.audio.lastHeight=nil
+            end
+            if actor.yaw then n.facing=actor.yaw end
         end
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
@@ -1028,7 +1041,7 @@ function M.new(host,keys,audio,combat)
             end
         end
         if n.enabled and not n.menu then
-            local moved=movement(tapped and math.max(dt,1/60) or dt,now)
+            local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved
             local attempting=n.held.forward or n.held.backward or n.held.left or n.held.right
                 or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
             local outcome=attempting and (moved and "moving" or "blocked") or "idle"

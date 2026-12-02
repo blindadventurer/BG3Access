@@ -692,6 +692,10 @@ check(padHost.padPublish("pad/x",{33}) and padContext=="pad/x","pad context goes
 padQueue={{"pad/x",44}}; local polledContext,polledChord=padHost.padPoll()
 check(polledContext=="pad/x" and polledChord==44,"pad chords come back from the extender")
 padHost.padEnabled(false); padHost.padRelease(); check(padSwitch==false and padContext==nil,"off switch and release reach the extender")
+padContext="graph/pad/x"; _G.GraphUI.speaks=function() return true end
+check(not padHost.padPublish("pad/y",{33}) and padContext=="graph/pad/x","while a graph screen speaks the world does not publish on the pad")
+padHost.padRelease(); check(padContext=="graph/pad/x","nor does it reset the graph's pad context")
+_G.GraphUI.speaks=nil; padContext=nil
 -- The plain HUD for the pad's bare buttons: the player from a HUD widget, no readied action, no radial.
 local function vm(t) return setmetatable(t,{__index={GetProperty=function(self,name) return rawget(self,name) end}}) end
 local minimap
@@ -713,7 +717,32 @@ check(padHost.context().plain==false and padHost.status().hud.reason=="radial op
 uiData.AreRadialsOpen=false; check(padHost.context().plain==true,"closing the radial makes it plain again")
 minimap.props.DataContext=nil; minimap.GetProperty=nil; _G.WorldUI=nil
 padOwned=false; check(not padHost.context(),"unfocused, or chords switched off: the world yields as before")
-keyboard=true; check(padHost.context().keyboard==true,"the keyboard still owns when it is in use")
+-- The game's camera on the pad: its yaw is the listener's, and its pan mode (left stick
+-- click) puts the cursor at its look-at point. Read from the camera entity, never the picking helper.
+local look,eye={0,0,10},{0,5,0}
+local camera={GameCameraBehavior={TargetCurrent={0,0,9},PlayerInControl=true,CameraMode=0},
+    Camera={Controller={WorldTransform={Translate=eye},LookAt=look}}}
+local entitiesWith=Ext.Entity.GetAllEntitiesWithComponent
+Ext.Entity.GetAllEntitiesWithComponent=function(kind) if kind=="GameCameraBehavior" then return {camera} end return entitiesWith(kind) end
+local clockBefore=now
+keyboard=false; padOwned=true; now=now+1000
+local panned=padHost.context()
+check(panned.aim and panned.aim[3]==10 and padHost.status().pan==true,"the look-at point far off the character is the pan cursor")
+check(math.abs(panned.yaw)<0.001,"the listener faces where the camera looks: north")
+local function lastPan() for i=#padHost.diagnostics,1,-1 do local row=padHost.diagnostics[i]; if row.kind=="pan-mode" then return row end end end
+local logged=lastPan()
+check(logged and logged.kind=="pan-mode" and logged.data.pan==true and logged.data.fields.PlayerInControl=="true","the pan is logged with the fields read")
+camera.Camera.Controller.LookAt={10,0,0}; now=now+50
+check(padHost.context().aim[3]==10,"the camera is read at most five times a second")
+now=now+300; local turned=padHost.context()
+check(math.abs(turned.yaw-90)<0.001 and turned.aim[1]==10,"the yaw follows the camera turning east")
+camera.Camera.Controller.LookAt={2,0,0}; now=now+300
+check(padHost.context().aim,"a pan only ends close to the character (hysteresis)")
+camera.Camera.Controller.LookAt={1,0,0}; now=now+300
+local back=padHost.context()
+check(back.aim==nil and padHost.status().pan==false and lastPan().data.pan==false,"back on the character ends the pan")
+Ext.Entity.GetAllEntitiesWithComponent=entitiesWith; now=clockBefore
+keyboard=true; check(padHost.context().keyboard==true and padHost.context().aim==nil,"the keyboard still owns when it is in use, with no camera read")
 Ext.Graph=nil
 keyboard=true; player.Level.LevelName="B"; h.context(); check(not h.surface({0,0,0}),"scene change forgets old terrain")
 check(not h.accept(snapshot),"delayed reply cannot cross a scene even for the same actor")
