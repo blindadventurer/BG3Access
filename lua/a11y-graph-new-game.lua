@@ -1,6 +1,11 @@
 -- Explicit keyboard NewGameSettings.xaml recipes. All handles are local to one
 -- inspection; the host resolves them again before every focus or action.
 local M = {}
+-- Controller dialogs the graph follows (the game drives them): MessageBox_c.xaml and
+-- ModVerification_c.xaml. The game presses every button; the graph reads the box whole on
+-- arrival, each button with the pad button that raises it, and in the mod check the mod row
+-- the game's cursor (the widget's FocusedElement, a ContentControl contentHolder) is on.
+M.CONTROLLER = { MessageBox_c = true, ModVerification_c = true }
 
 function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
@@ -16,7 +21,9 @@ function M.new(host)
         local root, name = widget.object, widget.name
         -- Controller custom rows are display-only controls driven by their
         -- parent input bindings. Do not claim them through the keyboard recipe.
-        if tostring(read(root, "Name") or ""):match("_c$") then
+        local rootName = tostring(read(root, "Name") or "")
+        local controller = M.CONTROLLER[rootName] == true
+        if rootName:match("_c$") and not controller then
             return nil, "new game controller template"
         end
         local model = read(root, "DataContext")
@@ -28,6 +35,7 @@ function M.new(host)
         local bindings, buttons, prose, rows, order, byModel = {}, {}, {}, {}, {}, {}
         local checkboxParents = {}
         local unsupported, list, presetList
+        local modRows = {}
         local function add(entry, binding)
             if bindings[entry.key] then error("Duplicate new game control: " .. entry.key) end
             snapshot.entries[#snapshot.entries + 1] = entry
@@ -71,6 +79,11 @@ function M.new(host)
                 if custom then return true end -- carousel still exists behind custom settings
             end
             if id == "SelectedItemDescription" then return true end -- tooltip source, not another control list
+            if controller and id == "contentHolder" then
+                local title = host.label(object)
+                if title then modRows[#modRows + 1] = { label = title, control = object, model = read(object, "DataContext") } end
+                return true
+            end
             local key = byModel[tostring(read(object, "DataContext"))]
             if key and kind:find("ListBoxItem", 1, true) then
                 local row, binding = rows[key], bindings[key]
@@ -100,6 +113,8 @@ function M.new(host)
                     -- MessageBoxTemplates puts the label beside the icon-only
                     -- toggle. Both fields belong to its DCMessageBox binding.
                     local title = checkbox and display(read(dc, "CheckBoxLabelProperty")) or host.label(object)
+                    -- A controller prompt is pressed on the pad, never by the graph: name the button.
+                    local pad = controller and not checkbox and host.buttonName and host.buttonName(read(object, "BoundEvent")) or nil
                     local value
                     if checkbox then value = read(dc, "CheckBoxValueProperty")
                     elseif toggle and id == "CrossplayBtn" then value = read(model, "Crossplay")
@@ -108,8 +123,8 @@ function M.new(host)
                         if checkbox and parent then checkboxParents[tostring(parent)] = title end
                         local key = "button/" .. (dialog and tostring(#buttons + 1) or id)
                         buttons[#buttons + 1] = { entry = { key = key, label = title, role = toggle and "TickBox" or "Button",
-                            value = value,
-                            stop = "actions", enabled = read(object, "IsEnabled") ~= false, activate = true },
+                            value = value == nil and pad or value,
+                            stop = "actions", enabled = read(object, "IsEnabled") ~= false, activate = not controller },
                             binding = { control = object } }
                         local event = tostring(read(object, "BoundEvent") or "")
                         if not toggle and (read(object, "CommandParameter") == "CloseWidget" or id == "CancelBtn"
@@ -140,6 +155,30 @@ function M.new(host)
                 snapshot.context = snapshot.context .. "/" .. item.value
             end
             for _, button in ipairs(buttons) do snapshot.context = snapshot.context .. "/" .. button.entry.label end
+            if controller then
+                -- Nobody can arrow through a box the game drives: say it all when it opens.
+                local whole = {}
+                for _, item in ipairs(prose) do whole[#whole + 1] = item.value end
+                for _, button in ipairs(buttons) do
+                    local entry = button.entry
+                    whole[#whole + 1] = entry.value ~= nil and host.format("PadPrompt", "%s, %s", entry.label, tostring(entry.value))
+                        or entry.label
+                end
+                snapshot.title = table.concat(whole, ". ")
+                local focused = read(root, "FocusedElement")
+                local focusedModel = focused and read(focused, "DataContext")
+                local seen = {}
+                for i, row in ipairs(modRows) do
+                    local key = "mod/" .. row.label
+                    if seen[key] then key = key .. "/" .. i end
+                    seen[key] = true
+                    add({ key = key, label = row.label, stop = "mods" }, { passive = true, control = row.control })
+                    if focused and (tostring(focused) == tostring(row.control)
+                        or (focusedModel and row.model and tostring(focusedModel) == tostring(row.model))) then
+                        snapshot.focusKey, snapshot.focusSource = key, "FocusedElement"
+                    end
+                end
+            end
         elseif custom then
             if not list or #order == 0 then return nil, "custom settings opening" end
             for _, key in ipairs(order) do

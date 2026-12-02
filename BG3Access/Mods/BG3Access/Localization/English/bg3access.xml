@@ -738,6 +738,7 @@
   <content contentuid="BG3AccessSaveUnnamed" version="1">Unnamed save</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">No saves</content>
   <content contentuid="BG3AccessPadHold" version="1">hold [1]</content>
+  <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
   <content contentuid="BG3AccessSaveList" version="1">Saves</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">updated</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">No quests</content>

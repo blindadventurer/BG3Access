@@ -82,7 +82,10 @@ function M.new(host, K, T)
         if not key then return end
         local line = K.compose(n.graph.render, from, key)
         local entry = entryFor(key)
-        if title and line and (not entry or title ~= entry.label) then line = title .. ". " .. line end
+        -- A controller box with no focus of its own (MessageBox_c): its title already holds all of it.
+        if title and n.snapshot.follow and not n.snapshot.focusKey then line = nil end
+        if title and line and (not entry or title ~= entry.label) then line = title .. ". " .. line
+        elseif title and not line and n.snapshot.follow then line = title end
         local previous = from and entryFor(from)
         if not title and entry and previous and entry.stop ~= previous.stop then
             local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]

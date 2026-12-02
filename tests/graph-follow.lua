@@ -5,6 +5,7 @@ local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 SaveGraph = assert(loadfile(root .. "/lua/a11y-graph-saves.lua"))()
+NewGameGraph = assert(loadfile(root .. "/lua/a11y-graph-new-game.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
 local checks, serial = 0, 0
@@ -239,6 +240,53 @@ check(entry(snapshot, "button/DelCampaignBtn").value == "hold X", "a held prompt
 check(not entry(snapshot, "save/mira-1/Ancient").reason, "validity is a load concern only")
 check(not Host.perform(snapshot.context, "button/NewSaveBtn", "activate") and #driven == 0,
     "the host refuses to press anything on a followed screen")
+
+-- A controller message box over the load screen holds no focus: it is read whole on arrival.
+local boxModel = node("ls.DCMessageBox", { TitleProperty = "Missing mods" })
+local box = node("ls.UIWidget", { Name = "MessageBox_c", ContextName = "MessageBox", DataContext = boxModel }, {
+    text("Missing mods", "Title"), text("Load anyway?", "Message"),
+    node("ItemsControl", { Name = "ActionsList" }, {
+        node("ls.LSButton", { Name = "Btn", Tag = "Yes", BoundEvent = "UIMessageBoxA" }),
+        node("ls.LSButton", { Name = "Btn", Tag = "No", BoundEvent = "UIMessageBoxB" }) }) })
+Pad.PROMPT_BUTTON.UIMessageBoxA, Pad.PROMPT_BUTTON.UIMessageBoxB = "A", "B"
+canvas.children = { mainMenu, loadPad, box }
+keyboardMode = false
+driven = {}
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.modal and not snapshot.focusKey, "the controller message box is followed, with no focus of its own")
+check(snapshot.title == "Missing mods. Load anyway?. Yes, A. No, B", "its title holds the whole box with the pad buttons")
+check(not entry(snapshot, "button/1").activate, "its buttons are the game's to press")
+spoken = {}
+Nav.start(); tick()
+check(last() == "Missing mods. Load anyway?. Yes, A. No, B", "the box is said once, whole, when it opens")
+check(published == nil and #driven == 0, "no keys taken, nothing pressed")
+Nav.stop()
+
+-- The controller mod check: the game's cursor walks the mod rows.
+local rowA = node("ContentControl", { Name = "contentHolder", DataContext = node("VMMod") }, { text("Some Mod") })
+local rowB = node("ContentControl", { Name = "contentHolder", DataContext = node("VMMod") }, { text("Other Mod") })
+local check_ = node("ls.UIWidget", { Name = "ModVerification_c", ContextName = "ModVerification" }, {
+    text("Mods changed", "Title"), text("This save uses different mods.", "SubTitle"),
+    node("ListBox", { Name = "ModList" }, { node("ListBoxItem", {}, { rowA }), node("ListBoxItem", {}, { rowB }) }),
+    node("StackPanel", {}, {
+        node("ls.LSButton", { Name = "ActionButton", Tag = "Toggle", BoundEvent = "UIAccept" }),
+        node("ls.LSButton", { Name = "StartGameButton", Tag = "Continue", BoundEvent = "UIMessageBoxY" }),
+        node("ls.LSButton", { Name = "CancelButton", Tag = "Cancel", BoundEvent = "UICancel" }) }) })
+check_.props.FocusedElement = rowA
+canvas.children = { mainMenu, loadPad, check_ }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.focusKey == "mod/Some Mod", "the mod check follows the game's focused mod row")
+check(snapshot.title:find("Mods changed. This save uses different mods.", 1, true)
+    and snapshot.title:find("Continue, Y", 1, true) and snapshot.title:find("Cancel, B", 1, true)
+    and not snapshot.title:find("Some Mod", 1, true), "its title holds the explanation and the pad's choices, not the rows")
+spoken = {}
+Nav.start(); tick()
+check(last():find("Continue, Y", 1, true) and last():find("Some Mod", 1, true), "opening says the box, then the mod under the cursor")
+check_.props.FocusedElement = rowB
+tick()
+check(last():find("Other Mod", 1, true) and not last():find("Mods changed", 1, true), "the game moving to the next mod says that mod only")
+check(#driven == 0, "nothing in the mod check is pressed by the graph")
+Nav.stop()
 
 -- The keyboard path is unchanged: a keyboard screen while the pad was last used is not read.
 canvas.children = { mainMenu, loadKeys }

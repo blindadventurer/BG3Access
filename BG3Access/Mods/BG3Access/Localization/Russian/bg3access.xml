@@ -738,6 +738,7 @@
   <content contentuid="BG3AccessSaveUnnamed" version="1">Сохранение без названия</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">Сохранений нет</content>
   <content contentuid="BG3AccessPadHold" version="1">удерживать [1]</content>
+  <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
   <content contentuid="BG3AccessSaveList" version="1">Сохранения</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">обновлено</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Заданий нет</content>
