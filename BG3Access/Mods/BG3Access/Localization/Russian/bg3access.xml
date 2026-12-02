@@ -723,6 +723,7 @@
   <content contentuid="BG3AccessLootWeight" version="1">Вес: [1] кг</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Пусто</content>
   <content contentuid="BG3AccessLootActions" version="1">Действия</content>
+  <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
   <content contentuid="BG3AccessTutorialTitle" version="1">Обучение</content>
   <content contentuid="BG3AccessTutorialActions" version="1">Действия обучения</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Предыдущая страница</content>
@@ -754,6 +755,7 @@
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">Эта страница пока недоступна с клавиатуры</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Раздел</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
   <content contentuid="BG3AccessCombatActingNow" version="1">ходит сейчас</content>

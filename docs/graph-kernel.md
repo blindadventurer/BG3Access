@@ -780,8 +780,21 @@ game reports as unavailable.
 The view-model facts come from `ref/bg3` (`Game/Container.lua`, verified there on
 2026-09-24) and were checked against the current `Container.xaml` and
 `DataTemplates.xaml` on 2026-11-19. `tests/graph-loot.lua` covers the adapter against simulated objects;
-taking items in the running game still needs a live test. The controller panel
-(`Container_c`) remains with the legacy gamepad reader; Patch 8 has no `Loot_c`.
+taking items in the running game still needs a live test.
+
+The controller container (`Container_c`, the same ContextName) and the pickpocket screen
+(`Pickpocket_c`, ContextName `Pickpocket`, a near copy over the victim's `Container`) are
+followed. They show one container at a time, so the cells are read from the tree rather than
+from the list of containers: the realized `ListBoxItem`s of `ContainerListBox`, and of
+`CharacterListBox` once `PlayerInvToggle` shows the player's own bag beside it. Empty cells
+are entries too, "Empty", so every step of the d-pad is heard, and an item taken from under
+the cursor turns its cell into one. The game's focus is the cell's `CellRoot`, whose
+DataContext is the item. The container and the player's bag are separate groups, so crossing
+from one to the other says whose cells these are; the title is the container's name and,
+with several open, its place among them ("Goblin, 2 of 2"), said again when the pad switches
+container. While several items are being picked (the game shows `CancelMultiSelectButton`),
+a picked cell says "selected". The visible prompts are listed as actions with their pad
+button. Nothing is taken by the graph. The old `Loot_c` name does not exist in Patch 8.
 
 ## Save and load screens
 
@@ -836,8 +849,11 @@ something is selected. The prompts (`ButtonPrompts`) are listed as actions, each
 caption and the pad button that raises it, "hold" for a held one.
 
 The host chooses follow mode from the screen, never from `IsKeyboardMode`: a root
-whose `x:Name` ends in `_c` and whose adapter declares it in its `CONTROLLER` set (the
-menu and settings recipe in the host keeps its own). An adapter that knows the game's
+whose `x:Name` an adapter declares in its `CONTROLLER` set (the menu and settings recipe
+in the host keeps its own). That is a twin's `_c` name, or the plain name of a screen
+that exists only on the pad (Active Search is `ActiveSearch`). A number in place of
+`true` ranks a screen that opens over another followed one, as the stack splitter does
+over a bag. An adapter that knows the game's
 cursor from its model sets `snapshot.focusKey` itself; otherwise the host finds it: the
 widget's `FocusedElement` (read live on every controller screen tried), else the chain
 of `IsKeyboardFocusWithin` down to `IsFocused`, matched to an entry by its control,
@@ -965,8 +981,8 @@ model's selection is the fallback cursor. `tests/graph-follow-menus.lua` covers 
 ## Character panel inventory
 
 `lua/a11y-graph-inventory.lua` adapts the keyboard `CharacterPanel.xaml` (`x:Name`
-`CharacterPanel`, ContextName `Alchemy`, `ls:DCAlchemy`); the controller `CharacterPanel_c`
-stays with the gamepad reader. The XAML and `CharacterSheetTemplates_k.xaml`,
+`CharacterPanel`, ContextName `Alchemy`, `ls:DCAlchemy`); the controller `CharacterPanel_c` is
+followed, below. The XAML and `CharacterSheetTemplates_k.xaml`,
 `CharacterSheetTemplates.xaml` and `DataTemplates*.xaml` were extracted on 2026-11-20 into the
 ignored `build/native/ui-reference`.
 
@@ -1000,6 +1016,44 @@ becomes the screen: `MenuItem` entries read from their Header view model (`Heade
 simulated objects. Still unverified in the running game: whether the raised event fills and
 opens the game's menu, whether `ClickControl` on a `MenuItem` runs its entry, the slot popup,
 and `UseGameObject` from the graph.
+
+### On the pad
+
+The controller panel (`CharacterPanel_c`, ContextName `CharacterPanels`, body
+`PreloadedCharacterPanel_c.xaml`) is a different screen, not a copy: every party member's bag
+at once, each an `Expander` `SingleInventoryRoot` with its header button and a grid of cells, a
+paperdoll of `EquipmentButtonRoot` slots, and a carousel the bumpers turn, whose choice is
+`TabContentPresenter.Tag`. The adapter follows it. The title is the tab and the selected
+character, said again when either changes; the tabs are named by the carousel's own handles.
+On the inventory tab the bags are one group with a zone per character, so the d-pad crossing
+from Tav's cells into Gale's says Gale; a bag header is a group that reports the game's
+expanded state, and each cell is its item, with new and stolen, or Empty. The slots use the
+keyboard's slot handles. When A on a slot opens `EquipmentSelector` (while
+`Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot, until it
+closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
+drawer is the screen, its filters and sort options in two groups and the checked ones
+"selected". On the other tabs the adapter has no recipe yet: it lists the `EntryRoot` rows it
+finds and always names the element the game focused. The `Hints` strip is listed as actions,
+each with its pad button, "hold" for the inventory lock and the multi-select start; picked
+cells say "selected" while the game shows `CancelMultiSelectButton`.
+
+Three smaller pad screens belong here. The stack splitter (`SplitItem_c`) is one entry, the
+item with "N of M" from its `Slider`, so the stick says each new count alone; it ranks over
+the bag it opens on. Examine (`Examine_c`, ContextName `Examine`) follows a creature's stat
+rows (named rows such as `ACInfo`, and the items of `AbilitiesRow`, `StatusHolder`,
+`FeaturesHolder`, `SavingThrowRow`, each read as its label and value), and reads an item's
+card (`ItemTooltip`, where the focus stays) whole as one entry. Active Search
+(`ActiveSearch`, held A in the world) lists `InteractableObjectsList` in the game's order,
+each object with its count, "Empty" for an opened container with nothing left, and "Steal"
+where taking it is a crime, under the game's "Search Results". Whether it stays open after A
+is released only changes how long the graph speaks for it.
+
+Left out until heard in the game: the item context menu X opens (where it lives on the pad is
+unknown, so the graph does not read it yet), the container's sort popup, the trade screen,
+whether `FocusedElement` really is `CellRoot` on every grid, how the d-pad reaches the
+paperdoll and how the pad switches container, whether a container's grid virtualises its
+cells, and whether the HUD around Active Search counts as an overlay. `tests/graph-follow-inventory.lua`
+covers all six screens against simulated trees built from the XAML names.
 
 ## Tutorials and notifications
 

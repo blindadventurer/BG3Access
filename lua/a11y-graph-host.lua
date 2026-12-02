@@ -22,7 +22,6 @@ local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true, ModVerification
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true, CharacterLevelUp = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
     DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true }
-local function lootWidget(name) return _G.LootGraph and _G.LootGraph.WIDGETS[name] or false end
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 -- The combat HUD is a mod screen over the always-present HotBar: only while opened with Tab.
@@ -35,6 +34,7 @@ local panelFor -- defined with the adapters below
 local tutorialPresent -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
 local inventoryWidget -- needs read, defined with it below
+local lootWidget -- needs read, defined with it below
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
     LogInTxt = "account", CreateAccountTxt = "account",
@@ -190,13 +190,15 @@ end
 -- game's layout without switching IsKeyboardMode. Most twins share their ContextName, so the
 -- root's x:Name tells them apart. Each adapter declares its twins in M.CONTROLLER; the menu
 -- and settings recipe below declares its own in HOST_CONTROLLER: MainMenu_c.xaml, GameMenu_c.xaml,
--- and the options pages, whose controller roots are all named Options_c.
+-- and the options pages, whose controller roots are all named Options_c. A controller-only screen
+-- can keep a plain x:Name (Active Search is ActiveSearch), so the declaration is what counts. A
+-- number there ranks a twin that opens over another followed screen (the split over a bag).
 local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true }
 local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
     "JournalGraph", "InventoryGraph", "CharacterGraph" }
 local function followedBy(widget)
     local name = read(widget.object, "Name")
-    if type(name) ~= "string" or not name:match("_c$") then return nil end
+    if type(name) ~= "string" then return nil end
     if HOST_CONTROLLER[name] then return "host" end
     for _, global in ipairs(FOLLOWERS) do
         local adapter = _G[global]
@@ -204,6 +206,11 @@ local function followedBy(widget)
     end
 end
 local function followedTwin(widget) return followedBy(widget) ~= nil end
+local function followRank(widget)
+    local global = followedBy(widget)
+    local value = global and global ~= "host" and _G[global].CONTROLLER[read(widget.object, "Name")]
+    return type(value) == "number" and value or nil
+end
 -- The pad button that raises a controller prompt's input event (the legacy reader's table).
 local function padButton(event)
     return event ~= nil and _G.Pad and _G.Pad.PROMPT_BUTTON and _G.Pad.PROMPT_BUTTON[tostring(event)] or nil
@@ -211,6 +218,10 @@ end
 -- The controller journal shares the ContextName: the keyboard page, or a twin the journal follows.
 journalWidget = function(widget)
     return _G.JournalGraph ~= nil and (_G.JournalGraph.keyboard(widget, read) or followedBy(widget) == "JournalGraph")
+end
+-- The controller container shares the ContextName; Pickpocket_c is followed by the loot adapter too.
+lootWidget = function(widget)
+    return _G.LootGraph ~= nil and (_G.LootGraph.WIDGETS[widget.name] == true or followedBy(widget) == "LootGraph")
 end
 -- The character panel (ContextName Alchemy) is matched by its keyboard x:Name too.
 inventoryWidget = function(widget)
@@ -266,6 +277,8 @@ local function current()
     local all = widgets()
     local candidate, priority = nil, 0
     local function rank(widget)
+        local declared = followRank(widget)
+        if declared then return declared end
         if widget.name == "MessageBox" or widget.name == "ModVerification" then return 10 end
         -- A reaction interrupts everything, the combat HUD and a dialogue included.
         if reactionWidget(widget.name) then return reactionPresent(widget) and 9 or 0 end
@@ -279,7 +292,7 @@ local function current()
         if widget.name == "ActiveRoll" or widget.name == "ActiveRoll_c" then return 5 end
         if DIALOGUE[widget.name] then return 3 end
         if CHARACTER[widget.name] then return 4 end
-        if lootWidget(widget.name) then return 4 end
+        if lootWidget(widget) then return 4 end
         local panel = panelFor(widget.name, widget)
         if panel then return (not panel.present or panel.present(widget)) and (panel.rank or 4) or 0 end
         if journalWidget(widget) then return 4 end
@@ -303,9 +316,8 @@ local function current()
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do
-        local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)
-            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)
-            or reactionWidget(candidate.name) or panelFor(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+        local hud = (DIALOGUE[candidate.name] or lootWidget(candidate) or tutorialWidget(candidate.name)
+            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
         if hud and widget.name == "WorldContextMenu" then
             local opened = false
             walk(widget.object, function(object)
@@ -427,9 +439,10 @@ local function inspectUncached(widget)
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
     if journalWidget(widget) then return journalAdapterFor().inspect(widget) end
     if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
-    if lootWidget(widget.name) then
+    if lootWidget(widget) then
         if not lootAdapter then
-            lootAdapter = _G.LootGraph.new({ buttonName = padButton, read = read, text = text,
+            lootAdapter = _G.LootGraph.new({ buttonName = padButton, read = read, text = text, walk = walk, class = class,
+                label = label, renderedText = renderedText,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end

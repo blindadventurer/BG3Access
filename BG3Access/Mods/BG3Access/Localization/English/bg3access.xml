@@ -723,6 +723,7 @@
   <content contentuid="BG3AccessLootWeight" version="1">Weight: [1] kg</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Empty</content>
   <content contentuid="BG3AccessLootActions" version="1">Actions</content>
+  <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
   <content contentuid="BG3AccessTutorialTitle" version="1">Tutorial</content>
   <content contentuid="BG3AccessTutorialActions" version="1">Tutorial actions</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Previous page</content>
@@ -754,6 +755,7 @@
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">This page cannot be used from the keyboard yet</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Category</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
   <content contentuid="BG3AccessCombatActingNow" version="1">acting now</content>
