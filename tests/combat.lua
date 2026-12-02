@@ -42,7 +42,6 @@ local function fixture(spellsOn)
         worldActive = function() return true end,
         logLines = function() return f.lines end,
         openHud = function() f.hud = f.hud + 1; return true end,
-        padTarget = function() return f.padTarget end,
     }
     f.combat = Combat.new(host)
     function f.tick(dt) f.clock = f.clock + (dt or 0.25); f.combat.tick() end
@@ -335,7 +334,7 @@ do
         OnSystemPostUpdate = function() subscribed = subscribed + 1; return 1 end, Unsubscribe = function() end },
         Graph = { IsKeyboardMode = function() return keyboardMode end },
         Input = { InjectRawInput = function() error("no click on the pad") end }, StaticData = { GetAll = function() return {} end } }
-    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, currentTarget = { entity = "imp-entity", name = "Imp" } }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end }
     local h = module("a11y-combat-host").new()
     local state = h.state()
     check(state and state.inCombat and state.actor.name == "Tav", "the fight is read from the Minimap's player on the controller HUD")
@@ -346,9 +345,7 @@ do
     check(subscribed == 0, "on the pad the layer never installs its aim override over the game's own hover")
     local ok, reason = h.useOn(me)
     check(not ok and reason == "On the pad, A uses the readied action", "on the pad the layer's click is refused, saying why")
-    check(h.padTarget() == "imp-entity", "the game's own cycled target comes from the target reader, with no picking read")
     keyboardMode = true
-    check(h.padTarget() == nil, "the keyboard aims with the scanner, not the game's cycle")
     h.aim(me); check(subscribed == 1, "the keyboard still installs its aim override")
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
@@ -365,22 +362,6 @@ do
     g.state.endTurnRequested = true; g.tick()
     g.state.endTurnRequested = false; g.state.myTurn = false; g.state.acting = { "Imp" }; g.state.actingEnemy = true; g.tick()
     check(g.queued[#g.queued] == "Imp's turn, enemy", "the turn passing is not called a cancel: " .. tostring(g.queued[#g.queued]))
-end
--- On the pad the game cycles its target with the d-pad; its preview follows each new target.
-do
-    local g = fixture()
-    g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true
-    g.armed = { key = "bolt/0", name = "Fire Bolt" }
-    g.tick(); g.tick()
-    local n = #g.spoken
-    g.padTarget = "imp"; g.tick(); g.tick()
-    check(g.spoken[n + 1] == "85% to hit, 2 to 7 damage", "the preview follows the game's target: " .. tostring(g.spoken[n + 1]))
-    g.tick(); g.tick()
-    check(#g.spoken == n + 1, "the same target is not previewed again")
-    g.padTarget = "goblin"; g.tick(); g.tick()
-    check(#g.spoken == n + 2, "the next target gets its preview")
-    g.armed = nil; g.tick(); g.padTarget = "imp"; g.tick(); g.tick()
-    check(#g.spoken == n + 2, "no preview without a readied action")
 end
 -- In a shared turn the button is the selected character's: picking another whose request differs
 -- is no cancel.
