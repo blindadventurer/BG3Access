@@ -1,0 +1,140 @@
+# Runs the installer against a sandbox (a fake Steam library with the game, a fake
+# %LOCALAPPDATA% profile, a fake Steam) and checks what it writes on install, update and
+# removal. Nothing of the real game, profile or Steam is touched: /game, /appdata and /steam
+# point into build\setup-test, and /appdata also stops the old-companion clean-up.
+# Needs the real game for bg3_dx11.exe and Data\Engine.pak (copied), and a packed release.
+# Usage: powershell -File tools\installer\test-setup.ps1 [-Zip dist\release\BG3Access-0.7.0.zip]
+param(
+    [string]$Zip,
+    [string]$GameDir = (& (Join-Path (Split-Path $PSScriptRoot) 'find-game.ps1'))
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path (Split-Path $PSScriptRoot)
+if (-not $Zip) {
+    $Version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+    $Zip = Join-Path $root "dist\release\BG3Access-$Version.zip"
+}
+$Zip = (Resolve-Path -LiteralPath $Zip).Path
+$base = Join-Path $root 'build\setup-test'
+$exe = Join-Path $base 'BG3Access-Setup.exe'
+& (Join-Path $PSScriptRoot 'build-setup.ps1') -OutExe $exe -AsInvoker | Out-Null
+
+$failures = 0
+function Check([bool]$ok, [string]$what) {
+    if ($ok) { Write-Host "  ok    $what" } else { Write-Host "  FAIL  $what"; $script:failures++ }
+}
+function Invoke-Setup([string[]]$a) {
+    $p = Start-Process -FilePath $exe -ArgumentList ($a | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "setup exit $($p.ExitCode)" }
+    return Get-Content -LiteralPath (Join-Path $env:TEMP 'BG3Access-setup.log') -Encoding UTF8
+}
+function Read-Text([string]$p) { if (Test-Path -LiteralPath $p) { [IO.File]::ReadAllText($p) } else { '' } }
+
+# --- the sandbox ------------------------------------------------------------------------
+$T = Join-Path $base 'sandbox'
+if (Test-Path -LiteralPath $T) { Remove-Item -LiteralPath $T -Recurse -Force }
+$G = Join-Path $T 'lib\steamapps\common\Baldurs Gate 3'
+$app = Join-Path $T 'app'
+$steam = Join-Path $T 'steam'
+$profile = Join-Path $app 'PlayerProfiles\Public'
+foreach ($d in "$G\bin", "$G\Data\Mods\GustavX\ScriptExtender", "$G\Data\Mods\GustavX\Localization\English", $profile, "$steam\userdata\123\config") {
+    New-Item -ItemType Directory -Force $d | Out-Null
+}
+Copy-Item -LiteralPath (Join-Path $GameDir 'bin\bg3_dx11.exe') "$G\bin\"
+Copy-Item -LiteralPath (Join-Path $GameDir 'Data\Engine.pak') "$G\Data\"
+Set-Content -LiteralPath "$T\lib\steamapps\appmanifest_1086940.acf" -Value '' -Encoding ASCII
+Set-Content -LiteralPath "$G\bin\DWrite.dll" -Value 'foreign loader' -Encoding ASCII
+[IO.File]::WriteAllText("$G\bin\ScriptExtenderUpdaterConfig.json", "{`n  `"TargetVersion`": `"1.2.3`",`n  `"DebugLoadSE`": false`n}`n")
+[IO.File]::WriteAllText("$G\Data\Mods\GustavX\ScriptExtender\Config.json", '{ "ModTable": "BG3Access" }')
+[IO.File]::WriteAllText("$G\Data\Mods\GustavX\Localization\English\BG3Access.xml", 'x')
+$settings = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<save>
+    <version major="4" minor="8" revision="0" build="700"/>
+    <region id="ModuleSettings">
+        <node id="root">
+            <children>
+                <node id="Mods">
+                    <children>
+                        <node id="ModuleShortDesc">
+                            <attribute id="Folder" type="LSString" value="GustavX"/>
+                            <attribute id="MD5" type="LSString" value=""/>
+                            <attribute id="Name" type="LSString" value="GustavX"/>
+                            <attribute id="PublishHandle" type="uint64" value="0"/>
+                            <attribute id="UUID" type="guid" value="cb555efe-2d9e-131f-8195-a89329d218ea"/>
+                            <attribute id="Version64" type="int64" value="145241946983300916"/>
+                        </node>
+                    </children>
+                </node>
+            </children>
+        </node>
+    </region>
+</save>
+'@
+[IO.File]::WriteAllText("$profile\modsettings.lsx", $settings.Replace("`r`n", "`n"))
+$vdf = "`"UserLocalConfigStore`"`n{`n`t`"Software`"`n`t{`n`t`t`"Valve`"`n`t`t{`n`t`t`t`"Steam`"`n`t`t`t{`n`t`t`t`t`"apps`"`n`t`t`t`t{`n`t`t`t`t`t`"1086940`"`n`t`t`t`t`t{`n`t`t`t`t`t`t`"LastPlayed`"`t`t`"1`"`n`t`t`t`t`t}`n`t`t`t`t}`n`t`t`t}`n`t`t}`n`t}`n}`n"
+[IO.File]::WriteAllText("$steam\userdata\123\config\localconfig.vdf", $vdf)
+$common = @("/game:$G", "/appdata:$app", "/steam:$steam")
+
+Write-Host 'never started (no profile):'
+$log = Invoke-Setup (@('/auto', "/source:$Zip", "/game:$G", "/appdata:$T\empty", "/steam:$steam"))
+Check (($log | Select-String 'ни разу не запускалась|never been started').Count -eq 1) 'says once that the game must be started first'
+Check (-not (Test-Path "$G\bin\BG3ScriptExtender.dll")) 'changes nothing'
+
+Write-Host 'install:'
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+$record = Read-Text "$app\Script Extender\A11y\install.txt"
+Check (Test-Path "$G\bin\BG3ScriptExtender.dll") 'Script Extender in bin'
+Check ((Get-FileHash "$G\bin\DWrite.dll").Hash -eq '69352751162BF7E2ADCD6F8BA2EED38AB4A150A605926D2CC44EB650E188EC31') 'the proven loader in bin'
+Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'the foreign loader backed up'
+$cfg = Read-Text "$G\bin\ScriptExtenderUpdaterConfig.json" | ConvertFrom-Json
+Check ($cfg.DebugLoadSE -eq $true -and $cfg.DisableUpdates -eq $true -and $cfg.TargetVersion -eq '1.2.3') 'DebugLoadSE and DisableUpdates set, other options kept'
+Check ((Read-Text "$G\bin\ScriptExtenderSettings.json" | ConvertFrom-Json).DeveloperMode -eq $true) 'DeveloperMode set'
+Check (-not (Test-Path "$G\Data\Mods\GustavX")) 'old graft removed'
+Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'mod switched on once'
+Check ([bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'modsettings.lsx still parses'
+Check (Test-Path "$app\Mods\BG3Access.pak") 'pak in Mods'
+Check (Test-Path "$app\Script Extender\A11y\a11y-world.lua") 'loose Lua installed'
+Check (Test-Path "$app\Script Extender\A11y\audio\world\compass_north.wav") 'sounds installed'
+$keys = Read-Text "$profile\inputconfig_p1.json"
+Check ($keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $keys -match '"UICopy": \[ "ctrl\+key:c" \]' -and $keys -match '"CameraCenter": \[ "key:home" \]') 'keys moved to Ctrl from the game defaults, others untouched'
+Check ($null -ne ($keys | ConvertFrom-Json)) 'inputconfig_p1.json parses'
+Check ((Read-Text "$steam\userdata\123\config\localconfig.vdf") -match '"LaunchOptions"\s+"--skip-launcher"') 'Steam launch option --skip-launcher'
+Check ($record -match 'steamlaunch=123\|' -and $record -match 'keysfile=created' -and $record -match 'json=ScriptExtenderUpdaterConfig.json\|DebugLoadSE\|false') 'record holds what to undo'
+
+Write-Host 'update (reinstall):'
+[IO.File]::WriteAllText("$app\Script Extender\A11y\seen.json", '{}')
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+Check (($log | Select-String '^answer: 201').Count -eq 1) 'offers update or reinstall'
+Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'still one entry'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DebugLoadSE\|false') 'remembers the original value'
+Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'backup not overwritten'
+
+Write-Host 'remove:'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+Check ((Read-Text "$G\bin\DWrite.dll").Trim() -eq 'foreign loader') 'foreign loader restored'
+Check (-not (Test-Path "$G\bin\BG3ScriptExtender.dll") -and -not (Test-Path "$G\bin\prism.dll")) 'our dlls removed'
+$cfg = Read-Text "$G\bin\ScriptExtenderUpdaterConfig.json" | ConvertFrom-Json
+Check ($cfg.DebugLoadSE -eq $false -and $null -eq $cfg.DisableUpdates -and $cfg.TargetVersion -eq '1.2.3') 'options as before'
+Check (-not (Test-Path "$G\bin\ScriptExtenderSettings.json")) 'settings file we made is gone'
+Check (@(Get-ChildItem "$G\bin" -Filter '*.before-bg3access').Count -eq 0) 'no backups left in bin'
+Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'BG3Access').Count -eq 0 -and [bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'mod entry removed, file parses'
+Check (-not (Test-Path "$app\Mods\BG3Access.pak") -and -not (Test-Path "$app\Script Extender\A11y\a11y-world.lua") -and -not (Test-Path "$app\Script Extender\A11y\audio")) 'mod files removed'
+Check (Test-Path "$app\Script Extender\A11y\seen.json") 'the mod notes kept'
+$keys = Read-Text "$profile\inputconfig_p1.json"
+Check ($keys -match '"ToggleMap": \[ "key:m" \]' -and $keys -match '"UICopy": \[ "ctrl\+key:c" \]') 'keys back'
+
+Write-Host 'same loader already there, a key the player moved:'
+Copy-Item -LiteralPath (Join-Path $GameDir 'bin\DWrite.dll') "$G\bin\DWrite.dll" -Force
+Remove-Item "$G\bin\ScriptExtenderUpdaterConfig.json"
+[IO.File]::WriteAllText("$profile\inputconfig_p1.json", $keys.Replace('"ToggleMap": [ "key:m" ]', '"ToggleMap": [ "key:f12" ]'))
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+$keys = Read-Text "$profile\inputconfig_p1.json"
+Check ($keys -match '"ToggleMap": \[ "key:f12" \]' -and $keys -match '"ToggleSneak": \[ "ctrl\+key:c" \]') "the player's own key left alone"
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DWrite.dll\|[0-9a-f]+\|keep') 'same loader marked to stay'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+Check ((Get-FileHash "$G\bin\DWrite.dll").Hash -eq '69352751162BF7E2ADCD6F8BA2EED38AB4A150A605926D2CC44EB650E188EC31') 'the loader that was there stays'
+Check (-not (Test-Path "$G\bin\ScriptExtenderUpdaterConfig.json")) 'config we made is gone'
+
+if ($failures) { throw "$failures check(s) failed" }
+Write-Host 'all checks passed'

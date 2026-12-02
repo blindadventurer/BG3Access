@@ -68,9 +68,23 @@ checks pass; live game actions and heard audio remain unverified.
 
 ## Playing it
 
-A one-file installer for testers is being built. Until it is ready, the mod is installed
-from a working copy with `just install` (above). The public releases 0.1-0.6 on GitHub and
-their installer belong to an earlier design of the mod and do not work with this version.
+Testers download `BG3Access-Setup.exe` from the newest release on GitHub and run it. It
+finds the game (Steam or GOG), downloads the newest `BG3Access-<version>.zip` from the
+releases, and installs everything the mod needs: our Script Extender build with native
+speech, the Script Extender loader, the mod pak switched on in the game's mod list, the
+game's actions on the mod's letter keys moved to Ctrl, and `--skip-launcher` in Steam's
+launch options (it asks first). Running it again updates or removes the mod; removal puts
+back exactly what it changed (it keeps a record in `Script Extender\A11y\install.txt`).
+The game must have been started once, so that its player profile exists. The installer's
+log is `%TEMP%\BG3Access-setup.log`.
+
+Making a release: `just build`, then `just release` (writes `dist/release/`), then
+`just test-setup` (install, update and removal in a sandbox). The version is in `VERSION`.
+Publish the zip and the exe as a normal (not pre-) release tagged `v<version>`; the
+installer itself only needs rebuilding when `tools/installer/setup.cpp` changes.
+
+From a working copy the mod is installed with `just install` (above). The old releases
+0.1-0.6 belonged to an earlier design and were removed.
 
 ## Layout
 

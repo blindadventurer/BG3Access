@@ -7,9 +7,13 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 
 - 2026-12-02: harm out of a fight, trap and hazard warnings, the way back through a door
   (see the test log). Installed; waits for the player's live test.
+- 2026-12-03: the testers' installer is built and passes its sandbox test
+  (`tools/installer/`, `just release`, `just test-setup`; see Decisions). Release 0.7.0 is
+  packed in `dist/release/`, not published: publish after the player's live test, on the
+  player's word. Not yet run on a real machine with UAC, nor downloaded from GitHub.
 
-- The mod is installed and loads from the player's usual shortcut (graft route, loose Lua in
-  `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
+- The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
+  on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
 - Goal list for the big live test: `ЦЕЛИ.txt` (goals 1-6 run in order; 7 needs the player
   in game; 8 is for Acts 2-3 later).
@@ -49,6 +53,23 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   DragonAgeAccess\core\installer\setup.cpp (downloads the newest GitHub release, updates,
   removes) and must ship our SE build, Prism, the SE loader with DebugLoadSE and a prebuilt
   key rebinding. GitHub releases v0.1.0-v0.6.0 were deleted 2026-12-02 (their git tags remain).
+- The testers' installer (2026-12-03): `tools/installer/setup.cpp`, one exe, admin rights,
+  Russian or English by the Windows language. It downloads `BG3Access-<version>.zip` from the
+  latest normal release (tag `v<version>`; `github.com/<repo>/releases/latest` redirect, REST
+  as fallback) and installs the pak route: bin\ BG3ScriptExtender.dll, prism.dll and the proven
+  loader DWrite.dll (sha 69352751...ec31, BG3SE-Updater-20261012; a foreign one is kept as
+  .before-bg3access); DebugLoadSE, DisableUpdates, DeveloperMode=true (a developer SE build
+  without DeveloperMode shows an "experimental version" error at the menu; CreateConsole is not
+  set); Mods\BG3Access.pak on in modsettings.lsx; loose Lua and sounds in Script Extender\A11y
+  (the bootstrap prefers loose files, so a stale set must not stay); the 15 game actions moved to
+  Ctrl+key in inputconfig_p1.json, from the game's own defaults read out of Data\Engine.pak (LSPK
+  v18, LZ4, no LSLib) when the player has no file: the result is byte-for-byte the file proven
+  on the player's PC; `--skip-launcher` in Steam's launch options (asks; closes and reopens
+  Steam). It removes what releases 0.1-0.6 left (GustavX graft, the speech companion task and
+  Startup script). Needs the profile the game makes at its first start (else it says so and
+  changes nothing). Warns when bg3.exe / bg3_dx11.exe differ from proven.txt (PE timestamp and
+  size, taken from this PC by `just release`: their version resource is always 1.0.0.0).
+  Everything it did is in `Script Extender\A11y\install.txt`; removal undoes exactly that.
 
 - No spoilers (player's rule 2026-11-29): the quest helper names only what the party has
   seen; see `docs/world-navigation.md`, "Quest helper without spoilers".

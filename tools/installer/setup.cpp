@@ -1,0 +1,1963 @@
+// BG3 Access installer: one exe for the testers. It holds no mod files: it downloads the
+// newest release from GitHub (<repo>/releases, asset BG3Access-<version>.zip), so it is
+// rebuilt only when this file changes, not for every release. Running it again updates
+// the mod (it compares the installed version) or removes it.
+//
+// The release zip (tools/package-release.ps1) holds:
+//   bin\         BG3ScriptExtender.dll (our Script Extender build with native speech),
+//                prism.dll (speech through the screen reader), DWrite.dll (the Script
+//                Extender loader, 2026-03 or newer: older ones ignore DebugLoadSE)
+//   appdata\     files for %LOCALAPPDATA%\Larian Studios\Baldur's Gate 3:
+//                Mods\BG3Access.pak and Script Extender\A11y\ (loose Lua and sounds; the
+//                bootstrap prefers them over the pak, so a stale set must never stay)
+//   meta.lsx     the module's identity for modsettings.lsx
+//   proven.txt   "<exe> <PE timestamp hex> <size>" of the game builds the release was tested on
+//   licenses\
+//
+// Steps: finds the game (Steam libraries, GOG, the installer's folder, or a folder by
+// hand); waits while it runs; downloads and unpacks the release (tar.exe); warns when the
+// game is not a proven build; needs the player profile the game makes at its first start
+// (modsettings.lsx); removes what the old installer (releases 0.1-0.6) left (the GustavX
+// graft, the speech companion); copies the files, backing up any foreign file in bin as
+// <name>.before-bg3access; sets DebugLoadSE and DisableUpdates in
+// bin\ScriptExtenderUpdaterConfig.json and DeveloperMode in ScriptExtenderSettings.json;
+// switches the mod on in modsettings.lsx; moves the game actions whose keys the mod takes
+// onto Ctrl+key in inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when
+// the player has no such file); offers --skip-launcher in Steam's launch options. All of it
+// is written to Script Extender\A11y\install.txt so removal puts back exactly what changed.
+//
+// Only standard Windows dialogs (message boxes and task dialogs with named buttons), which
+// screen readers read at once.
+//
+// Command line (tests): /auto answers every question with its default and shows no window;
+// /uninstall removes; /game:<folder> uses that game folder; /appdata:<folder> replaces
+// %LOCALAPPDATA%\Larian Studios\Baldur's Gate 3; /source:<zip or folder> installs a local
+// release instead of GitHub; /repo:<owner/name> reads releases of another repository;
+// /steam:<Steam folder> uses that folder's userdata and never closes or starts Steam;
+// /check only finds, downloads and unpacks the newest release; /find only logs the game
+// folders found.
+// Log: %TEMP%\BG3Access-setup.log (and Script Extender\A11y\setup.log).
+#include <windows.h>
+#include <commctrl.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <tlhelp32.h>
+#include <shellapi.h>
+#include <winhttp.h>
+#include <bcrypt.h>
+#include <exdisp.h>
+#include <shlguid.h>
+#include <shldisp.h>
+#include <string>
+#include <vector>
+#include <utility>
+#include <cstring>
+
+#pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' " \
+                        "version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+#pragma comment(lib, "oleaut32.lib")
+#pragma comment(lib, "uuid.lib")
+
+static const wchar_t kSetupVersion[] = L"1.0";
+static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
+static const wchar_t kMod[] = L"BG3Access";
+static const char kSteamApp[] = "1086940";
+static const char kSkipLauncher[] = "--skip-launcher";
+static const wchar_t kBackupSuffix[] = L".before-bg3access";
+
+static bool g_ru = true, g_auto = false, g_uninstall = false;
+static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_repo = kDefaultRepo;
+static std::vector<std::wstring> g_log;
+
+static void Log(const std::wstring& s) { g_log.push_back(s); }
+static std::wstring T(const wchar_t* ru, const wchar_t* en) { return g_ru ? ru : en; }
+static std::wstring Caption() { return T(L"Установка BG3 Access", L"BG3 Access setup"); }
+
+static int Ask(const std::wstring& text, UINT type, int autoAnswer) {
+    Log(L"ask: " + text);
+    int r = autoAnswer;
+    if (!g_auto) r = MessageBoxW(nullptr, text.c_str(), Caption().c_str(), type | MB_SETFOREGROUND | MB_TOPMOST);
+    Log(L"answer: " + std::to_wstring(r) + (g_auto ? L" (auto)" : L""));
+    return r;
+}
+
+static void Tell(const std::wstring& text, UINT icon = MB_ICONINFORMATION) {
+    Log(L"tell: " + text);
+    if (!g_auto) MessageBoxW(nullptr, text.c_str(), Caption().c_str(), MB_OK | icon | MB_SETFOREGROUND | MB_TOPMOST);
+}
+
+static HRESULT CALLBACK ForegroundCb(HWND h, UINT msg, WPARAM, LPARAM, LONG_PTR) {
+    if (msg == TDN_CREATED) SetForegroundWindow(h);
+    return S_OK;
+}
+
+// A task dialog with named command buttons ("Обновить до 0.8.0", "Удалить мод") and
+// Cancel. Returns the chosen id, or IDCANCEL.
+struct Choice { int id; std::wstring text; };
+static int Choose(const std::wstring& title, const std::wstring& text, const std::vector<Choice>& choices, int autoAnswer) {
+    std::wstring s = L"choose: " + title + L" | " + text + L" |";
+    for (const Choice& c : choices) s += L" [" + std::to_wstring(c.id) + L"] " + c.text;
+    Log(s);
+    if (g_auto) { Log(L"answer: " + std::to_wstring(autoAnswer) + L" (auto)"); return autoAnswer; }
+    std::vector<TASKDIALOG_BUTTON> buttons;
+    for (const Choice& c : choices) buttons.push_back({c.id, c.text.c_str()});
+    std::wstring caption = Caption();
+    TASKDIALOGCONFIG cfg = {sizeof cfg};
+    cfg.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION;
+    cfg.pszWindowTitle = caption.c_str();
+    cfg.pszMainInstruction = title.c_str();
+    cfg.pszContent = text.empty() ? nullptr : text.c_str();
+    cfg.cButtons = (UINT)buttons.size();
+    cfg.pButtons = buttons.data();
+    cfg.nDefaultButton = choices.empty() ? IDCANCEL : choices[0].id;
+    cfg.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    cfg.pfCallback = ForegroundCb;
+    int r = IDCANCEL;
+    if (FAILED(TaskDialogIndirect(&cfg, &r, nullptr, nullptr))) r = IDCANCEL;
+    Log(L"answer: " + std::to_wstring(r));
+    return r;
+}
+
+// Runs work on a thread while a task dialog with a moving progress bar says what is going
+// on (a download takes some seconds of silence otherwise).
+struct BusyWork {
+    bool (*fn)(void*) = nullptr;
+    void* arg = nullptr;
+    bool ok = false, done = false, cancelled = false;
+};
+static DWORD WINAPI BusyThread(LPVOID p) {
+    auto* w = (BusyWork*)p;
+    w->ok = w->fn(w->arg);
+    return 0;
+}
+struct BusyCtx { BusyWork* work; HANDLE thread; };
+static HRESULT CALLBACK BusyCb(HWND h, UINT msg, WPARAM wp, LPARAM, LONG_PTR ref) {
+    auto* c = (BusyCtx*)ref;
+    if (msg == TDN_CREATED) {
+        SetForegroundWindow(h);
+        SendMessageW(h, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 0);
+    } else if (msg == TDN_TIMER) {
+        if (WaitForSingleObject(c->thread, 0) == WAIT_OBJECT_0) {
+            c->work->done = true;
+            SendMessageW(h, TDM_CLICK_BUTTON, IDCANCEL, 0);
+        }
+    } else if (msg == TDN_BUTTON_CLICKED && (int)wp == IDCANCEL && !c->work->done) {
+        c->work->cancelled = true;
+    }
+    return S_OK;
+}
+static bool RunBusy(const std::wstring& text, bool (*fn)(void*), void* arg) {
+    BusyWork w;
+    w.fn = fn;
+    w.arg = arg;
+    if (g_auto) return fn(arg);
+    HANDLE th = CreateThread(nullptr, 0, BusyThread, &w, 0, nullptr);
+    if (!th) return fn(arg);
+    BusyCtx ctx{&w, th};
+    std::wstring caption = Caption();
+    TASKDIALOGCONFIG cfg = {sizeof cfg};
+    cfg.dwFlags = TDF_SHOW_MARQUEE_PROGRESS_BAR | TDF_CALLBACK_TIMER | TDF_ALLOW_DIALOG_CANCELLATION;
+    cfg.pszWindowTitle = caption.c_str();
+    cfg.pszMainInstruction = text.c_str();
+    cfg.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    cfg.pfCallback = BusyCb;
+    cfg.lpCallbackData = (LONG_PTR)&ctx;
+    TaskDialogIndirect(&cfg, nullptr, nullptr, nullptr);
+    WaitForSingleObject(th, INFINITE);  // a cancelled download still has to end
+    CloseHandle(th);
+    if (w.cancelled) { Log(L"busy: cancelled by the player"); return false; }
+    return w.ok;
+}
+
+// ---------------------------------------------------------------- files
+
+static bool FileExists(const std::wstring& p) {
+    DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static bool DirExists(const std::wstring& p) {
+    DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static std::wstring Parent(const std::wstring& p) {
+    size_t i = p.find_last_of(L"\\/");
+    return i == std::wstring::npos ? L"" : p.substr(0, i);
+}
+
+static std::wstring FileName(const std::wstring& p) {
+    size_t i = p.find_last_of(L"\\/");
+    return i == std::wstring::npos ? p : p.substr(i + 1);
+}
+
+static std::wstring Lower(std::wstring s) {
+    if (!s.empty()) CharLowerBuffW(&s[0], (DWORD)s.size());
+    return s;
+}
+
+static std::wstring ErrText(DWORD e) {
+    wchar_t* buf = nullptr;
+    FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                   nullptr, e, 0, (LPWSTR)&buf, 0, nullptr);
+    std::wstring s = buf ? buf : L"";
+    if (buf) LocalFree(buf);
+    while (!s.empty() && (s.back() == L'\n' || s.back() == L'\r' || s.back() == L' ')) s.pop_back();
+    return s + L" (" + std::to_wstring(e) + L")";
+}
+
+static bool ReadAll(const std::wstring& p, std::string& out) {
+    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size;
+    bool ok = GetFileSizeEx(h, &size) && size.QuadPart < 0x40000000;
+    if (ok) {
+        out.resize((size_t)size.QuadPart);
+        DWORD got = 0;
+        ok = out.empty() || (ReadFile(h, &out[0], (DWORD)out.size(), &got, nullptr) && got == out.size());
+    }
+    CloseHandle(h);
+    return ok;
+}
+
+// Writes through a temporary file next to the target, then replaces the target.
+static bool WriteAll(const std::wstring& p, const void* data, size_t n, std::wstring& err) {
+    std::wstring tmp = p + L".setup-tmp";
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { err = ErrText(GetLastError()); return false; }
+    DWORD put = 0;
+    bool ok = n == 0 || (WriteFile(h, data, (DWORD)n, &put, nullptr) && put == n);
+    DWORD e = GetLastError();
+    CloseHandle(h);
+    if (ok) {
+        SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL);  // a read-only target cannot be replaced
+        ok = MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        e = GetLastError();
+    }
+    if (!ok) { DeleteFileW(tmp.c_str()); err = ErrText(e); }
+    return ok;
+}
+
+static bool WriteText(const std::wstring& p, const std::string& s, std::wstring& err) { return WriteAll(p, s.data(), s.size(), err); }
+
+static void MakeDirs(const std::wstring& dir) { SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr); }
+
+// Copies a file to a backup name unless that backup already exists (the first backup is
+// the original and must not be overwritten by a later run).
+static bool Backup(const std::wstring& p, const std::wstring& backup) {
+    if (FileExists(backup)) { Log(L"backup kept: " + backup); return true; }
+    bool ok = CopyFileW(p.c_str(), backup.c_str(), TRUE) != 0;
+    Log((ok ? L"backup made: " : L"backup FAILED: ") + backup);
+    return ok;
+}
+
+// A folder path this installer may list or delete: absolute ("X:\...") and not a drive
+// root. An empty path would mean the current drive's root.
+static bool SafeDir(const std::wstring& dir) {
+    bool ok = dir.size() > 3 && dir[1] == L':' && (dir[2] == L'\\' || dir[2] == L'/');
+    if (!ok) Log(L"refused unsafe folder path \"" + dir + L"\"");
+    return ok;
+}
+
+static void DeleteTree(const std::wstring& dir) {
+    if (!SafeDir(dir)) return;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::wstring n = fd.cFileName;
+            if (n == L"." || n == L"..") continue;
+            std::wstring p = dir + L"\\" + n;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) DeleteTree(p);
+            else { SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL); DeleteFileW(p.c_str()); }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    RemoveDirectoryW(dir.c_str());
+}
+
+// Removes the folders under dir (and dir) that hold no files.
+static void RemoveEmptyDirs(const std::wstring& dir) {
+    if (!SafeDir(dir)) return;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::wstring n = fd.cFileName;
+            if (n != L"." && n != L".." && (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) RemoveEmptyDirs(dir + L"\\" + n);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    RemoveDirectoryW(dir.c_str());
+}
+
+// Relative paths of every file under dir ("Mods\\BG3Access.pak").
+static void ListFiles(const std::wstring& dir, const std::wstring& rel, std::vector<std::wstring>& out) {
+    if (!SafeDir(dir)) return;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + (rel.empty() ? L"" : L"\\" + rel) + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        std::wstring n = fd.cFileName;
+        if (n == L"." || n == L"..") continue;
+        std::wstring r = rel.empty() ? n : rel + L"\\" + n;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ListFiles(dir, r, out);
+        else out.push_back(r);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+static std::wstring Widen(const std::string& s) {
+    if (s.empty()) return L"";
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+    std::wstring w(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
+    return w;
+}
+
+static std::string Narrow(const std::wstring& w) {
+    if (w.empty()) return "";
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string s(n, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), &s[0], n, nullptr, nullptr);
+    return s;
+}
+
+static std::string Sha256(const std::string& data) {
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    unsigned char hash[32] = {};
+    std::string hex;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0) {
+        if (BCryptHash(alg, nullptr, 0, (PUCHAR)data.data(), (ULONG)data.size(), hash, 32) == 0) {
+            static const char* d = "0123456789abcdef";
+            for (unsigned char b : hash) { hex += d[b >> 4]; hex += d[b & 15]; }
+        }
+        BCryptCloseAlgorithmProvider(alg, 0);
+    }
+    return hex;
+}
+
+static std::string FileSha256(const std::wstring& p) {
+    std::string data;
+    return ReadAll(p, data) ? Sha256(data) : "";
+}
+
+static std::wstring Env(const wchar_t* name) {
+    wchar_t buf[MAX_PATH * 2];
+    DWORD n = GetEnvironmentVariableW(name, buf, MAX_PATH * 2);
+    return n && n < MAX_PATH * 2 ? buf : L"";
+}
+
+// The text's lines without their line ends.
+static std::vector<std::string> Lines(const std::string& text) {
+    std::vector<std::string> out;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t end = text.find('\n', pos);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(pos, end - pos);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        out.push_back(line);
+        pos = end + 1;
+    }
+    return out;
+}
+
+static bool StartsWith(const std::string& s, const char* prefix) { return s.compare(0, strlen(prefix), prefix) == 0; }
+
+// ---------------------------------------------------------------- versions
+
+static std::vector<int> VersionParts(const std::wstring& v) {
+    std::vector<int> parts;
+    int cur = -1;
+    for (wchar_t c : v) {
+        if (c >= L'0' && c <= L'9') cur = (cur < 0 ? 0 : cur * 10) + (c - L'0');
+        else if (cur >= 0) { parts.push_back(cur); cur = -1; }
+    }
+    if (cur >= 0) parts.push_back(cur);
+    return parts;
+}
+
+// <0 when a is older than b, 0 equal, >0 newer.
+static int CompareVersions(const std::wstring& a, const std::wstring& b) {
+    std::vector<int> x = VersionParts(a), y = VersionParts(b);
+    for (size_t i = 0; i < x.size() || i < y.size(); ++i) {
+        int p = i < x.size() ? x[i] : 0, q = i < y.size() ? y[i] : 0;
+        if (p != q) return p < q ? -1 : 1;
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------- download
+
+// GET over HTTPS. With location != nullptr redirects are not followed: a 3xx answer
+// returns its Location header there (and true).
+static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& err, std::wstring* location = nullptr) {
+    body.clear();
+    wchar_t host[256] = L"", path[2048] = L"", extra[2048] = L"";
+    URL_COMPONENTS u = {sizeof u};
+    u.lpszHostName = host; u.dwHostNameLength = 256;
+    u.lpszUrlPath = path; u.dwUrlPathLength = 2048;
+    u.lpszExtraInfo = extra; u.dwExtraInfoLength = 2048;
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) { err = L"bad URL " + url; return false; }
+    HINTERNET s = WinHttpOpen(L"BG3Access-Setup", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!s) s = WinHttpOpen(L"BG3Access-Setup", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                            WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!s) { err = L"WinHttpOpen " + ErrText(GetLastError()); return false; }
+    bool ok = false;
+    HINTERNET c = WinHttpConnect(s, host, u.nPort, 0);
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", (std::wstring(path) + extra).c_str(), nullptr, WINHTTP_NO_REFERER,
+                                         WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                         u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
+                    : nullptr;
+    if (r && location) {
+        DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        WinHttpSetOption(r, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof never);
+    }
+    if (r) {
+        const wchar_t* headers = L"Accept: application/vnd.github+json\r\n";
+        if (WinHttpSendRequest(r, headers, (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+            WinHttpReceiveResponse(r, nullptr)) {
+            DWORD status = 0, len = sizeof status;
+            WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                                &status, &len, WINHTTP_NO_HEADER_INDEX);
+            for (;;) {
+                DWORD avail = 0;
+                if (!WinHttpQueryDataAvailable(r, &avail) || avail == 0) break;
+                std::string chunk(avail, '\0');
+                DWORD got = 0;
+                if (!WinHttpReadData(r, &chunk[0], avail, &got) || got == 0) break;
+                body.append(chunk.data(), got);
+            }
+            ok = status == 200;
+            if (location && status >= 300 && status < 400) {
+                wchar_t loc[2048] = L"";
+                DWORD size = sizeof loc;
+                if (WinHttpQueryHeaders(r, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, loc, &size,
+                                        WINHTTP_NO_HEADER_INDEX))
+                    *location = loc;
+                ok = !location->empty();
+            }
+            if (!ok) err = L"HTTP " + std::to_wstring(status);
+        } else {
+            err = ErrText(GetLastError());
+        }
+    } else {
+        err = ErrText(GetLastError());
+    }
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    WinHttpCloseHandle(s);
+    Log(L"http " + url + L" -> " + (ok ? std::to_wstring(body.size()) + L" bytes" : L"FAILED " + err));
+    return ok;
+}
+
+// A release ready to install: dir holds bin\, appdata\, meta.lsx and proven.txt.
+struct Package { std::wstring dir, version, source; };
+
+// Runs a command line without a window and waits for it; false when it could not start,
+// ran past the timeout (then it is ended) or exited with a code other than 0.
+static bool RunHidden(std::wstring cmd, const std::wstring& cwd, DWORD timeoutMs, const wchar_t* name, std::wstring& err) {
+    STARTUPINFOW si = {sizeof si};
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi = {};
+    if (!CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                        cwd.empty() ? nullptr : cwd.c_str(), &si, &pi)) {
+        err = std::wstring(name) + L" " + ErrText(GetLastError());
+        return false;
+    }
+    if (WaitForSingleObject(pi.hProcess, timeoutMs) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    Log(std::wstring(name) + L" exit " + std::to_wstring(code));
+    if (code != 0) { err = std::wstring(name) + L" exit " + std::to_wstring(code); return false; }
+    return true;
+}
+
+static bool Unzip(const std::wstring& zip, const std::wstring& dir, std::wstring& err) {
+    DeleteTree(dir);
+    MakeDirs(dir);
+    std::wstring cmd = L"\"" + Env(L"SystemRoot") + L"\\System32\\tar.exe\" -x -f \"" + zip + L"\" -C \"" + dir + L"\"";
+    return RunHidden(cmd, L"", 180000, L"tar.exe", err);
+}
+
+static std::wstring WorkDir() {
+    std::wstring d = Env(L"TEMP") + L"\\BG3Access-setup";
+    MakeDirs(d);
+    return d;
+}
+
+static bool CheckPackage(const Package& p, std::wstring& err) {
+    for (const wchar_t* f : {L"bin\\BG3ScriptExtender.dll", L"bin\\prism.dll", L"bin\\DWrite.dll",
+                             L"appdata\\Mods\\BG3Access.pak", L"meta.lsx"}) {
+        if (!FileExists(p.dir + L"\\" + f)) {
+            err = T(L"в архиве нет файла ", L"the archive has no ") + f;
+            return false;
+        }
+    }
+    return true;
+}
+
+// Newest release asset BG3Access-<version>.zip of the repository. First the web page
+// github.com/<repo>/releases/latest, which redirects to .../releases/tag/v<version> and
+// has no rate limit (the REST API allows 60 requests an hour per address). It needs
+// releases published as normal releases (a prerelease is never "latest"). Then, as a
+// fallback, the REST releases list (newest first, prereleases included).
+static bool FindLatest(std::wstring& url, std::wstring& version, std::wstring& err) {
+    std::string page;
+    std::wstring loc, mod = kMod;
+    if (HttpGet(L"https://github.com/" + g_repo + L"/releases/latest", page, err, &loc) && !loc.empty()) {
+        size_t t = loc.find(L"/releases/tag/");
+        if (t != std::wstring::npos) {
+            std::wstring tag = loc.substr(t + 14);
+            std::wstring v = (!tag.empty() && (tag[0] == L'v' || tag[0] == L'V')) ? tag.substr(1) : tag;
+            if (!VersionParts(v).empty()) {
+                url = L"https://github.com/" + g_repo + L"/releases/download/" + tag + L"/" + mod + L"-" + v + L".zip";
+                version = v;
+                Log(L"latest (web): " + version + L" " + url);
+                return true;
+            }
+        }
+        Log(L"latest redirect not understood: " + loc);
+    }
+    std::string json;
+    if (!HttpGet(L"https://api.github.com/repos/" + g_repo + L"/releases?per_page=30", json, err)) return false;
+    const std::string key = "\"browser_download_url\"";
+    std::wstring prefix = Lower(mod) + L"-";
+    for (size_t pos = 0; (pos = json.find(key, pos)) != std::string::npos;) {
+        size_t a = json.find('"', json.find(':', pos + key.size()) + 1);
+        size_t b = a == std::string::npos ? a : json.find('"', a + 1);
+        if (b == std::string::npos) break;
+        std::wstring u = Widen(json.substr(a + 1, b - a - 1));
+        std::wstring file = Lower(FileName(u));
+        pos = b + 1;
+        if (file.compare(0, prefix.size(), prefix) != 0 || file.size() < prefix.size() + 5) continue;
+        if (file.compare(file.size() - 4, 4, L".zip") != 0) continue;
+        std::wstring v = file.substr(prefix.size(), file.size() - prefix.size() - 4);
+        if (VersionParts(v).empty() || v.find(L"setup") != std::wstring::npos) continue;
+        url = u;
+        version = v;
+        Log(L"latest: " + version + L" " + url);
+        return true;
+    }
+    err = T(L"в разделе Releases нет архива BG3Access-<версия>.zip", L"Releases have no archive BG3Access-<version>.zip");
+    return false;
+}
+
+struct FetchJob { Package pkg; std::wstring err; };
+
+static bool FetchWork(void* p) {
+    auto* job = (FetchJob*)p;
+    std::wstring url, version;
+    if (!FindLatest(url, version, job->err)) return false;
+    std::string data;
+    if (!HttpGet(url, data, job->err)) return false;
+    std::wstring zip = WorkDir() + L"\\" + FileName(url);
+    if (!WriteText(zip, data, job->err)) return false;
+    job->pkg.dir = WorkDir() + L"\\" + kMod + L"-" + version;
+    job->pkg.version = version;
+    job->pkg.source = url;
+    if (!Unzip(zip, job->pkg.dir, job->err)) return false;
+    return CheckPackage(job->pkg, job->err);
+}
+
+// The release to install: /source (a zip or an unpacked folder) or GitHub.
+static bool GetPackage(Package& pkg, std::wstring& err) {
+    if (!g_source.empty()) {
+        pkg.source = g_source;
+        std::wstring name = FileName(g_source);
+        std::wstring low = Lower(name), prefix = Lower(kMod) + L"-";
+        pkg.version = low.compare(0, prefix.size(), prefix) == 0 ? name.substr(prefix.size()) : L"local";
+        if (pkg.version.size() > 4 && Lower(pkg.version).compare(pkg.version.size() - 4, 4, L".zip") == 0)
+            pkg.version.resize(pkg.version.size() - 4);
+        if (DirExists(g_source)) pkg.dir = g_source;
+        else {
+            pkg.dir = WorkDir() + L"\\local-" + kMod;
+            if (!Unzip(g_source, pkg.dir, err)) return false;
+        }
+        Log(L"package from " + g_source + L" version " + pkg.version);
+        return CheckPackage(pkg, err);
+    }
+    FetchJob job;
+    bool ok = RunBusy(T(L"Проверяю и скачиваю последнюю версию мода...", L"Checking and downloading the newest mod..."),
+                      FetchWork, &job);
+    if (!ok && job.err.empty()) job.err = T(L"отменено", L"cancelled");
+    err = job.err;
+    pkg = job.pkg;
+    return ok;
+}
+
+// ---------------------------------------------------------------- the game's exe and Engine.pak
+
+// TimeDateStamp of a PE file and the file size: what tells one game build from another
+// (the exes' version resource says 1.0.0.0 in every build).
+struct ExeStamp { bool ok = false; DWORD ts = 0; unsigned long long size = 0; };
+
+static ExeStamp ReadStamp(const std::wstring& path) {
+    ExeStamp s;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return s;
+    unsigned char buf[1024];
+    DWORD got = 0;
+    ReadFile(h, buf, sizeof buf, &got, nullptr);
+    LARGE_INTEGER size;
+    bool sized = GetFileSizeEx(h, &size) != 0;
+    CloseHandle(h);
+    if (!sized || got < 0x40 || buf[0] != 'M' || buf[1] != 'Z') return s;
+    DWORD off = *(DWORD*)(buf + 0x3C);
+    if (off + 12 > got || memcmp(buf + off, "PE\0\0", 4) != 0) return s;
+    s.ok = true;
+    s.ts = *(DWORD*)(buf + off + 8);
+    s.size = (unsigned long long)size.QuadPart;
+    return s;
+}
+
+static std::wstring Hex(DWORD v) {
+    wchar_t s[16];
+    swprintf_s(s, L"%08x", v);
+    return s;
+}
+
+// LZ4 block format (what LSPK v18 uses for its file list and most files).
+static bool Lz4Block(const unsigned char* src, size_t n, std::string& out, size_t want) {
+    out.clear();
+    out.reserve(want);
+    size_t i = 0;
+    while (i < n) {
+        unsigned t = src[i++];
+        size_t lit = t >> 4;
+        if (lit == 15) {
+            unsigned char b;
+            do { if (i >= n) return false; b = src[i++]; lit += b; } while (b == 255);
+        }
+        if (i + lit > n) return false;
+        out.append((const char*)src + i, lit);
+        i += lit;
+        if (i >= n) break;  // the last sequence has literals only
+        if (i + 2 > n) return false;
+        size_t off = src[i] | (src[i + 1] << 8);
+        i += 2;
+        size_t len = t & 15;
+        if (len == 15) {
+            unsigned char b;
+            do { if (i >= n) return false; b = src[i++]; len += b; } while (b == 255);
+        }
+        len += 4;
+        if (off == 0 || off > out.size()) return false;
+        size_t from = out.size() - off;
+        for (size_t k = 0; k < len; ++k) out.push_back(out[from + k]);
+        if (out.size() > want) return false;
+    }
+    return out.size() == want;
+}
+
+// One file out of a Larian package, LSPK version 18 (Patch 7 and later): header
+// "LSPK", uint32 version, uint64 file list offset; at that offset uint32 file count,
+// uint32 compressed size, then the LZ4-compressed list of 272-byte entries (name[256],
+// uint32 offset low, uint16 offset high, uint8 part, uint8 flags, uint32 size on disk,
+// uint32 size). Flags & 15: 0 stored, 2 LZ4. Checked on Engine.pak 2026-12-03.
+static bool PakFile(const std::wstring& pak, const std::string& name, std::string& out, std::wstring& err) {
+    HANDLE h = CreateFileW(pak.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { err = ErrText(GetLastError()); return false; }
+    auto readAt = [&](unsigned long long at, void* dst, DWORD n) {
+        LARGE_INTEGER li;
+        li.QuadPart = (LONGLONG)at;
+        DWORD got = 0;
+        return SetFilePointerEx(h, li, nullptr, FILE_BEGIN) && ReadFile(h, dst, n, &got, nullptr) && got == n;
+    };
+    bool ok = false;
+    unsigned char head[16];
+    err = L"Engine.pak: unknown format";
+    if (readAt(0, head, 16) && memcmp(head, "LSPK", 4) == 0 && *(DWORD*)(head + 4) == 18) {
+        unsigned long long listAt = *(unsigned long long*)(head + 8);
+        DWORD counts[2];
+        if (readAt(listAt, counts, 8) && counts[0] > 0 && counts[0] < 200000 && counts[1] < 0x10000000) {
+            std::string packed(counts[1], '\0'), list;
+            if (readAt(listAt + 8, &packed[0], counts[1]) &&
+                Lz4Block((const unsigned char*)packed.data(), packed.size(), list, (size_t)counts[0] * 272)) {
+                err = L"Engine.pak: no " + Widen(name);
+                for (DWORD k = 0; k < counts[0]; ++k) {
+                    const char* e = list.data() + (size_t)k * 272;
+                    if (strncmp(e, name.c_str(), 256) != 0) continue;
+                    unsigned long long at = *(DWORD*)(e + 256) | ((unsigned long long)*(WORD*)(e + 260) << 32);
+                    unsigned char part = (unsigned char)e[262], flags = (unsigned char)e[263];
+                    DWORD disk = *(DWORD*)(e + 264), size = *(DWORD*)(e + 268);
+                    if (part != 0 || disk > 0x1000000 || size > 0x1000000) { err = L"Engine.pak: entry not understood"; break; }
+                    std::string raw(disk, '\0');
+                    if (!readAt(at, &raw[0], disk)) { err = ErrText(GetLastError()); break; }
+                    if ((flags & 15) == 0) { out = raw; ok = true; }
+                    else if ((flags & 15) == 2) ok = Lz4Block((const unsigned char*)raw.data(), raw.size(), out, size);
+                    else err = L"Engine.pak: compression " + std::to_wstring(flags & 15) + L" not supported";
+                    if (!ok && (flags & 15) == 2) err = L"Engine.pak: LZ4 data not understood";
+                    break;
+                }
+            }
+        }
+    }
+    CloseHandle(h);
+    Log(L"Engine.pak " + Widen(name) + (ok ? L": " + std::to_wstring(out.size()) + L" bytes" : L": FAILED " + err));
+    return ok;
+}
+
+// ---------------------------------------------------------------- small text formats
+
+// A value in a flat JSON object ("DebugLoadSE": true): the text of the value
+// (true / false / a number / "a string"), and where it lies. Our two Script Extender
+// settings files are flat objects.
+struct JsonVal { bool found = false; size_t keyAt = 0, at = 0, end = 0; std::string text; };
+
+static JsonVal JsonGet(const std::string& s, const std::string& key) {
+    JsonVal v;
+    std::string q = "\"" + key + "\"";
+    for (size_t pos = 0; (pos = s.find(q, pos)) != std::string::npos; pos += q.size()) {
+        size_t c = s.find_first_not_of(" \t\r\n", pos + q.size());
+        if (c == std::string::npos || s[c] != ':') continue;
+        size_t a = s.find_first_not_of(" \t\r\n", c + 1);
+        if (a == std::string::npos) return v;
+        size_t e = a;
+        if (s[a] == '"') {
+            for (e = a + 1; e < s.size() && s[e] != '"'; ++e)
+                if (s[e] == '\\') ++e;
+            ++e;
+        } else {
+            while (e < s.size() && s[e] != ',' && s[e] != '}' && s[e] != '\r' && s[e] != '\n' && s[e] != ' ' && s[e] != '\t') ++e;
+        }
+        v.found = true;
+        v.keyAt = pos;
+        v.at = a;
+        v.end = e;
+        v.text = s.substr(a, e - a);
+        return v;
+    }
+    return v;
+}
+
+// Sets key to value (a JSON literal), adding the key when missing.
+static void JsonSet(std::string& s, const std::string& key, const std::string& value) {
+    JsonVal v = JsonGet(s, key);
+    if (v.found) { s.replace(v.at, v.end - v.at, value); return; }
+    size_t close = s.rfind('}');
+    if (close == std::string::npos) { s = "{\n  \"" + key + "\": " + value + "\n}\n"; return; }
+    size_t last = s.find_last_not_of(" \t\r\n", close - 1);
+    std::string entry = "\n  \"" + key + "\": " + value;
+    if (last == std::string::npos || s[last] == '{') s.insert(close, entry.substr(0) + "\n");
+    else s.insert(last + 1, "," + entry);
+}
+
+// Removes the key and its value (and the comma that joined it to the others).
+static void JsonRemove(std::string& s, const std::string& key) {
+    JsonVal v = JsonGet(s, key);
+    if (!v.found) return;
+    size_t from = v.keyAt, to = v.end;
+    size_t after = s.find_first_not_of(" \t\r\n", to);
+    if (after != std::string::npos && s[after] == ',') to = after + 1;
+    else {
+        size_t before = s.find_last_not_of(" \t\r\n", from - 1);
+        if (before != std::string::npos && s[before] == ',') from = before;
+    }
+    s.erase(from, to - from);
+}
+
+// An attribute value of the first <attribute id="id" ... value="..."/> in an .lsx text.
+static std::string LsxAttr(const std::string& s, const std::string& id) {
+    size_t a = s.find("<attribute id=\"" + id + "\"");
+    if (a == std::string::npos) return "";
+    size_t close = s.find("/>", a);
+    size_t v = s.find("value=\"", a);
+    if (v == std::string::npos || v > close) return "";
+    size_t e = s.find('"', v + 7);
+    return e == std::string::npos ? "" : s.substr(v + 7, e - v - 7);
+}
+
+// modsettings.lsx: the <node id="ModuleShortDesc"> ... </node> of the module with this
+// Folder, from the start of its line to the end of the line of its </node>.
+static bool ModEntry(const std::string& s, const std::string& folder, size_t& from, size_t& to) {
+    const std::string open = "<node id=\"ModuleShortDesc\">";
+    for (size_t pos = 0; (pos = s.find(open, pos)) != std::string::npos; pos += open.size()) {
+        size_t end = s.find("</node>", pos);
+        if (end == std::string::npos) return false;
+        if (LsxAttr(s.substr(pos, end - pos), "Folder") != folder) continue;
+        from = s.rfind('\n', pos);
+        from = from == std::string::npos ? pos : from + 1;
+        to = s.find('\n', end);
+        to = to == std::string::npos ? s.size() : to + 1;
+        return true;
+    }
+    return false;
+}
+
+// Adds the module as the last entry of Mods (attributes and types as the game writes them).
+static bool AddModEntry(std::string& s, const std::string& meta) {
+    std::string nl = s.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+    size_t mods = s.find("<node id=\"Mods\"");
+    if (mods == std::string::npos) return false;
+    size_t tagEnd = s.find('>', mods);
+    if (tagEnd == std::string::npos) return false;
+    size_t lineStart = s.rfind('\n', mods);
+    std::string indent = s.substr(lineStart + 1, mods - lineStart - 1);
+    if (indent.find_first_not_of(" \t") != std::string::npos) indent.clear();
+    std::string in1 = indent + "    ", in2 = in1 + "    ", in3 = in2 + "    ";
+    std::string version = LsxAttr(meta, "Version64");
+    if (version.empty()) version = "36028797018963968";
+    std::string handle = LsxAttr(meta, "PublishHandle");
+    if (handle.empty()) handle = "0";
+    std::string entry = in2 + "<node id=\"ModuleShortDesc\">" + nl +
+                        in3 + "<attribute id=\"Folder\" type=\"LSString\" value=\"" + LsxAttr(meta, "Folder") + "\"/>" + nl +
+                        in3 + "<attribute id=\"MD5\" type=\"LSString\" value=\"" + LsxAttr(meta, "MD5") + "\"/>" + nl +
+                        in3 + "<attribute id=\"Name\" type=\"LSString\" value=\"" + LsxAttr(meta, "Name") + "\"/>" + nl +
+                        in3 + "<attribute id=\"PublishHandle\" type=\"uint64\" value=\"" + handle + "\"/>" + nl +
+                        in3 + "<attribute id=\"UUID\" type=\"guid\" value=\"" + LsxAttr(meta, "UUID") + "\"/>" + nl +
+                        in3 + "<attribute id=\"Version64\" type=\"int64\" value=\"" + version + "\"/>" + nl +
+                        in2 + "</node>" + nl;
+    if (s[tagEnd - 1] == '/') {  // <node id="Mods"/>: no entries at all
+        s.replace(mods, tagEnd + 1 - mods, "<node id=\"Mods\">" + nl + in1 + "<children>" + nl + entry + in1 + "</children>" + nl +
+                                               indent + "</node>");
+        return true;
+    }
+    size_t children = s.find("<children>", tagEnd);
+    size_t nodeEnd = s.find("</node>", tagEnd);
+    if (children == std::string::npos || (nodeEnd != std::string::npos && nodeEnd < children &&
+                                          s.find("<node", tagEnd) > nodeEnd)) {
+        return false;  // a Mods node without children: not a shape seen in Patch 8
+    }
+    // The </children> that closes Mods: entries hold no <children> of their own.
+    size_t close = s.find("</children>", children);
+    if (close == std::string::npos) return false;
+    size_t at = s.rfind('\n', close);
+    if (at == std::string::npos || at < children) return false;
+    s.insert(at + 1, entry);
+    return true;
+}
+
+// ---------------------------------------------------------------- key bindings
+
+// Game actions whose plain key the mod takes in the world (agreed with the player
+// 2026-11-20, tools/rebind-vanilla.ps1): each moves to Ctrl + the same key in the
+// player's own bindings file, which the game's key settings screen writes too.
+struct KeyMove { const char* action; const char* key; };
+static const KeyMove kKeyMoves[] = {
+    {"ToggleSneak", "c"}, {"ToggleMap", "m"}, {"UIToggleTadpolePowers", "b"}, {"ToggleCharacterOverview", "n"},
+    {"Shove", "v"}, {"ToggleInventory", "i"}, {"ToggleSpells", "k"}, {"Throw", "x"}, {"Jump", "z"},
+    {"ShortRest", "y"}, {"ToggleTacticalCamera", "o"}, {"ToggleReactions", "l"}, {"TogglePartyCharacterView", "tab"},
+    {"ToggleDualWielding", "r"}, {"ToggleCombatMode", "u"},
+};
+
+// Replaces the binding `from` with `to` inside the action's own list ("Action": [ ... ]).
+// The quotes are part of both, so "key:m" never matches inside "ctrl+key:m".
+static bool SwapBinding(std::string& s, const std::string& action, const std::string& from, const std::string& to) {
+    std::string q = "\"" + action + "\"";
+    for (size_t pos = 0; (pos = s.find(q, pos)) != std::string::npos; pos += q.size()) {
+        size_t c = s.find_first_not_of(" \t\r\n", pos + q.size());
+        if (c == std::string::npos || s[c] != ':') continue;
+        size_t lb = s.find_first_not_of(" \t\r\n", c + 1);
+        if (lb == std::string::npos || s[lb] != '[') continue;
+        size_t rb = s.find(']', lb);
+        if (rb == std::string::npos) return false;
+        size_t k = s.find(from, lb);
+        if (k == std::string::npos || k > rb) return false;
+        s.replace(k, from.size(), to);
+        return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- finding the game
+
+static bool GameRoot(std::wstring dir, std::wstring& root) {
+    while (!dir.empty() && (dir.back() == L'\\' || dir.back() == L'/' || dir.back() == L'"')) dir.pop_back();
+    if (!dir.empty() && dir[0] == L'"') dir.erase(0, 1);
+    if (dir.empty()) return false;
+    auto isGame = [](const std::wstring& d) {
+        return (FileExists(d + L"\\bin\\bg3.exe") || FileExists(d + L"\\bin\\bg3_dx11.exe")) && DirExists(d + L"\\Data");
+    };
+    if (isGame(dir)) { root = dir; return true; }
+    if (Lower(FileName(dir)) == L"bin" && isGame(Parent(dir))) { root = Parent(dir); return true; }
+    return false;
+}
+
+static void AddCandidate(std::vector<std::wstring>& list, const std::wstring& dir, const wchar_t* source) {
+    std::wstring root;
+    if (!GameRoot(dir, root)) return;
+    wchar_t full[MAX_PATH * 2];
+    if (GetFullPathNameW(root.c_str(), MAX_PATH * 2, full, nullptr)) root = full;
+    for (const std::wstring& r : list)
+        if (Lower(r) == Lower(root)) return;
+    Log(std::wstring(L"found the game (") + source + L"): " + root);
+    list.push_back(root);
+}
+
+static std::wstring RegString(HKEY root, const std::wstring& key, const wchar_t* value, REGSAM view) {
+    HKEY k;
+    if (RegOpenKeyExW(root, key.c_str(), 0, KEY_READ | view, &k) != ERROR_SUCCESS) return L"";
+    wchar_t buf[1024];
+    DWORD size = sizeof buf - sizeof(wchar_t), type = 0;
+    std::wstring s;
+    if (RegQueryValueExW(k, value, nullptr, &type, (BYTE*)buf, &size) == ERROR_SUCCESS && (type == REG_SZ || type == REG_EXPAND_SZ)) {
+        buf[size / sizeof(wchar_t)] = 0;
+        s = buf;
+    }
+    RegCloseKey(k);
+    return s;
+}
+
+static std::wstring SteamFolder() {
+    if (!g_steamArg.empty()) return g_steamArg;
+    std::wstring s = RegString(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", 0);
+    for (wchar_t& c : s) if (c == L'/') c = L'\\';
+    return s;
+}
+
+static std::vector<std::wstring> FindGame() {
+    std::vector<std::wstring> list;
+    if (!g_gameArg.empty()) { AddCandidate(list, g_gameArg, L"command line"); return list; }
+
+    // The installer's own folder and the folders above it.
+    wchar_t self[MAX_PATH * 2];
+    GetModuleFileNameW(nullptr, self, MAX_PATH * 2);
+    std::wstring d = Parent(self);
+    for (int i = 0; i < 3 && !d.empty(); ++i, d = Parent(d)) AddCandidate(list, d, L"installer folder");
+
+    // Steam: SteamPath plus the libraries in steamapps\libraryfolders.vdf ("path" entries).
+    std::wstring steam = SteamFolder();
+    if (!steam.empty()) {
+        std::vector<std::wstring> libs = {steam};
+        std::string vdf;
+        if (ReadAll(steam + L"\\steamapps\\libraryfolders.vdf", vdf)) {
+            size_t pos = 0;
+            while ((pos = vdf.find("\"path\"", pos)) != std::string::npos) {
+                size_t a = vdf.find('"', pos + 6);
+                size_t b = a == std::string::npos ? a : vdf.find('"', a + 1);
+                if (b == std::string::npos) break;
+                std::string p = vdf.substr(a + 1, b - a - 1), u;
+                for (size_t i = 0; i < p.size(); ++i) {
+                    if (p[i] == '\\' && i + 1 < p.size() && p[i + 1] == '\\') ++i;
+                    u += p[i];
+                }
+                libs.push_back(Widen(u));
+                pos = b + 1;
+            }
+        }
+        for (const std::wstring& lib : libs) AddCandidate(list, lib + L"\\steamapps\\common\\Baldurs Gate 3", L"Steam");
+    }
+
+    // GOG Galaxy and GOG installers: HKLM\SOFTWARE\GOG.com\Games\<id>, value path.
+    for (REGSAM view : {KEY_WOW64_32KEY, KEY_WOW64_64KEY}) {
+        HKEY k;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\GOG.com\\Games", 0, KEY_READ | view, &k) != ERROR_SUCCESS) continue;
+        wchar_t name[256];
+        for (DWORD i = 0;; ++i) {
+            DWORD len = 256;
+            if (RegEnumKeyExW(k, i, name, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            AddCandidate(list, RegString(HKEY_LOCAL_MACHINE, std::wstring(L"SOFTWARE\\GOG.com\\Games\\") + name, L"path", view), L"GOG");
+        }
+        RegCloseKey(k);
+    }
+    std::wstring pf86 = Env(L"ProgramFiles(x86)");
+    AddCandidate(list, pf86 + L"\\GOG Galaxy\\Games\\Baldurs Gate 3", L"GOG folder");
+    AddCandidate(list, L"C:\\GOG Games\\Baldurs Gate 3", L"GOG folder");
+    return list;
+}
+
+static bool PickFolder(std::wstring& out) {
+    IFileOpenDialog* dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return false;
+    DWORD opt = 0;
+    dlg->GetOptions(&opt);
+    dlg->SetOptions(opt | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    std::wstring title = T(L"Выберите папку игры Baldur's Gate 3", L"Choose the Baldur's Gate 3 game folder");
+    dlg->SetTitle(title.c_str());
+    bool ok = false;
+    if (dlg->Show(nullptr) == S_OK) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item))) {
+            PWSTR p = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) { out = p; CoTaskMemFree(p); ok = true; }
+            item->Release();
+        }
+    }
+    dlg->Release();
+    return ok;
+}
+
+static bool ProcessRunning(const wchar_t* name) {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W pe = {sizeof pe};
+    bool found = false;
+    for (BOOL ok = Process32FirstW(snap, &pe); ok && !found; ok = Process32NextW(snap, &pe))
+        found = _wcsicmp(pe.szExeFile, name) == 0;
+    CloseHandle(snap);
+    return found;
+}
+
+static std::wstring GameRunning() {
+    for (const wchar_t* n : {L"bg3.exe", L"bg3_dx11.exe"})
+        if (ProcessRunning(n)) return n;
+    return L"";
+}
+
+// ---------------------------------------------------------------- paths and the record
+
+struct Paths {
+    std::wstring game, bin, data, appData, profile, settings, inputs, loose, record, graft;
+};
+
+static Paths MakePaths(const std::wstring& game) {
+    Paths p;
+    p.game = game;
+    p.bin = game + L"\\bin";
+    p.data = game + L"\\Data";
+    p.appData = !g_appDataArg.empty() ? g_appDataArg : Env(L"LOCALAPPDATA") + L"\\Larian Studios\\Baldur's Gate 3";
+    p.profile = p.appData + L"\\PlayerProfiles\\Public";
+    p.settings = p.profile + L"\\modsettings.lsx";
+    p.inputs = p.profile + L"\\inputconfig_p1.json";
+    p.loose = p.appData + L"\\Script Extender\\A11y";
+    p.record = p.loose + L"\\install.txt";
+    p.graft = p.data + L"\\Mods\\GustavX";
+    return p;
+}
+
+// Script Extender\A11y\install.txt: what this installer did.
+//   version=, setup=, source=, game=
+//   file=bin:<path>|<sha256>[|keep]   a file in the game's bin folder (removed only while
+//                              unchanged; "keep": the same file was there before, so it stays)
+//   file=app:<path>            a file under %LOCALAPPDATA%\Larian Studios\Baldur's Gate 3
+//   json=<file>|<key>|<value before, or * when the key was absent>   (kept across updates)
+//   key=<action>               a game action moved to Ctrl (kept across updates)
+//   keysfile=created           inputconfig_p1.json was made by this installer
+//   steamlaunch=<Steam account id>|<launch options before>       (kept across updates)
+struct Record {
+    bool ok = false, keysCreated = false;
+    std::wstring version;
+    struct BinFile { std::wstring path; std::string sha; bool keep = false; };
+    std::vector<BinFile> binFiles;
+    std::vector<std::wstring> appFiles, steamLaunch;
+    std::vector<std::string> json, keys;
+};
+
+static Record ReadRecord(const Paths& p) {
+    Record r;
+    std::string data;
+    if (!ReadAll(p.record, data)) return r;
+    r.ok = true;
+    for (const std::string& line : Lines(data)) {
+        if (StartsWith(line, "version=")) r.version = Widen(line.substr(8));
+        else if (StartsWith(line, "file=bin:")) {
+            std::string v = line.substr(9);
+            size_t bar = v.find('|');
+            Record::BinFile f;
+            f.path = Widen(v.substr(0, bar));
+            if (bar != std::string::npos) {
+                std::string rest = v.substr(bar + 1);
+                size_t k = rest.find('|');
+                f.sha = rest.substr(0, k);
+                f.keep = k != std::string::npos && rest.substr(k + 1) == "keep";
+            }
+            r.binFiles.push_back(f);
+        } else if (StartsWith(line, "file=app:")) r.appFiles.push_back(Widen(line.substr(9)));
+        else if (StartsWith(line, "json=")) r.json.push_back(line.substr(5));
+        else if (StartsWith(line, "key=")) r.keys.push_back(line.substr(4));
+        else if (line == "keysfile=created") r.keysCreated = true;
+        else if (StartsWith(line, "steamlaunch=")) r.steamLaunch.push_back(Widen(line.substr(12)));
+    }
+    return r;
+}
+
+static const Record::BinFile* RecordedBin(const Record& r, const std::wstring& rel) {
+    for (const auto& f : r.binFiles)
+        if (Lower(f.path) == Lower(rel)) return &f;
+    return nullptr;
+}
+
+// ---------------------------------------------------------------- Steam launch options
+
+// Steam starts Larian's launcher before the game unless the launch options hold
+// --skip-launcher (the player's own setup). Steam keeps launch options per account in
+// <Steam>\userdata\<account id>\config\localconfig.vdf, block
+// UserLocalConfigStore\Software\Valve\Steam\apps\<app id>, value LaunchOptions; it reads the
+// file when it starts and writes it when it exits, so a running Steam is closed while the
+// file changes and started again afterwards. Code from the Dragon Age installer, where it
+// is proven.
+
+// A VDF (Valve KeyValues text) token: a quoted string, '{' or '}'. depth: braces open before
+// it ('{' and its '}' get the same depth, the keys inside one more).
+struct VdfTok { char type; size_t begin, end; int depth; std::string value; };
+static const size_t kNone = std::string::npos;
+
+static bool VdfTokens(const std::string& s, std::vector<VdfTok>& t) {
+    t.clear();
+    int depth = 0;
+    for (size_t i = 0; i < s.size();) {
+        char c = s[i];
+        if (c == '/' && i + 1 < s.size() && s[i + 1] == '/') {  // comment to the end of the line
+            i = s.find('\n', i);
+            if (i == kNone) break;
+        } else if (c == '{') {
+            t.push_back({'{', i, i + 1, depth++, ""});
+            ++i;
+        } else if (c == '}') {
+            if (depth == 0) return false;
+            t.push_back({'}', i, i + 1, --depth, ""});
+            ++i;
+        } else if (c == '"') {
+            VdfTok k{'"', i, 0, depth, ""};
+            for (++i; i < s.size() && s[i] != '"'; ++i) {
+                if (s[i] == '\\' && i + 1 < s.size()) {
+                    ++i;
+                    k.value += s[i] == 'n' ? '\n' : s[i] == 't' ? '\t' : s[i];
+                } else {
+                    k.value += s[i];
+                }
+            }
+            if (i >= s.size()) return false;
+            k.end = ++i;
+            t.push_back(k);
+        } else {
+            ++i;
+        }
+    }
+    return depth == 0;
+}
+
+// The token of key `key` (any case) directly inside the block whose '{' is t[open]
+// (kNone: the top level), or kNone.
+static size_t VdfKey(const std::vector<VdfTok>& t, size_t open, const char* key) {
+    int depth = open == kNone ? 0 : t[open].depth + 1;
+    for (size_t i = open == kNone ? 0 : open + 1; i < t.size(); ++i) {
+        if (t[i].depth < depth) break;  // the block's '}'
+        if (t[i].type != '"' || t[i].depth != depth) continue;
+        if (_stricmp(t[i].value.c_str(), key) == 0) return i;
+        ++i;  // its value, or the '{' of its block (whose tokens lie deeper)
+    }
+    return kNone;
+}
+
+static size_t VdfBlock(const std::vector<VdfTok>& t, size_t open, const char* key) {
+    size_t k = VdfKey(t, open, key);
+    return k != kNone && k + 1 < t.size() && t[k + 1].type == '{' ? k + 1 : kNone;
+}
+
+static size_t VdfApps(const std::vector<VdfTok>& t) {
+    size_t b = kNone;
+    for (const char* k : {"UserLocalConfigStore", "Software", "Valve", "Steam", "apps"})
+        if ((b = VdfBlock(t, b, k)) == kNone) break;
+    return b;
+}
+
+static std::string VdfQuote(const std::string& v) {
+    std::string q = "\"";
+    for (char c : v) {
+        if (c == '\\' || c == '"') q += '\\';
+        q += c;
+    }
+    return q + "\"";
+}
+
+struct LaunchOpt { bool ok = false; std::string value; };
+static LaunchOpt VdfLaunch(const std::string& s, const std::string& app) {
+    LaunchOpt r;
+    std::vector<VdfTok> t;
+    if (!VdfTokens(s, t)) return r;
+    size_t apps = VdfApps(t);
+    if (apps == kNone) return r;
+    r.ok = true;
+    size_t a = VdfBlock(t, apps, app.c_str());
+    size_t k = a == kNone ? kNone : VdfKey(t, a, "LaunchOptions");
+    if (k != kNone && k + 1 < t.size() && t[k + 1].type == '"') r.value = t[k + 1].value;
+    return r;
+}
+
+static bool VdfSetLaunch(std::string& s, const std::string& app, const std::string& value) {
+    std::vector<VdfTok> t;
+    if (!VdfTokens(s, t)) return false;
+    size_t apps = VdfApps(t);
+    if (apps == kNone) return false;
+    size_t a = VdfBlock(t, apps, app.c_str());
+    if (a == kNone) {
+        std::string tabs(t[apps].depth + 1, '\t');
+        s.insert(t[apps].end, "\n" + tabs + VdfQuote(app) + "\n" + tabs + "{\n" + tabs + "\t\"LaunchOptions\"\t\t" +
+                                  VdfQuote(value) + "\n" + tabs + "}");
+        return true;
+    }
+    size_t k = VdfKey(t, a, "LaunchOptions");
+    if (k != kNone && k + 1 < t.size() && t[k + 1].type == '"')
+        s.replace(t[k + 1].begin, t[k + 1].end - t[k + 1].begin, VdfQuote(value));
+    else
+        s.insert(t[a].end, "\n" + std::string(t[a].depth + 1, '\t') + "\"LaunchOptions\"\t\t" + VdfQuote(value));
+    return true;
+}
+
+static std::wstring SteamConfig(const std::wstring& steam, const std::wstring& id) {
+    return steam + L"\\userdata\\" + id + L"\\config\\localconfig.vdf";
+}
+
+// Steam accounts whose launch options change: the account signed in now (while Steam
+// runs); else every account whose settings already hold the game; else the account that
+// signed in last (config\loginusers.vdf, newest "timestamp"; userdata uses the low 32 bits
+// of the SteamID64).
+static std::vector<std::wstring> SteamUsers(const std::wstring& steam, const std::string& app) {
+    std::vector<std::wstring> users;
+    DWORD active = 0, size = sizeof active;
+    if (g_steamArg.empty() &&
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"ActiveUser", RRF_RT_REG_DWORD,
+                     nullptr, &active, &size) == ERROR_SUCCESS &&
+        active && FileExists(SteamConfig(steam, std::to_wstring(active)))) {
+        Log(L"Steam account signed in: " + std::to_wstring(active));
+        return {std::to_wstring(active)};
+    }
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((steam + L"\\userdata\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::wstring n = fd.cFileName;
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || n == L"." || n == L".." || n == L"0") continue;
+            std::string s;
+            std::vector<VdfTok> t;
+            if (!ReadAll(SteamConfig(steam, n), s) || !VdfTokens(s, t)) continue;
+            size_t apps = VdfApps(t);
+            if (apps != kNone && VdfBlock(t, apps, app.c_str()) != kNone) users.push_back(n);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    for (const std::wstring& u : users) Log(L"Steam account with the game: " + u);
+    if (!users.empty()) return users;
+    std::string s;
+    std::vector<VdfTok> t;
+    if (ReadAll(steam + L"\\config\\loginusers.vdf", s) && VdfTokens(s, t)) {
+        size_t list = VdfBlock(t, kNone, "users");
+        unsigned long long best = 0, bestTime = 0;
+        for (size_t i = list == kNone ? t.size() : list + 1; i + 1 < t.size() && t[i].depth > t[list].depth; ++i) {
+            if (t[i].type != '"' || t[i].depth != t[list].depth + 1 || t[i + 1].type != '{') continue;
+            size_t ts = VdfKey(t, i + 1, "timestamp");
+            unsigned long long when = ts != kNone && ts + 1 < t.size() ? _strtoui64(t[ts + 1].value.c_str(), nullptr, 10) : 0;
+            unsigned long long id = _strtoui64(t[i].value.c_str(), nullptr, 10);
+            if (id > 76561197960265728ULL && when >= bestTime) { best = id; bestTime = when; }
+        }
+        std::wstring id = best ? std::to_wstring(best - 76561197960265728ULL) : L"";
+        if (!id.empty() && FileExists(SteamConfig(steam, id))) {
+            Log(L"Steam account signed in last: " + id);
+            users.push_back(id);
+        }
+    }
+    return users;
+}
+
+// Starts a program as the signed-in user without administrator rights: the installer runs
+// elevated, and Steam must not. Asks Explorer's desktop to start it.
+static bool ShellRunUnelevated(const std::wstring& file, const std::wstring& args) {
+    bool ok = false;
+    IShellWindows* windows = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&windows)))) return false;
+    VARIANT loc, empty;
+    VariantInit(&loc);
+    VariantInit(&empty);
+    loc.vt = VT_I4;
+    loc.lVal = CSIDL_DESKTOP;
+    long hwnd = 0;
+    IDispatch* desk = nullptr;
+    IServiceProvider* sp = nullptr;
+    IShellBrowser* browser = nullptr;
+    IShellView* view = nullptr;
+    IDispatch* bg = nullptr;
+    IShellFolderViewDual* folder = nullptr;
+    IDispatch* appDisp = nullptr;
+    IShellDispatch2* shell = nullptr;
+    if (windows->FindWindowSW(&loc, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, &desk) == S_OK && desk &&
+        SUCCEEDED(desk->QueryInterface(IID_PPV_ARGS(&sp))) &&
+        SUCCEEDED(sp->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&browser))) &&
+        SUCCEEDED(browser->QueryActiveShellView(&view)) &&
+        SUCCEEDED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&bg))) &&
+        SUCCEEDED(bg->QueryInterface(IID_PPV_ARGS(&folder))) && SUCCEEDED(folder->get_Application(&appDisp)) &&
+        SUCCEEDED(appDisp->QueryInterface(IID_PPV_ARGS(&shell)))) {
+        BSTR f = SysAllocString(file.c_str());
+        VARIANT a;
+        VariantInit(&a);
+        a.vt = VT_BSTR;
+        a.bstrVal = SysAllocString(args.c_str());
+        ok = SUCCEEDED(shell->ShellExecute(f, a, empty, empty, empty));
+        VariantClear(&a);
+        SysFreeString(f);
+    }
+    for (IUnknown* u : std::initializer_list<IUnknown*>{shell, appDisp, folder, bg, view, browser, sp, desk, windows})
+        if (u) u->Release();
+    Log(L"started unelevated: \"" + file + L"\" " + args + (ok ? L"" : L" FAILED"));
+    return ok;
+}
+
+static bool WaitSteamExit(void*) {
+    for (int i = 0; i < 90; ++i) {
+        if (!ProcessRunning(L"steam.exe")) return true;
+        Sleep(500);
+    }
+    return false;
+}
+
+static bool CloseSteam(const std::wstring& steamExe) {
+    ShellRunUnelevated(steamExe, L"-shutdown");
+    for (;;) {
+        if (RunBusy(T(L"Закрываю Steam...", L"Closing Steam..."), WaitSteamExit, nullptr)) {
+            Log(L"Steam closed");
+            Sleep(1000);
+            return true;
+        }
+        int r = Ask(T(L"Steam не закрылся. Закройте его сами: в окне Steam меню Steam, пункт «Выход». Потом нажмите «Повторить».",
+                      L"Steam did not close. Close it yourself (Steam menu, Exit), then press Retry."),
+                    MB_RETRYCANCEL | MB_ICONWARNING, IDCANCEL);
+        if (r != IDRETRY) return false;
+    }
+}
+
+static bool SetSteamLaunch(const std::wstring& steam, const std::wstring& id, const std::string& value, std::wstring& err) {
+    std::wstring file = SteamConfig(steam, id);
+    std::string s;
+    if (!ReadAll(file, s)) { err = ErrText(GetLastError()); return false; }
+    if (!VdfSetLaunch(s, kSteamApp, value)) { err = T(L"файл настроек Steam не распознан", L"the Steam settings file was not understood"); return false; }
+    if (!Backup(file, file + kBackupSuffix)) { err = T(L"не удалось сделать копию файла настроек Steam", L"could not back up the Steam settings file"); return false; }
+    if (!WriteText(file, s, err)) return false;
+    Log(L"Steam account " + id + L" launch options set: " + Widen(value));
+    return true;
+}
+
+static LaunchOpt SteamLaunchOf(const std::wstring& steam, const std::wstring& id) {
+    std::string s;
+    LaunchOpt cur;
+    if (ReadAll(SteamConfig(steam, id), s)) cur = VdfLaunch(s, kSteamApp);
+    Log(L"Steam account " + id + (cur.ok ? L" launch options: \"" + Widen(cur.value) + L"\"" : L": settings not understood"));
+    return cur;
+}
+
+static bool SkipsLauncher(const LaunchOpt& cur) {
+    return cur.ok && Lower(Widen(cur.value)).find(Widen(kSkipLauncher)) != std::wstring::npos;
+}
+
+// --skip-launcher among the game's own arguments, keeping whatever options the player had
+// (after %command% when they use it).
+static std::string MergeLaunch(const std::string& before) {
+    if (before.find_first_not_of(" \t") == std::string::npos) return kSkipLauncher;
+    size_t c = before.find("%command%");
+    if (c != std::string::npos) return before.substr(0, c + 9) + " " + kSkipLauncher + before.substr(c + 9);
+    return before + " " + kSkipLauncher;
+}
+
+// The game is in a Steam library: <library>\steamapps\common\<folder> with
+// steamapps\appmanifest_1086940.acf.
+static bool SteamCopy(const Paths& p) {
+    std::wstring common = Parent(p.game), lib = Parent(common);
+    return Lower(FileName(common)) == L"common" && Lower(FileName(lib)) == L"steamapps" &&
+           FileExists(lib + L"\\appmanifest_" + Widen(kSteamApp) + L".acf");
+}
+
+static void SteamLaunchOption(const Paths& p, const Record& old, std::string& record, std::wstring& report) {
+    std::vector<std::wstring> changed = old.steamLaunch;
+    auto finish = [&]() {
+        for (const std::wstring& l : changed) record += "steamlaunch=" + Narrow(l) + "\r\n";
+    };
+    if (!SteamCopy(p)) {
+        Log(L"Steam launch option: not a Steam copy");
+        return finish();
+    }
+    std::wstring steam = SteamFolder(), steamExe = steam + L"\\steam.exe";
+    std::wstring byHand = T(L" Это можно сделать вручную: в Steam откройте свойства игры, раздел «Общие», и в поле «Параметры запуска» впишите: ",
+                            L" You can do it by hand: in Steam open the game's properties, General, and type into Launch options: ") +
+                          Widen(kSkipLauncher);
+    std::vector<std::wstring> users = SteamUsers(steam, kSteamApp);
+    std::vector<std::pair<std::wstring, std::string>> todo;
+    auto plan = [&]() {
+        todo.clear();
+        int understood = 0;
+        for (const std::wstring& id : users) {
+            LaunchOpt cur = SteamLaunchOf(steam, id);
+            if (!cur.ok) continue;
+            ++understood;
+            if (!SkipsLauncher(cur)) todo.push_back({id, cur.value});
+        }
+        return understood;
+    };
+    if (users.empty() || plan() == 0) {
+        report += T(L"\n- не удалось найти настройки Steam, игра будет запускаться через лаунчер Larian.",
+                    L"\n- Steam's settings were not found, the game starts through Larian's launcher.") + byHand;
+        return finish();
+    }
+    if (todo.empty()) {
+        report += T(L"\n- Steam запускает игру сразу, без лаунчера Larian", L"\n- Steam starts the game directly, without Larian's launcher");
+        return finish();
+    }
+    bool running = g_steamArg.empty() && ProcessRunning(L"steam.exe");
+    if (running && g_auto) {
+        Log(L"Steam launch option skipped: Steam is running (auto mode)");
+        report += T(L"\n- параметры запуска в Steam не изменены: Steam открыт", L"\n- Steam launch options unchanged: Steam is open");
+        return finish();
+    }
+    int r = Ask(T(L"Запускать игру из Steam сразу, без лаунчера Larian?\n\nСейчас Steam сначала открывает лаунчер Larian, и в нём нужно найти кнопку «Играть». Установщик впишет в свойства игры в Steam параметр запуска ",
+                  L"Start the game from Steam directly, without Larian's launcher?\n\nSteam now opens Larian's launcher first, where you have to find the Play button. The installer puts the launch option ") +
+                    Widen(kSkipLauncher) +
+                    T(L", с ним Steam сразу запускает саму игру. Копия файла настроек Steam сохранится как localconfig.vdf.before-bg3access.",
+                      L" into the game's properties in Steam; with it Steam starts the game itself. The Steam settings file is backed up as localconfig.vdf.before-bg3access.") +
+                    (running ? T(L"\n\nSteam сейчас открыт. Чтобы изменить его настройки, установщик закроет Steam, а потом откроет снова.",
+                                 L"\n\nSteam is open now. To change its settings the installer closes Steam and then opens it again.")
+                             : L""),
+                MB_YESNO | MB_ICONQUESTION, IDYES);
+    if (r != IDYES) {
+        report += T(L"\n- Steam по-прежнему запускает игру через лаунчер Larian", L"\n- Steam still starts the game through Larian's launcher");
+        return finish();
+    }
+    if (running && !CloseSteam(steamExe)) {
+        report += T(L"\n- параметры запуска в Steam не изменены: Steam не закрылся.", L"\n- Steam launch options unchanged: Steam did not close.") + byHand;
+        return finish();
+    }
+    plan();  // again: Steam wrote its settings as it closed
+    std::wstring failed;
+    for (const auto& c : todo) {
+        std::wstring err;
+        if (SetSteamLaunch(steam, c.first, MergeLaunch(c.second), err)) {
+            std::wstring prefix = c.first + L"|";
+            bool known = false;  // the first value before stays (a later run sees ours)
+            for (const std::wstring& l : changed) known = known || l.compare(0, prefix.size(), prefix) == 0;
+            if (!known) changed.push_back(prefix + Widen(c.second));
+        } else {
+            Log(L"Steam account " + c.first + L" launch options FAILED: " + err);
+            failed += L" " + err;
+        }
+    }
+    if (failed.empty())
+        report += T(L"\n- Steam будет запускать игру сразу, без лаунчера Larian", L"\n- Steam will start the game directly, without Larian's launcher");
+    else
+        report += T(L"\n- не удалось изменить параметры запуска в Steam:", L"\n- could not change the Steam launch options:") + failed + L"." + byHand;
+    if (running && !ShellRunUnelevated(steamExe, L""))
+        report += T(L"\n- Steam закрыт, откройте его снова сами", L"\n- Steam is closed, open it again yourself");
+    finish();
+}
+
+// ---------------------------------------------------------------- what the old installer left
+
+// Releases 0.1-0.6 (removed 2026-12-02) installed the mod as a graft into the game's
+// Data\Mods\GustavX\ScriptExtender (with "ModTable": "BG3Access") and a PowerShell speech
+// companion started at logon (task "BG3Access Speech", Startup\BG3 Access Speech.vbs,
+// files in %LOCALAPPDATA%\BG3Access). The graft would load the mod a second time beside
+// the pak; the companion would speak a second time.
+static void CleanOldInstall(const Paths& p, std::wstring& report) {
+    std::wstring graftSe = p.graft + L"\\ScriptExtender", config = graftSe + L"\\Config.json";
+    std::string cfg;
+    if (ReadAll(config, cfg) && cfg.find("\"BG3Access\"") != std::string::npos) {
+        DeleteTree(graftSe);
+        for (const wchar_t* lang : {L"English", L"Russian"}) {
+            std::wstring dir = p.graft + L"\\Localization\\" + lang, f = dir + L"\\BG3Access.xml";
+            if (FileExists(f)) Log((DeleteFileW(f.c_str()) ? L"deleted " : L"delete FAILED ") + f);
+            RemoveDirectoryW(dir.c_str());
+        }
+        RemoveDirectoryW((p.graft + L"\\Localization").c_str());
+        RemoveDirectoryW(p.graft.c_str());  // only when empty
+        RemoveDirectoryW((p.data + L"\\Mods").c_str());
+        Log(L"old graft removed: " + graftSe);
+        report += T(L"\n- убрана старая установка мода из папки игры (Data\\Mods\\GustavX)",
+                    L"\n- the old mod install in the game folder (Data\\Mods\\GustavX) was removed");
+    }
+    if (!g_appDataArg.empty()) return;  // tests: nothing of the real user is touched
+    bool companion = false;
+    std::wstring err;
+    if (RunHidden(L"\"" + Env(L"SystemRoot") + L"\\System32\\schtasks.exe\" /Query /TN \"BG3Access Speech\"", L"", 30000,
+                  L"schtasks query", err)) {
+        companion = true;
+        RunHidden(L"\"" + Env(L"SystemRoot") + L"\\System32\\schtasks.exe\" /Delete /TN \"BG3Access Speech\" /F", L"", 30000,
+                  L"schtasks delete", err);
+    }
+    PWSTR startup = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Startup, 0, nullptr, &startup))) {
+        std::wstring vbs = std::wstring(startup) + L"\\BG3 Access Speech.vbs";
+        if (FileExists(vbs)) {
+            companion = true;
+            Log((DeleteFileW(vbs.c_str()) ? L"deleted " : L"delete FAILED ") + vbs);
+        }
+    }
+    CoTaskMemFree(startup);
+    std::wstring old = Env(L"LOCALAPPDATA") + L"\\BG3Access";
+    if (FileExists(old + L"\\speak.ps1")) {
+        companion = true;
+        DeleteTree(old);
+        Log(L"old speech companion files removed: " + old);
+    }
+    if (companion)
+        report += T(L"\n- отключена старая программа озвучки из прошлых версий; если мод говорит дважды, перезагрузите компьютер",
+                    L"\n- the old speech companion of earlier versions is switched off; if the mod speaks twice, restart the computer");
+}
+
+// ---------------------------------------------------------------- install / remove
+
+static std::wstring BinDest(const Paths& p, const std::wstring& rel) { return p.bin + L"\\" + rel; }
+static std::wstring AppDest(const Paths& p, const std::wstring& rel) { return p.appData + L"\\" + rel; }
+
+// A JSON option in a bin\ settings file, remembering the value before (kept across updates).
+static bool SetOption(const Paths& p, const Record& old, const char* file, const char* key, const char* value,
+                      std::string& record, std::wstring& err) {
+    std::wstring path = p.bin + L"\\" + Widen(file);
+    std::string s;
+    bool had = ReadAll(path, s);
+    std::string prefix = std::string(file) + "|" + key + "|";
+    std::string kept;
+    for (const std::string& l : old.json)
+        if (l.compare(0, prefix.size(), prefix) == 0) kept = l;
+    JsonVal v = had ? JsonGet(s, key) : JsonVal();
+    if (kept.empty()) kept = prefix + (v.found ? v.text : "*");
+    record += "json=" + kept + "\r\n";
+    if (v.found && v.text == value) return true;
+    if (!had) s = "{}\n";
+    JsonSet(s, key, value);
+    Log(L"set " + Widen(key) + L"=" + Widen(value) + L" in " + path);
+    return WriteText(path, s, err);
+}
+
+static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
+    ok = false;
+    std::wstring head = std::wstring(kMod) + L" " + pkg.version + L":\n";
+    std::wstring cancelled = head + T(L"установка отменена, ничего не изменено.", L"cancelled, nothing changed.");
+
+    // The game build the release was proven on (proven.txt: "<exe> <timestamp hex> <size>").
+    std::string proven;
+    bool provenOk = false;
+    std::wstring builds;
+    if (ReadAll(pkg.dir + L"\\proven.txt", proven)) {
+        for (const std::string& line : Lines(proven)) {
+            char exe[64] = "";
+            unsigned ts = 0;
+            unsigned long long size = 0;
+            if (sscanf_s(line.c_str(), "%63s %x %llu", exe, (unsigned)sizeof exe, &ts, &size) != 3) continue;
+            ExeStamp s = ReadStamp(p.bin + L"\\" + Widen(exe));
+            if (s.ok && s.ts == ts && s.size == size) provenOk = true;
+        }
+    }
+    for (const wchar_t* exe : {L"bg3.exe", L"bg3_dx11.exe"}) {
+        ExeStamp s = ReadStamp(p.bin + L"\\" + exe);
+        if (s.ok) Log(std::wstring(exe) + L" " + Hex(s.ts) + L" " + std::to_wstring(s.size));
+    }
+    if (!provenOk) {
+        int r = Ask(T(L"Эта версия игры ещё не проверялась с модом: похоже, игра обновилась после выхода этой версии мода.\n\nМод может молчать или работать с ошибками. Если всё же попробуете, расскажите нам, что получилось.\n\nВсё равно установить?",
+                      L"This game version has not been tested with the mod: the game seems to have updated since this mod version came out.\n\nThe mod may stay silent or misbehave. If you try anyway, tell us how it went.\n\nInstall anyway?"),
+                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2, IDYES);
+        if (r != IDYES) return cancelled;
+    }
+
+    std::vector<std::wstring> binFiles, appFiles;
+    ListFiles(pkg.dir + L"\\bin", L"", binFiles);
+    ListFiles(pkg.dir + L"\\appdata", L"", appFiles);
+    Record old = ReadRecord(p);
+    std::wstring report = head + T(L"- установлен в папку ", L"- installed in ") + p.game;
+    CleanOldInstall(p, report);
+
+    // Foreign files in bin (another Script Extender loader, most likely) are backed up
+    // first. The very same file already there (the same loader) is marked to stay on removal.
+    std::wstring failed;
+    std::vector<std::wstring> keep;
+    for (const std::wstring& f : binFiles) {
+        std::wstring dest = BinDest(p, f);
+        const Record::BinFile* was = RecordedBin(old, f);
+        if (was && was->keep) { keep.push_back(f); continue; }
+        if (!FileExists(dest)) continue;
+        std::string have = FileSha256(dest), want = FileSha256(pkg.dir + L"\\bin\\" + f);
+        if (was && have == was->sha) continue;  // ours from the previous version
+        if (have == want) { keep.push_back(f); continue; }
+        if (!Backup(dest, dest + kBackupSuffix)) failed += L"\n" + dest + kBackupSuffix;
+    }
+    if (!failed.empty()) return head + T(L"не удалось сохранить копии файлов, установка отменена:", L"could not back up files, cancelled:") + failed;
+
+    std::string record = "version=" + Narrow(pkg.version) + "\r\nsetup=" + Narrow(kSetupVersion) + "\r\nsource=" +
+                         Narrow(pkg.source) + "\r\ngame=" + Narrow(p.game) + "\r\n";
+    auto copy = [&](const std::wstring& from, const std::wstring& dest) {
+        std::wstring err;
+        std::string data;
+        MakeDirs(Parent(dest));
+        if (!ReadAll(from, data)) err = ErrText(GetLastError());
+        else WriteText(dest, data, err);
+        Log((err.empty() ? L"copied " : L"FAILED " + err + L": ") + dest);
+        if (!err.empty()) failed += L"\n" + dest + L": " + err;
+        return Sha256(data);
+    };
+    for (const std::wstring& f : binFiles) {
+        bool kept = false;
+        for (const std::wstring& k : keep) kept = kept || Lower(k) == Lower(f);
+        record += "file=bin:" + Narrow(f) + "|" + copy(pkg.dir + L"\\bin\\" + f, BinDest(p, f)) + (kept ? "|keep" : "") + "\r\n";
+    }
+    for (const std::wstring& f : appFiles) {
+        copy(pkg.dir + L"\\appdata\\" + f, AppDest(p, f));
+        record += "file=app:" + Narrow(f) + "\r\n";
+    }
+    if (!failed.empty()) {
+        if (GameRunning().size()) failed += T(L"\nИгра запущена, закройте её.", L"\nThe game is running, close it.");
+        return head + T(L"не удалось скопировать файлы мода:", L"could not copy the mod files:") + failed;
+    }
+    // Files of the previous version that this one no longer has (a renamed Lua module).
+    for (const std::wstring& f : old.appFiles) {
+        bool still = false;
+        for (const std::wstring& n : appFiles) still = still || Lower(n) == Lower(f);
+        std::wstring dest = AppDest(p, f);
+        if (!still && FileExists(dest)) Log((DeleteFileW(dest.c_str()) ? L"deleted old " : L"delete FAILED ") + dest);
+    }
+
+    // Read every file back after a moment: an antivirus may quietly remove or block the
+    // loader (DWrite.dll) or the Script Extender right after it is written.
+    Sleep(g_auto ? 0 : 1500);
+    std::wstring missing;
+    for (const std::wstring& f : binFiles)
+        if (FileSha256(BinDest(p, f)) != FileSha256(pkg.dir + L"\\bin\\" + f)) missing += L"\n" + BinDest(p, f);
+    if (!missing.empty()) {
+        Log(L"verify FAILED:" + missing);
+        return head + T(L"файлы мода пропали или изменились сразу после установки. Скорее всего, их удалил или заблокировал антивирус. Добавьте папку игры в исключения антивируса и запустите установщик ещё раз. Пропали:",
+                        L"mod files vanished or changed right after installing. An antivirus most likely removed or blocked them. Add the game folder to the antivirus exclusions and run the installer again. Missing:") +
+               missing;
+    }
+
+    // The loader must load our Script Extender from bin, and must not update it away. The
+    // settings files as they were before are copied once (removal restores the values).
+    std::wstring err;
+    for (const wchar_t* f : {L"\\ScriptExtenderUpdaterConfig.json", L"\\ScriptExtenderSettings.json"})
+        if (FileExists(p.bin + f) && !old.ok) Backup(p.bin + f, p.bin + f + kBackupSuffix);
+    if (!SetOption(p, old, "ScriptExtenderUpdaterConfig.json", "DebugLoadSE", "true", record, err) ||
+        !SetOption(p, old, "ScriptExtenderUpdaterConfig.json", "DisableUpdates", "true", record, err) ||
+        !SetOption(p, old, "ScriptExtenderSettings.json", "DeveloperMode", "true", record, err)) {
+        WriteText(p.record, record, err);
+        return head + T(L"не удалось изменить настройки Script Extender: ", L"could not change the Script Extender settings: ") + err;
+    }
+    ok = true;
+    report += T(L"\n- Script Extender с речью установлен", L"\n- the Script Extender with speech is installed");
+    if (FileExists(p.bin + L"\\DWrite.dll" + kBackupSuffix))
+        report += T(L"\n- прежний загрузчик Script Extender сохранён как bin\\DWrite.dll.before-bg3access, при удалении мода он вернётся",
+                    L"\n- the previous Script Extender loader is kept as bin\\DWrite.dll.before-bg3access and comes back when the mod is removed");
+
+    // modsettings.lsx: the mod switched on.
+    std::string settings, meta;
+    ReadAll(pkg.dir + L"\\meta.lsx", meta);
+    std::string folder = LsxAttr(meta, "Folder");
+    size_t from = 0, to = 0;
+    if (!ReadAll(p.settings, settings)) {
+        report += T(L"\n- не удалось прочитать список модов игры: ", L"\n- could not read the game's mod list: ") + ErrText(GetLastError());
+        ok = false;
+    } else if (folder.empty() || LsxAttr(meta, "UUID").empty()) {
+        report += T(L"\n- в архиве повреждён meta.lsx", L"\n- meta.lsx in the archive is damaged");
+        ok = false;
+    } else if (ModEntry(settings, folder, from, to)) {
+        Log(L"modsettings: already on");
+        report += T(L"\n- мод включён в списке модов игры", L"\n- the mod is on in the game's mod list");
+    } else if (!AddModEntry(settings, meta)) {
+        report += T(L"\n- список модов игры не распознан, мод не включён", L"\n- the game's mod list was not understood, the mod is not on");
+        ok = false;
+    } else if (!Backup(p.settings, p.settings + kBackupSuffix) || !WriteText(p.settings, settings, err)) {
+        report += T(L"\n- не удалось включить мод в списке модов игры: ", L"\n- could not switch the mod on in the game's mod list: ") + err;
+        ok = false;
+    } else {
+        Log(L"modsettings: mod added");
+        report += T(L"\n- мод включён в списке модов игры", L"\n- the mod is switched on in the game's mod list");
+    }
+
+    // Keys: the game's own actions on the mod's letters move to Ctrl.
+    std::vector<std::string> moved = old.keys;
+    bool created = old.keysCreated;
+    std::string keys;
+    bool haveFile = ReadAll(p.inputs, keys);
+    std::wstring keysErr;
+    if (!haveFile && !PakFile(p.data + L"\\Engine.pak", "PlayerProfiles/Eoc/keyboard_1.json", keys, keysErr)) {
+        report += T(L"\n- не удалось прочитать клавиши игры, действия игры на клавишах мода не перенесены: ",
+                    L"\n- could not read the game's keys, the game's actions on the mod's keys were not moved: ") + keysErr;
+    } else {
+        std::string after = keys;
+        std::vector<std::string> now;
+        for (const KeyMove& m : kKeyMoves)
+            if (SwapBinding(after, m.action, std::string("\"key:") + m.key + "\"", std::string("\"ctrl+key:") + m.key + "\""))
+                now.push_back(m.action);
+        if (!now.empty()) {
+            int r = Ask(T(L"Перенести действия игры с клавиш мода на Ctrl?\n\nВ мире мод отвечает на клавиши C, M, B, N, V, I, K, X, Z, Y, O, L, Tab, R и U. Действия игры на этих клавишах (скрытность, карта, инвентарь, заклинания, прыжок, бросок, толчок и другие) перейдут на Ctrl плюс та же клавиша, например карта станет Ctrl+M. Это меняется в настройках управления игры.",
+                          L"Move the game's actions off the mod's keys onto Ctrl?\n\nIn the world the mod answers C, M, B, N, V, I, K, X, Z, Y, O, L, Tab, R and U. The game's actions on those keys (sneak, map, inventory, spells, jump, throw, shove and others) move to Ctrl plus the same key; the map becomes Ctrl+M, for example. This changes the game's control settings."),
+                        MB_YESNO | MB_ICONQUESTION, IDYES);
+            if (r == IDYES) {
+                if (haveFile && !Backup(p.inputs, p.inputs + kBackupSuffix)) keysErr = L"backup";
+                else if (!WriteText(p.inputs, after, keysErr)) {}
+                else {
+                    if (!haveFile) created = true;
+                    for (const std::string& a : now) moved.push_back(a);
+                    keysErr.clear();
+                }
+                report += keysErr.empty() ? T(L"\n- действия игры на клавишах мода перенесены на Ctrl", L"\n- the game's actions on the mod's keys moved to Ctrl")
+                                          : T(L"\n- не удалось перенести клавиши: ", L"\n- could not move the keys: ") + keysErr;
+            } else {
+                report += T(L"\n- клавиши игры не изменены: часть действий игры будет срабатывать вместе с командами мода",
+                            L"\n- the game's keys unchanged: some game actions fire together with the mod's commands");
+            }
+        } else {
+            report += T(L"\n- клавиши игры уже настроены для мода", L"\n- the game's keys are already set for the mod");
+        }
+    }
+    for (const std::string& a : moved) record += "key=" + a + "\r\n";
+    if (created) record += "keysfile=created\r\n";
+
+    SteamLaunchOption(p, old, record, report);
+    MakeDirs(p.loose);
+    WriteText(p.record, record, err);
+    report += T(L"\nЗапустите игру как обычно. В главном меню мод начнёт читать пункты меню через вашу программу экранного доступа.",
+                L"\nStart the game as usual. In the main menu the mod starts reading the menu items through your screen reader.");
+    return report;
+}
+
+static std::wstring Uninstall(const Paths& p) {
+    Record rec = ReadRecord(p);
+    std::wstring report = std::wstring(kMod) + T(L": мод удалён", L": the mod is removed"), err;
+    std::vector<Record::BinFile> bin = rec.binFiles;
+    if (!rec.ok) {  // installed by `just install` or by hand: our two files by name
+        bin.resize(2);
+        bin[0].path = L"BG3ScriptExtender.dll";
+        bin[1].path = L"prism.dll";
+        Log(L"no install.txt: removing the known files");
+    }
+    std::wstring kept;
+    for (const auto& f : bin) {
+        std::wstring dest = BinDest(p, f.path), backup = dest + kBackupSuffix;
+        if (f.keep) { Log(L"kept, it was there before: " + dest); continue; }
+        if (FileExists(dest)) {
+            if (!f.sha.empty() && FileSha256(dest) != f.sha) {
+                Log(L"kept changed " + dest);
+                kept += L" " + f.path;
+                continue;
+            }
+            Log((DeleteFileW(dest.c_str()) ? L"deleted " : L"delete FAILED ") + dest);
+        }
+        if (!FileExists(dest) && FileExists(backup))
+            Log((MoveFileW(backup.c_str(), dest.c_str()) ? L"restored " : L"restore FAILED ") + dest);
+    }
+    if (!kept.empty())
+        report += T(L"\n- оставлены изменённые после установки файлы в папке bin:", L"\n- left files in bin that changed after installing:") + kept;
+
+    // Script Extender options back as they were.
+    std::vector<std::string> json = rec.json;
+    if (!rec.ok) json = {"ScriptExtenderUpdaterConfig.json|DebugLoadSE|false"};
+    for (const std::string& j : json) {
+        size_t a = j.find('|'), b = a == std::string::npos ? a : j.find('|', a + 1);
+        if (b == std::string::npos) continue;
+        std::wstring path = p.bin + L"\\" + Widen(j.substr(0, a));
+        std::string key = j.substr(a + 1, b - a - 1), before = j.substr(b + 1), s;
+        if (!ReadAll(path, s)) continue;
+        if (before == "*") JsonRemove(s, key);
+        else JsonSet(s, key, before);
+        Log(L"option " + Widen(key) + L" back to " + Widen(before) + L" in " + path);
+        std::string bare;
+        for (char c : s) if (c != ' ' && c != '\t' && c != '\r' && c != '\n') bare += c;
+        if (bare == "{}") Log((DeleteFileW(path.c_str()) ? L"deleted empty " : L"delete FAILED ") + path);  // made by this installer
+        else WriteText(path, s, err);
+    }
+    for (const wchar_t* f : {L"\\ScriptExtenderUpdaterConfig.json", L"\\ScriptExtenderSettings.json"})
+        DeleteFileW((p.bin + f + kBackupSuffix).c_str());  // the values are back, the copy is not needed
+
+    // The mod out of the game's mod list, and its files.
+    std::string settings;
+    size_t from = 0, to = 0;
+    if (ReadAll(p.settings, settings) && ModEntry(settings, Narrow(kMod), from, to)) {
+        settings.erase(from, to - from);
+        if (WriteText(p.settings, settings, err)) Log(L"modsettings: mod removed");
+        else report += T(L"\n- не удалось убрать мод из списка модов игры: ", L"\n- could not take the mod out of the game's mod list: ") + err;
+    }
+    std::vector<std::wstring> app = rec.appFiles;
+    app.push_back(L"Mods\\BG3Access.pak");
+    for (const std::wstring& f : app) {
+        std::wstring dest = AppDest(p, f);
+        if (FileExists(dest)) Log((DeleteFileW(dest.c_str()) ? L"deleted " : L"delete FAILED ") + dest);
+    }
+    RemoveEmptyDirs(p.loose + L"\\audio");
+    CleanOldInstall(p, report);
+
+    // Keys and Steam launch options: only what this installer changed and is still as it left it.
+    if (!rec.keys.empty()) {
+        std::string keys;
+        int back = 0;
+        if (ReadAll(p.inputs, keys)) {
+            for (const std::string& a : rec.keys)
+                for (const KeyMove& m : kKeyMoves)
+                    if (a == m.action &&
+                        SwapBinding(keys, m.action, std::string("\"ctrl+key:") + m.key + "\"", std::string("\"key:") + m.key + "\""))
+                        ++back;
+            if (back > 0 && WriteText(p.inputs, keys, err)) {
+                Log(L"keys back: " + std::to_wstring(back));
+                report += T(L"\n- действия игры вернулись на свои клавиши", L"\n- the game's actions are back on their keys");
+            }
+        }
+    }
+    std::wstring steam = SteamFolder();
+    std::vector<std::pair<std::wstring, std::string>> steamBack;
+    for (const std::wstring& l : rec.steamLaunch) {
+        size_t bar = l.find(L'|');
+        if (bar == std::wstring::npos) continue;
+        if (SkipsLauncher(SteamLaunchOf(steam, l.substr(0, bar)))) steamBack.push_back({l.substr(0, bar), Narrow(l.substr(bar + 1))});
+    }
+    if (!steamBack.empty()) {
+        bool running = g_steamArg.empty() && ProcessRunning(L"steam.exe");
+        int r = Ask(T(L"Вернуть запуск игры из Steam через лаунчер Larian, как было до установки мода?",
+                      L"Start the game from Steam through Larian's launcher again, as before the mod?") +
+                        (running ? T(L"\n\nДля этого установщик закроет Steam, а потом откроет снова.",
+                                     L"\n\nFor that the installer closes Steam and then opens it again.")
+                                 : L""),
+                    MB_YESNO | MB_ICONQUESTION, IDNO);
+        if (r == IDYES) {
+            std::wstring failed;
+            if (running && !CloseSteam(steam + L"\\steam.exe")) failed = T(L" Steam не закрылся", L" Steam did not close");
+            else {
+                for (const auto& b : steamBack)
+                    if (SkipsLauncher(SteamLaunchOf(steam, b.first)) && !SetSteamLaunch(steam, b.first, b.second, err)) failed += L" " + err;
+                if (running) ShellRunUnelevated(steam + L"\\steam.exe", L"");
+            }
+            report += failed.empty() ? T(L"\n- Steam снова запускает игру через лаунчер Larian", L"\n- Steam starts the game through Larian's launcher again")
+                                     : T(L"\n- не удалось вернуть параметры запуска в Steam:", L"\n- could not put the Steam launch options back:") + failed;
+        }
+    }
+    DeleteFileW(p.record.c_str());
+    DeleteFileW((p.loose + L"\\setup.log").c_str());
+    report += T(L"\nСохранения игры не тронуты. Заметки мода (что вы видели и где были) остались в папке Script Extender\\A11y.",
+                L"\nYour game saves are untouched. The mod's notes (what you have seen and where you have been) stay in Script Extender\\A11y.");
+    return report;
+}
+
+static std::wstring Run(std::wstring root) {
+    if (root.empty()) {
+        if (g_auto) return T(L"Игра не найдена.", L"Game not found.");
+        Tell(T(L"Baldur's Gate 3 не найдена автоматически.\n\nСейчас откроется окно выбора папки. Выберите папку, в которую установлена игра: в ней есть папки bin и Data.",
+               L"Baldur's Gate 3 was not found automatically.\n\nA folder window opens now. Choose the folder the game is installed in: it holds the bin and Data folders."));
+        for (;;) {
+            std::wstring pick;
+            if (!PickFolder(pick)) return T(L"Отменено.", L"Cancelled.");
+            Log(L"picked: " + pick);
+            if (GameRoot(pick, root)) break;
+            int r = Ask(T(L"В этой папке нет игры:\n", L"This folder holds no game:\n") + pick +
+                            T(L"\n\nНужна папка, внутри которой есть bin\\bg3.exe. Выбрать ещё раз?", L"\n\nThe right folder holds bin\\bg3.exe. Choose again?"),
+                        MB_RETRYCANCEL | MB_ICONWARNING, IDCANCEL);
+            if (r != IDRETRY) return T(L"Отменено.", L"Cancelled.");
+        }
+    }
+    for (;;) {
+        std::wstring running = GameRunning();
+        if (running.empty()) break;
+        Log(L"game running: " + running);
+        int r = Ask(T(L"Baldur's Gate 3 сейчас запущена (", L"Baldur's Gate 3 is running (") + running +
+                        T(L"). Закройте игру и нажмите «Повторить».", L"). Close it and press Retry."),
+                    MB_RETRYCANCEL | MB_ICONWARNING, IDCANCEL);
+        if (r != IDRETRY) return T(L"Отменено: игра запущена.", L"Cancelled: the game is running.");
+    }
+    Paths p = MakePaths(root);
+    Log(L"game " + p.game + L" | appdata " + p.appData);
+    Record rec = ReadRecord(p);
+    bool installed = rec.ok || (FileExists(p.bin + L"\\BG3ScriptExtender.dll") && FileExists(p.appData + L"\\Mods\\BG3Access.pak"));
+    std::wstring have = rec.ok ? rec.version : L"";
+    if (installed && g_uninstall) return Uninstall(p);
+    if (!installed && g_uninstall) return T(L"Мод не установлен, удалять нечего.", L"The mod is not installed.");
+    // The player profile: the game makes it at its first start, and the mod is switched on there.
+    if (!FileExists(p.settings)) {
+        Log(L"no " + p.settings);
+        return T(L"Игра ещё ни разу не запускалась на этом компьютере, поэтому мод пока некуда включить. Ничего не изменено.\n\nЗапустите Baldur's Gate 3 один раз, дождитесь главного меню, выйдите из игры и запустите установщик ещё раз.",
+                 L"The game has never been started on this computer, so there is nowhere to switch the mod on yet. Nothing changed.\n\nStart Baldur's Gate 3 once, wait for the main menu, quit, and run the installer again.");
+    }
+
+    Package pkg;
+    std::wstring err;
+    bool got = GetPackage(pkg, err);
+    if (!got) Log(L"package FAILED: " + err);
+    if (installed) {
+        std::wstring title = std::wstring(kMod) + T(L" уже установлен", L" is already installed") +
+                             (have.empty() ? L"" : T(L", версия ", L", version ") + have) + L".";
+        std::wstring text;
+        std::vector<Choice> choices;
+        enum { kUpdate = 201, kRemove = 202 };
+        if (got) {
+            int cmp = have.empty() ? -1 : CompareVersions(have, pkg.version);
+            if (cmp < 0) {
+                text = T(L"Доступна новая версия ", L"A new version is available: ") + pkg.version + L".";
+                choices.push_back({kUpdate, T(L"Обновить до версии ", L"Update to version ") + pkg.version});
+            } else {
+                text = T(L"У вас последняя версия.", L"You have the newest version.");
+                choices.push_back({kUpdate, T(L"Переустановить версию ", L"Reinstall version ") + pkg.version});
+            }
+        } else {
+            text = T(L"Не удалось проверить обновления: ", L"Could not check for updates: ") + err;
+        }
+        choices.push_back({kRemove, T(L"Удалить мод\nУбрать мод из игры и вернуть её настройки",
+                                      L"Remove the mod\nTake the mod out of the game and put its settings back")});
+        int r = Choose(title, text, choices, got ? kUpdate : IDCANCEL);
+        if (r == kRemove) return Uninstall(p);
+        if (r != kUpdate) return T(L"Без изменений.", L"Nothing changed.");
+    } else if (!got) {
+        return T(L"Не удалось скачать мод: ", L"Could not download the mod: ") + err +
+               T(L"\nПроверьте подключение к интернету и запустите установщик ещё раз.", L"\nCheck the internet connection and run the installer again.");
+    }
+    bool ok = false;
+    std::wstring report = Install(p, pkg, ok);
+    if (ok) {
+        std::string text;
+        for (const std::wstring& l : g_log) text += Narrow(l) + "\r\n";
+        WriteText(p.loose + L"\\setup.log", text, err);
+    }
+    return report;
+}
+
+static void WriteLog() {
+    std::string text;
+    for (const std::wstring& l : g_log) text += Narrow(l) + "\r\n";
+    std::wstring err, temp = Env(L"TEMP");
+    if (!temp.empty()) WriteText(temp + L"\\BG3Access-setup.log", text, err);
+}
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
+    g_ru = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN;
+    bool check = false, findOnly = false;
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    for (int i = 1; i < argc; ++i) {
+        std::wstring a = argv[i];
+        if (_wcsicmp(a.c_str(), L"/auto") == 0) g_auto = true;
+        else if (_wcsicmp(a.c_str(), L"/uninstall") == 0) g_uninstall = true;
+        else if (_wcsicmp(a.c_str(), L"/check") == 0) check = true;
+        else if (_wcsicmp(a.c_str(), L"/find") == 0) findOnly = true;
+        else if (_wcsicmp(a.c_str(), L"/en") == 0) g_ru = false;
+        else if (_wcsnicmp(a.c_str(), L"/game:", 6) == 0) g_gameArg = a.substr(6);
+        else if (_wcsnicmp(a.c_str(), L"/appdata:", 9) == 0) g_appDataArg = a.substr(9);
+        else if (_wcsnicmp(a.c_str(), L"/source:", 8) == 0) g_source = a.substr(8);
+        else if (_wcsnicmp(a.c_str(), L"/repo:", 6) == 0) g_repo = a.substr(6);
+        else if (_wcsnicmp(a.c_str(), L"/steam:", 7) == 0) g_steamArg = a.substr(7);
+    }
+    LocalFree(argv);
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    wchar_t stamp[64];
+    swprintf_s(stamp, L"%04d-%02d-%02d %02d:%02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    Log(std::wstring(L"BG3 Access setup ") + kSetupVersion + L" " + stamp + L" repo " + g_repo + (g_auto ? L" auto" : L"") +
+        (g_uninstall ? L" uninstall" : L""));
+
+    if (check) {  // test: find, download and unpack the newest release
+        FetchJob job;
+        bool ok = FetchWork(&job);
+        std::vector<std::wstring> files;
+        ListFiles(job.pkg.dir, L"", files);
+        Log(std::wstring(L"check ") + (ok ? L"ok" : L"FAILED " + job.err) + L", " + std::to_wstring(files.size()) + L" files in " + job.pkg.dir);
+        WriteLog();
+        return ok ? 0 : 1;
+    }
+    std::vector<std::wstring> found = FindGame();
+    if (findOnly) { WriteLog(); CoUninitialize(); return found.empty() ? 1 : 0; }
+    std::wstring root = found.empty() ? L"" : found[0];
+    if (!g_auto && !g_uninstall && found.size() > 1) {
+        std::vector<Choice> choices;
+        for (size_t i = 0; i < found.size(); ++i) choices.push_back({(int)(100 + i), found[i]});
+        int r = Choose(T(L"Найдено несколько копий игры. В какую установить мод?", L"Several copies of the game were found. Which one gets the mod?"),
+                       L"", choices, 100);
+        if (r < 100 || r >= 100 + (int)found.size()) root.clear(), found.clear();
+        else root = found[r - 100];
+        if (root.empty()) {
+            Tell(T(L"Установка отменена. Ничего не изменено.", L"Setup cancelled. Nothing was changed."));
+            WriteLog();
+            CoUninitialize();
+            return 1;
+        }
+    }
+    std::wstring summary = Run(root);
+    Tell(summary + T(L"\n\nЗапустите установщик ещё раз в любой момент, чтобы обновить или удалить мод.",
+                     L"\n\nRun this installer again any time to update or remove the mod."));
+    WriteLog();
+    CoUninitialize();
+    return 0;
+}

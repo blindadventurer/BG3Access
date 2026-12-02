@@ -47,6 +47,14 @@ smoke: test
       Copy-Item -LiteralPath build/native/prism/prism.dll -Destination build/native/backend-check/prism.dll -Force; \
       & ./build/native/backend-check/speech-tests.exe backend; exit $LASTEXITCODE
 
+# Pack dist/release/BG3Access-<VERSION>.zip and BG3Access-Setup.exe (after `just build`).
+release:
+    @& ./tools/package-release.ps1
+
+# Check the installer in a sandbox: install, update, removal (after `just release`).
+test-setup:
+    @& ./tools/installer/test-setup.ps1
+
 # Build and install native speech, the bootstrap, and loose Lua; close BG3 first.
 install: _closed build
     @& ./tools/install-native.ps1 -Mode $env:BG3ACCESS_INSTALL_MODE
