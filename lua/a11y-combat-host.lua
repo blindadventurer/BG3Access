@@ -3,7 +3,7 @@
 --     (ActiveSlot, ActiveTask, HitChanceDesc, DamagePreviewWithResistances); commands
 --     UseSlotCommand(slot), ActionCancelCommand, TargetGameobjectCommand(character VM)
 --     (the last verified in ref/bg3 Game/Combat.lua, 2026-09-24).
---   CombatantsOverlay widget: Combatants[] (Order, CurrentCombatant = character VM with Name,
+--   CombatantsOverlay widget (ContextName Combatants): Combatants[] (Order, CurrentCombatant = character VM with Name,
 --     EntityUUID, IsCurrentTurn), CurrentCombat.
 --   Minimap widget: Data.CombatLog.EntryGroups[] (CtxTransText: Text template "[1] ...",
 --     Params[].Text) (ref/bg3 Game/CombatLog.lua, 2026-09-24).
@@ -124,7 +124,8 @@ function M.new()
     -- The fight comes from the character's own components (proven in a11y-nav's controller-era
     -- M.combat): CombatParticipant.CombatHandle is set while in a fight and its CombatState
     -- lists everyone; TurnBased.IsActiveCombatTurn says whose turn it is. Live 2026-11-20 the
-    -- CombatantsOverlay widget was not found during a fight, so it only lends its order.
+    -- CombatantsOverlay widget was not found during a fight: it was looked up by its x:Name, but
+    -- it names itself Combatants. It only lends its order.
     local function uuidOf(e) return soft(function() return tostring(e.Uuid.EntityUuid) end) end
     local function roster(me)
         local handle = soft(function() return me.CombatParticipant.CombatHandle end)
@@ -142,7 +143,7 @@ function M.new()
     end
     local function overlayOrder()
         local order = {}
-        for _, combatant in ipairs(list(dc("CombatantsOverlay"), "Combatants")) do
+        for _, combatant in ipairs(list(dc("Combatants"), "Combatants")) do
             local uuid = prop(prop(combatant, "CurrentCombatant"), "EntityUUID")
             if uuid then order[tostring(uuid)] = tonumber(prop(combatant, "Order")) end
         end

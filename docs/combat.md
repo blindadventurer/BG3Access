@@ -209,7 +209,9 @@ earlier attacks (Hamstring Shot, Fire Bolt) logged only their "uses" line, cause
 Fight state, turns and the roster come from the character's components
 (`CombatParticipant.CombatHandle.CombatState.Participants`, `TurnBased.IsActiveCombatTurn`):
 live 2026-11-20 the `CombatantsOverlay` widget was not found during a fight, so nothing was
-announced. The overlay now only lends its order when present.
+announced. The overlay now only lends its order when present. It was looked up by its
+`x:Name`, while widgets are found by their `ContextName` first, and the overlay's is
+`Combatants` (`CombatantsOverlay.xaml`); it is now looked up by that.
 
 ## Order
 
