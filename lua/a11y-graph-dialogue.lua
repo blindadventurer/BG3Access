@@ -2,6 +2,20 @@
 -- Read rendered text and invoke authored controls. Never choose by a filtered
 -- list index, reconstruct CtxAnswer, or read a roll result before ResultReady.
 local M = {}
+-- Controller twins the graph follows; the game drives them and the graph only speaks.
+--   Dialogue_c.xaml      ContextName Dialogue, the same DialogueTemplates body. No Noesis focus:
+--                        the highlighted reply is ActiveDialogue.LocalHighlightedAnswer, bound to
+--                        answerList.SelectedItem, so the row with IsSelected is the cursor.
+--   ActiveRoll_c.xaml    the keyboard's x:Name and ContextName; told apart by MainRollPanel, its
+--                        MoveFocus scope. The widget's FocusedElement is the bonus row in focus.
+--   DialogueHistory_c    the keyboard's x:Name and no ContextName; told apart by bgFade. Nothing
+--                        in it takes focus (the right stick scrolls), so it is read from its
+--                        most recent line when it opens.
+--   RestPanel_c.xaml     controller only (the keyboard has these on the hotbar): RestOptionsList
+--                        of CampItem, ShortRestItem, LongRestItem, FastTravelItem, with the
+--                        selected option's OptionDescription and OptionWarning beside it.
+M.CONTROLLER = { Dialogue_c = true, ActiveRoll = "MainRollPanel", DialogueHistory = "bgFade",
+    RestPanel_c = true }
 function M.new(ui)
     local read, walk, class = ui.read, ui.walk, ui.class
     local D = {}
@@ -17,6 +31,14 @@ function M.new(ui)
         value = tostring(value or "")
         return #value .. ":" .. value
     end
+    -- Join as sentences without doubling the punctuation a text already ends with.
+    local function sentences(out)
+        local joined = out[1]
+        for i = 2, #out do
+            joined = joined .. (joined:find("[%.!?…:]$") and " " or ". ") .. out[i]
+        end
+        return joined
+    end
     local function texts(object)
         local out = {}
         if object then walk(object, function(child)
@@ -24,14 +46,74 @@ function M.new(ui)
             if word then out[#out + 1] = word; return true end
         end, 4096, 64) end
         if #out == 0 then return nil end
-        -- Join as sentences without doubling the punctuation a text already ends with.
-        local joined = out[1]
-        for i = 2, #out do
-            joined = joined .. (joined:find("[%.!?…:]$") and " " or ". ") .. out[i]
+        return sentences(out)
+    end
+    -- A controller prompt is pressed on the pad, never by the graph: the button that raises it.
+    local function padButton(object)
+        return ui.buttonName and ui.buttonName(read(object, "BoundEvent")) or nil
+    end
+    -- The rest panel on the pad. The game moves the selection with UIUp/UIDown and acts on A;
+    -- the description beside the list is the selected option's, so it is said with it.
+    local function restPanel(widget)
+        local root = widget.object
+        local title = ui.translate("RestPanel", "Rest")
+        local snapshot = { key = "RestPanel", title = title, entries = {}, modal = true,
+            stopTitles = { options = title } }
+        local bindings, signature = {}, { token(root) }
+        local options, prompts, description, warning, accept = {}, {}, nil, nil, nil
+        walk(root, function(object)
+            local kind, name = class(object), read(object, "Name")
+            if kind:match("ListBoxItem$") then
+                local caption
+                walk(object, function(child)
+                    if read(child, "Name") == "PageName" then caption = rendered(child); return true end
+                end, 400, 24)
+                if caption then
+                    options[#options + 1] = { object = object, name = name, label = caption,
+                        selected = read(object, "IsSelected") == true }
+                end
+                return true
+            end
+            if name == "OptionDescription" then description = rendered(object); return true end
+            if name == "OptionWarning" then warning = rendered(object); return true end
+            if kind:find("Button", 1, true) then
+                if name ~= "prevButton" and name ~= "nextButton" then
+                    prompts[#prompts + 1] = object
+                    if name == "AcceptButton" then accept = object end
+                end
+                return true
+            end
+        end, 6000, 64)
+        if #options == 0 then return nil, "rest panel opening" end
+        for i, option in ipairs(options) do
+            local key = "option/" .. (option.name or i)
+            local row = { key = key, label = option.label, stop = "options", role = "Text", speechRole = false }
+            if option.selected then
+                snapshot.focusKey = key
+                local about = {}
+                if description then about[#about + 1] = description end
+                if warning then about[#about + 1] = warning end
+                if #about > 0 then row.value = sentences(about) end
+                if accept and read(accept, "IsEnabled") == false then row.enabled = false end
+            end
+            snapshot.entries[#snapshot.entries + 1], bindings[key] = row, { passive = true, control = option.object }
+            signature[#signature + 1] = token(key) .. token(option.label)
         end
-        return joined
+        for i, object in ipairs(prompts) do
+            local label = clean(ui.label(object))
+            if label then
+                local key = "action/" .. (read(object, "Name") or i)
+                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, value = padButton(object),
+                    stop = "actions", role = "Button", speechRole = false, enabled = read(object, "IsEnabled") ~= false }
+                bindings[key] = { control = object }
+            end
+        end
+        snapshot.context = table.concat(signature)
+        return snapshot, bindings
     end
     function D.inspect(widget)
+        local rootName = tostring(read(widget.object, "Name") or "")
+        if rootName == "RestPanel_c" then return restPanel(widget) end
         local history = widget.name == "DialogueHistory" or widget.name == "DialogueHistory_c"
         local roll = widget.name == "ActiveRoll" or widget.name == "ActiveRoll_c"
         local root, model = widget.object, read(widget.object, "DataContext")
@@ -49,12 +131,18 @@ function M.new(ui)
             end
         end, 12000, 72)
         if editing then return nil, "dialogue text editing" end
+        -- The controller twin the host follows: the game moves the cursor and presses everything.
+        local claim = M.CONTROLLER[rootName]
+        local controller = (claim == true and rootName:match("_c$") ~= nil)
+            or (type(claim) == "string" and landmarks[claim] ~= nil)
         local title = history and ui.translate("he9e4a39fg8a5dg4ac5gacffgaea214260c69", "Dialogue History")
             or roll and ui.translate("DialogueSkillCheck", "Skill check")
             or ui.translate("Dialogue", "Dialogue")
+        -- On the pad a moved highlight is the player's own move: it is said, where the keyboard
+        -- path says what its own arrows reach.
         local snapshot = { key = history and "DialogueHistory" or roll and "ActiveRoll" or "Dialogue",
             title = title, entries = {}, resetFocus = not history, quietAttach = not history,
-            quietUpdates = not history, modal = history or roll, repeatNavigation = true,
+            quietUpdates = not history and not controller, modal = history or roll, repeatNavigation = true,
             stopTitles = { line = title, replies = ui.translate("DialogueReplies", "Replies"),
                 actions = ui.translate("DialogueActions", "Dialogue actions"),
                 bonuses = ui.translate("DialogueBonuses", "Bonuses"), history = title } }
@@ -64,7 +152,7 @@ function M.new(ui)
         local function add(key, label, stop, binding, enabled)
             if not label then return end
             local row = { key = key, label = label, stop = stop, role = binding.passive and "Text" or "Button",
-                enabled = enabled ~= false, activate = not binding.passive, speechRole = false,
+                enabled = enabled ~= false, activate = not binding.passive and not controller, speechRole = false,
                 speechPosition = stop == "replies" or stop == "history" }
             snapshot.entries[#snapshot.entries + 1], bindings[key] = row, binding
             binding.enabled = row.enabled
@@ -95,9 +183,13 @@ function M.new(ui)
                     end
                 end
             end, 12000, 72)
+            -- On the pad nothing here takes focus: open on the line said last, where the
+            -- conversation stands.
+            if controller and index > 0 then snapshot.focusKey = "history/" .. index end
             for _, object in ipairs(buttons) do
                 if read(object, "CommandParameter") == "CloseDialogueHistory" then
-                    button("close", object, ui.translate("hff1685e4g3845g4846g99bfg219ae73ce55d", "Close"))
+                    local row = button("close", object, ui.translate("hff1685e4g3845g4846g99bfg219ae73ce55d", "Close"))
+                    if row and controller then row.value = padButton(object) end
                     snapshot.back = "close"
                     break
                 end
@@ -129,7 +221,7 @@ function M.new(ui)
                         local label = rendered(content)
                         local index = reply and read(reply, "AnswerIdx")
                         if label then replies[#replies + 1] = { index = tonumber(index), order = #replies + 1,
-                            list = ownerLists[object], object = object,
+                            list = ownerLists[object], object = object, selected = read(object, "IsSelected") == true,
                             model = reply, control = control, content = content, label = label } end
                         return true
                     end
@@ -137,6 +229,9 @@ function M.new(ui)
                 table.sort(replies, function(a, b)
                     return (a.index or a.order) < (b.index or b.order)
                 end)
+                -- The pad's cursor is the game's highlight: the selected row, else the reply the
+                -- model says is highlighted (continueList's single row is selected in the XAML).
+                local highlighted = controller and active and read(active, "LocalHighlightedAnswer") or nil
                 for i, reply in ipairs(replies) do
                     -- Button.CommandParameter is the actual answer model. Enter
                     -- runs SelectAnswerCommand, independently of IsSelected.
@@ -149,9 +244,17 @@ function M.new(ui)
                         inputEnabled and reply.control ~= nil and read(reply.object, "IsEnabled") ~= false
                             and read(reply.control, "IsEnabled") ~= false)
                     if not snapshot.initialKey then snapshot.initialKey = key end
+                    if controller and reply.selected then
+                        snapshot.focusKey, snapshot.focusSource = key, "IsSelected"
+                    elseif controller and not snapshot.focusKey and highlighted ~= nil
+                        and (tostring(highlighted) == tostring(reply.model)
+                            or (type(highlighted) == "number" and highlighted == reply.index)) then
+                        snapshot.focusKey, snapshot.focusSource = key, "LocalHighlightedAnswer"
+                    end
                     replyCount = replyCount + 1
                 end
             end
+            if controller and not snapshot.focusKey then snapshot.focusKey = "line" end
             -- During a voiced line there may be no reply to inspect. Let the
             -- game's Space/UISkipDialog binding perform its native skip.
             snapshot.nativeSpace = replyCount == 0
@@ -169,7 +272,13 @@ function M.new(ui)
             for _, object in ipairs(buttons) do
                 local name, action = read(object, "Name"), actions[read(object, "Name")]
                 if action then
-                    button("action/" .. name, object, clean(ui.label(object)) or ui.translate(action[1], action[2]))
+                    local row = button("action/" .. name, object, clean(ui.label(object)) or ui.translate(action[1], action[2]))
+                    if row and controller then
+                        -- Attack is the trade button held (ControllerHoldButtonStyle).
+                        local pad = padButton(object)
+                        if pad and name == "AttackButton" then pad = ui.format("PadHold", "hold %s", pad) end
+                        row.value = pad
+                    end
                 end
             end
             snapshot.initialKey = snapshot.initialKey or "line"
@@ -196,7 +305,7 @@ function M.new(ui)
             snapshot.passiveScope = "roll/" .. token(root) .. token(model)
             snapshot.passiveSpeech = result and { key = token(result), text = result }
                 or header and { key = "setup", text = target and (header .. ". " .. ui.format("DialogueTarget", "Difficulty class %s", target)) or header }
-            if landmarks.DieHolder and (state == "WaitForStart" or state == "WaitForReRoll") then
+            if landmarks.DieHolder and not controller and (state == "WaitForStart" or state == "WaitForReRoll") then
                 button("roll", landmarks.DieHolder, ui.translate("h7bb9bbfbg5fc0g4728g9947g9a9e6c862e93", "Roll Dice"), "actions",
                     { mouseClick = true, hoverOnly = true })
             end
@@ -219,8 +328,10 @@ function M.new(ui)
                             end
                         end
                         if press and not ready then
+                            -- On the pad the game's FocusedElement is the row itself.
                             local row = button("bonus/" .. bonusIndex, press, content, "bonuses",
-                                { mousePress = true, hoverOnly = true, tooltipControl = press })
+                                { mousePress = true, hoverOnly = true, tooltipControl = press,
+                                  container = controller and object or nil })
                             if row and (read(object, "IsEnabled") == false
                                 or read(read(object, "DataContext"), "IsDisabled") == true) then
                                 row.enabled, bindings[row.key].enabled = false, false
@@ -242,6 +353,40 @@ function M.new(ui)
                         label = label or ui.translate("hff1685e4g3845g4846g99bfg219ae73ce55d", "Close")
                     end
                     button("action/" .. name, object, label, "actions")
+                end
+            end
+            if controller then
+                -- ActiveRoll_c's prompts, each with the pad button the game binds to it. Roll is
+                -- live only while the game waits for it; Continue after a failure is the unnamed
+                -- button inside ContinueBtn.
+                local prompts = {
+                    rollTheDiceBtn = { "h7bb9bbfbg5fc0g4728g9947g9a9e6c862e93", "Roll Dice" },
+                    ReRollBtn = { "h62c407a0g5c70g4d88g8510gecdb08a44236", "Roll again" },
+                    TryAgainBtn = { "h0ab67992g5f7cg4402gbd1dg07ea74fa5309", "Try again" },
+                    ContinueButton = { "h560d086ag3144g4595g9129ge69f0383a226", "Continue" },
+                    CloseUIBtn = { "hff1685e4g3845g4846g99bfg219ae73ce55d", "Close" },
+                    HideListBtn = { "hff1685e4g3845g4846g99bfg219ae73ce55d", "Close" },
+                }
+                local failContinue
+                if landmarks.ContinueBtn then
+                    walk(landmarks.ContinueBtn, function(object)
+                        if class(object):match("LSButton$") then failContinue = tostring(object); return true end
+                    end, 400, 24)
+                end
+                for _, object in ipairs(buttons) do
+                    local name, fail = read(object, "Name"), tostring(object) == failContinue
+                    local prompt = fail and prompts.ContinueButton or prompts[name]
+                    if prompt and (name ~= "rollTheDiceBtn" or read(object, "IsEnabled") ~= false) then
+                        local key = "action/" .. (fail and "ContinueBtn" or name)
+                        local row = button(key, object, clean(ui.label(object)) or ui.translate(prompt[1], prompt[2]), "actions")
+                        if row then row.value = padButton(object) end
+                        -- Nobody arrows to a prompt the game shows: say the live ones with the
+                        -- phase they belong to (never part of its key, so nothing repeats).
+                        if row and row.enabled and row.value and snapshot.passiveSpeech then
+                            snapshot.passiveSpeech.text = snapshot.passiveSpeech.text .. ". "
+                                .. ui.format("PadPrompt", "%s, %s", row.label, row.value)
+                        end
+                    end
                 end
             end
             snapshot.initialKey = "check"

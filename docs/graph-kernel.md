@@ -1092,3 +1092,52 @@ Rule: speak only what a sighted player can see, so the game's own settings decid
 - Each text is spoken once while it shows, without interrupting. A bark repeating the subtitle beside
   it is said once, and a line the dialogue window shows (`ActiveDialogue.BodyText`) is left to the
   dialogue reader.
+
+## Dialogue, dice, tutorials and rest on the controller (2026-12-02)
+
+These controller screens are now read in follow mode, like the save screens: the game moves
+its own cursor and presses everything, and the graph speaks where the cursor is. Not one of
+them has been heard in the game yet; `tests/graph-follow-dialogue.lua` covers them against
+simulated trees with the names in the game's XAML.
+
+Three of the twins keep the keyboard page's `x:Name`, so a name ending in `_c` cannot tell
+them apart: `ActiveRoll_c.xaml` is `ActiveRoll`, `DialogueHistory_c.xaml` is
+`DialogueHistory`, and `TutorialPopup_c.xaml` is `TutorialPopup`. An adapter's `CONTROLLER`
+set may therefore map a name to an element only the controller layout names (`MainRollPanel`,
+`bgFade`, `TutorialsList`), and the host looks for it near the root. The keyboard pages have
+none of the three.
+
+- `Dialogue_c` has no Noesis focus at all. The highlighted reply is
+  `ActiveDialogue.LocalHighlightedAnswer`, bound to `answerList.SelectedItem`, so the reply row
+  with `IsSelected` is the cursor, and the model's highlighted answer when no row says so. The
+  line is still spoken once without interrupting, and the replies still arrive in silence
+  under the voice, which is what the gamepad reader learnt to do; but each move of the game's
+  highlight is the player's own and is said at once with its place, "Continue., 2 of 2".
+  Reply tags are part of the reply as the game renders it. The dialogue prompts (Stop
+  Listening, Trade, Attack, history) are listed with the pad button that raises them where it
+  is known. What the controller shows when tags are explained (`TooltipHolder`, cycled by left
+  and right) is not read yet: what a tag object carries has to be read in the game first.
+- `ActiveRoll_c` is followed on the bonus row the widget's `FocusedElement` names. Rolling is
+  the game's Y (`rollTheDiceBtn`), never a click on the die. The prompts on show (roll, roll
+  again, try again, continue, close) are said with the phase that brings them, "Roll Dice, Y"
+  after the difficulty class and "Continue, A" after the result, and are no part of the
+  phase's key, so nothing repeats. The result is still said only at `ResultReady`.
+- `DialogueHistory_c` takes no focus; the right stick scrolls it. Whether the layer should
+  take the d-pad there is still open, so for now it opens on the line said last, with its
+  place, and does nothing else.
+- `Tutorial_c` (`ModalTutorial_c`) is read whole when it opens, like the keyboard window, but
+  its title has no name and a category line ("General Tutorial") follows it; the category is
+  recognised by the game's five captions and left out. The controller body shows each pad
+  button as a picture inside the sentence; where the picture's input event (`IEventID`) has a
+  known button, its name is said in that place. Its single prompt, Finish on A, ends it.
+- `TutorialPopup_c` is a strip of every waiting tutorial, switched with the bumpers. The
+  selected tutorial is said whole with its place, counted from the list, because the window's
+  own "Tutorial 1 / 3" line is English text; then its prompts. A change waits 150 ms for the
+  description, which the game generates after the selection moves.
+- `RestPanel_c` exists only on the controller; on the keyboard the same choices are hotbar
+  buttons. It is read by the dialogue adapter, which already holds the other screens of this
+  flow. Each option is its caption (never its English `Tag`), and the selected one carries the
+  description and warning beside the list, and "unavailable" when the game will not accept it.
+
+The camp's supply grid and the reward panel are not part of this. Camp stays with the gamepad
+reader, which speaks its totals in both modes; the reward panel has no reader in either mode.

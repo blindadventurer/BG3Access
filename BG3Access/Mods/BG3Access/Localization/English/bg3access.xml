@@ -728,6 +728,7 @@
   <content contentuid="BG3AccessTutorialActions" version="1">Tutorial actions</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Previous page</content>
   <content contentuid="BG3AccessTutorialNext" version="1">Next page</content>
+  <content contentuid="BG3AccessRestPanel" version="1">Rest</content>
   <content contentuid="BG3AccessLoadGame" version="1">Load game</content>
   <content contentuid="BG3AccessSaveGame" version="1">Save game</content>
   <content contentuid="BG3AccessSaveName" version="1">Save name</content>

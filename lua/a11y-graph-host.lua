@@ -21,7 +21,7 @@ local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true, ModVerification
 -- CharacterLevelUp: the keyboard level-up, built from the same CCLib_k parts.
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true, CharacterLevelUp = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
-    DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true }
+    DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true, RestPanel_c = true }
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 -- The combat HUD is a mod screen over the always-present HotBar: only while opened with Tab.
@@ -202,7 +202,10 @@ local function followedBy(widget)
     if HOST_CONTROLLER[name] then return "host" end
     for _, global in ipairs(FOLLOWERS) do
         local adapter = _G[global]
-        if adapter and adapter.CONTROLLER and adapter.CONTROLLER[name] then return global end
+        local claim = adapter and adapter.CONTROLLER and adapter.CONTROLLER[name]
+        -- A twin that keeps the keyboard's x:Name (ActiveRoll, DialogueHistory, TutorialPopup)
+        -- names an element only its controller layout has.
+        if (claim == true and twin) or (type(claim) == "string" and H.hasNamed(widget.object, claim)) then return global end
     end
 end
 local function followedTwin(widget) return followedBy(widget) ~= nil end
@@ -243,6 +246,19 @@ local function children(object)
     end
     if inspectionCache then inspectionCache.children[object] = out end
     return out
+end
+-- Near the root only: a landmark of a screen's layout, visible or not.
+function H.hasNamed(root, name)
+    local budget = 400
+    local function find(object, depth)
+        budget = budget - 1
+        if budget < 0 then return false end
+        if read(object, "Name") == name then return true end
+        if depth >= 8 then return false end
+        for _, child in ipairs(children(object)) do if find(child, depth + 1) then return true end end
+        return false
+    end
+    return find(root, 0)
 end
 local function walk(root, visit, cap, maxDepth)
     local seen, count = {}, 0
@@ -425,7 +441,8 @@ end
 local function tutorialAdapterFor()
     if not tutorialAdapter then
         tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, read = read, walk = walk, class = class, label = label,
-            renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end })
+            renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end, hasNamed = H.hasNamed })
     end
     return tutorialAdapter
 end

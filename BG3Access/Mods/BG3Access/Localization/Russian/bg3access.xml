@@ -728,6 +728,7 @@
   <content contentuid="BG3AccessTutorialActions" version="1">Действия обучения</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Предыдущая страница</content>
   <content contentuid="BG3AccessTutorialNext" version="1">Следующая страница</content>
+  <content contentuid="BG3AccessRestPanel" version="1">Отдых</content>
   <content contentuid="BG3AccessLoadGame" version="1">Загрузить игру</content>
   <content contentuid="BG3AccessSaveGame" version="1">Сохранить игру</content>
   <content contentuid="BG3AccessSaveName" version="1">Название сохранения</content>
