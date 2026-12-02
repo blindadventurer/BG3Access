@@ -146,6 +146,19 @@ check(assert(Host.snapshot()).focusKey == "reply/0", "a lone Continue reply is t
 dialogue.children[2].children = { answerList }
 tick()
 check(quiet(), "following the conversation drove nothing")
+-- No line to say (subtitles off, a narrated object): the first reply is the arrival, not silence
+-- (heard 2026-12-02: a pod conversation opened silent).
+Nav.stop()
+local savedInlines = body.props.Inlines
+body.props.Inlines = {}
+rowA.props.IsSelected, rowB.props.IsSelected = true, nil
+spoken = {}
+Nav.start(); tick()
+check(#spoken >= 1 and has(last(), "Who are you?") and has(last(), "1 of 2"),
+    "with no line, opening a conversation says the reply under the cursor")
+Nav.stop()
+body.props.Inlines = savedInlines
+Nav.start(); tick()
 
 -- DialogueHistory_c over the conversation: the keyboard's x:Name, told apart by bgFade. It opens
 -- on the line said last.

@@ -204,6 +204,9 @@ function M.new(ui)
             -- filled only with the DisplaySpeaker option.
             passive("line", line or title, "line", body)
             snapshot.passiveSpeech = line and { key = token(active) .. token(line), text = line } or nil
+            -- On the pad with no line to say (subtitles off, or a narrated object), the first reply
+            -- is the arrival: heard 2026-12-02, a pod conversation opened silent on its first reply.
+            if controller and not line then snapshot.quietAttach = false end
             snapshot.passiveScope = "dialogue/" .. token(root) .. token(active)
             signature[#signature + 1] = token(active) .. token(line)
             local answerRoot = landmarks.AnswersContainer or landmarks.answerList or landmarks.continueList

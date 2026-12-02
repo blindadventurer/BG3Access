@@ -284,6 +284,12 @@ check(snapshot.title:find("Mods changed. This save uses different mods.", 1, tru
 spoken = {}
 Nav.start(); tick()
 check(last():find("Continue, Y", 1, true) and last():find("Some Mod", 1, true), "opening says the box, then the mod under the cursor")
+-- The list's own header text changing must not make the box a new screen.
+local header = text("Mods changed in this save", "ListHeader")
+check_.children[3].children[#check_.children[3].children + 1] = header
+local before = #spoken
+tick()
+check(#spoken == before, "a changing list header does not repeat the box")
 check_.props.FocusedElement = rowB
 tick()
 check(last():find("Other Mod", 1, true) and not last():find("Mods changed", 1, true), "the game moving to the next mod says that mod only")

@@ -148,7 +148,8 @@ function M.new(host)
             if #prose == 0 or #buttons == 0 then return nil, "new game dialog not ready" end
             snapshot.title = prose[1].value
             snapshot.key = snapshot.key .. "/" .. snapshot.title
-            snapshot.context = snapshot.context .. "/" .. snapshot.title
+            local baseContext = snapshot.context .. "/" .. snapshot.title
+            snapshot.context = baseContext
             for i, item in ipairs(prose) do
                 add({ key = "text/" .. i, label = item.value, stop = "information" },
                     { passive = true, control = item.control })
@@ -165,6 +166,13 @@ function M.new(host)
                         or entry.label
                 end
                 snapshot.title = table.concat(whole, ". ")
+                if rootName == "ModVerification_c" then
+                    -- The rows arrive a moment after the box, and the list's own headers change as
+                    -- they do: wait for the rows, and keep the box one screen while they settle
+                    -- (heard 2026-12-02: the whole box was said three times).
+                    if #modRows == 0 then return nil, "mod check opening" end
+                    snapshot.context = baseContext
+                end
                 local focused = read(root, "FocusedElement")
                 local focusedModel = focused and read(focused, "DataContext")
                 local seen = {}
