@@ -820,8 +820,29 @@ sibling headers and, separately, within each group.
 
 `tests/graph-saves.lua` covers the adapter against simulated objects. Selection,
 loading, overwriting and naming a save in the running game still need a live
-test; the controller screens (`LoadGame_c`, `SaveGame_c`) remain with the legacy
-gamepad reader.
+test.
+
+The controller screens (`LoadGame_c`, `SaveGame_c`, the same ContextNames and
+`DCSavegames`) are read in follow mode. The game drives them: the d-pad moves its own
+focus and every press is the game's, so the graph presses, focuses and scrolls
+nothing, and takes no keys. Every focus change runs `SelectPlaythroughCommand` and
+`SelectSavefileCommand` with the focused element's model, so `SelectedPlaythrough`
+(on a character) or else `SelectedSave` is the game's cursor; the Noesis focus lags
+behind it. The graph sits its cursor there and speaks what changed, with the same
+keys, labels and descriptions as the keyboard screens. The list virtualises its rows,
+so a save's place is its list's `SelectedIndex` among the character's `Saves`. On the
+save screen New save (a `ContentControl` tagged `NewSave`) is the cursor until
+something is selected. The prompts (`ButtonPrompts`) are listed as actions, each its
+caption and the pad button that raises it, "hold" for a held one.
+
+The host chooses follow mode from the screen, never from `IsKeyboardMode`: a root
+whose `x:Name` ends in `_c` and whose adapter declares it (`SaveGraph.CONTROLLER`).
+Other controller screens fall through to the keyboard path unchanged, and so to the
+legacy gamepad reader. `GraphUI.speaks()` is true on a followed screen while
+`GraphUI.owns()` stays false, and the gamepad reader stands down on the first. A
+device change swaps the twins a few frames apart; within 1.5 seconds the other twin
+of the same screen continues where the cursor was, without the title, and says the
+entry only if the cursor moved. `tests/graph-follow.lua` covers it.
 
 ## Quest journal
 

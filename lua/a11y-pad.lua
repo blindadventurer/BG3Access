@@ -1970,10 +1970,11 @@ end
 
 -- Which pad button raises an event, for reading the prompts out loud. Taken from the binding
 -- table (§F13): the four face buttons are what the prompt strip ever uses.
-local PROMPT_BUTTON = {
+M.PROMPT_BUTTON = {
     UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y",
     UIDelete = "Y", UIMessageBoxA = "A", UIMessageBoxB = "B",
 }
+local PROMPT_BUTTON = M.PROMPT_BUTTON
 
 -- Confirmation boxes ----------------------------------------------------------------
 --
@@ -8864,7 +8865,8 @@ end
 --- reused, while the tick itself walks the widget list and one focus chain.
 local function readerTick()
     local ws = findWidgets()
-    local scope = not (_G.GraphUI and _G.GraphUI.owns()) and M.readerScope(ws) or nil
+    -- Quiet wherever the graph speaks, including a controller screen it follows.
+    local scope = not (_G.GraphUI and (_G.GraphUI.speaks or _G.GraphUI.owns)()) and M.readerScope(ws) or nil
     M.readerInput = scope ~= nil
     M.screenUp = scope == "screen"
     if not scope then

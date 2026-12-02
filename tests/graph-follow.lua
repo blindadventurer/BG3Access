@@ -1,0 +1,253 @@
+-- Following the game's own focus on controller twins: LoadGame_c and SaveGame_c.
+-- The game drives these screens; the graph must never press, focus, scroll or set anything.
+local root = assert(arg[1])
+local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
+Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
+TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+SaveGraph = assert(loadfile(root .. "/lua/a11y-graph-saves.lua"))()
+local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
+local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
+local checks, serial = 0, 0
+local function check(ok, message) checks = checks + 1; assert(ok, message) end
+local function node(kind, props, children)
+    serial = serial + 1
+    local id = serial
+    return setmetatable({ Type = kind, props = props or {}, children = children or {} },
+        { __tostring = function() return kind .. ":" .. id end })
+end
+local function text(s, name) return node("TextBlock", { Text = s, Name = name }) end
+local now, published, queue, spoken, traces = 0, nil, {}, {}, {}
+local keyboardMode, driven = false, {}
+Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return "tr:" .. handle end } }
+Pad = { HUD_WIDGETS = { HotBar = true },
+    PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y" } }
+local canvas = node("Canvas")
+function Ext.Graph.GetRoot() return canvas end
+function Ext.Graph.Read(o, name)
+    assert(not (o.Type == "ls.LSButton" and name == "Content"), "a prompt's input-event Content is never read")
+    return o.props[name] ~= nil, o.props[name]
+end
+function Ext.Graph.Children(o) return o.children end
+function Ext.Graph.IsAvailable() return true end
+function Ext.Graph.IsKeyboardMode() return keyboardMode end
+function Ext.Graph.CanOwnInput() return keyboardMode end
+-- Anything that drives the game is recorded; on a followed screen the record must stay empty.
+for _, name in ipairs({ "FocusControl", "Activate", "ScrollItemIntoView", "SetControlValue", "ClickControl", "SelectTab" }) do
+    Ext.Graph[name] = function() driven[#driven + 1] = name; return true end
+end
+function Host.time() return now end
+function Host.speak(line) spoken[#spoken + 1] = line end
+function Host.log(s) error(s) end
+function Host.trace(s) traces[#traces + 1] = s end
+function Host.publish(context, keys) published = { context = context, keys = keys }; return true end
+function Host.poll() local e = table.remove(queue, 1); if e then return e.context, e.key end end
+function Host.release() published, queue = nil, {} end
+local tickFn
+function Host.subscribe(fn) tickFn = fn; return 1 end
+function Host.unsubscribe() tickFn = nil end
+GraphHost, GraphCore = Host, K
+local function tick() now = now + 100; tickFn() end
+local function last() return spoken[#spoken] or "" end
+local function entry(s, key) for _, row in ipairs(s.entries) do if row.key == key then return row end end end
+
+local function save(title, place, time, extra)
+    local props = { Title = title, LevelName = place, TimeString = time, PlayTimeString = "3h 10m",
+        Difficulty = "Balanced", Type = "Manual", Validity = "Valid" }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.VMSavegame", props)
+end
+local quick = save("QuickSave_8", "Chapel Entrance", "24/9/2026 12:00", { Type = "Quicksave" })
+local manual = save("Before the fight", "Blighted Village", "23/9/2026 18:30")
+local oldest = save("Arrival", "Nautiloid", "20/9/2026 09:00")
+local ancient = save("Ancient", "Nautiloid", "1/1/2024 10:00", { Validity = "TooOld" })
+local tav = node("ls.VMPlaythrough", { ProtagonistName = "Tav", PlaythroughString = "tav-1",
+    Saves = { manual, quick, oldest } })
+local mira = node("ls.VMPlaythrough", { ProtagonistName = "Mira", PlaythroughString = "mira-1", Saves = { ancient } })
+local model = node("ls.DCSavegames", { ExistingPlaythroughs = { tav, mira } })
+
+-- SaveLoad_c.xaml: Expander "Playthrough" > content (ListBox PlaythroughSavegames, recycled rows)
+-- and the header, whose LSToggleButton ExpanderButton is the focus target and caption.
+local lists, expanders = {}, {}
+local function playthrough(vm, realized, expanded)
+    local rows = {}
+    for i, s in ipairs(realized) do
+        rows[i] = node("ListBoxItem", { DataContext = s }, { node("ContentControl", { Name = "ControlRoot" }) })
+    end
+    local list = node("ListBox", { Name = "PlaythroughSavegames", SelectedIndex = -1 }, rows)
+    local content = node("ContentPresenter", { Visibility = expanded and "Visible" or "Collapsed" }, { list })
+    local toggle = node("ls.LSToggleButton", { Name = "ExpanderButton", IsChecked = expanded },
+        { text(vm.props.ProtagonistName, "Title") })
+    local expander = node("Expander", { Name = "Playthrough", DataContext = vm, IsExpanded = expanded },
+        { content, node("DockPanel", {}, { node("Grid", {}, { toggle }) }) })
+    lists[vm], expanders[vm] = list, expander
+    return node("ContentPresenter", {}, { expander })
+end
+local function prompt(name, tag, event, extra)
+    local props = { Name = name, Tag = tag, BoundEvent = event }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.LSButton", props)
+end
+local loadButton = prompt("LoadBtn", "Load game", "UIAccept")
+local strip = node("StackPanel", { Name = "ButtonPrompts" }, {
+    loadButton, prompt("DelBtn", "Delete save", "UIMessageBoxX"),
+    node("ls.LSButton", { Name = "DelCampaignBtn", Tag = "Delete campaign", IsEnabled = false, Visibility = "Collapsed" }),
+    prompt("BackBtn", "Back", "UICancel", { CommandParameter = "LoadGameClose" }),
+    prompt("RetrySyncBtn", "Retry", "UIMessageBoxY", { Visibility = "Collapsed" }) })
+-- Only two of Tav's three saves are realized: the list recycles its rows.
+local savesList = node("ItemsControl", { Name = "SavegamesList" },
+    { playthrough(tav, { quick, manual }, true), playthrough(mira, { ancient }, false) })
+local loadPad = node("ls.UIWidget", { Name = "LoadGame_c", ContextName = "LoadSaveGames", DataContext = model }, {
+    text("h591bfe6bg8120g4708gb6f1gb814d019a85f"),
+    node("StackPanel", { Name = "SavegamesListHolder" }, { savesList }),
+    node("Control", { Name = "PresenterControl" }), strip })
+local mainMenu = node("ls.UIWidget", { Name = "MainMenu_c", ContextName = "MainMenu" })
+
+-- The game's cursor, as LoadGame_c.xaml's FocusChanged commands and triggers move it.
+local function gameFocus(target)
+    model.props.SelectedPlaythrough, model.props.SelectedSave = nil, nil
+    for _, list in pairs(lists) do list.props.SelectedIndex = -1 end
+    if target.props.ProtagonistName then
+        model.props.SelectedPlaythrough = target
+        loadButton.props.Tag = "Collapse list"
+        return
+    end
+    model.props.SelectedSave = target
+    loadButton.props.Tag = "Load game"
+    for vm, list in pairs(lists) do
+        for i, s in ipairs(vm.props.Saves) do
+            -- SelectedIndex counts the game's sorted order: newest first.
+            if s == target then list.props.SelectedIndex = vm == tav and ({ 2, 1, 3 })[i] - 1 or i - 1 end
+        end
+    end
+end
+
+canvas.children = { mainMenu, loadPad }
+gameFocus(tav)
+local snapshot = assert(Host.snapshot())
+local tavKey, miraKey = "playthrough/tav-1", "playthrough/mira-1"
+local quickKey, manualKey = "save/tav-1/QuickSave_8", "save/tav-1/Before the fight"
+check(snapshot.follow and snapshot.key == "LoadGame", "the controller load screen is read in follow mode")
+check(snapshot.focusKey == tavKey and snapshot.focusSource == "SelectedPlaythrough",
+    "on a character the game's cursor is SelectedPlaythrough")
+check(entry(snapshot, tavKey).expanded == true and entry(snapshot, miraKey).expanded == false,
+    "a character shows the game's expanded state")
+check(entry(snapshot, quickKey) and not entry(snapshot, "save/mira-1/Ancient"), "a collapsed character lists no saves")
+check(not entry(snapshot, tavKey).activate and not entry(snapshot, quickKey).activate, "nothing is pressed by the graph")
+check(entry(snapshot, "button/LoadBtn").label == "Collapse list" and entry(snapshot, "button/LoadBtn").value == "A",
+    "a prompt is its caption and its pad button")
+check(entry(snapshot, "button/DelBtn").value == "X", "delete is on X")
+check(not entry(snapshot, "button/DelCampaignBtn") and not entry(snapshot, "button/RetrySyncBtn"),
+    "hidden prompts are not listed")
+check(snapshot.back == "button/BackBtn", "the pad's B prompt is the screen's back")
+gameFocus(quick)
+snapshot = assert(Host.snapshot())
+check(snapshot.focusKey == quickKey and snapshot.focusSource == "SelectedSave", "on a save the cursor is SelectedSave")
+check(entry(snapshot, quickKey).position.index == 1 and entry(snapshot, quickKey).position.count == 3,
+    "a save's place comes from the game's list, not from the rows it realized")
+check(#driven == 0, "reading the controller screen drives nothing")
+
+-- Navigation: the game moves, the graph speaks.
+gameFocus(tav)
+Nav.start()
+tick()
+check(last():find("tr:h591bfe6bg8120g4708gb6f1gb814d019a85f", 1, true) and last():find("Tav, expanded", 1, true),
+    "opening says the screen and the character the game focused")
+check(published == nil, "no keys are taken on a screen the game drives")
+check(Nav.speaks() and not Nav.owns(), "the graph speaks for the screen without owning the keyboard")
+local count = #spoken
+tick()
+check(#spoken == count, "nothing is repeated while the game's cursor stays")
+gameFocus(quick)
+tick()
+check(last():find("QuickSave_8, Chapel Entrance", 1, true) and last():find("1 of 3", 1, true)
+    and not last():find("tr:h591bfe6b", 1, true), "moving to a save says it and its real place, without the title")
+gameFocus(manual)
+tick()
+check(last():find("Before the fight", 1, true) and last():find("2 of 3", 1, true), "the next save follows")
+gameFocus(mira)
+tick()
+check(last():find("Mira, collapsed", 1, true), "a character after the saves says its state")
+expanders[mira].props.IsExpanded = true
+tick()
+check(last() == "expanded", "the game expanding the character is said as a state change")
+check(#driven == 0, "following drives nothing")
+local status = Nav.status()
+check(status.follow and status.focus == miraKey, "the status reports follow mode and the game's cursor")
+
+-- A keyboard key swaps in the keyboard twin a few frames later; the cursor carries over unspoken.
+gameFocus(quick)
+tick()
+count = #spoken
+local holder = node("ListBox", { Name = "PlaythroughHolder" }, {
+    node("ListBoxItem", { DataContext = tav }, { node("Expander", { Name = "Playthrough", DataContext = tav, IsExpanded = true }, {
+        node("ContentPresenter", {}, { node("ls.LSListBox", { Name = "PlaythroughSavegames" }, {
+            node("ListBoxItem", { DataContext = quick }), node("ListBoxItem", { DataContext = manual }) }) }),
+        node("DockPanel", {}, { node("ls.LSToggleButton", { Name = "ExpanderButton" }),
+            node("ls.LSButton", { CommandParameter = tav }, { text("Tav", "Content") }) }) }) }) })
+local loadKeys = node("ls.UIWidget", { Name = "LoadGame", ContextName = "LoadSaveGames", DataContext = model }, {
+    text("h591bfe6bg8120g4708gb6f1gb814d019a85f"), holder,
+    node("StackPanel", { Name = "ButtonsContainer" }, {
+        node("ls.LSButton", { Name = "LoadSaveBtn" }, { text("Load game") }),
+        node("ls.LSButton", { Name = "CloseBtn", CommandParameter = "CloseWidget" }, { text("Cancel") }) }) })
+canvas.children = { mainMenu }
+keyboardMode = true
+tick()
+canvas.children = { mainMenu, loadKeys }
+tick()
+check(#spoken == count, "the keyboard twin on the same save says nothing, not even the title")
+check(published ~= nil and Nav.owns(), "the keyboard twin takes the keys back")
+check(driven[#driven] == "FocusControl", "the keyboard twin's hover is put back on the cursor")
+local traced = false
+for _, line in ipairs(traces) do if line:find("twin screen=LoadGame", 1, true) then traced = true end end
+check(traced, "the swap is traced, never spoken")
+-- And back to the pad, the game's cursor elsewhere: the entry alone.
+driven = {}
+gameFocus(tav)
+keyboardMode = false
+canvas.children = { mainMenu }
+tick()
+canvas.children = { mainMenu, loadPad }
+tick()
+check(last():find("Tav", 1, true) and not last():find("tr:h591bfe6b", 1, true), "a swap to a new place says the entry only")
+check(#driven == 0, "the controller twin is not driven after a swap")
+Nav.stop()
+
+-- Outside the grace window the same screen is a new arrival again.
+spoken = {}
+Nav.start()
+tick()
+check(last():find("tr:h591bfe6b", 1, true), "a fresh visit says the title")
+Nav.stop()
+
+-- The save screen: New save is the cursor before anything is selected.
+local newSave = node("ContentControl", { Tag = "NewSave" }, { text("tr:hba968e69g5b87g49fdg875dg1f84d53c2b90") })
+local savePad = node("ls.UIWidget", { Name = "SaveGame_c", ContextName = "Savegames", DataContext = model }, {
+    text("h486511b4gb874g4982ga86agabbac4a0f203"),
+    node("StackPanel", { Name = "SavegamesListHolder" }, { node("ItemsControl", { Name = "SavegamesList" },
+        { newSave, savesList.children[1], savesList.children[2] }) }),
+    node("StackPanel", { Name = "ButtonPrompts" }, { prompt("OverwriteBtn", "New save", "UIAccept"),
+        node("ls.LSButton", { Name = "DelCampaignBtn", Tag = "Delete campaign" }),
+        prompt("BackBtn", "Back", "UICancel", { CommandParameter = "SaveGameClose" }) }) })
+canvas.children = { mainMenu, savePad }
+model.props.SelectedPlaythrough, model.props.SelectedSave = nil, nil
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "SaveGame" and snapshot.focusKey == "button/NewSaveBtn" and snapshot.focusSource == "NewSave",
+    "saving starts on New save, with the keyboard's key")
+check(entry(snapshot, "button/NewSaveBtn").label == "tr:hba968e69g5b87g49fdg875dg1f84d53c2b90"
+    and snapshot.entries[1].key == "button/NewSaveBtn", "New save comes first and is named by the game's handle")
+check(entry(snapshot, "button/DelCampaignBtn").value == "hold X", "a held prompt says hold")
+check(not entry(snapshot, "save/mira-1/Ancient").reason, "validity is a load concern only")
+check(not Host.perform(snapshot.context, "button/NewSaveBtn", "activate") and #driven == 0,
+    "the host refuses to press anything on a followed screen")
+
+-- The keyboard path is unchanged: a keyboard screen while the pad was last used is not read.
+canvas.children = { mainMenu, loadKeys }
+keyboardMode = false
+local none, reason = Host.snapshot()
+check(none == nil and reason == "controller input", "a keyboard screen still waits for a keyboard key")
+-- An unadapted controller screen stays with the legacy reader.
+canvas.children = { node("ls.UIWidget", { Name = "GameMenu_c", ContextName = "GameMenu" }, {
+    node("ls.LSButton", { Name = "ResumeButton" }, { text("Resume") }) }) }
+none, reason = Host.snapshot()
+check(none == nil and reason == "controller input", "a controller screen without a follow adapter is left alone")
+print("graph-follow: " .. checks .. " checks passed")

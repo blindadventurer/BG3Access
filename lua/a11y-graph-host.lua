@@ -332,10 +332,14 @@ local function journalAdapterFor()
     end
     return journalAdapter
 end
+-- The pad button that raises a controller prompt's input event (the legacy reader's table).
+local function padButton(event)
+    return event ~= nil and _G.Pad and _G.Pad.PROMPT_BUTTON and _G.Pad.PROMPT_BUTTON[tostring(event)] or nil
+end
 local function savesAdapterFor()
     if not savesAdapter then
         savesAdapter = _G.SaveGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
-            renderedText = renderedText, api = api,
+            renderedText = renderedText, api = api, buttonName = padButton,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -664,11 +668,28 @@ local function inspect(widget)
     return snapshot, bindings
 end
 
+-- A controller twin whose adapter follows the game's own focus there. The screen on display
+-- decides, not the device flag: Escape or a letter switches the game's layout without
+-- switching IsKeyboardMode. Most twins share their ContextName, so the x:Name tells them apart.
+local function followedTwin(widget)
+    local name = read(widget.object, "Name")
+    return type(name) == "string" and name:match("_c$") ~= nil
+        and _G.SaveGraph ~= nil and _G.SaveGraph.CONTROLLER[name] == true
+end
+
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
+    local widget, reason = current()
+    if widget and followedTwin(widget) then
+        -- The game owns input here; the graph only needs a focused window to be heard in.
+        if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
+        local snapshot, details = inspect(widget)
+        if not snapshot then return nil, details end
+        snapshot.follow = true
+        return snapshot
+    end
     if not api().IsKeyboardMode() then return nil, "controller input" end
     if not api().CanOwnInput() then return nil, "game window unfocused" end
-    local widget, reason = current()
     if not widget then return nil, reason end
     local snapshot, details = inspect(widget)
     if not snapshot then return nil, details end
@@ -873,6 +894,8 @@ function H.perform(context, key, action, direction, large)
     if not widget then return false end
     local snapshot, bindings = inspect(widget)
     if not snapshot or snapshot.context ~= context then return false end
+    -- The game performs every press on a screen it drives.
+    if followedTwin(widget) then return false end
     local binding = bindings[key]
     if not binding then return false end
     H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = type(direction) ~= "table" and direction or nil })

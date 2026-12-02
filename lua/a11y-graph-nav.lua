@@ -1,6 +1,9 @@
 -- Graph policy and screen lifecycle. Host functions are injected for offline tests.
 local M = {}
 local BASE_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "TAB", "HOME", "END", "RETURN", "KP_ENTER", "SPACE" }
+-- A device change tears one twin's widgets down and builds the other's a few frames later.
+-- Within this window the same screen coming back in the other mode is the same screen.
+local TWIN_GRACE = 1500
 
 function M.new(host, K, T)
     T = T or _G.Tooltips
@@ -45,7 +48,13 @@ function M.new(host, K, T)
             if entry.selected then parts[#parts + 1] = K.part(host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "selected"), "selected") end
             if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("Unavailableba691ba0", "unavailable"), "enabled") end
             if entry.reason then parts[#parts + 1] = K.part(entry.reason, "reason") end
-            local vtable = { announcements = parts, speaksOwnPosition = entry.speechPosition == false,
+            -- A list the game virtualises realizes only some rows: the screen knows the real place.
+            if entry.position then
+                parts[#parts + 1] = K.part(host.format("PositionOf", "%s of %s", entry.position.index,
+                    entry.position.count), "position")
+            end
+            local vtable = { announcements = parts,
+                speaksOwnPosition = entry.speechPosition == false or entry.position ~= nil,
                 onTooltip = function() openTooltip(entry.key) end }
             if entry.expandable then
                 b:beginGroup(entry.key, vtable, entry.expanded == true)
@@ -124,6 +133,8 @@ function M.new(host, K, T)
 
     local function focusAndAnnounce(from, title, deadline)
         local key = n.state.curKey.key
+        -- On a controller screen the game has already put its focus there.
+        if n.snapshot.follow then announce(from, title); return end
         local focused, reason = host.perform(n.snapshot.context, key, "focus", from)
         local entry = entryFor(key)
         if reason == "pending" or (entry and entry.ready == false) then
@@ -164,6 +175,9 @@ function M.new(host, K, T)
         end
         clearTooltips()
         host.release()
+        if n.snapshot then
+            n.lastScreen = { key = n.snapshot.key, follow = n.snapshot.follow == true, focus = n.lastKey, at = host.time() }
+        end
         n.active, n.snapshot, n.graph, n.lastKey, n.lastText = false, nil, nil, nil, nil
         n.waitingFocus = nil
         n.waitingTooltip = nil
@@ -182,6 +196,12 @@ function M.new(host, K, T)
         local reset = changed and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context
         local oldKey = n.lastKey
         local oldEntry = n.snapshot and oldKey and entryFor(oldKey)
+        -- The other twin of the screen that was just up is the same screen in the other mode:
+        -- no title again, and the entry only if the cursor is somewhere else.
+        local before = changed and (n.snapshot and { key = n.snapshot.key, follow = n.snapshot.follow == true,
+            focus = n.lastKey, at = host.time() } or n.lastScreen)
+        local swap = before and before.key == snapshot.key and before.follow ~= (snapshot.follow == true)
+            and host.time() - before.at <= TWIN_GRACE or false
         if changed then
             clearTooltips()
             host.release()
@@ -198,10 +218,21 @@ function M.new(host, K, T)
         n.snapshot = snapshot
         n.context = snapshot.context .. "/" .. n.serial
         if not n.graph:rerender() or not n.graph:current() then detach("empty graph"); return end
-        if (fresh or reset) and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
-        if n.pendingFocus then
-            n.graph:focus(n.pendingFocus)
+        if snapshot.follow then
+            -- The game owns the cursor on a controller screen; the graph sits where its focus is.
+            if snapshot.focusKey then n.graph:focus(snapshot.focusKey) end
             n.pendingFocus = nil
+            if changed or snapshot.focusKey ~= n.followKey then
+                trace("follow screen=" .. snapshot.key .. " key=" .. tostring(snapshot.focusKey)
+                    .. " source=" .. tostring(snapshot.focusSource))
+            end
+            n.followKey = snapshot.focusKey
+        else
+            if (fresh or reset) and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
+            if n.pendingFocus then
+                n.graph:focus(n.pendingFocus)
+                n.pendingFocus = nil
+            end
         end
         n.active = true
         n.reason = nil
@@ -230,7 +261,16 @@ function M.new(host, K, T)
             trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
             local title = snapshot.title or (snapshot.settings and host.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options") or host.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu"))
-            if snapshot.quietAttach then
+            if swap then
+                trace("twin screen=" .. snapshot.key .. " follow=" .. tostring(snapshot.follow == true)
+                    .. " focus=" .. key .. " was=" .. tostring(before.focus))
+                if key ~= before.focus then focusAndAnnounce(before.focus)
+                else
+                    n.lastKey, n.lastText = key, currentText
+                    -- The keyboard twin is built fresh: put the game's hover back on the cursor.
+                    if not snapshot.follow then host.perform(snapshot.context, key, "focus") end
+                end
+            elseif snapshot.quietAttach then
                 n.lastKey, n.lastText = key, currentText
                 n.pendingBrowse = true
             else focusAndAnnounce(nil, title) end
@@ -272,6 +312,8 @@ function M.new(host, K, T)
 
     local function publish()
         if not n.active then return end
+        -- A controller screen is driven by the game; the graph takes no keys there.
+        if n.snapshot.follow then return end
         local keys = {}
         local entry = entryFor(n.state.curKey.key)
         -- Some screens bind UILeft/UIRight to game-owned controls with their
@@ -465,7 +507,7 @@ function M.new(host, K, T)
         n.stateContexts = {}
     end
     function n.status()
-        return { active = n.active, screen = n.snapshot and n.snapshot.key,
+        return { active = n.active, screen = n.snapshot and n.snapshot.key, follow = n.snapshot and n.snapshot.follow,
             focus = n.state and n.state.curKey and n.state.curKey.key, error = n.lastError, reason = n.reason,
             tooltipDepth = n.reader.depth(), tooltipFocus = n.reader.focus() }
     end
@@ -479,6 +521,11 @@ function M.start()
     return instance.start()
 end
 function M.stop() if instance then instance.stop(); instance = nil end end
-function M.owns() return instance and instance.active and Ext.Graph.IsKeyboardMode() or false end
+-- Owns the keyboard: a keyboard screen. Speaks: any screen the graph reads, including one it
+-- follows on the controller, where the legacy pad reader must stay quiet.
+function M.owns()
+    return instance and instance.active and not instance.snapshot.follow and Ext.Graph.IsKeyboardMode() or false
+end
+function M.speaks() return instance and instance.active or false end
 function M.status() return instance and instance.status() or { active = false } end
 return M
