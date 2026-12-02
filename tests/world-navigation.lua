@@ -5,7 +5,7 @@ local function check(ok,message) checks=checks+1; assert(ok,message) end
 local function near(a,b) return math.abs(a-b)<0.0001 end
 local function fixture(combat,savedConfig)
     local clock,context,queue,held=0,nil,{},{}
-    local pad={context=nil,chords={},queue={},enabled=nil,released=0}
+    local pad={context=nil,chords={},queue={},enabled=nil,released=0,taps={}}
     local actor={context="A/player",position={0,0,0},entity="player",name="Player",combat=false}
     local spoken,acted,cues,loops,diagnostics={},{},{},{},{}
     local marks={}
@@ -27,6 +27,7 @@ local function fixture(combat,savedConfig)
         padRelease=function() pad.context=nil; pad.queue={}; pad.released=pad.released+1 end,
         padPoll=function() local e=table.remove(pad.queue,1); if e then return table.unpack(e) end end,
         padEnabled=function(on) pad.enabled=on end,
+        padTap=function(button) pad.taps[#pad.taps+1]=button; return true end,
         poll=function() local e=table.remove(queue,1); if e then return table.unpack(e) end end,
         held=function() return held end,scan=function() return items end,
         surface=function(p) if not blocked then return {p[1],p[2]>3 and 6 or 0,p[3]} end end,
@@ -562,20 +563,60 @@ end
 for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do check(loadfile(root.."/lua/"..name..".lua")~=nil,"parse "..name) end
 -- The pad (controller plan 5a): hold B for navigation, hold Back for information.
 do
-    local ids,seen,layers={},{},{}
+    local ids={}
     for _,binding in ipairs(Keys.defaults) do ids[binding.id]=true end
-    for _,entry in ipairs(Keys.pad) do
-        check(ids[entry.id] and (not entry.armed or ids[entry.armed]),"pad chord "..entry.id.." runs an existing keyboard action")
-        check(not seen[entry.chord],"pad chord "..entry.id.." is unique"); seen[entry.chord]=true
-        local modifier=entry.chord//32-1
-        check(modifier==Keys.padButtons.B or modifier==Keys.padButtons.BACK,"every world pad chord holds B or Back")
-        layers[modifier]=(layers[modifier] or 0)+1
+    for _,layout in ipairs({"dpad","chords"}) do
+        local seen,layers,bare={},{},{}
+        for _,entry in ipairs(Keys.padFor(layout)) do
+            check(entry.tap and Keys.padButtons[entry.tap] or ids[entry.id] and (not entry.armed or ids[entry.armed]),
+                layout..": pad chord "..tostring(entry.id or entry.tap).." runs an existing keyboard action or a game button")
+            check(not seen[entry.chord],layout..": pad chord "..tostring(entry.id or entry.tap).." is unique"); seen[entry.chord]=true
+            local modifier=entry.chord//32-1
+            if modifier<0 then check(entry.plain,"a bare button is only taken on the plain HUD"); bare[entry.chord%32]=entry.id
+            else
+                check(modifier==Keys.padButtons.B or modifier==Keys.padButtons.BACK,"every chord holds B or Back")
+                layers[modifier]=(layers[modifier] or 0)+1
+            end
+        end
+        check(layers[Keys.padButtons.BACK]==8,layout..": eight information chords")
+        if layout=="chords" then
+            check(next(bare)==nil and layers[Keys.padButtons.B]==12,"chords only: twelve navigation chords and no bare button")
+        else
+            local b=Keys.padButtons
+            check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
+                and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
+            check(layers[b.B]==12,"scanner on d-pad: twelve B chords, Jump and Sneak among them")
+        end
     end
-    check(layers[Keys.padButtons.B]==12 and layers[Keys.padButtons.BACK]==8,"twelve navigation and eight information chords")
+    -- Scanner on the d-pad, the default.
+    local plainHud={context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=true}
+    local d,k=fixture(),fixture()
+    check(d.nav.config.padLayout=="dpad","the scanner on the d-pad is the default layout")
+    d.actor(plainHud); d.tick(); d.tick()
+    k.key("PAGEDOWN"); d.button("DPAD_RIGHT")
+    check(d.spoken[#d.spoken]==k.spoken[#k.spoken],"bare d-pad right is the next scanner item: "..tostring(d.spoken[#d.spoken]))
+    d.button("DPAD_DOWN")
+    check((d.spoken[#d.spoken] or ""):find("^Characters, Upper"),"bare d-pad down is the next category")
+    d.button("DPAD_RIGHT","B")
+    check((d.spoken[#d.spoken] or ""):find("enemies"),"B + d-pad right is the next subcategory: "..tostring(d.spoken[#d.spoken]))
+    d.button("RIGHTSTICK"); check(d.spoken[#d.spoken]=="Upper","bare R3 describes the review target")
+    local spoken=#d.spoken
+    d.button("DPAD_UP","B"); d.button("DPAD_DOWN","B")
+    check(d.pad.taps[1]==Keys.padButtons.DPAD_UP and d.pad.taps[2]==Keys.padButtons.DPAD_DOWN and #d.spoken==spoken,
+        "B + d-pad up and down hand Jump and Sneak to the game, silently")
+    local function published(f,button,modifier)
+        for _,chord in ipairs(f.pad.chords) do if chord==Keys.padChord(button,modifier) then return true end end
+    end
+    check(published(d,"DPAD_LEFT") and published(d,"RIGHTSTICK"),"the plain HUD publishes the bare buttons")
+    d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false}); d.tick()
+    check(not published(d,"DPAD_LEFT") and not published(d,"DPAD_UP") and not published(d,"RIGHTSTICK") and published(d,"DPAD_UP","B"),
+        "readied action or unknown HUD: the bare d-pad and R3 are the game's, the chords stay")
+    -- Chords only.
     local keyed,padded=fixture(),fixture()
+    padded.nav.config.padLayout="chords"; padded.tick()
     keyed.key("PAGEDOWN"); padded.button("DPAD_DOWN","B")
     check(padded.spoken[#padded.spoken]==keyed.spoken[#keyed.spoken],"B + d-pad down is Page Down: "..tostring(padded.spoken[#padded.spoken]))
-    check(#padded.pad.chords==#Keys.pad and padded.pad.context:find("^pad/world/"),"the world publishes its pad chords beside its keys")
+    check(#padded.pad.chords==#Keys.padFor("chords") and padded.pad.context:find("^pad/world/"),"the world publishes its pad chords beside its keys")
     padded.button("DPAD_RIGHT","B")
     check((padded.spoken[#padded.spoken] or ""):find("^Characters, Upper"),"B + d-pad right is the next category")
     local count=#padded.spoken

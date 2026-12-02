@@ -681,6 +681,26 @@ check(padHost.padPublish("pad/x",{33}) and padContext=="pad/x","pad context goes
 padQueue={{"pad/x",44}}; local polledContext,polledChord=padHost.padPoll()
 check(polledContext=="pad/x" and polledChord==44,"pad chords come back from the extender")
 padHost.padEnabled(false); padHost.padRelease(); check(padSwitch==false and padContext==nil,"off switch and release reach the extender")
+-- The plain HUD for the pad's bare buttons: the player from a HUD widget, no readied action, no radial.
+local function vm(t) return setmetatable(t,{__index={GetProperty=function(self,name) return rawget(self,name) end}}) end
+local minimap
+for _,widget in ipairs(hud) do if widget.props.Name=="Minimap" then minimap=widget end end
+check(padHost.context().plain==false and padHost.status().hud.reason=="player state unreadable","no player state: not plain")
+local uiData=vm({AreRadialsOpen=false,ActiveState="Default"})
+minimap.GetProperty=function(self,name) return self.props[name] end
+minimap.props.DataContext=vm({CurrentPlayer=vm({UIData=uiData})})
+check(padHost.context().plain==false and padHost.status().hud.reason=="no combat host","no combat host: not plain")
+_G.WorldUI={combatHost=module("a11y-combat-host").new()}
+check(padHost.context().plain==true,"the plain world HUD, read from the Minimap's player")
+uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Attack"})})
+check(padHost.context().plain==true,"the game's hover preview (slot -1) is not a readied action")
+uiData.ActiveSlot=vm({SlotIndex=2,Content=vm({Name="Fire Bolt",PrototypeID="Projectile_FireBolt"})})
+local aiming=padHost.context()
+check(aiming.plain==false and padHost.status().hud.reason=="action readied" and padHost.status().hud.armed=="Fire Bolt","a readied action: not plain")
+uiData.ActiveSlot=nil; uiData.AreRadialsOpen=true
+check(padHost.context().plain==false and padHost.status().hud.reason=="radial open","the radial open: not plain")
+uiData.AreRadialsOpen=false; check(padHost.context().plain==true,"closing the radial makes it plain again")
+minimap.props.DataContext=nil; minimap.GetProperty=nil; _G.WorldUI=nil
 padOwned=false; check(not padHost.context(),"unfocused, or chords switched off: the world yields as before")
 keyboard=true; check(padHost.context().keyboard==true,"the keyboard still owns when it is in use")
 Ext.Graph=nil

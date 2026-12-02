@@ -655,6 +655,7 @@
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unexplored</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interactables</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Pad chords</content>
+  <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Pad layout</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>
@@ -670,6 +671,8 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Slide along walls</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wall tones</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">World visibility unavailable</content>
+  <content contentuid="BG3AccessWorldchords" version="1">chords only</content>
+  <content contentuid="BG3AccessWorlddpad" version="1">scanner on d-pad</content>
   <content contentuid="BG3AccessWorldabove" version="1">above</content>
   <content contentuid="BG3AccessWorldall" version="1">all</content>
   <content contentuid="BG3AccessWorldallies" version="1">allies</content>

@@ -655,6 +655,7 @@
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Неизведанное</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Объекты взаимодействия</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Сочетания кнопок геймпада</content>
+  <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Раскладка геймпада</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Скрывать обысканные пустые контейнеры и тела</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Радиус сканера</content>
@@ -670,6 +671,8 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Скольжение вдоль стен</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Звук стен</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">Данные видимости недоступны</content>
+  <content contentuid="BG3AccessWorldchords" version="1">только сочетания</content>
+  <content contentuid="BG3AccessWorlddpad" version="1">сканер на крестовине</content>
   <content contentuid="BG3AccessWorldabove" version="1">выше</content>
   <content contentuid="BG3AccessWorldall" version="1">все</content>
   <content contentuid="BG3AccessWorldallies" version="1">свои</content>

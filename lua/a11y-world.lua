@@ -4,7 +4,7 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",padChords=true,hideLooted=true,questHelp="hints",
+    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,questHelp="hints",
     rememberSeen=true,marks=true,bindings={}}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
@@ -68,11 +68,11 @@ function M.new(host,keys,audio,combat)
     for _,v in ipairs(QUEST_HELP) do if v==n.config.questHelp then knownHelp=true end end
     if not knownHelp then n.config.questHelp=defaults.questHelp end
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
+    if n.config.padLayout~="dpad" and n.config.padLayout~="chords" then n.config.padLayout="dpad" end
     n.overlay=n.config.primary
     n.bindings,n.keymap=keys.build(n.config.bindings)
     if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
-    n.padmap,n.padMenu={},{}
-    for _,entry in ipairs(keys.pad or {}) do n.padmap[entry.chord]=entry end
+    n.padMenu={}
     for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
     local function diagnose(kind,data)
@@ -598,6 +598,7 @@ function M.new(host,keys,audio,combat)
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
         {key="range",label="Scanner range",delta=5,min=5,max=100},
         {key="padChords",label="Pad chords",boolean=true},
+        {key="padLayout",label="Pad layout",values={"dpad","chords"}},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
         {key="questHelp",label="Quest helper",values=QUEST_HELP},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
@@ -901,7 +902,16 @@ function M.new(host,keys,audio,combat)
         if not host.padPublish then return end
         local pads={}
         if n.menu then for chord in pairs(n.padMenu) do pads[#pads+1]=chord end
-        elseif n.enabled then for chord in pairs(n.padmap) do pads[#pads+1]=chord end end
+        elseif n.enabled then
+            if n.padLayout~=n.config.padLayout then
+                n.padLayout,n.padmap=n.config.padLayout,{}
+                for _,entry in ipairs(keys.padFor(n.padLayout)) do n.padmap[entry.chord]=entry end
+            end
+            -- Bare buttons only on the plain world HUD: aiming, the d-pad is the game's target cycle.
+            for chord,entry in pairs(n.padmap) do
+                if not entry.plain or n.actor.plain then pads[#pads+1]=chord end
+            end
+        end
         n.padContext="pad/"..n.context
         host.padPublish(n.padContext,pads)
     end
@@ -915,9 +925,12 @@ function M.new(host,keys,audio,combat)
                 if n.menu then
                     local key=n.padMenu[chord]; if key then menuKey(key,false) end
                 else
-                    local entry=n.padmap[chord]
+                    local entry=n.padmap and n.padmap[chord]
                     local id=entry and (entry.armed and combat and combat.armed and entry.armed or entry.id)
-                    if id then n.action(id); diagnose("pad-command-result",{action=id,chord=chord}) end
+                    if entry and entry.tap then
+                        local ok=host.padTap and host.padTap(keys.padButtons[entry.tap])
+                        diagnose("pad-tap",{button=entry.tap,chord=chord,accepted=ok==true})
+                    elseif id then n.action(id); diagnose("pad-command-result",{action=id,chord=chord}) end
                 end
                 if not n.actor or context~="pad/world/"..n.actor.context.."/"..n.serial then break end
             end
