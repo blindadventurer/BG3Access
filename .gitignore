@@ -28,3 +28,7 @@ build/
 *.bak-a11y
 
 .claude/settings.local.json
+
+# Reports for Claude only: they name quests and objectives (no-spoilers rule). Kept locally.
+docs/guide-coverage.md
+docs/playtest-report.md
