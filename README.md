@@ -31,8 +31,7 @@ Close BG3 before installing. The native installer uses the existing SE `DWrite.d
 loader, selects our local runtime, and retires the legacy speech autostart. A fresh
 game without a user profile uses `Data\Mods\GustavX\ScriptExtender`; a normal profile
 can use the enabled `.pak`. See [native development](docs/native-development.md) for
-the API, checks, and rollback. The release instructions below describe older public
-builds that still use the PowerShell companion.
+the API, checks, and rollback.
 
 Installation always copies all Lua modules as loose files to
 `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Script Extender\A11y`.
@@ -69,26 +68,9 @@ checks pass; live game actions and heard audio remain unverified.
 
 ## Playing it
 
-Download
-**[BG3Access-Setup.exe](https://github.com/blindadventurer/BG3Access/releases/latest/download/BG3Access-Setup.exe)**,
-double-click it, answer Yes once. It is not signed, so SmartScreen asks for *More info* →
-*Run anyway* first — the line below avoids that dialog and does the same thing:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/blindadventurer/BG3Access/main/tools/bootstrap.ps1 | iex"
-```
-
-Or download the latest release, unpack it, and run `install.bat` — the same thing with the
-downloading done by hand. Either way the installer offers to fetch the
-**[Script Extender](https://github.com/Norbyte/bg3se/releases)**, without which the game starts
-perfectly and runs no mod code at all.
-
-**[PLAYING.md](PLAYING.md)** is the guide: what you need, the keys, and what to do when it
-is silent. Two things worth knowing before you start — the layer **speaks the language the game
-is being played in** (English and Russian are written; everything else falls back to English),
-and it needs a **game controller** plugged in.
-
-The rest of this file is about the source.
+A one-file installer for testers is being built. Until it is ready, the mod is installed
+from a working copy with `just install` (above). The public releases 0.1-0.6 on GitHub and
+their installer belong to an earlier design of the mod and do not work with this version.
 
 ## Layout
 
@@ -98,11 +80,9 @@ The rest of this file is about the source.
 | `BG3Access/` | Mod tree: `meta.lsx`, `Config.json`, `BootstrapClient/Server.lua` |
 | `BG3AccessDiag/` | A separate diagnostic mod (client/server probes) |
 | `probes/` | Console probes run by hand during investigation |
-| `tools/` | PowerShell: build, package, install, hot-reload, console I/O, speech |
+| `tools/` | PowerShell: build, install, hot-reload, console I/O, data indexes |
 | `external/bg3se/` | Script Extender submodule: upstream development baseline for our fork |
 | `external/prism/` | Prism source submodule, pinned to a release tag |
-| `install.bat`, `uninstall.bat`, `status.bat` | What a player runs — wrappers over `tools/install.ps1` and friends |
-| `PLAYING.md` | The player's guide: requirements, keys, troubleshooting |
 | `bg3-host-port-research.md` | How the five host ports map onto BG3's engine |
 | `experiment-results.md` | Running log of what was tried and what it did |
 
@@ -144,19 +124,13 @@ supply label. Those were hard-coded in Russian until 0.5.0, which is why the con
 repair silently did nothing on any copy of the game that was not Russian. A handle resolves to
 whatever the player is looking at, in all fifteen of the game's languages.
 
-## Install
+## How the game takes the mod
 
-Unpack the release and run `install.bat`. **Close the game first** — Baldur's Gate 3 holds every
-pak in `Mods\` open while it runs, switched on or not, so an install cannot replace one until it
-quits.
-
-The layer installs as an ordinary mod: `BG3Access.pak` in `%LOCALAPPDATA%\...\Mods\`, enabled in
-`modsettings.lsx`. Nothing of it goes into the game folder, so **no elevation is needed** unless
-the Script Extender is missing and has to be put in `<game>\bin\` — which is the one step that
-still asks for it, and it says so on its own line. Upgrading from a release older than this one
-takes the old graft away first; the two cannot run at once.
-
-From a working copy of this repository, the same thing without the installer:
+**Close the game first**: Baldur's Gate 3 holds every pak in `Mods\` open while it runs,
+switched on or not, so an install cannot replace one until it quits. The mod is an ordinary mod
+(`BG3Access.pak` in `%LOCALAPPDATA%\...\Mods\`, enabled in `modsettings.lsx`) or, on a fresh
+profile, a graft (below); our SE runtime and Prism go into `<game>\bin\`. `just install` does
+all of it. By hand:
 
 ```powershell
 powershell -File tools\build-mod.ps1 -Pak -InstallPak         # build and install as a mod
@@ -194,31 +168,7 @@ installs the other.
 
 Every script takes `-GameDir`, and defaults it to whatever `tools/find-game.ps1` finds —
 Steam's `libraryfolders.vdf`, then GOG's registry entry, then the usual paths, each
-candidate proved by `bin\bg3.exe` rather than by the folder name. `tools/install.ps1` is that
-install with the checks a stranger's machine needs around it — is the game there, is the Script
-Extender there, is an old graft still in the way, does anything answer when we try to speak —
-and is what `install.bat` runs.
-
-Two of those checks now fix what they find, because for the players this is for a diagnosis is
-not a fix:
-
-- `tools/install-extender.ps1` downloads BG3SE from Norbyte's own releases and puts `DWrite.dll`
-  into `bin`. It asks first, names the project, the release, the file and the hash, and records
-  what it installed so `uninstall.ps1 -WithExtender` can take back exactly that. The file's
-  header argues with the earlier decision not to do this at all; it is worth reading before
-  changing it back.
-- `tools/bootstrap.ps1` is the one-liner above: fetch the current release, unpack it into
-  `%LOCALAPPDATA%\Programs\BG3Access`, run the installer. It is fetched from `main` by URL, so
-  what is on `main` is what strangers run — it is not covered by the release ZIP being pinned.
-- `tools/package-installer.ps1` builds `BG3Access-Setup.exe` out of the release ZIP and
-  `tools/sfx-setup.bat`, using IExpress, which is already on every Windows. Its header records
-  the three ways an IExpress package silently installs nothing; all three were found by
-  building one. The asset name carries no version on purpose, so
-  `/releases/latest/download/BG3Access-Setup.exe` is a link that keeps working.
-
-On a machine that has never run a PowerShell script, `powershell -File ...` fails outright:
-the default execution policy is Restricted. That is what the `.bat` wrappers are for — they
-pass `-ExecutionPolicy Bypass`.
+candidate proved by `bin\bg3.exe` rather than by the folder name.
 
 ## Development loop
 
@@ -309,9 +259,8 @@ solved one — see Install: Patch 8 does take them, this layer ships as one, and
   Only `build-mod.ps1 -Pak` needs it. Use this build, not the one bundled with Vortex:
   the Vortex one writes an LSPK v16 package and BG3 reads v18, failing silently.
 
-`tools/prism.dll` and `tools/speak.ps1` belong to the legacy companion. Native builds
-use `build/native/prism/prism.dll`, compiled from `external/prism` v0.18.2.
+Native builds use `build/native/prism/prism.dll`, compiled from `external/prism` v0.18.2.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). `tools/prism.dll` is third-party and carries its own terms.
+MIT — see [LICENSE](LICENSE). Prism is third-party and carries its own terms.

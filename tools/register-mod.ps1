@@ -18,8 +18,8 @@
 # module the game cannot find is silently deleted at startup, which is exactly what was once
 # read as the game stripping our load order.
 #
-# It writes into %LOCALAPPDATA%, so from an agent shell it must be run through
-# tools\run-on-machine.ps1 or the edit lands in a container and the game never sees it.
+# It writes into %LOCALAPPDATA%: from a sandboxed agent shell check that the edit reached the
+# real profile, or the game never sees it.
 #
 # Usage: powershell -File register-mod.ps1 -List
 #        powershell -File register-mod.ps1 -Pak BG3AccessDiag.pak

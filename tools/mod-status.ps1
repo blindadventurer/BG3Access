@@ -1,13 +1,9 @@
 # Is the layer actually up? Answered without the game window and without the SE console.
 #
 # Everything here fails silently on its own: the game has to be found and carry the Script
-# Extender, a pad has to be plugged in for BG3 to raise the interface the layer reads, the
-# layer has to be installed AND switched on - two separate facts - the client bootstrap has to
-# have run,
-# something has to be turning the speech bridge into speech, and something has to be watching
-# that that thing is still there at all. One line each, and the failing
-# one names its own fix - this page is what a player is asked for when it has gone quiet, so
-# a line that only says "no" is half an answer.
+# Extender and our runtime, the layer has to be installed AND switched on - two separate facts -
+# and the client bootstrap has to have run with native speech ready. One line each, and the
+# failing one names its own fix, so a line that only says "no" is half an answer.
 #
 # Usage: powershell -File mod-status.ps1
 
@@ -22,7 +18,6 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $appData = Join-Path $env:LOCALAPPDATA "Larian Studios\Baldur's Gate 3"
 $a11y    = Join-Path $appData "Script Extender\A11y"
 $boot    = Join-Path $a11y "boot.json"
-$bridge  = Join-Path $a11y "speech.txt"
 $graft   = if ($GameDir) { Join-Path $GameDir "Data\Mods\$HostModule\ScriptExtender" } else { $null }
 
 function Line($label, $ok, $detail) {
@@ -38,7 +33,7 @@ if ($GameDir) {
     $se = Join-Path $GameDir "bin\DWrite.dll"
     Line "script extender" (Test-Path $se) $(if (Test-Path $se) {
         "bin\DWrite.dll, {0:yyyy-MM-dd}" -f (Get-Item $se).LastWriteTime
-    } else { "missing - run install.bat, it offers to fetch it" })
+    } else { "missing - put the SE loader (DWrite.dll) in bin, then run just install" })
 
     # 0a. the one setting that makes every line below this page a lie.
     #
@@ -65,15 +60,6 @@ if ($GameDir) {
     } else { "off - mods load" })
 }
 
-# 0b. the pad. Not the layer's doing either, and the one prerequisite that fails while
-#     everything else on this page says OK: BG3 raises its controller interface only when it
-#     sees a pad, and that interface is the whole of what the layer reads. "It installed fine
-#     and the game says nothing" is this line, most of the time.
-$pad = $null
-try { $pad = @(& (Join-Path $PSScriptRoot "find-controller.ps1")) } catch { }
-Line "controller" ([bool]$pad) $(if ($pad) { $pad[0] } else {
-    "none found - plug one in; without it the layer has nothing to read" })
-
 # 1. game
 $game = Get-Process bg3_dx11, bg3 -ErrorAction SilentlyContinue
 Line "game" ([bool]$game) $(if ($game) { "running, pid $($game[0].Id)" } else { "not running" })
@@ -84,9 +70,7 @@ Line "game" ([bool]$game) $(if ($game) { "running, pid $($game[0].Id)" } else { 
 #    player can be in and cannot see. As a graft: the ScriptExtender folder inside a loaded
 #    module, which needs no mod at all.
 #
-#    This used to check the graft alone and call anything else "missing - run install.bat",
-#    which after the move to a real mod meant telling a player with a working layer that they
-#    had no install. A status page that is wrong is worse than one that is absent.
+#    A status page that is wrong is worse than one that is absent.
 $pakFile  = Join-Path $appData "Mods\BG3Access.pak"
 $settings = Join-Path $appData "PlayerProfiles\Public\modsettings.lsx"
 $enabled  = $false
@@ -112,7 +96,7 @@ if (Test-Path $pakFile) {
     $newest = ($files | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime
     Line "grafted onto $HostModule" $true ("{0} files, newest {1:yyyy-MM-dd HH:mm}" -f $files.Count, $newest)
 } else {
-    Line "install" $false "neither a pak nor a graft found - run install.bat"
+    Line "install" $false "neither a pak nor a graft found - run just install"
 }
 
 # Both at once is not a worse install, it is a broken one: the extender is handed the same
@@ -137,7 +121,7 @@ if (Test-Path $boot) {
     #
     # Measured 2026-08-09: nine OK lines, including this one, through an afternoon in which no
     # mod was loaded at all. A game started from its own executable rather than from Steam or
-    # GOG loads none - see install.ps1 - and this is what that looks like from outside. It is
+    # GOG loads none, and this is what that looks like from outside. It is
     # also what a mod switched off, a pak the game refused, and an extender that did not attach
     # look like, so the line names the state and not a single cause.
     $stale = $false
@@ -152,7 +136,7 @@ if (Test-Path $boot) {
             "SE=v$($b.extender) ${age}s ago")
     } else {
         Line "bootstrap" ($b.state -eq "running") ("state=$($b.state) modules=$($b.modules -join ' ') " +
-            "controllerMode=$($b.controllerMode) SE=v$($b.extender) ${age}s ago")
+            "SE=v$($b.extender) ${age}s ago")
     }
     if ($b.error) { Write-Host "    error: $($b.error)" }
     # Which language the layer speaks, and where that came from. The first thing a report from
@@ -177,59 +161,8 @@ if ($native) {
     if ($b -and $b.speech -and -not $stale -and $game) {
         Line "native speech" ($b.speech.state -eq 'ready') ("state=$($b.speech.state) backend=$($b.speech.backend) error=$($b.speech.error)")
     } else {
-        Write-Host 'Native speech: no current game report yet. The PowerShell speech companion is not required.'
+        Write-Host 'Native speech: no current game report yet.'
     }
-    return
-}
-
-# 4. legacy speech companion
-# Matched on the shape of a launcher's command line, not on the two words appearing anywhere in
-# it - see install-speech-service.ps1, where the same expression decides whether to start one.
-# A status page that says "running" because it found itself is worse than no status page.
-$watch = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" |
-         Where-Object { $_.CommandLine -match 'speak\.ps1[''" ] -Watch' }
-# The path matters as much as the pid. The launcher in Startup holds an absolute path to a copy
-# of speak.ps1, so "running" can mean a copy other than the one you have been editing.
-$watchFrom = $null
-if ($watch) {
-    $m = [regex]::Match($watch[0].CommandLine, "'([^']*speak\.ps1)'")
-    if ($m.Success) { $watchFrom = $m.Groups[1].Value }
-}
-Line "speech companion" ([bool]$watch) $(if ($watch) {
-    "running, pid $($watch[0].ProcessId)" + $(if ($watchFrom) { " <- $watchFrom" })
-} else { "not running - run install.bat" })
-
-# 5. and the thing that is supposed to make the line above impossible to see.
-#
-# The companion is started by events - logon, and the Desktop shortcut - and this is the only
-# check that keeps being made after them. A machine that has been on for a week has had one
-# logon; a session started from Steam went through neither. So when this line says no, the line
-# above it is one killed process away from being no for the rest of the evening, and nothing
-# would say so. It is worth its own line for the same reason the controller is: it is the
-# difference between "silent once" and "silent until somebody notices".
-$task = $null
-try { $task = Get-ScheduledTask -TaskName "BG3Access Speech" -ErrorAction SilentlyContinue } catch { }
-if ($task) {
-    # Running is the healthy state, and that is not the usual reading of the word: the task does
-    # not check on the companion, it runs it, so an instance in progress *is* the companion. Ready
-    # means the last one has ended and the next minute has not come round yet - which is fine for
-    # a moment and a problem if the line above still says nothing is running.
-    $detail = switch ($task.State) {
-        "Running"  { "running the companion; if it dies, the next minute starts another" }
-        "Ready"    { "installed, between runs - it starts a companion within a minute" }
-        "Disabled" { "DISABLED - nothing will start speech; enable it or run install.bat" }
-        default    { "$($task.State)" }
-    }
-    Line "watchdog" ($task.State -ne "Disabled") $detail
 } else {
-    Line "watchdog" $false "not installed - run install.bat; nothing will restart a dead companion"
-}
-
-if (Test-Path $bridge) {
-    $raw = (Get-Content $bridge -Raw -Encoding UTF8)
-    $parts = $raw.Split('|', 3)
-    $age = [int]((Get-Date) - (Get-Item $bridge).LastWriteTime).TotalSeconds
-    Line "last spoken" $true ("#{0} ({1}s ago) {2}" -f $parts[0], $age, ($parts[2] -replace "\r?\n", " / "))
-} else {
-    Line "last spoken" $false "the layer has said nothing yet"
+    Line "native runtime" $false "bin\ScriptExtenderUpdaterConfig.json does not load our SE build - run just install"
 }

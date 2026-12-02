@@ -27,7 +27,7 @@ param(
     [ValidatePattern('^[A-Za-z0-9_]+$')][string]$HostModule = "GustavX",
     [string]$GameDir = (& (Join-Path $PSScriptRoot "find-game.ps1")),
     [switch]$Uninstall,
-    [switch]$Quiet          # one line instead of the file list - install.ps1 has its own report
+    [switch]$Quiet          # one line instead of the file list
 )
 
 $ErrorActionPreference = "Stop"
@@ -84,9 +84,7 @@ if (-not (Test-Path $src)) { Write-Error "no mod tree at $src - run build-mod.ps
 # New-Item below, with an UnauthorizedAccessException that names a path and no remedy; the
 # remedy is one right-click, and it takes somebody who can see the error to guess that.
 #
-# install-extender.ps1 makes exactly this check against bin\ before spending five megabytes on
-# a download it could not have saved. The layer's own files are smaller and the reasoning is
-# the same: find out now, and say the useful sentence.
+# Find out now, and say the useful sentence.
 $mods = Join-Path $GameDir "Data\Mods"
 try {
     New-Item -ItemType Directory -Force $mods | Out-Null
@@ -95,7 +93,7 @@ try {
     Remove-Item $probe -Force
 } catch {
     Write-Error ("cannot write into $mods - this account may not change the game folder. " +
-                 "Right-click install.bat and choose Run as administrator.")
+                 "Run the install from an administrator shell.")
 }
 
 New-Item -ItemType Directory -Force (Join-Path $dst "Lua\A11y") | Out-Null
@@ -116,5 +114,5 @@ if ($Quiet) {
     Write-Host "grafted onto ${HostModule}:"
     $files | ForEach-Object { "    " + $_.FullName.Substring($GameDir.Length + 1) }
     Write-Host ""
-    Write-Host "Restart the game, then run status.bat (or tools\mod-status.ps1)"
+    Write-Host "Restart the game, then run just status (tools\mod-status.ps1)"
 }

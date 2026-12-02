@@ -42,6 +42,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 
 ## Decisions
 
+- The old installer is gone (player's decision 2026-12-02): install.bat/uninstall.bat/
+  status.bat, tools\install.ps1, the release ZIP and IExpress packaging, the one-line bootstrap,
+  the PowerShell speech companion and PLAYING.md belonged to the pre-Alex design (official SE,
+  controller interface) and never worked for testers. A new one-exe installer is to follow
+  DragonAgeAccess\core\installer\setup.cpp (downloads the newest GitHub release, updates,
+  removes) and must ship our SE build, Prism, the SE loader with DebugLoadSE and a prebuilt
+  key rebinding. GitHub releases v0.1.0-v0.6.0 were deleted 2026-12-02 (their git tags remain).
+
 - No spoilers (player's rule 2026-11-29): the quest helper names only what the party has
   seen; see `docs/world-navigation.md`, "Quest helper without spoilers".
 - Enter on game controls clicks the game's own button (Ext.Graph.Activate); a command run
