@@ -7,7 +7,7 @@ local function check(ok, message) checks = checks + 1; assert(ok, message) end
 -- A fake game: the state, the readied action and the preview are plain tables.
 local function fixture(spellsOn)
     local f = { spellsOn = spellsOn, cast = {}, clock = 0, spoken = {}, queued = {}, aimed = {}, used = {}, cancelled = 0, hud = 0,
-        lines = {}, logCount = 0 }
+        lines = {}, kinds = {}, logCount = 0 }
     f.state = { inCombat = false, acting = {}, actor = { name = "Tav", health = { hp = 20, max = 30 } },
         resources = { action = 1, bonus = 1, reaction = 1, movement = 9 } }
     f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {},
@@ -32,10 +32,14 @@ local function fixture(spellsOn)
         useAt = function(point) f.used[#f.used + 1] = point; return true end,
         cancel = function() f.cancelled = f.cancelled + 1; f.armed = nil; return true end,
         logSince = function(seen)
-            local fresh = {}
-            if seen then for i = seen + 1, #f.lines do fresh[#fresh + 1] = f.lines[i] end end
-            return #f.lines, fresh
+            local fresh, kinds = {}, {}
+            if seen then for i = seen + 1, #f.lines do fresh[#fresh + 1] = f.lines[i]; kinds[#kinds + 1] = f.kinds[i] or "" end end
+            return #f.lines, fresh, kinds
         end,
+        party = function() return f.party end,
+        danger = function() f.dangers = (f.dangers or 0) + 1; return f.walking == true end,
+        whereIs = function(line) if line:find("^Statue") then return "Statue, northwest, 6.0 m" end end,
+        worldActive = function() return true end,
         logLines = function() return f.lines end,
         openHud = function() f.hud = f.hud + 1; return true end,
     }
@@ -279,4 +283,46 @@ check(handled[#handled] == "combatStatus", "the world passes R to combat")
 for _, name in ipairs({ "a11y-combat-host", "a11y-graph-combat" }) do
     check(loadfile(root .. "/lua/" .. name .. ".lua") ~= nil, "parse " .. name)
 end
+-- Harm out of a fight (live 2026-12-01, a fire trap): the party's health drops are gathered
+-- for a moment and said at once, interrupting, with the shooter's place; a walk stops; the
+-- check and the remark after it are said; a status is said once.
+do
+    local g = fixture()
+    g.party = { { id = "tav", name = "Tav", health = { hp = 12, max = 12 } }, { id = "gale", name = "Gale", health = { hp = 10, max = 10 } } }
+    g.lines = { "old" }; g.kinds = { "" }
+    g.tick()
+    check(#g.spoken == 0, "nothing is said before anything happens: " .. tostring(g.spoken[1]))
+    g.lines[2] = "Tav succeeds a check (Perception)"; g.kinds[2] = "ls.VMRollFinishedEntry"
+    g.tick()
+    g.lines[3] = "Tav: Glowing eyes bode no good."; g.kinds[3] = "ls.VMAutomaticDialogEntry"
+    g.lines[4] = "Shadowheart: idle chatter"; g.kinds[4] = "ls.VMAutomaticDialogEntry"
+    g.tick()
+    check(g.spoken[1] == "Tav succeeds a check (Perception)" and g.spoken[2] == "Tav: Glowing eyes bode no good.",
+        "a check and the remark after it are said: " .. tostring(g.spoken[1]) .. " / " .. tostring(g.spoken[2]))
+    g.walking = true
+    g.clock = g.clock + 5
+    g.lines[5] = "Statue shoots Tav for 7 fire damage"; g.kinds[5] = "ls.VMHitDamagedEntry"
+    g.lines[6] = "Tav gets status Burning"; g.kinds[6] = "ls.VMStatusAddedEntry"
+    g.party[1].health = { hp = 5, max = 12 }; g.party[2].health = { hp = 7, max = 10 }
+    local before = #g.spoken
+    g.tick()
+    check(#g.spoken == before, "a volley is gathered before it is said")
+    g.tick(); g.tick()
+    local said = g.spoken[before + 1] or ""
+    check(said == "Walk stopped. Tav: minus 7, 5 of 12 health; Gale: minus 3, 7 of 10 health. Source: Statue, northwest, 6.0 m",
+        "the volley names who lost what, the walk stop and the source: " .. said)
+    check(g.spoken[before + 2] == "Tav gets status Burning", "the status follows: " .. tostring(g.spoken[before + 2]))
+    g.walking = false
+    g.lines[7] = "Tav gets status Burning"; g.kinds[7] = "ls.VMStatusAddedEntry"
+    g.party[1].health = { hp = 2, max = 12 }
+    before = #g.spoken
+    g.tick(); g.tick(); g.tick()
+    check(g.spoken[before + 1] == "Tav: minus 3, 2 of 12 health" and #g.spoken == before + 1,
+        "the same status and the same source are not repeated at once: " .. tostring(g.spoken[before + 1]) .. " (" .. (#g.spoken - before) .. ")")
+    g.state.inCombat = true; g.party[1].health = { hp = 1, max = 12 }
+    before = #g.spoken
+    g.tick(); g.tick(); g.tick()
+    for i = before + 1, #g.spoken do check(not g.spoken[i]:find("minus"), "in a fight the log speaks, not the health watch: " .. g.spoken[i]) end
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")

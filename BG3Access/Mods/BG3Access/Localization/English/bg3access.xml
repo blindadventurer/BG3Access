@@ -967,4 +967,13 @@
   <content contentuid="BG3AccessGuideArrived" version="1">Arrived; the target is near</content>
   <content contentuid="BG3AccessWalkStopped" version="1">Stopped</content>
   <content contentuid="BG3AccessBreakable" version="1">can be broken</content>
+  <content contentuid="BG3AccessHarmMember" version="1">[1]: minus [2], [3]</content>
+  <content contentuid="BG3AccessHarmSource" version="1">Source: [1]</content>
+  <content contentuid="BG3AccessHarmWalkStopped" version="1">Walk stopped</content>
+  <content contentuid="BG3AccessTrapFound" version="1">Trap: [1], [2]</content>
+  <content contentuid="BG3AccessHazardOnRoute" version="1">on the way: [1], in [2]</content>
+  <content contentuid="BG3AccessStandingInHazard" version="1">Standing in: [1]</content>
+  <content contentuid="BG3AccessWayOut" version="1">way out</content>
+  <content contentuid="BG3AccessWayYouCameIn" version="1">the way you came in</content>
+  <content contentuid="BG3AccessLeadsOutOfThisArea" version="1">leads out of this area</content>
 </contentList>

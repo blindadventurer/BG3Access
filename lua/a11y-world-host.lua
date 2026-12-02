@@ -196,6 +196,12 @@ function M.new()
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
             context=scene,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
+        -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
+        -- (h.noteJump finds which, and its way back).
+        local before=h.lastPosition
+        h.lastPosition=copy(p)
+        if before and h.lastPositionScene==scene and distance(before,p)>15 then soft(function() h.noteJump(before,p) end) end
+        h.lastPositionScene=scene
         local now=h.time()
         if now-h.requestedAt>=0.4 then
             h.sequence=h.sequence+1; h.requestedAt=now
@@ -215,6 +221,46 @@ function M.new()
         if now-h.sightAt>1.2 then h.visible={} end
         h.advanceRooms()
         return h.actor
+    end
+    -- The game's own name and description of a surface type (its surface templates).
+    function h.surfaceName(surfaceType)
+        if not h.surfaceNames then
+            h.surfaceNames={}
+            for _,template in ipairs(soft(function() return api.GetSurfaceTemplates() end) or {}) do
+                h.surfaceNames[tostring(template.SurfaceType)]={name=translated(template.DisplayName),description=translated(template.Description)}
+            end
+        end
+        return h.surfaceNames[surfaceType] or {}
+    end
+    -- A hazardous surface (fire, acid, poison cloud...) at a point of explored ground, by the
+    -- game's name, or nil. Ground the fog still hides says nothing (a sighted player sees no
+    -- flames there either).
+    function h.hazardAt(point)
+        local p,key,ground,cloud=api.SampleSurface(point)
+        if not p or not key or h.fogAt(p)==false then return nil end
+        for _,surfaceType in ipairs({tostring(ground),tostring(cloud)}) do
+            if hazardous[surfaceType] then
+                return h.surfaceName(surfaceType).name or h.translate("HazardousSurface", "Hazardous surface"),surfaceType
+            end
+        end
+    end
+    -- The first hazard along a route (its nodes from the start), sampled each metre for the
+    -- first 60 m: { name, at = metres walked to it }.
+    function h.hazardOnRoute(nodes,from)
+        if type(nodes)~="table" or not from then return nil end
+        local walked,last=0,from
+        for _,node in ipairs(nodes) do
+            local seg=distance(last,node)
+            local steps=math.max(1,math.floor(seg))
+            for i=1,steps do
+                local f=i/steps
+                local point={last[1]+(node[1]-last[1])*f,last[2]+(node[2]-last[2])*f,last[3]+(node[3]-last[3])*f}
+                local name=h.hazardAt(point)
+                if name then return {name=name,at=walked+seg*f} end
+            end
+            walked=walked+seg; last=node
+            if walked>60 then break end
+        end
     end
     function h.surface(point)
         local p,key,flags=api.SampleSurface(point)
@@ -467,7 +513,7 @@ function M.new()
     function h.resolve(id,actor)
         local marker=h.markers[id]
         -- A quest marker is where the game's map points; it needs no sight or ground under it.
-        if marker and (marker.questMarker or marker.remembered or marker.mark) then
+        if marker and (marker.questMarker or marker.remembered or marker.mark or marker.portal) then
             return actor and actor.context==h.scene and marker or nil
         end
         if marker and (marker.kind=="unexplored" or marker.roomExit) then
@@ -1264,6 +1310,97 @@ function M.new()
             if not r.finished then out[#out+1]=r; h.markers[r.id]=r end
         end
     end
+    -- The game's navigation portals (a11y-portaldata) are the doors, hatches and ladders that
+    -- join the walkable islands of a level. A door can carry the party hundreds of metres
+    -- (live 2026-12-01: a door by the village led into a cave 600 m off; its way back was a
+    -- stone door 8 m from the arrival, lost from the scanner once the party moved on).
+    -- A jump of the character onto a portal's far end is that portal taken: the portal from the
+    -- arrival's island whose far end is where the party stood is the way back, kept per level
+    -- (A11y/way-back.json) so a save loaded inside still knows it.
+    local WAY_BACK="A11y/way-back.json"
+    local function wayBack()
+        if h.wayBackRows==nil then
+            local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(WAY_BACK)) end)
+            h.wayBackRows=type(saved)=="table" and saved or {}
+        end
+        return h.wayBackRows
+    end
+    function h.noteJump(from,to)
+        local rows=_G.Nav and _G.Nav.portalTables and _G.Nav.portalTables()
+        if not rows or not from or not to then return end
+        local arrive,best
+        for i,r in ipairs(rows) do
+            local d=distance(to,{r[4],r[5],r[6]})
+            if d<=8 and distance(from,{r[1],r[2],r[3]})<=12 and (not best or d<best) then arrive,best=i,d end
+        end
+        if not arrive then return end
+        local a=rows[arrive]
+        local back,bd
+        for i,r in ipairs(rows) do
+            if r[7]==a[8] then
+                local d=distance({r[4],r[5],r[6]},{a[1],a[2],a[3]})
+                if d<=15 and (not bd or d<bd) then back,bd=i,d end
+            end
+        end
+        if not back then return end
+        local level=roomLevel()
+        wayBack()[level]={row=back,region=a[8],source={rows[back][1],rows[back][2],rows[back][3]}}
+        h.diagnostic("way-back",{level=level,row=back,region=a[8],from=copy(from),to=copy(to)})
+        soft(function() Ext.IO.SaveFile(WAY_BACK,Ext.Json.Stringify(h.wayBackRows)) end)
+    end
+    -- Ways off the character's island, listed among the exits wherever the cursor is: the way
+    -- back always while on that island, and any other portal whose door or ladder the party
+    -- has seen, within the scanner's range of the cursor (an unseen hidden door is not given
+    -- away). Named by what stands at the portal (the level index), else "way out".
+    h.portalThing={}
+    function h.portalExits(out,center,range,actor)
+        local nav=_G.Nav
+        local rows=nav and nav.portalTables and nav.portalTables()
+        if not rows or not actor then return end
+        local here=nav.regionOf(actor.position)
+        if not here then return end
+        local level=roomLevel()
+        local back=wayBack()[level]
+        local backRow=type(back)=="table" and back.region==here and rows[back.row]
+            and back.source and distance(back.source,{rows[back.row][1],rows[back.row][2],rows[back.row][3]})<1
+            and back.row or nil
+        local byId={}
+        for _,item in ipairs(out) do if item.id then byId[item.id]=item end end
+        local index=nav.levelIndex and nav.levelIndex()
+        for i,r in ipairs(rows) do
+            local src={r[1],r[2],r[3]}
+            if r[7]==here and r[8]~=here and (i==backRow or distance(center,src)<=range) then
+                local key=level.."/"..i
+                if h.portalThing[key]==nil then
+                    local best,bd=false,nil
+                    for u,row in pairs(index or {}) do
+                        if row.x then
+                            local d=distance(src,{row.x,row.y,row.z})
+                            if d<=5 and (not bd or d<bd) then best,bd=u,d end
+                        end
+                    end
+                    if index then h.portalThing[key]=best end
+                end
+                local thing=h.portalThing[key]
+                local item=thing and byId[thing]
+                if not item and (i==backRow or thing and h.seen(thing)) then
+                    local entity=thing and soft(function() return Ext.Entity.Get(thing) end)
+                    item=entity and record(entity,thing,"visible") or nil
+                    if not item then
+                        item={id=thing or ("portal/"..level.."/"..i),name=h.translate("WayOut","way out"),kind="exits",
+                            position=copy(src),visible=true}
+                    end
+                    item.remembered=true; item.marker=true; item.portal=true; item.near=2
+                    out[#out+1]=item; h.markers[item.id]=item; byId[item.id]=item
+                end
+                if item then
+                    item.roomExit=true
+                    if i==backRow then item.leads=h.translate("WayYouCameIn","the way you came in")
+                    else item.leads=h.translate("LeadsOutOfThisArea","leads out of this area") end
+                end
+            end
+        end
+    end
     -- A quest whose targets all stand on other levels (goal 4): lead out of this one. A found
     -- fast-travel shrine of that level is the way (the map's own travel); else the nearest
     -- unexplored opening here, said as the way toward the target. The level is named only once
@@ -1349,11 +1486,16 @@ function M.new()
             local item=h.resolve(id,actor)
             if item and distance(center,item.position)<=range then out[#out+1]=item end
         end
-        local memory=options and options.rememberSeen and store("seen")
+        -- Doors and ways out are remembered even with "remember seen objects" off (live
+        -- 2026-12-01: the door back out of a cave dropped from the scanner once out of sight,
+        -- and the party never found it again); a sighted player keeps them on the map.
+        local everything=options and options.rememberSeen
+        local memory=store("seen")
+        local function kept(kind) return REMEMBER[kind] and (everything or kind=="doors" or kind=="exits") end
         if memory then
             -- What is in sight now is what will be remembered: name, kind, place, story mark.
             for _,item in ipairs(out) do
-                if REMEMBER[item.kind] and item.entity then
+                if kept(item.kind) and item.entity then
                     local old=memory.rows[item.id]
                     if not old or old.name~=item.name or old.kind~=item.kind or type(old.position)~="table"
                         or distance(old.position,item.position)>0.5
@@ -1365,7 +1507,7 @@ function M.new()
                 end
             end
             for id,row in pairs(memory.rows) do
-                if not h.visible[id] and type(row.position)=="table" and distance(center,row.position)<=range and onMap(row.position) then
+                if not h.visible[id] and kept(row.kind) and type(row.position)=="table" and distance(center,row.position)<=range and onMap(row.position) then
                     -- Re-read the object when the client still holds it: one picked up or used
                     -- up is forgotten; a far one the client has unloaded is kept as last seen.
                     local entity=soft(function() return Ext.Entity.Get(id) end)
@@ -1453,6 +1595,9 @@ function M.new()
                 end
             end
         end
+        -- Ways off this island (portals): after the room's own exits, so "the way you came in"
+        -- is what the way back says.
+        h.portalExits(out,center,range,actor)
         -- Hazardous surfaces on the seen ground around the cursor (eight bearings).
         for i=0,7 do
             local r=i*math.pi/4; local last=copy(center)
@@ -1465,13 +1610,7 @@ function M.new()
                 last=copy(p)
                 for _,surfaceType in ipairs({tostring(ground),tostring(cloud)}) do
                     if hazardous[surfaceType] and (not surfaces[surfaceType] or distance(center,p)<surfaces[surfaceType].distance) then
-                        if not h.surfaceNames then
-                            h.surfaceNames={}
-                            for _,template in ipairs(api.GetSurfaceTemplates()) do
-                                h.surfaceNames[tostring(template.SurfaceType)]={name=translated(template.DisplayName),description=translated(template.Description)}
-                            end
-                        end
-                        local text=h.surfaceNames[surfaceType] or {}
+                        local text=h.surfaceName(surfaceType)
                         local entry={id="surface/"..surfaceType,name=text.name or h.translate("HazardousSurface", "Hazardous surface"),
                             description=text.description,kind="hazards",position=copy(p),visible=true,surfaceType=surfaceType,distance=distance(center,p)}
                         surfaces[surfaceType]=entry

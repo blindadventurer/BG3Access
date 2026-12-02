@@ -137,6 +137,19 @@ function M.new(host,keys,audio,combat)
         table.sort(n.items,function(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end)
         if n.selected and not unique[n.selected] then n.selected=nil end
         rebuild()
+        -- A trap the party has just found (the game shows one once a check spots it), said once
+        -- with its place; a walk the mod started stops (n.danger), as a sighted player stops at
+        -- the red outline.
+        n.trapsSaid=n.trapsSaid or {}
+        for _,item in ipairs(n.items) do
+            if item.kind=="traps" and not item.remembered and not n.trapsSaid[item.id] and n.actor and n.danger
+                and distance(item.position,n.actor.position)<=20 then
+                n.trapsSaid[item.id]=true
+                local stopped=n.danger(now)
+                speak((stopped and (T("HarmWalkStopped", "Walk stopped")..". ") or "")
+                    ..F("TrapFound", "Trap: %s, %s",item.name,spatial(item.position,n.actor.position)),false)
+            end
+        end
     end
     -- prefix (a category name) is said in the same utterance, so the first object does not
     -- interrupt it.
@@ -361,6 +374,7 @@ function M.new(host,keys,audio,combat)
     -- When the controller refuses even that, the server walks a leg of at most 40 m of the same
     -- route (host.walkMove), routing to it again itself; see a11y-world-server, M.walkMove.
     local LEGS={120,80,50,30,18,10}
+    local DANGER_CALM=10
     local SERVER_LEG=40
     local function farthest(nodes,from,limit)
         local walked,last,pick=0,from,nil
@@ -435,19 +449,25 @@ function M.new(host,keys,audio,combat)
         else ok,stop,reason,leg=order(route,ground) end
         what.route=ok and (hopLeft and "hop" or "reached") or "refused"; what.metres=route.cost and math.floor(route.cost+0.5) or nil
         what.left=hopLeft and math.floor(hopLeft+0.5) or nil; what.leg=leg
+        -- A hazard the game's route crosses (fire, acid, a poison cloud on explored ground) is
+        -- said with the start, as a sighted player sees the path run through it.
+        local hazard=ok and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
+        local onWay=hazard and (", "..F("HazardOnRoute", "on the way: %s, in %s",hazard.name,length(hazard.at))) or ""
+        if hazard then what.hazard=hazard.name end
         journal("walk",what)
         -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
         -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
         if ok then
             if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
             n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
-                still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide}
+                still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide,
+                underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
         end
-        if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft)))
+        if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft))..onWay)
         elseif ok and route.approach then
             speak(F("MovingNearTarget", "Moving to the nearest reachable spot, %s from the target",
-                length(distance(ground,fresh and fresh.position or ground))))
-        else speak(ok and T("Moving", "Moving") or (reason or T("MovementUnavailable", "Movement unavailable"))) end
+                length(distance(ground,fresh and fresh.position or ground)))..onWay)
+        else speak(ok and (T("Moving", "Moving")..onWay) or (reason or T("MovementUnavailable", "Movement unavailable"))) end
         release()
     end
     -- How a watched walk ended: within 2 m of where it was going (arrived), standing still for
@@ -482,6 +502,34 @@ function M.new(host,keys,audio,combat)
             n.walkWatch=nil
             journal("arrive",{target=w.target,quest=w.quest,result=result,left=math.floor(left+0.5),legs=w.legs})
         end
+    end
+    -- Harm or a check out of a fight (a11y-combat): a walk the mod started in calm stops where
+    -- the character stands, as a sighted player stops on seeing flames or a warning. A walk
+    -- started within DANGER_CALM seconds of harm is the player getting away and goes on.
+    function n.danger(now)
+        now=now or host.time()
+        local w=n.walkWatch
+        n.lastDanger=now
+        if not w or w.underFire or not n.actor or n.actor.combat then return false end
+        n.walkWatch=nil
+        journal("arrive",{target=w.target,quest=w.quest,result="danger",legs=w.legs})
+        if host.walkStop then host.walkStop(n.actor) end
+        host.act(n.actor,copy(n.actor.position),nil,true)
+        return true
+    end
+    -- The scanner's place for what a log line begins with (the attacker in "X shoots Y"):
+    -- the longest name of a listed thing that the line starts with, nearest to the character.
+    function n.whereIs(line)
+        if type(line)~="string" or not n.actor then return nil end
+        local best
+        for _,item in ipairs(n.items) do
+            local name=item.name
+            if type(name)=="string" and #name>1 and item.position and line:sub(1,#name)==name then
+                local d=distance(item.position,n.actor.position)
+                if not best or #name>#best.name or #name==#best.name and d<best.d then best={name=name,d=d,item=item} end
+            end
+        end
+        return best and (best.name..", "..spatial(best.item.position,n.actor.position)) or nil
     end
     -- Shift+Delete: stop a walk. The game's own move order to where the character stands now,
     -- as a player clicks at their feet; a walk in legs goes no further.
@@ -849,10 +897,17 @@ function M.new(host,keys,audio,combat)
         end
         local now=host.time()
         if not n.actor or actor.context~=n.actor.context then
-            release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil
+            release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
         watchWalk(now)
+        -- Standing in a hazard (fire, acid, a poison cloud): said once on stepping in.
+        if host.hazardAt and now-(n.hazardCheckAt or -math.huge)>=0.5 then
+            n.hazardCheckAt=now
+            local name=host.hazardAt(n.actor.position)
+            if name and name~=n.standingIn then speak(F("StandingInHazard", "Standing in: %s",name)) end
+            n.standingIn=name
+        end
         publish()
         local context=n.context
         local pressedHeld={}

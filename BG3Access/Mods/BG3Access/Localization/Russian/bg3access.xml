@@ -967,4 +967,13 @@
   <content contentuid="BG3AccessGuideArrived" version="1">На месте; цель рядом</content>
   <content contentuid="BG3AccessWalkStopped" version="1">Стою</content>
   <content contentuid="BG3AccessBreakable" version="1">можно разбить</content>
+  <content contentuid="BG3AccessHarmMember" version="1">[1]: минус [2], [3]</content>
+  <content contentuid="BG3AccessHarmSource" version="1">Источник: [1]</content>
+  <content contentuid="BG3AccessHarmWalkStopped" version="1">Ходьба остановлена</content>
+  <content contentuid="BG3AccessTrapFound" version="1">Ловушка: [1], [2]</content>
+  <content contentuid="BG3AccessHazardOnRoute" version="1">на пути: [1], через [2]</content>
+  <content contentuid="BG3AccessStandingInHazard" version="1">Вы стоите в опасной зоне: [1]</content>
+  <content contentuid="BG3AccessWayOut" version="1">выход</content>
+  <content contentuid="BG3AccessWayYouCameIn" version="1">путь, которым вы пришли</content>
+  <content contentuid="BG3AccessLeadsOutOfThisArea" version="1">ведёт из этой части местности</content>
 </contentList>

@@ -480,6 +480,36 @@ do
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
 end
+-- Danger out of a fight (2026-12-01): a walk started in calm stops at harm; one started right
+-- after harm (the player getting away) goes on; a found trap is said once with its place; the
+-- attacker a log line begins with is placed by the scanner; a route through fire says so.
+do
+    local d=fixture()
+    local journal={}
+    d.host.playtest=function(kind,detail) journal[#journal+1]={kind=kind,detail=detail} end
+    local stops=0
+    d.host.walkStop=function() stops=stops+1; return true end
+    d.host.path=function() return {reached=true,cost=9,destination={0,0,9},nodes={{0,0,4},{0,0,9}}} end
+    d.host.hazardOnRoute=function() return {name="Fire",at=4} end
+    d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("BACKSPACE")
+    check((d.spoken[#d.spoken] or ""):find("on the way: Fire, in 4.0 metres",1,true),"a route through fire says so: "..tostring(d.spoken[#d.spoken]))
+    local acted=#d.acted
+    check(d.nav.danger(d.host.time())==true and stops==1 and #d.acted==acted+1,"harm stops a walk started in calm")
+    local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
+    check(ended and ended.result=="danger","the stop is journaled as danger")
+    d.key("BACKSPACE")
+    check(d.nav.danger(d.host.time())==false and stops==1,"a walk started right after harm is not stopped")
+    d.items[#d.items+1]={id="statue",entity="statue",name="Statue",kind="neutrals",position={0,0,-6},visible=true}
+    d.items[#d.items+1]={id="plate",entity="plate",name="Pressure plate",kind="traps",position={3,0,0},visible=true}
+    d.tick(0.5)
+    local trapSaid=0
+    for _,line in ipairs(d.spoken) do if line:find("^.*Trap: Pressure plate, east, 3.0 metres") then trapSaid=trapSaid+1 end end
+    d.tick(0.5); d.tick(0.5)
+    local again=0
+    for _,line in ipairs(d.spoken) do if line:find("Trap: Pressure plate",1,true) then again=again+1 end end
+    check(trapSaid==1 and again==1,"a found trap is said once with its place: "..tostring(d.spoken[#d.spoken]))
+    check(d.nav.whereIs("Statue shoots Player for 7")=="Statue, south, 6.0 metres","the attacker is placed: "..tostring(d.nav.whereIs("Statue shoots Player for 7")))
+end
 -- Parser coverage uses the game's Lua dialect, including injected bootstrap chunks.
 for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do check(loadfile(root.."/lua/"..name..".lua")~=nil,"parse "..name) end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

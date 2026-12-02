@@ -425,9 +425,39 @@ function M.new()
             elseif not all[i] or now - since > 3 then logPending[i] = nil end
         end
         table.sort(ready, function(x, y) return x[1] < y[1] end)
-        local fresh = {}
-        for _, r in ipairs(ready) do fresh[#fresh + 1] = r[2] end
-        return #all, fresh
+        -- Each line with its entry types (ls.VMHitDamagedEntry, ls.VMRollFinishedEntry, ...),
+        -- so a line can be told apart in any language.
+        local fresh, kinds = {}, {}
+        for _, r in ipairs(ready) do
+            fresh[#fresh + 1] = r[2]
+            local types = {}
+            for _, e in ipairs(list(all[r[1]], "Entries")) do types[#types + 1] = tostring(soft(function() return e.Type end) or "") end
+            kinds[#kinds + 1] = table.concat(types, ",")
+        end
+        return #all, fresh, kinds
+    end
+    -- The party members within 40 m of the selected character (a camp companion is far off),
+    -- with their health, for harm out of a fight (a11y-combat watchHealth).
+    function h.party()
+        local me = _G.Nav.me()
+        local from = me and _G.Nav.positionOf(me)
+        if not from then return nil end
+        local out = {}
+        for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
+            local p, id, hp = _G.Nav.positionOf(e), uuidOf(e), health(e)
+            if p and id and hp and math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2) <= 40 then
+                out[#out + 1] = { id = id, name = entityName(e), health = hp }
+            end
+        end
+        return out
+    end
+    -- The world layer (set by a11y-world-ui): stop its walk, place a named source, and whether
+    -- the world HUD has the keys (not a dialogue or a menu).
+    function h.danger(now) return h.world and h.world.danger and h.world.danger(now) or false end
+    function h.whereIs(line) return h.world and h.world.whereIs and h.world.whereIs(line) or nil end
+    function h.worldActive()
+        local st = h.world and soft(h.world.status)
+        return st ~= nil and st.active == true
     end
     function h.logLines()
         local out = {}

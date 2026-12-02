@@ -566,6 +566,32 @@ check(h.resolve("chest",actor)==remembered,"a remembered object resolves for wal
 local noMemory=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
 check(noMemory,"with the setting off nothing out of sight is remembered")
+-- Doors and ways out are kept even with the setting off (2026-12-01: the door out of a cave).
+h.scan({0,0,0},10,actor,{})
+local doorVisible=h.visible.door; h.visible.door=nil
+local keptDoor
+for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="door" then keptDoor=entry end end
+check(keptDoor and keptDoor.remembered,"a door seen before stays listed with the setting off")
+h.visible.door=doorVisible
+-- A door that carried the party (a portal jump) is the way back, listed among the exits
+-- wherever the cursor is; a portal whose door was never seen is not given away.
+do
+    local nav=_G.Nav
+    _G.Nav=setmetatable({
+        portalTables=function() return {{100,0,100,0,0,0,1,2},{1,0,0,100,0,100,2,1},{5,0,5,200,0,200,2,3}} end,
+        regionOf=function(p) return p[1]<50 and 2 or 1 end,
+        levelIndex=function() return {door={x=1,y=0,z=0},hatch={x=5,y=0,z=5}} end},{__index=nav})
+    h.noteJump({100,0,101},{0,0,1})
+    check(reports["A11y/way-back.json"],"the way back is saved")
+    local back,hatch
+    for _,entry in ipairs(h.scan({40,0,40},10,actor,{})) do
+        if entry.id=="door" then back=entry end
+        if entry.id=="hatch" then hatch=entry end
+    end
+    check(back and back.roomExit and back.leads=="the way you came in","the way back is an exit wherever the cursor is: "..tostring(back and back.leads))
+    check(not hatch,"an unseen portal door is not listed")
+    _G.Nav=nav
+end
 entities.chest=nil
 local kept
 for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then kept=entry end end

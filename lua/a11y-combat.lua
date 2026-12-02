@@ -392,14 +392,133 @@ function M.new(host)
         end
     end
 
+    -- Harm out of a fight (live 2026-12-01: a trap shot the whole party with fire for 25 s, no
+    -- fight began, and nothing was spoken until all four were dead). A sighted player sees the
+    -- health bars drop, the flames and the shooter; here the party's health is watched, a
+    -- volley is gathered for a moment and said at once, interrupting, with the source when the
+    -- log names it. A walk the mod started is stopped (host.danger).
+    local HARM_GATHER = 0.5
+    local SOURCE_AGAIN = 10
+    local STATUS_AGAIN = 8
+    local REMARK_AFTER_ROLL = 3
+    local function kindOf(kinds, i)
+        local k = kinds and kinds[i]
+        return type(k) == "string" and k or ""
+    end
+    local function mentionsParty(line)
+        for _, m in ipairs(c.partyNow or {}) do
+            if m.name and m.name ~= "" and line:find(m.name, 1, true) then return true end
+        end
+        return false
+    end
+    local function startsWithParty(line)
+        for _, m in ipairs(c.partyNow or {}) do
+            if m.name and m.name ~= "" and line:sub(1, #m.name) == m.name then return true end
+        end
+        return false
+    end
+    -- Health of the party members near the selected one, compared with the last poll.
+    local function watchHealth(now)
+        local party = host.party and host.party()
+        if not party then return end
+        c.partyNow = party
+        c.hp = c.hp or {}
+        local present = {}
+        for _, m in ipairs(party) do
+            present[m.id] = true
+            local hp = m.health and m.health.hp
+            local last = c.hp[m.id]
+            if type(hp) == "number" and type(last) == "number" and hp < last then
+                if not c.harm then
+                    c.harm = { since = now, members = {}, order = {} }
+                    local p = c.pendingSource
+                    if p and now - p.at <= 2 then c.harm.sourceLine = p.line end
+                    c.pendingSource = nil
+                end
+                local entry = c.harm.members[m.id]
+                if not entry then
+                    entry = { name = m.name, lost = 0 }
+                    c.harm.members[m.id] = entry; c.harm.order[#c.harm.order + 1] = m.id
+                end
+                entry.lost = entry.lost + (last - hp); entry.health = m.health
+            end
+            if type(hp) == "number" then c.hp[m.id] = hp end
+        end
+        for id in pairs(c.hp) do if not present[id] then c.hp[id] = nil end end
+    end
+    local function harmText(h, now)
+        local parts = {}
+        for _, id in ipairs(h.order) do
+            local m = h.members[id]
+            parts[#parts + 1] = F("HarmMember", "%s: minus %s, %s", m.name, number(m.lost), healthText(m.health) or "")
+        end
+        local text = table.concat(parts, "; ")
+        -- Where it comes from: the scanner's place for the attacker the log names, said again
+        -- only when it changes or after a while.
+        local source = h.sourceLine
+        if source then
+            local where = host.whereIs and host.whereIs(source)
+            local said = where or source
+            if said ~= c.sourceSaid or now - (c.sourceAt or -math.huge) >= SOURCE_AGAIN then
+                c.sourceSaid, c.sourceAt = said, now
+                text = text .. ". " .. (where and F("HarmSource", "Source: %s", where) or source)
+            end
+        end
+        return text
+    end
+    local function flushHarm(now)
+        local h = c.harm
+        if not h or now - h.since < HARM_GATHER then return end
+        c.harm = nil
+        local stopped = host.danger and host.danger(now)
+        local text = harmText(h, now)
+        if stopped then text = T("HarmWalkStopped", "Walk stopped") .. ". " .. text end
+        say(text, true)
+        for _, line in ipairs(h.statuses or {}) do say(line, false) end
+    end
+    -- The log out of a fight: checks the party rolls by itself and the remark after one (the
+    -- game's warning of a trap is such a remark, shown as text only), harmful statuses, falling
+    -- and death. Damage itself is said from health (flushHarm); its first line naming an
+    -- attacker (one that does not begin with a party member's name) gives the source.
+    local function quietLog(now, fresh, kinds)
+        local worldActive = not host.worldActive or host.worldActive()
+        c.statusSaid = c.statusSaid or {}
+        for i, line in ipairs(fresh) do
+            local kind = kindOf(kinds, i)
+            if kind:find("RollFinished", 1, true) then
+                if worldActive and mentionsParty(line) then
+                    c.rollAt = now
+                    say(line, false)
+                    if host.danger and host.danger(now) then say(T("HarmWalkStopped", "Walk stopped"), false) end
+                end
+            elseif kind:find("AutomaticDialog", 1, true) then
+                if worldActive and now - (c.rollAt or -math.huge) <= REMARK_AFTER_ROLL then say(line, false) end
+            elseif kind:find("HitDamaged", 1, true) then
+                if mentionsParty(line) and not startsWithParty(line) then
+                    if c.harm then c.harm.sourceLine = c.harm.sourceLine or line
+                    else c.pendingSource = { line = line, at = now } end
+                end
+            elseif kind:find("StatusAdded", 1, true) or kind:find("KilledDefender", 1, true) or kind:find("EntityDied", 1, true) then
+                if mentionsParty(line) and now - (c.statusSaid[line] or -math.huge) >= STATUS_AGAIN then
+                    c.statusSaid[line] = now
+                    if c.harm then c.harm.statuses = c.harm.statuses or {}; table.insert(c.harm.statuses, line)
+                    else say(line, false) end
+                end
+            end
+        end
+    end
+
     -- Outside a fight the log is only followed, so a fight starts with nothing old to read.
-    local function readLog(speaking)
-        local count, fresh = host.logSince(c.logSeen)
+    local function readLog(speaking, now)
+        local count, fresh, kinds = host.logSince(c.logSeen)
         if not count then return end
         if c.logSeen == nil or count < c.logSeen then c.logSeen = count; return end -- baseline / log restarted
         if count > c.logSeen then c.logSeen = count; c.logCursor = nil end
         -- Lines can arrive after their entry (the host retries entries still without text).
-        if speaking and #fresh > 0 and #fresh <= LOG_BURST then for _, line in ipairs(fresh) do say(line, false) end end
+        if #fresh == 0 or #fresh > 16 then return end
+        if speaking then
+            if #fresh <= LOG_BURST then for _, line in ipairs(fresh) do say(line, false) end end
+        else quietLog(now, fresh, kinds) end
     end
 
     local CHOSEN_FOR = 60
@@ -424,8 +543,11 @@ function M.new(host)
                     say(T("CombatEnds", "Combat over"), false)
                 end
                 announceTurn(s)
-                readLog(s.inCombat)
             end
+            watchHealth(now)
+            if c.fighting then c.harm = nil end
+            if s then readLog(s.inCombat, now) end
+            if not c.fighting then flushHarm(now) end
             local armed = host.armed()
             -- What was chosen in the action bar counts as readied for a minute, until used once
             -- or cancelled, when the game shows nothing readied (live 2026-11-30: the main-hand
