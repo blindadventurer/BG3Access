@@ -25,7 +25,8 @@ local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 -- The combat HUD is a mod screen over the always-present HotBar: only while opened with Tab.
-local function combatWidget(widget) return _G.CombatGraph ~= nil and _G.CombatGraph.keyboard(widget) end
+-- On the pad, the action radial (ContextName HotBar too) is a followed twin.
+local combatWidget -- needs followedBy, defined with it below
 -- The reaction prompt stays in the tree; it is a screen only while the game asks.
 local reactionPresent -- defined with the adapters below
 local function reactionWidget(name) return _G.ReactionGraph and _G.ReactionGraph.WIDGETS[name] or false end
@@ -195,7 +196,7 @@ end
 -- number there ranks a twin that opens over another followed screen (the split over a bag).
 local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true }
 local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
-    "JournalGraph", "InventoryGraph", "CharacterGraph" }
+    "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph" }
 local function followedBy(widget)
     local name = read(widget.object, "Name")
     if type(name) ~= "string" then return nil end
@@ -209,6 +210,9 @@ local function followedBy(widget)
     end
 end
 local function followedTwin(widget) return followedBy(widget) ~= nil end
+combatWidget = function(widget)
+    return _G.CombatGraph ~= nil and (_G.CombatGraph.keyboard(widget) or followedBy(widget) == "CombatGraph")
+end
 local function followRank(widget)
     local global = followedBy(widget)
     local value = global and global ~= "host" and _G[global].CONTROLLER[read(widget.object, "Name")]
@@ -371,6 +375,9 @@ local function current()
         if weight > 0 and weight >= priority then candidate, priority = widget, weight end
     end
     if not candidate then return nil, "no supported screen" end
+    -- The action radial is modal in the game's own state machine (Controller.xaml): the HUD
+    -- around it stays visible and interactive, but none of it takes the pad while it is open.
+    if combatWidget(candidate) and followedBy(candidate) == "CombatGraph" then return candidate end
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
     for _, widget in ipairs(all) do

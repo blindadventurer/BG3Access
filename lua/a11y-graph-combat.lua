@@ -14,6 +14,9 @@
 --   SpellUpcast[] it readies that slot level (ref/bg3 Game/Hotbar.lua, 2026-09-24).
 local M = {}
 M.WIDGETS = { HotBar = true }
+-- The pad's action radial (ActionRadials.xaml, x:Name ActionRadials, ContextName HotBar): the
+-- game drives it with the stick and the bumpers; the graph follows the slot under the stick.
+M.CONTROLLER = { ActionRadials = true }
 M.open = false
 M.expanded = {}
 local AREA = { Zone = true, Cone = true, Wall = true, Cylinder = true, Storm = true }
@@ -91,7 +94,10 @@ function M.new(ui)
         return #missing > 0 and F("CombatNeeds", "needs %s", table.concat(missing, ", ")) or nil
     end
 
-    local function slotLabel(slot, content, item)
+    -- One slot phrase for the bar and the radial. short: name and state only (unavailable and
+    -- why, how many left), for the wheel, where the stick passes many slots in a second; the
+    -- rest is in the description the tooltip reader opens.
+    local function slotLabel(slot, content, item, short)
         local parts = {}
         local usable = read(slot, "CanUse") == true
         if not usable then parts[#parts + 1] = T("CombatUnavailable", "unavailable") end
@@ -100,7 +106,7 @@ function M.new(ui)
         if item then
             local count = tonumber(read(content, "Count"))
             if count and count > 1 then parts[#parts + 1] = F("CombatQuantity", "%s left", count) end
-        else
+        elseif not short then
             parts[#parts + 1] = costText(content)
             local level = tonumber(read(content, "SpellSlotLevel"))
             if level and level > 0 then parts[#parts + 1] = F("CombatSpellLevel", "level %s spell", level) end
@@ -108,7 +114,7 @@ function M.new(ui)
             if read(content, "IsConcentrationSpell") == true then parts[#parts + 1] = T("CombatConcentration", "concentration") end
             if #list(content, "SpellUpcast") > 1 then parts[#parts + 1] = T("CombatHasLevels", "has higher levels") end
         end
-        local key = read(slot, "HotKey")
+        local key = not short and read(slot, "HotKey") or nil
         local keyText = key ~= nil and tostring(key) or ""
         if keyText ~= "" and keyText ~= "nil" and not keyText:find("^ResStr_") then parts[#parts + 1] = F("CombatKey", "key %s", keyText) end
         local out = {}
@@ -116,8 +122,64 @@ function M.new(ui)
         return table.concat(out, ", "), usable
     end
 
+    local function description(content)
+        return plain(read(content, "Description")) or plain(read(content, "ShortDescription"))
+    end
+
+    -- The radial page in play: HotBarList.Tag is the page the stick last moved on, and its
+    -- ItemsSource the twelve slots its wheel draws (PreloadedActionRadials_c.xaml, HotBarRadial).
+    -- ActionRadials.Tag is the slot under the stick (LocalFocus.DataContext), nil at rest.
+    local RADIAL_STOP = { HotBarRadial = true, SingleBar = true }
+    local function radialList(root)
+        local found
+        if ui.walk then
+            pcall(ui.walk, root, function(object)
+                if found then return true end
+                local name = read(object, "Name")
+                if name == "HotBarList" then found = object; return true end
+                if RADIAL_STOP[name] then return true end
+            end, 3000, 24)
+        end
+        return found
+    end
+    local function inspectRadial(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local pointed = read(root, "Tag")
+        local hotBarList = radialList(root)
+        local page = hotBarList and read(hotBarList, "Tag")
+        local slots = page and list(page, "ItemsSource") or {}
+        if #slots == 0 and pointed then slots = { pointed } end
+        local snapshot = { key = "CombatRadial", title = T("RadialMenu", "Radial menu"), entries = {}, back = "close",
+            context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page), noGameFocus = true }
+        local index, pages = tonumber(hotBarList and read(hotBarList, "SelectedIndex")), hotBarList and #list(hotBarList, "ItemsSource") or 0
+        if index and index >= 0 and pages > 1 and index < pages then
+            snapshot.title = snapshot.title .. ", " .. F("CombatRadialPage", "page %s of %s", index + 1, pages)
+        end
+        local bindings = {}
+        for i, slot in ipairs(slots) do
+            local content = read(slot, "Content")
+            local row = { key = "radial/" .. i, role = "Button", enabled = true }
+            local binding = { slot = slot, model = slot, combat = true, passive = true }
+            if content then
+                local item = enum(read(slot, "SlotType")) == "Item"
+                local label, usable = slotLabel(slot, content, item, true)
+                row.label = label
+                binding.usable, binding.description = usable, description(content)
+            else
+                row.label = T("CombatEmptySlot", "empty")
+            end
+            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            if pointed and tostring(slot) == tostring(pointed) then snapshot.focusKey = row.key end
+        end
+        if #snapshot.entries == 0 then return nil, "radial empty" end
+        snapshot.focusSource = "ActionRadials.Tag"
+        return snapshot, bindings
+    end
+
     function G.inspect(widget)
         local root = widget.object
+        if read(root, "Name") == "ActionRadials" then return inspectRadial(widget) end
         local model = read(root, "DataContext")
         local player = model and read(model, "CurrentPlayer")
         local character = player and read(player, "SelectedCharacter")
@@ -311,8 +373,7 @@ function M.new(ui)
                     local upcasts = (not item) and list(content, "SpellUpcast") or {}
                     local key = add({ key = "slot/" .. kind .. "/" .. id, label = label, stop = "actions", region = region,
                         activate = true, secondary = #upcasts > 1 or nil },
-                        { slot = slot, usable = usable, findTooltip = slotTooltip(slot),
-                          description = plain(read(content, "Description")) or plain(read(content, "ShortDescription")) })
+                        { slot = slot, usable = usable, findTooltip = slotTooltip(slot), description = description(content) })
                     snapshot.initialKey = snapshot.initialKey or key
                     if #upcasts > 1 and M.expanded[key] then
                         for _, upcast in ipairs(upcasts) do

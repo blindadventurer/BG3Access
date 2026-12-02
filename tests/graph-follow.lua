@@ -306,4 +306,24 @@ canvas.children = { node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade
     node("ls.LSButton", { Name = "TradeButton" }, { text("Trade") }) }) }
 none, reason = Host.snapshot()
 check(none == nil and reason == "controller input", "a controller screen without a follow adapter is left alone")
+-- The action radial (ActionRadials, ContextName HotBar): followed on the pad, modal over the
+-- interactive HUD around it, saying the slot under the stick in short with its place.
+CombatGraph = assert(loadfile(root .. "/lua/a11y-graph-combat.lua"))()
+local function radialSlot(name) return node("ls.VMHotBarSlot", { CanUse = true, SlotType = "Spell",
+    Content = node("ls.VMCharacterAction", { Name = name, MainCost = "Action", CostSummary = {}, SpellUpcast = {} }) }) end
+local rage, bolt = radialSlot("Rage"), radialSlot("Fire Bolt")
+local page = node("ls.PageView", { ItemsSource = { rage, bolt } })
+local hotBarList = node("ls.LSListBox", { Name = "HotBarList", Tag = page })
+local radial = node("ls.UIWidget", { Name = "ActionRadials", ContextName = "HotBar", Tag = rage }, { hotBarList })
+local portraits = node("ls.UIWidget", { Name = "PartyLine_c", ContextName = "PartyLine" }, { node("ls.LSButton", { Name = "Portrait" }) })
+canvas.children = { portraits, radial }
+keyboardMode = false
+local radialSnapshot = Host.snapshot()
+check(radialSnapshot and radialSnapshot.key == "CombatRadial" and radialSnapshot.follow, "the radial is followed over the HUD")
+Nav.start(); tick()
+check(last():find("Radial menu", 1, true) and last():find("Rage", 1, true), "opening says the wheel and the slot: " .. last())
+radial.props.Tag = bolt; tick()
+check(last() == "Fire Bolt, 2 of 2", "the stick moving says the slot and its place: " .. last())
+check(#driven == 0, "nothing in the radial is pressed by the graph")
+Nav.stop()
 print("graph-follow: " .. checks .. " checks passed")

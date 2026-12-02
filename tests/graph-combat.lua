@@ -171,4 +171,33 @@ check(G.perform(bindings[jump.key], "activate") and ran[#ran][1] == "UseSlotComm
     "Enter on a slot readies it")
 check(chosen and chosen.spell ~= "" and chosen.name, "and the combat layer remembers the choice")
 _G.WorldUI = nil
+-- The pad's action radial: the graph follows the slot under the stick (ActionRadials.Tag), on
+-- the page the stick last moved on (HotBarList.Tag), with the short slot phrase.
+do
+    local rage = slot("Rage", { cost = "BonusAction", target = "Shout" })
+    rage.Content.Description = "Enter a rage."
+    local bolt = slot("Fire Bolt", { cost = "Action", target = "Target", canUse = false })
+    bolt.Content.CostSummary = { { Name = "Action point", Value = 0, MaxValue = 1 } }
+    local potion = slot("Potion", { type = "Item" }); potion.Content.Count = 3
+    local empty = { CanUse = false, SlotType = "None" }
+    local page = { ItemsSource = { rage, bolt, potion, empty } }
+    local hotBarList = { Name = "HotBarList", Tag = page, SelectedIndex = 1, ItemsSource = { {}, page, {} } }
+    local radialRoot = { Name = "ActionRadials", DataContext = model, Tag = bolt, controls = { hotBarList } }
+    check(CombatGraph.CONTROLLER.ActionRadials == true, "the radial is a followed controller screen")
+    local radial, radialBindings = G.inspect({ object = radialRoot, name = "HotBar" })
+    check(radial and radial.key == "CombatRadial" and #radial.entries == 4, "the radial lists the page's slots")
+    check(radial.title == "Radial menu, page 2 of 3", "the title names the page: " .. tostring(radial and radial.title))
+    check(radial.entries[1].label == "Rage", "a slot is short, its name only: " .. radial.entries[1].label)
+    check(radial.entries[2].label == "unavailable, Fire Bolt, needs Action point", "an unavailable slot says why: " .. radial.entries[2].label)
+    check(radial.entries[3].label == "Potion, 3 left" and radial.entries[4].label == "empty", "items say how many; empty slots stay in place")
+    check(radial.focusKey == "radial/2" and radial.noGameFocus, "the focus is the slot under the stick")
+    check(radialBindings["radial/1"].description == "Enter a rage.", "the description waits for the tooltip reader")
+    check(not G.perform(radialBindings["radial/1"], "activate"), "the game uses the slot, not the graph")
+    radialRoot.Tag = nil
+    radial = G.inspect({ object = radialRoot, name = "HotBar" })
+    check(radial.focusKey == nil, "the stick at rest points at nothing")
+    hotBarList.Tag = nil; radialRoot.Tag = rage
+    radial = G.inspect({ object = radialRoot, name = "HotBar" })
+    check(#radial.entries == 1 and radial.focusKey == "radial/1", "without the page, the slot under the stick alone")
+end
 print("Graph combat: " .. checks .. " action bar layout and command checks passed")
