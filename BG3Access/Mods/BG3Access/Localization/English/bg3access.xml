@@ -654,6 +654,7 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Points of interest</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unexplored</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interactables</content>
+  <content contentuid="BG3AccessWorldSettingpadChords" version="1">Pad chords</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>

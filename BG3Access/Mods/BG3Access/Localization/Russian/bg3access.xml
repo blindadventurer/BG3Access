@@ -654,6 +654,7 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Достопримечательности</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Неизведанное</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Объекты взаимодействия</content>
+  <content contentuid="BG3AccessWorldSettingpadChords" version="1">Сочетания кнопок геймпада</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Скрывать обысканные пустые контейнеры и тела</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Радиус сканера</content>

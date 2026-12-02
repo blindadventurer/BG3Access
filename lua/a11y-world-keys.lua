@@ -90,6 +90,31 @@ M.defaults={
     bind("combatLogNewer","Combat log, newer line",{"L"},1,true),
     bind("aimDetails","Aiming details",{"O"}),
 }
+-- The pad (controller plan 5a): hold B for navigation, hold Back for information; a lone
+-- tap of either goes back to the game. Same action ids as the keys above. SDL controller
+-- button numbers; a chord is button + (modifier + 1) * 32, as the extender's PadInput
+-- encodes it. armed: the action taken instead while a combat action is readied.
+M.padButtons={A=0,B=1,X=2,Y=3,BACK=4,GUIDE=5,START=6,LEFTSTICK=7,RIGHTSTICK=8,
+    LEFTSHOULDER=9,RIGHTSHOULDER=10,DPAD_UP=11,DPAD_DOWN=12,DPAD_LEFT=13,DPAD_RIGHT=14}
+function M.padChord(button,modifier)
+    return assert(M.padButtons[button],button)+(modifier and assert(M.padButtons[modifier],modifier)+1 or 0)*32
+end
+local function pad(id,modifier,button,armed) return {id=id,chord=M.padChord(button,modifier),armed=armed} end
+M.pad={
+    pad("next","B","DPAD_DOWN"), pad("previous","B","DPAD_UP"),
+    pad("categoryNext","B","DPAD_RIGHT"), pad("categoryPrevious","B","DPAD_LEFT"),
+    pad("subcategoryNext","B","RIGHTSHOULDER"), pad("subcategoryPrevious","B","LEFTSHOULDER"),
+    pad("interactReview","B","A"), pad("describe","B","Y"),
+    pad("exits","B","X"), pad("objects","B","BACK"), pad("markers","B","LEFTSTICK"),
+    pad("settings","B","START"),
+    pad("where","BACK","A"), pad("position","BACK","B"),
+    pad("combatStatus","BACK","Y","aimDetails"), pad("combatOrder","BACK","X"),
+    pad("combatSummary","BACK","START"),
+    pad("combatLog","BACK","LEFTSHOULDER"), pad("combatLogNewer","BACK","RIGHTSHOULDER"),
+    pad("ping","BACK","RIGHTSTICK"),
+}
+-- Navigation settings on the pad: bare buttons stand for the keys the menu reads.
+M.padMenu={DPAD_UP="UP",DPAD_DOWN="DOWN",DPAD_LEFT="LEFT",DPAD_RIGHT="RIGHT",A="RETURN",B="ESCAPE"}
 function M.build(overrides)
     local result,map={},{}
     for _,entry in ipairs(M.defaults) do

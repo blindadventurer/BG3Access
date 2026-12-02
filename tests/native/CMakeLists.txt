@@ -32,6 +32,11 @@ target_include_directories(graph-input-tests PRIVATE "${CLIENT}")
 add_test(NAME graph-input COMMAND graph-input-tests)
 set_tests_properties(graph-input PROPERTIES TIMEOUT 15)
 
+add_executable(pad-input-tests pad-input-tests.cpp)
+target_include_directories(pad-input-tests PRIVATE "${CLIENT}")
+add_test(NAME pad-input COMMAND pad-input-tests)
+set_tests_properties(pad-input PROPERTIES TIMEOUT 15)
+
 add_executable(graph-value-tests graph-value-tests.cpp)
 target_include_directories(graph-value-tests PRIVATE "${CLIENT}"
     "${ROOT}/external/bg3se/External/NoesisGUI-NativeSDK-win-3.1.7-Indie/Include")

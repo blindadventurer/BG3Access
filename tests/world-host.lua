@@ -669,6 +669,21 @@ unknown.props.IsVisible=false; check(h.context(),"hidden unsupported screen does
 canvas.children=hud
 player.ClientCharacter.Flags="InDialog"; check(not h.context(),"dialog flag yields even with HUD widgets")
 player.ClientCharacter.Flags="Active"; keyboard=false; check(not h.context(),"controller and background mode yield input")
+check(not h.padPublish,"no pad chords on an extender without PadInput")
+-- With the extender's PadInput the world stays readable on the pad, without the keyboard.
+local padOwned,padContext,padQueue,padSwitch=true,nil,{},nil
+Ext.Graph={CanOwnPad=function() return padOwned end,SetPadContext=function(context) padContext=context; return true end,
+    ResetPad=function() padContext=nil; padQueue={} end,PollPad=function() local e=table.remove(padQueue,1); if e then return table.unpack(e) end end,
+    SetPadEnabled=function(on) padSwitch=on end}
+local padHost=Host.new(); local padActor=padHost.context()
+check(padActor and padActor.keyboard==false,"the pad reads the world and says the keyboard does not own it")
+check(padHost.padPublish("pad/x",{33}) and padContext=="pad/x","pad context goes to the extender")
+padQueue={{"pad/x",44}}; local polledContext,polledChord=padHost.padPoll()
+check(polledContext=="pad/x" and polledChord==44,"pad chords come back from the extender")
+padHost.padEnabled(false); padHost.padRelease(); check(padSwitch==false and padContext==nil,"off switch and release reach the extender")
+padOwned=false; check(not padHost.context(),"unfocused, or chords switched off: the world yields as before")
+keyboard=true; check(padHost.context().keyboard==true,"the keyboard still owns when it is in use")
+Ext.Graph=nil
 keyboard=true; player.Level.LevelName="B"; h.context(); check(not h.surface({0,0,0}),"scene change forgets old terrain")
 check(not h.accept(snapshot),"delayed reply cannot cross a scene even for the same actor")
 check(h.status().audio.running==true,"native audio status is exposed for diagnosis")

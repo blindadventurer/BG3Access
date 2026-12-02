@@ -81,6 +81,14 @@ function M.new()
     function h.release() api.ResetInput() end
     function h.poll() return api.PollInput() end
     function h.held() return api.GetHeldInput() end
+    -- Pad chords (the extender's PadInput). Absent on an older extender: no pad then.
+    local pad=Ext.Graph and Ext.Graph.SetPadContext and Ext.Graph
+    if pad then
+        function h.padPublish(context,chords) return pad.SetPadContext(context,chords) end
+        function h.padRelease() pad.ResetPad() end
+        function h.padPoll() return pad.PollPad() end
+        function h.padEnabled(enabled) pad.SetPadEnabled(enabled) end
+    end
     function h.audioActive(active) api.SetAudioActive(active) end
     function h.stopAudio() h.loopState={}; api.StopAudio() end
     function h.tone(slot,hz,gain,pan) return api.SetTone(slot,hz,gain,pan) end
@@ -189,7 +197,9 @@ function M.new()
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
             h.reason=reason; return nil
         end
-        if not api.CanOwnInput() then return blocked("game unfocused or controller input") end
+        -- Readable on the keyboard or the pad; only the keyboard gets the key context.
+        local keyboard=api.CanOwnInput()
+        if not keyboard and not (pad and pad.CanOwnPad()) then return blocked("game unfocused or controller input") end
         if _G.GraphUI and _G.GraphUI.owns() then return blocked("graph screen owns input") end
         if _G.Pad.editing then return blocked("text editing") end
         local widgets=_G.Pad.findWidgets()
@@ -218,7 +228,7 @@ function M.new()
         end
         local combat=component(entity,"CombatParticipant")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).
