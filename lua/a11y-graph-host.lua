@@ -143,10 +143,36 @@ if _G.Tooltips and _G.Glossary then
         return out
     end
 end
--- The controller journal shares the ContextName; only the keyboard page is adapted.
-journalWidget = function(widget) return _G.JournalGraph ~= nil and _G.JournalGraph.keyboard(widget, read) end
+-- Controller twins the graph follows: the game drives them and the graph reads where its focus
+-- is. The screen on display decides, not the device flag: Escape or a letter switches the
+-- game's layout without switching IsKeyboardMode. Most twins share their ContextName, so the
+-- root's x:Name tells them apart. Each adapter declares its twins in M.CONTROLLER; the menu
+-- and settings recipe below declares its own in HOST_CONTROLLER.
+local HOST_CONTROLLER = {}
+local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
+    "JournalGraph", "InventoryGraph", "CharacterGraph" }
+local function followedBy(widget)
+    local name = read(widget.object, "Name")
+    if type(name) ~= "string" or not name:match("_c$") then return nil end
+    if HOST_CONTROLLER[name] then return "host" end
+    for _, global in ipairs(FOLLOWERS) do
+        local adapter = _G[global]
+        if adapter and adapter.CONTROLLER and adapter.CONTROLLER[name] then return global end
+    end
+end
+local function followedTwin(widget) return followedBy(widget) ~= nil end
+-- The pad button that raises a controller prompt's input event (the legacy reader's table).
+local function padButton(event)
+    return event ~= nil and _G.Pad and _G.Pad.PROMPT_BUTTON and _G.Pad.PROMPT_BUTTON[tostring(event)] or nil
+end
+-- The controller journal shares the ContextName: the keyboard page, or a twin the journal follows.
+journalWidget = function(widget)
+    return _G.JournalGraph ~= nil and (_G.JournalGraph.keyboard(widget, read) or followedBy(widget) == "JournalGraph")
+end
 -- The character panel (ContextName Alchemy) is matched by its keyboard x:Name too.
-inventoryWidget = function(widget) return _G.InventoryGraph ~= nil and _G.InventoryGraph.keyboard(widget, read) end
+inventoryWidget = function(widget)
+    return _G.InventoryGraph ~= nil and (_G.InventoryGraph.keyboard(widget, read) or followedBy(widget) == "InventoryGraph")
+end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
@@ -303,7 +329,7 @@ end
 reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
 local function combatAdapterFor()
     if not combatAdapter then
-        combatAdapter = _G.CombatGraph.new({ read = read, text = text, walk = walk,
+        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, read = read, text = text, walk = walk,
             -- A real click on a game button (its Click triggers run), as the mod manager's rows.
             press = function(control) return api().Activate(control) == true end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
@@ -314,7 +340,7 @@ local function combatAdapterFor()
 end
 local function inventoryAdapterFor()
     if not inventoryAdapter then
-        inventoryAdapter = _G.InventoryGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
+        inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api, time = function() return H.time() end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
@@ -324,17 +350,13 @@ local function inventoryAdapterFor()
 end
 local function journalAdapterFor()
     if not journalAdapter then
-        journalAdapter = _G.JournalGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
+        journalAdapter = _G.JournalGraph.new({ buttonName = padButton, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             log = function(message) H.log(message) end })
     end
     return journalAdapter
-end
--- The pad button that raises a controller prompt's input event (the legacy reader's table).
-local function padButton(event)
-    return event ~= nil and _G.Pad and _G.Pad.PROMPT_BUTTON and _G.Pad.PROMPT_BUTTON[tostring(event)] or nil
 end
 local function savesAdapterFor()
     if not savesAdapter then
@@ -347,7 +369,7 @@ local function savesAdapterFor()
 end
 local function tutorialAdapterFor()
     if not tutorialAdapter then
-        tutorialAdapter = _G.TutorialGraph.new({ read = read, walk = walk, class = class, label = label,
+        tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, read = read, walk = walk, class = class, label = label,
             renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end })
     end
     return tutorialAdapter
@@ -364,7 +386,7 @@ local function inspectUncached(widget)
     if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
     if lootWidget(widget.name) then
         if not lootAdapter then
-            lootAdapter = _G.LootGraph.new({ read = read, text = text,
+            lootAdapter = _G.LootGraph.new({ buttonName = padButton, read = read, text = text,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
@@ -373,7 +395,7 @@ local function inspectUncached(widget)
     if DIALOGUE[widget.name] then
         if not dialogueAdapter then
             if not _G.DialogueGraph then return nil, "dialogue adapter unavailable" end
-            dialogueAdapter = _G.DialogueGraph.new({ read = read, text = text, renderedText = renderedText,
+            dialogueAdapter = _G.DialogueGraph.new({ buttonName = padButton, read = read, text = text, renderedText = renderedText,
                 walk = walk, class = class, children = children, label = label,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
@@ -383,7 +405,7 @@ local function inspectUncached(widget)
     if CHARACTER[widget.name] then
         if not characterAdapter then
             if not _G.CharacterGraph then return nil, "character creation adapter unavailable" end
-            characterAdapter = _G.CharacterGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
+            characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, read = read, text = text, renderedText = renderedText, walk = walk,
                 class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
@@ -670,15 +692,59 @@ local function inspect(widget)
     return snapshot, bindings
 end
 
--- A controller twin whose adapter follows the game's own focus there. The screen on display
--- decides, not the device flag: Escape or a letter switches the game's layout without
--- switching IsKeyboardMode. Most twins share their ContextName, so the x:Name tells them apart.
-local function followedTwin(widget)
-    local name = read(widget.object, "Name")
-    return type(name) == "string" and name:match("_c$") ~= nil
-        and ((_G.SaveGraph ~= nil and _G.SaveGraph.CONTROLLER[name] == true)
-            or (_G.NewGameGraph ~= nil and _G.NewGameGraph.CONTROLLER[name] == true))
+-- The game's own focus on a controller screen. FocusedElement on the widget root names it on
+-- every _c screen visited live (2026-12-02: main menu, load, mod check); the legacy reader's
+-- chain through IsKeyboardFocusWithin to IsFocused is the fallback (a11y-pad.lua widgetFocus).
+local function gameFocus(root)
+    local element = read(root, "FocusedElement")
+    if element then return element, "FocusedElement" end
+    local object = root
+    for _ = 1, 64 do
+        local nextObject
+        for _, child in ipairs(children(object)) do
+            if read(child, "IsKeyboardFocusWithin") == true or read(child, "IsFocused") == true then
+                nextObject = child; break
+            end
+        end
+        if not nextObject then return nil end
+        object = nextObject
+        if read(object, "IsFocused") == true then return object, "chain" end
+    end
 end
+-- The entry that stands for the game's focused element: one whose control, container or hover
+-- it is, else one bound to the same view-model, else one whose container holds it. Entries are
+-- tried in screen order, so a shared model resolves to its first row.
+local function focusKeyFor(root, snapshot, bindings)
+    local element, source = gameFocus(root)
+    if not element then return nil end
+    local id, model = tostring(element), read(element, "DataContext")
+    for _, entry in ipairs(snapshot.entries) do
+        local b = bindings[entry.key]
+        if b and ((b.control and tostring(b.control) == id) or (b.container and tostring(b.container) == id)
+            or (b.hover and tostring(b.hover) == id)) then return entry.key, source end
+    end
+    if model then
+        for _, entry in ipairs(snapshot.entries) do
+            local b = bindings[entry.key]
+            if b and b.model and tostring(b.model) == tostring(model) then return entry.key, source end
+        end
+    end
+    for _, entry in ipairs(snapshot.entries) do
+        local b = bindings[entry.key]
+        local holder = b and (b.container or b.control)
+        if holder then
+            local inside = false
+            -- A container too large to search is simply not the one (the walk raises at its cap).
+            pcall(walk, holder, function(object)
+                if tostring(object) == id then inside = true; return true end
+                return inside
+            end, 400, 32)
+            if inside then return entry.key, source end
+        end
+    end
+    return nil, source
+end
+H.gameFocus = gameFocus
 
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
@@ -686,7 +752,17 @@ function H.snapshot()
     if widget and followedTwin(widget) then
         -- The game owns input here; the graph only needs a focused window to be heard in.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
-        local snapshot, details = inspect(widget)
+        inspectionCache = { properties = {}, children = {} }
+        local ok, snapshot, details = pcall(function()
+            local found, bindings = inspectUncached(widget)
+            -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
+            if found and not found.focusKey and not found.noGameFocus then
+                found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
+            end
+            return found, bindings
+        end)
+        inspectionCache = nil
+        if not ok then error(snapshot) end
         if not snapshot then return nil, details end
         snapshot.follow = true
         return snapshot

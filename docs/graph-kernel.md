@@ -836,7 +836,12 @@ something is selected. The prompts (`ButtonPrompts`) are listed as actions, each
 caption and the pad button that raises it, "hold" for a held one.
 
 The host chooses follow mode from the screen, never from `IsKeyboardMode`: a root
-whose `x:Name` ends in `_c` and whose adapter declares it (`SaveGraph.CONTROLLER`).
+whose `x:Name` ends in `_c` and whose adapter declares it in its `CONTROLLER` set (the
+menu and settings recipe in the host keeps its own). An adapter that knows the game's
+cursor from its model sets `snapshot.focusKey` itself; otherwise the host finds it: the
+widget's `FocusedElement` (read live on every controller screen tried), else the chain
+of `IsKeyboardFocusWithin` down to `IsFocused`, matched to an entry by its control,
+container or hover, then by view-model, then by the container that holds it.
 Other controller screens fall through to the keyboard path unchanged, and so to the
 legacy gamepad reader. `GraphUI.speaks()` is true on a followed screen while
 `GraphUI.owns()` stays false, and the gamepad reader stands down on the first. A
