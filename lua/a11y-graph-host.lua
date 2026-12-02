@@ -1301,7 +1301,7 @@ end
 -- Read-only helpers for passive readers (notifications) outside a screen inspection.
 function H.ui()
     return { read = read, text = text, visible = visible, renderedText = renderedText,
-        walk = walk, class = class, children = children }
+        walk = walk, class = class, children = children, buttonName = padButton }
 end
 
 function H.publish(context, keys, ctrlKeys)

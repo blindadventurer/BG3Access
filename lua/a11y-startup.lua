@@ -34,6 +34,26 @@ local function rendered(object)
     return _G.A11y.unmarkup(value)
 end
 
+-- A tip or prompt with the game's input pictures in it: name each picture where it stands, the
+-- pad's button on the controller layout and the key's Shortcut on the keyboard one (the shared
+-- reader is TutorialGraph.inputGlyphText). Nil when the text has no picture, so every other
+-- text keeps its rendered Text exactly as before.
+local function glyphText(object, controller)
+    local tutorial, source, graph = _G.TutorialGraph, _G.TooltipSource, _G.GraphHost
+    if not (tutorial and tutorial.inputGlyphText and source and graph and graph.ui) then return nil end
+    local ui = graph.ui()
+    local glyphs = { read = read,
+        renderedText = function(inline) return source.renderedText(ui, inline) end,
+        inputName = function(event)
+            if controller then return ui.buttonName and ui.buttonName(read(event, "IEventID")) end
+            return ui.text(read(event, "Shortcut"))
+        end }
+    local ok, value, named = pcall(tutorial.inputGlyphText, glyphs, object)
+    if not ok or not value or named == 0 then return nil end
+    value = _G.A11y.unmarkup(value):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    return value ~= "" and value or nil
+end
+
 local function findNamed(root, name)
     local found
     walk(root, function(object)
@@ -62,6 +82,7 @@ function M.snapshot()
     local widget = loading or splash
     if not widget then return nil, "absent" end
     local model = read(widget, "DataContext")
+    local controller = read(read(model, "Data"), "UIInputMethod") == "Controller"
     if loading then
         local hints = findNamed(widget, "LoadingHints")
         if not hints then return nil, "LoadingScreen: LoadingHints not visible" end
@@ -82,7 +103,7 @@ function M.snapshot()
                 -- hint's data object to the selected collection item instead.
                 local matches = selectedItem and tostring(read(object, "DataContext")) == tostring(selectedItem)
                 if matches or (not items and (selected == nil or tag == selected)) then
-                    local value = rendered(object)
+                    local value = glyphText(object, controller) or rendered(object)
                     if value then candidates[#candidates + 1] = value end
                 end
                 return true
@@ -103,7 +124,7 @@ function M.snapshot()
     local prompt
     walk(content, function(object)
         if prompt then return true end
-        if tostring(object.Type or "") == "TextBlock" then prompt = rendered(object); return true end
+        if tostring(object.Type or "") == "TextBlock" then prompt = glyphText(object, controller) or rendered(object); return true end
     end, 160, 20)
     if prompt then return { screen = "SplashScreen", context = tostring(widget), text = prompt } end
 end

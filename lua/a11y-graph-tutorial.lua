@@ -29,6 +29,38 @@ local CATEGORY = { "he162765ega290g4934ga287g65430dcac222", "h470a1dcfg4daag4f70
     "h1e323305g61b3g4f01gb4dag9f9e4d9cf670", "h3c4dec9bgf673g4967gb69ag4a143056e291",
     "h4447b265g36e8g4ed2g9f91g96dcd20dd041" }
 
+-- A sentence the game generates with input pictures in it (CtxTransStringRunGeneratorBehavior
+-- with NamedParamInputEvents): each named parameter is an InlineUIContainer whose ContentControl
+-- holds the input event, drawn as the pad's button or, on the keyboard templates, as a TextBlock
+-- of its Shortcut. Rendered text leaves a hole there ("Use , to rotate the camera", heard live
+-- 2026-12-02). This says ui.inputName(event) in its place: the button or key. Shared with the
+-- loading screen's tips (a11y-startup.lua). Returns the text and how many pictures it named.
+function M.inputGlyphText(ui, object)
+    local inlines = ui.read(object, "Inlines")
+    if not inlines or #inlines == 0 then return ui.renderedText(object), 0 end
+    local parts, named = {}, 0
+    for i = 1, math.min(#inlines, 2048) do
+        local child = ui.read(inlines[i], "Child")
+        local name
+        if child then
+            for _, property in ipairs({ "Content", "DataContext" }) do
+                local event = ui.read(child, property)
+                if event and type(event) ~= "string" and ui.read(event, "IEventID") ~= nil then
+                    name = ui.inputName(event)
+                    break
+                end
+            end
+        end
+        if name then
+            parts[#parts + 1] = " " .. name .. " "
+            named = named + 1
+        else parts[#parts + 1] = ui.renderedText(inlines[i]) end
+    end
+    -- The picture sat before punctuation without a space of its own: "Use A, to ...".
+    local joined = table.concat(parts):gsub("%s+([,%.;:!?])", "%1")
+    return joined, named
+end
+
 function M.new(ui)
     local read, walk, class = ui.read, ui.walk, ui.class
     local T = {}
@@ -84,19 +116,9 @@ function M.new(ui)
     end
     -- A controller description puts each pad button in as a picture: an inline container whose
     -- ContentControl holds the input event (IEventID). Say the button's name in its place.
-    local function inputGlyphText(object)
-        local inlines = read(object, "Inlines")
-        if not inlines or #inlines == 0 then return clean(ui.renderedText(object)) end
-        local parts = {}
-        for i = 1, math.min(#inlines, 2048) do
-            local child = read(inlines[i], "Child")
-            local event = child and (read(child, "Content") or read(child, "DataContext"))
-            local name = event and ui.buttonName and ui.buttonName(read(event, "IEventID"))
-            if name then parts[#parts + 1] = " " .. name .. " "
-            else parts[#parts + 1] = ui.renderedText(inlines[i]) end
-        end
-        return clean(table.concat(parts))
-    end
+    local glyphs = { read = read, renderedText = ui.renderedText,
+        inputName = function(event) return ui.buttonName and ui.buttonName(read(event, "IEventID")) end }
+    local function inputGlyphText(object) return clean((M.inputGlyphText(glyphs, object))) end
     -- A prompt on a controller window: its caption and the pad button the game binds to it.
     local function prompt(object)
         local label = clean(ui.label(object))
