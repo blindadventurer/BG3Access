@@ -174,6 +174,7 @@ canvas.children = { hotbar, dialogue, history }
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "DialogueHistory" and snapshot.focusKey == "history/3",
     "the controller history is followed from its most recent line")
+check(snapshot.padBrowse == "history", "the pad's d-pad walks the history lines")
 check(entry(snapshot, "close").value == "B", "closing is the game's B")
 local count = #spoken
 tick()

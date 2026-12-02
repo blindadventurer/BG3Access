@@ -5,9 +5,19 @@ local BASE_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "TAB", "HOME", "END", "RETURN
 -- Within this window the same screen coming back in the other mode is the same screen.
 local TWIN_GRACE = 1500
 
-function M.new(host, K, T)
+-- The pad on a followed screen, through the extender's PadInput chords and the buttons of
+-- a11y-world-keys.lua (P). Back + Y opens the tooltip reader where the game's cursor is, as
+-- Space does on the keyboard; Back + X says the screen's prompts. While the reader is open the
+-- bare buttons of the navigation settings menu stand for its keys (d-pad, A, B), with d-pad left
+-- and right as its Home and End; everything else stays the game's.
+local READER_KEY = { LEFT = "HOME", RIGHT = "END" }
+
+function M.new(host, K, T, P)
     T = T or _G.Tooltips
     local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, serial = 0, lastScan = -math.huge }
+    local pad = P and P.padChord and P.padMenu
+        and { open = P.padChord("Y", "BACK"), prompts = P.padChord("X", "BACK"), keys = {} } or nil
+    if pad then for button, key in pairs(P.padMenu) do pad.keys[P.padChord(button)] = key end end
     local openTooltip
     local function trace(message) if host.trace then host.trace(message) end end
     local function clearTooltips()
@@ -150,6 +160,14 @@ function M.new(host, K, T)
         announce(from, title)
     end
 
+    -- Only a context this graph published is ever reset: the world layer owns the pad otherwise.
+    local function releasePad()
+        if n.padContext then
+            n.padContext = nil
+            host.padRelease()
+        end
+    end
+
     -- Reasons that are not a screen the layer failed to read.
     local function benign(reason)
         return reason == "no supported screen" or reason == "stopped" or reason == "game window unfocused"
@@ -178,6 +196,7 @@ function M.new(host, K, T)
         end
         clearTooltips()
         host.release()
+        releasePad()
         if n.snapshot then
             n.lastScreen = { key = n.snapshot.key, follow = n.snapshot.follow == true, focus = n.lastKey, at = host.time() }
         end
@@ -211,6 +230,7 @@ function M.new(host, K, T)
             n.waitingFocus = nil
             n.waitingTooltip = nil
             n.reader.clear()
+            n.padBrowsed = nil
             n.serial = n.serial + 1
             n.state = (not reset and n.states[snapshot.key]) or K.newState()
             n.states[snapshot.key] = n.state
@@ -222,8 +242,9 @@ function M.new(host, K, T)
         n.context = snapshot.context .. "/" .. n.serial
         if not n.graph:rerender() or not n.graph:current() then detach("empty graph"); return end
         if snapshot.follow then
-            -- The game owns the cursor on a controller screen; the graph sits where its focus is.
-            if snapshot.focusKey then n.graph:focus(snapshot.focusKey) end
+            -- The game owns the cursor on a controller screen; the graph sits where its focus is,
+            -- unless the pad has walked the graph's own cursor on a screen with none (padBrowse).
+            if snapshot.focusKey and not n.padBrowsed then n.graph:focus(snapshot.focusKey) end
             n.pendingFocus = nil
             if changed or snapshot.focusKey ~= n.followKey then
                 trace("follow screen=" .. snapshot.key .. " key=" .. tostring(snapshot.focusKey)
@@ -342,17 +363,21 @@ function M.new(host, K, T)
         if not host.publish(n.context, keys, ctrlKeys) then detach("input policy unavailable") end
     end
 
+    local function readerKey(key)
+        local depth = n.reader.depth()
+        n.reader.key(key)
+        if n.reader.depth() ~= depth then
+            renewContext()
+            if n.reader.depth() == 0 then
+                clearTooltips()
+                announce(nil)
+            end
+        end
+    end
+
     local function operate(key, shift, ctrl)
         if n.reader.depth() > 0 then
-            local depth = n.reader.depth()
-            n.reader.key(key)
-            if n.reader.depth() ~= depth then
-                renewContext()
-                if n.reader.depth() == 0 then
-                    clearTooltips()
-                    announce(nil)
-                end
-            end
+            readerKey(key)
             return false
         end
         local before = n.state.curKey.key
@@ -447,11 +472,77 @@ function M.new(host, K, T)
         return false
     end
 
+    -- "What can I press": the entries whose value is a pad button, in screen order.
+    local function sayPrompts()
+        local said = {}
+        for _, entry in ipairs(n.snapshot.entries) do
+            if host.isPadButton(entry.value) then
+                local line = host.format("PadPrompt", "%s, %s", entry.label, entry.value)
+                if entry.enabled == false then line = line .. ", " .. host.translate("Unavailableba691ba0", "unavailable") end
+                said[#said + 1] = line
+            end
+        end
+        host.speak(#said > 0 and table.concat(said, ". ") or host.translate("NoPrompts", "No prompts"), true)
+    end
+
+    local function padOperate(chord)
+        trace("pad chord=" .. chord .. " screen=" .. n.snapshot.key .. " reader=" .. n.reader.depth())
+        if chord == pad.prompts then sayPrompts(); return end
+        if n.reader.depth() > 0 then
+            -- Back + Y inside the reader follows the line's reference, as Space does.
+            local key = chord == pad.open and "SPACE" or pad.keys[chord]
+            if key then readerKey(READER_KEY[key] or key) end
+            return
+        end
+        if chord == pad.open then
+            n.waitingTooltip = nil
+            n.graph:tooltip()
+            return
+        end
+        -- A screen with no cursor of its own (the dialogue history): the d-pad walks the graph's.
+        local key, entry = pad.keys[chord], entryFor(n.state.curKey.key)
+        if (key == "UP" or key == "DOWN") and entry and entry.stop == n.snapshot.padBrowse then
+            local before = entry.key
+            n.padBrowsed = true
+            n.graph:move(key == "UP" and "up" or "down")
+            if n.state.curKey.key ~= before then announce(before)
+            elseif n.snapshot.repeatNavigation then announce(nil) end
+        end
+    end
+
+    -- Published only on a followed screen, and only while the chords are switched on.
+    local function padPublish()
+        if not (pad and n.active and n.snapshot.follow and host.padAvailable and host.padAvailable()) then
+            releasePad()
+            return
+        end
+        local chords = { pad.open, pad.prompts }
+        for chord, key in pairs(pad.keys) do
+            if n.reader.depth() > 0 or (n.snapshot.padBrowse and (key == "UP" or key == "DOWN")) then
+                chords[#chords + 1] = chord
+            end
+        end
+        n.padContext = "graph/pad/" .. n.context
+        if not host.padPublish(n.padContext, chords) then n.padContext = nil end
+    end
+
+    local function padDrain()
+        local events = {}
+        if not n.padContext then return events end
+        for _ = 1, 32 do
+            local context, chord = host.padPoll()
+            if not context then break end
+            events[#events + 1] = { context = context, chord = chord }
+        end
+        return events
+    end
+
     function n.tick()
         local ok, err = pcall(function()
             local context, key, shift, ctrl = host.poll()
+            local pads = padDrain()
             local now = host.time()
-            if key or now - n.lastScan >= 100 then
+            if key or #pads > 0 or now - n.lastScan >= 100 then
                 local snapshot, reason = host.snapshot()
                 n.lastScan = now
                 if not snapshot then detach(reason); return end
@@ -472,6 +563,7 @@ function M.new(host, K, T)
                     if now - n.pendingAttach.since < attachDelay then
                         n.active = false
                         host.release()
+                        releasePad()
                         return
                     end
                 end
@@ -482,6 +574,11 @@ function M.new(host, K, T)
             if key and context == n.context then
                 if operate(tostring(key), shift, ctrl) then return end
             end
+            for _, event in ipairs(pads) do
+                -- A chord from before the reader opened or closed belongs to the old scope.
+                if not n.active or event.context ~= n.padContext or n.padContext ~= "graph/pad/" .. n.context then break end
+                padOperate(event.chord)
+            end
             local pending = n.waitingTooltip
             if pending then
                 if pending.context ~= n.snapshot.context or pending.key ~= n.state.curKey.key then n.waitingTooltip = nil
@@ -491,6 +588,7 @@ function M.new(host, K, T)
             n.reader.tick()
             if n.reader.depth() ~= depth then renewContext() end
             publish()
+            padPublish()
         end)
         if not ok then
             detach("adapter error")
@@ -512,7 +610,7 @@ function M.new(host, K, T)
     function n.status()
         return { active = n.active, screen = n.snapshot and n.snapshot.key, follow = n.snapshot and n.snapshot.follow,
             focus = n.state and n.state.curKey and n.state.curKey.key, error = n.lastError, reason = n.reason,
-            tooltipDepth = n.reader.depth(), tooltipFocus = n.reader.focus() }
+            tooltipDepth = n.reader.depth(), tooltipFocus = n.reader.focus(), pad = n.padContext }
     end
     return n
 end
@@ -520,7 +618,7 @@ end
 local instance
 function M.start()
     if not Ext.Graph then return false end
-    if not instance then instance = M.new(_G.GraphHost, _G.GraphCore) end
+    if not instance then instance = M.new(_G.GraphHost, _G.GraphCore, nil, _G.WorldKeys) end
     return instance.start()
 end
 function M.stop() if instance then instance.stop(); instance = nil end end

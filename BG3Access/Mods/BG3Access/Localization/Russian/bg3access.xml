@@ -343,6 +343,7 @@
   <content contentuid="BG3AccessNoObjectiveInSight" version="1">Задача не видна</content>
   <content contentuid="BG3AccessNoObjectsInThisCategory" version="1">В этой категории нет объектов</content>
   <content contentuid="BG3AccessNoPathToCursor" version="1">Пути к курсору нет</content>
+  <content contentuid="BG3AccessNoPrompts" version="1">Кнопок на экране нет</content>
   <content contentuid="BG3AccessNoRouteThere" version="1">Туда не пройти</content>
   <content contentuid="BG3AccessNoRouteThereItIsNoLongerHere" version="1">Туда не пройти: этого здесь больше нет</content>
   <content contentuid="BG3AccessNoRouteThereThatIsAnotherPlace" version="1">Туда не пройти: это другая локация</content>

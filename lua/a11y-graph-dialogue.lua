@@ -10,7 +10,7 @@ local M = {}
 --                        MoveFocus scope. The widget's FocusedElement is the bonus row in focus.
 --   DialogueHistory_c    the keyboard's x:Name and no ContextName; told apart by bgFade. Nothing
 --                        in it takes focus (the right stick scrolls), so it is read from its
---                        most recent line when it opens.
+--                        most recent line when it opens, and the d-pad walks the lines.
 --   RestPanel_c.xaml     controller only (the keyboard has these on the hotbar): RestOptionsList
 --                        of CampItem, ShortRestItem, LongRestItem, FastTravelItem, with the
 --                        selected option's OptionDescription and OptionWarning beside it.
@@ -184,8 +184,8 @@ function M.new(ui)
                 end
             end, 12000, 72)
             -- On the pad nothing here takes focus: open on the line said last, where the
-            -- conversation stands.
-            if controller and index > 0 then snapshot.focusKey = "history/" .. index end
+            -- conversation stands. The d-pad then walks the lines (the graph's own cursor).
+            if controller and index > 0 then snapshot.focusKey, snapshot.padBrowse = "history/" .. index, "history" end
             for _, object in ipairs(buttons) do
                 if read(object, "CommandParameter") == "CloseDialogueHistory" then
                     local row = button("close", object, ui.translate("hff1685e4g3845g4846g99bfg219ae73ce55d", "Close"))

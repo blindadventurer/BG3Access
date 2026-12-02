@@ -343,6 +343,7 @@
   <content contentuid="BG3AccessNoObjectiveInSight" version="1">No objective in sight</content>
   <content contentuid="BG3AccessNoObjectsInThisCategory" version="1">No objects in this category</content>
   <content contentuid="BG3AccessNoPathToCursor" version="1">No path to cursor</content>
+  <content contentuid="BG3AccessNoPrompts" version="1">No prompts</content>
   <content contentuid="BG3AccessNoRouteThere" version="1">No route there</content>
   <content contentuid="BG3AccessNoRouteThereItIsNoLongerHere" version="1">No route there: it is no longer here</content>
   <content contentuid="BG3AccessNoRouteThereThatIsAnotherPlace" version="1">No route there: that is another place</content>

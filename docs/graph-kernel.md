@@ -1175,9 +1175,9 @@ none of the three.
   again, try again, continue, close) are said with the phase that brings them, "Roll Dice, Y"
   after the difficulty class and "Continue, A" after the result, and are no part of the
   phase's key, so nothing repeats. The result is still said only at `ResultReady`.
-- `DialogueHistory_c` takes no focus; the right stick scrolls it. Whether the layer should
-  take the d-pad there is still open, so for now it opens on the line said last, with its
-  place, and does nothing else.
+- `DialogueHistory_c` takes no focus; the right stick scrolls it. It opens on the line said
+  last, with its place. The d-pad up and down there belong to the graph, which walks the lines
+  with a cursor of its own (see the pad section below); the game's stick still scrolls.
 - `Tutorial_c` (`ModalTutorial_c`) is read whole when it opens, like the keyboard window, but
   its title has no name and a category line ("General Tutorial") follows it; the category is
   recognised by the game's five captions and left out. The controller body shows each pad
@@ -1194,3 +1194,54 @@ none of the three.
 
 The camp's supply grid and the reward panel are not part of this. Camp stays with the gamepad
 reader, which speaks its totals in both modes; the reward panel has no reader in either mode.
+
+## The tooltip reader on the pad (2026-12-02)
+
+A followed screen used to be one the graph only spoke on: the game moved the cursor and pressed
+everything, and the graph took no input at all. That left the pad player without what Space
+gives the keyboard player, the reader of the tooltip pages above, and the decision was that the
+pad should get exactly that reader and nothing new: moving over an entry stays short (name,
+state, place), and the details live in the reader, the way RTAccess and the games before it
+do it.
+
+So the navigator publishes a pad context of its own (`SetPadContext`, polled with `PollPad`),
+and only on a followed screen. On a keyboard screen it publishes nothing, and when the screen
+goes, the graph stops or the module is reloaded it resets the context it published, and only
+that one: the world layer owns the pad the rest of the time, and is not active while a graph
+screen speaks. The chords switch of the navigation settings (`Pad chords`, read through
+`IsPadEnabled`) turns this off with the rest. The buttons are the ones `a11y-world-keys.lua`
+already names, through `padChord`, and the reader's bare buttons are the bare buttons of the
+navigation settings menu (`padMenu`): there is no second button table.
+
+- Back + Y opens the reader on the entry under the game's cursor, through the same
+  `openTooltip` as Space; "No tooltip" when there is none.
+- Back + X says what can be pressed: every entry whose value is a pad button (the prompts the
+  adapters list with `buttonName`), label and button, in screen order, and "unavailable" after
+  a disabled one. The host recognises such a value with `isPadButton`.
+- While the reader is open, and only then, the d-pad, A and B are the graph's as bare buttons,
+  mapped onto the reader's own keys: up and down are the lines, left and right the first and
+  last line (Home and End), A follows the line's reference (Enter), B goes back one level
+  (Escape) and, at the top, closes the reader and gives the buttons back to the game. Back + Y
+  inside the reader follows, as Space does there. Everything else stays the game's, and a
+  cursor the game moves anyway (the stick, a bumper) discards the reader, as a focus change
+  does on the keyboard.
+
+Back is a modifier now on followed screens, held back and given to the game when tapped alone,
+as it is in the world.
+
+The dialogue history has no cursor of the game's to follow, so its adapter marks the stop the
+pad may walk (`padBrowse = "history"`): the bare d-pad up and down move the graph's own cursor
+there, each line with its place, the last one repeated at the end. Once the d-pad has moved it,
+the game's unchanging focus no longer pulls it back to the newest line, until the screen
+changes.
+
+The world's describe (B + Y, and bare R3 in the d-pad layout) was looked at too. It speaks one
+line, the template's description or name, rather than a page, so it was left as it is.
+
+`tests/graph-follow-reader.lua` checks this against a simulated pad context: only the two Back
+chords while the reader is closed, the lines, a nested page and the way back, prompts, the
+history's d-pad, and nothing published on a keyboard screen or with the chords off. Not heard
+in the game yet: whether Back held back as a modifier costs any followed screen something it
+binds to Back (pinning a tooltip, `UIPinTooltip`), whether the world really publishes nothing
+over every followed screen (Active Search sits on the world HUD), and whether a tooltip owner
+resolves on the controller twins as it does on the keyboard pages.

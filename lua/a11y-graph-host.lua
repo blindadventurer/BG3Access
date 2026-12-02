@@ -1314,6 +1314,27 @@ function H.publish(context, keys, ctrlKeys)
 end
 function H.poll() return api().PollInput() end
 function H.release() if Ext.Graph then api().ResetInput() end end
+-- Pad chords on followed screens (the extender's PadInput). Absent on an older extender; off
+-- while the navigation setting "Pad chords" has switched them off.
+function H.padAvailable()
+    local graph = Ext.Graph
+    return graph ~= nil and graph.SetPadContext ~= nil and graph.IsPadEnabled() == true
+end
+function H.padPublish(context, chords) return api().SetPadContext(context, chords) end
+function H.padPoll() return api().PollPad() end
+function H.padRelease() if Ext.Graph and Ext.Graph.ResetPad then api().ResetPad() end end
+-- A value one of the prompts carries: a name padButton gives, held or not.
+function H.isPadButton(value)
+    if type(value) ~= "string" then return false end
+    local events = {}
+    for event in pairs(_G.Pad and _G.Pad.PROMPT_BUTTON or {}) do events[#events + 1] = event end
+    for event in pairs(EVENT_BUTTON) do events[#events + 1] = event end
+    for _, event in ipairs(events) do
+        local name = padButton(event)
+        if value == name or value == H.format("PadHold", "hold %s", name) then return true end
+    end
+    return false
+end
 function H.subscribe(fn) return Ext.Events.Tick:Subscribe(fn) end
 function H.unsubscribe(id) Ext.Events.Tick:Unsubscribe(id) end
 function H.time() return Ext.Utils.MonotonicTime() end
