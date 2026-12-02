@@ -240,9 +240,10 @@ described = table.concat(described, " ")
 check(described:find("Find a healer", 1, true) and described:find("We were taken", 1, true)
     and described:find("Talk to Nettie, " .. tr(COMPLETE), 1, true), "Space reads a quest's objectives and steps")
 
--- The controller journal shares the ContextName and is left to the gamepad reader.
+-- The controller journal shares the ContextName; it is followed (tests/graph-follow-menus.lua).
 widget.props.Name = "JournalQuests_c"
-check(not Host.snapshot(), "the controller journal is not adapted")
+check(not JournalGraph.keyboard({ name = "JournalQuests", object = widget }, function(o, k) return o.props[k] end),
+    "the keyboard recipe never claims the controller journal")
 widget.props.Name = "JournalQuest"
 
 local nav = Nav.new(Host, K)

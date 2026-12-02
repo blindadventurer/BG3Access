@@ -1,11 +1,13 @@
 -- Following the game's own focus on the menu and settings twins: MainMenu_c, GameMenu_c, the
--- options pages (root Options_c) and the controller bindings page. Fixtures use the x:Names of
--- MainMenu_c.xaml, GameMenu_c.xaml, OptionTemplates_c.xaml and ControllerOptions_c.xaml.
+-- options pages (root Options_c), the controller bindings page, and the quest journal. Fixtures
+-- use the x:Names of MainMenu_c.xaml, GameMenu_c.xaml, OptionTemplates_c.xaml,
+-- ControllerOptions_c.xaml and JournalQuests_c.xaml.
 -- The game drives these screens; the graph must never press, focus, scroll or set anything.
 local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+JournalGraph = assert(loadfile(root .. "/lua/a11y-graph-journal.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
 local checks, serial = 0, 0
@@ -21,7 +23,7 @@ local now, published, spoken = 0, nil, {}
 local driven = {}
 Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return "tr:" .. handle end } }
 Pad = { HUD_WIDGETS = { HotBar = true },
-    PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y" } }
+    PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y", UIDelete = "Y" } }
 local canvas = node("Canvas")
 function Ext.Graph.GetRoot() return canvas end
 function Ext.Graph.Read(o, name)
@@ -293,5 +295,91 @@ tick()
 check(last():find("Controller. Open the map, View button. Radial menu, Left trigger.", 1, true)
     and last():find("Camera, Right Stick", 1, true), "the whole diagram is read when it opens")
 check(published == nil and #driven == 0, "the bindings page takes no keys and drives nothing")
+Nav.stop()
+-- JournalQuests_c.xaml: each tree row is one ExpanderButton; the side panel's objectives are
+-- ExpanderButtons too; tabs are the carousel ListBox Root; the buttons are prompts.
+local function objective(description, done, steps)
+    local list = {}
+    for i, step in ipairs(steps or {}) do list[i] = node("ls.QuestStep", { Description = step }) end
+    return node("ls.QuestObjective", { Description = description, IsCompleted = done == true, Steps = list })
+end
+local function questView(title, props)
+    local quest = node("ls.Quest", { Title = title, IsDisabled = props.done == true, IsMainQuest = props.main == true,
+        Objectives = props.objectives or {} })
+    return node("ls.QuestView", { Quest = quest, MainItem = quest, QuestIsInProgress = not props.done,
+        HasPlayerSeenLastUpdate = props.seen ~= false, IsExpanded = false, SubQuestViews = {} })
+end
+local healer = objective("Find a healer", false, { "We were taken by mind flayers." })
+local nettie = objective("Talk to Nettie", true)
+local cure = questView("Find a Cure", { main = true, seen = false, objectives = { healer, nettie } })
+local crash = questView("Escape the Nautiloid", { main = true, done = true })
+local dog = questView("Lost dog", { done = true })
+local mainQuests = node("ls.QuestCategoryContainer", { QuestCategory = node("ls.QuestCategory", { Description = "Main Quest" }),
+    QuestViews = { cure, crash, dog }, IsExpanded = true })
+-- Archived is a keyboard filter only; the controller page has none.
+local player = node("ls.JournalPlayer", { JournalItemContainers = { mainQuests }, QuestsFilter = "Archived",
+    HideCompletedQuestsInCurrentList = true, SelectedJournalItemView = cure })
+local journalModel = node("ls.DCJournalQuests", { CurrentPlayer = player })
+local function treeRow(view, label, children)
+    local toggle = node("ls.LSToggleButton", { Name = "ExpanderButton", DataContext = view }, { text(label, "Title") })
+    return node("TreeViewItem", { DataContext = view }, { node("StackPanel", { Name = "Container" }, {
+        node("ContentPresenter", { Name = "PART_Header" }, { toggle }),
+        node("ItemsPresenter", { Name = "ItemsHost" }, children or {}) }) }), toggle
+end
+local cureRow, cureToggle = treeRow(cure, "Find a Cure")
+local dogRow, dogToggle = treeRow(dog, "Lost dog")
+local mainRow = treeRow(mainQuests, "Main Quest", { cureRow, dogRow })
+local function objectiveButton(model)
+    return node("ls.LSToggleButton", { Name = "ExpanderButton", DataContext = model, IsChecked = false },
+        { text(model.props.Description, "Description") })
+end
+local healerButton, nettieButton = objectiveButton(healer), objectiveButton(nettie)
+local journal = node("ls.UIWidget", { Name = "JournalQuests_c", ContextName = "JournalQuests", DataContext = journalModel }, {
+    node("Control", { Name = "Navigation" }, { node("ListBox", { Name = "Root" }, {
+        node("ListBoxItem", { Name = "TabQuests", Content = "h70f42b48g6d94g4fadga21egd28627f404d6", IsSelected = true }),
+        node("ListBoxItem", { Name = "TabInspiration", Content = "h62619d26gd851g48a3g9c91ge21ad5928086" }) }) }),
+    node("Grid", { Name = "MainPanel" }, { node("TreeView", { Name = "QuestsTreeView" }, { mainRow }) }),
+    node("Grid", { Name = "SidePanel", DataContext = cure.props.Quest }, {
+        text("Find a Cure", "Title"), node("ListBox", { Name = "ObjectivesList" }, { healerButton, nettieButton }) }),
+    node("ls.AlignableWrapPanel", { Name = "ButtonHints" }, {
+        prompt("ExpandBtn", "Expand", "UICreate", { Visibility = "Collapsed" }),
+        prompt("ShowOnMapBtn", "Show on map", "UIDelete"),
+        node("ls.LSToggleButton", { Name = "CompletedBtn", Tag = "Show completed", BoundEvent = "UIShowInfo", IsChecked = true }),
+        prompt("CloseBtn", "Close", "UICancel", { CommandParameter = "CloseWidget" }),
+        prompt("BackBtn", "Back", "UICancel", { Visibility = "Collapsed" }) }) })
+journal.props.FocusedElement = cureToggle
+canvas.children = { journal }
+snapshot = assert(Host.snapshot())
+local cureKey, dogKey = "category/Main Quest/Find a Cure", "category/Main Quest/Lost dog"
+check(snapshot.follow and snapshot.key == "JournalQuests" and snapshot.focusKey == cureKey
+    and snapshot.focusSource == "FocusedElement", "the controller journal follows the game's focused row")
+check(entry(snapshot, dogKey) and not entry(snapshot, "category/Main Quest/Escape the Nautiloid"),
+    "Hide Completed hides a finished main quest only, as the controller page does, and Archived does not apply")
+check(not entry(snapshot, cureKey).selected, "the cursor is not also said as selected")
+check(entry(snapshot, "tab/QuestsButton").selected and entry(snapshot, "tab/QuestsButton").label == "tr:h70f42b48g6d94g4fadga21egd28627f404d6"
+    and entry(snapshot, "tab/InspirationButton"), "the carousel's tabs share the keyboard header's keys")
+check(entry(snapshot, "objective/1").label == "Find a healer" and entry(snapshot, "objective/1").expandable
+    and entry(snapshot, "objective/2").reason == "tr:h4e934f08g52c2g4645g9b8dg61882aecfce9",
+    "the side panel's objectives are read for the focused quest")
+check(entry(snapshot, "button/ShowOnMap").value == "Y" and entry(snapshot, "button/chkHideCompleted").label == "Show completed"
+    and entry(snapshot, "button/Close").value == "B" and snapshot.back == "button/Close" and not entry(snapshot, "button/ExpandBtn"),
+    "the shown prompts are read with their buttons")
+check(nothingActivates(snapshot), "nothing in the controller journal is the graph's to press")
+
+start()
+tick()
+check(last():find("Find a Cure", 1, true) and last():find("updated", 1, true), "opening says the journal and the focused quest")
+journal.props.FocusedElement = healerButton
+tick()
+check(last():find("Find a healer", 1, true) and last():find("tr:hd8d98f58g7f2ag4621gbf38g92a0d26f29c2", 1, true),
+    "moving into the objectives says the group and the objective")
+healerButton.props.IsChecked = true
+tick()
+check(last():find("expanded", 1, true) and last():find("We were taken by mind flayers.", 1, true),
+    "the game showing an objective's steps says them")
+journal.props.FocusedElement = dogToggle
+tick()
+check(last():find("Lost dog", 1, true) and last():find("tr:h4e934f08", 1, true), "back in the tree, a finished side quest")
+check(published == nil and #driven == 0, "following the journal takes no keys and drives nothing")
 Nav.stop()
 print("graph-follow-menus: " .. checks .. " checks passed")

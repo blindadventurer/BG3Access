@@ -893,7 +893,7 @@ controller message box. `tests/graph-follow-menus.lua` covers the four screens.
 `lua/a11y-graph-journal.lua` adapts the keyboard `JournalQuests.xaml` (`x:Name`
 `JournalQuest`, ContextName `JournalQuests`, `ls:DCJournalQuests`). The controller
 page `JournalQuests_c` shares the ContextName, so the host matches the keyboard
-widget by its `Name` as well; the controller page stays with the gamepad reader.
+widget by its `Name` as well; the controller page is followed (below).
 The XAML and `JournalTemplates.xaml` were extracted on 2026-11-20 into the ignored
 `build/native/ui-reference`.
 
@@ -947,6 +947,20 @@ objectives after the journal closes.
 `tests/graph-journal.lua` covers the adapter and navigation against simulated objects.
 Whether the bubbled row click selects in Noesis, realization through a
 `TreeViewItem` owner, and the select sound in the running game still need a live test.
+
+The controller page, `JournalQuests_c.xaml`, is the same model in another layout, and
+the game drives it. Each tree row is a single `ExpanderButton`, the focus target and the
+arrow at once; the widget's `FocusedElement.DataContext` is the game's cursor, and its
+change runs `QuestsTreeViewSelectionChanged`, so on the pad the selection simply is the
+cursor and is not said as "selected". The tree is the keyboard one, with the page's own
+filter: Hide Completed hides only finished main quests, and there is no Archived list.
+Beside the tree, `SidePanel` shows the focused quest's objectives as `ExpanderButton`s the
+cursor can move into; an objective is read with Complete, and while the game shows its
+steps (A), with them. The tabs are the carousel `Root` (`TabQuests`...), kept under the
+keyboard header's keys; Show on Map, Hide or Show Completed and Close are prompts read
+with their buttons. Whether `FocusedElement` names the row there, and whether moving
+into the objectives leaves `SelectedJournalItemView` alone, still need a live check; the
+model's selection is the fallback cursor. `tests/graph-follow-menus.lua` covers it.
 
 ## Character panel inventory
 
