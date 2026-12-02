@@ -94,6 +94,8 @@ function M.new(host)
     end
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
+        -- CharacterCreation_c shares the keyboard twin's ContextName; only its x:Name tells it apart.
+        if tostring(read(root, "Name") or ""):match("_c$") then return nil, "character creation controller template" end
         -- CharacterLevelUp_c shares the ContextName; the keyboard page has x:Name CharacterLevelUp.
         local levelUp = widget.name == "CharacterLevelUp" and read(root, "Name") == "CharacterLevelUp"
         if widget.name ~= "CharacterCreation" and not levelUp then return nil, "character creation controller template" end

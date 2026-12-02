@@ -303,7 +303,7 @@ local originPanel = node("StackPanel", { Name = "originPanel" }, {
 local ccBack = button("ExitCC", "Leave creation")
 local ccContinue = button("GameplayProceedButton", "Continue", nil, { IsEnabled = false })
 local gameplay = node("Control", { Name = "gamePlayPage" }, { tabList, originPanel, ccContinue, ccBack })
-local cc = node("ls.UIWidget", { Name = "CharacterCreation", DataContext = ccModel }, { gameplay })
+local cc = node("ls.UIWidget", { Name = "CharacterCreation", ContextName = "CharacterCreation", DataContext = ccModel }, { gameplay })
 canvas.children = { cc }
 snapshot = assert(Host.snapshot())
 local customId, storyId, lockedId = "choice/customOrigins/custom", "choice/presetOrigins/story", "choice/presetOrigins/locked"

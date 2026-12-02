@@ -58,7 +58,7 @@ function M.new(host)
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
         local companion = tostring(read(model, "CharacterCreationStep")) == "Companion"
-        if widget.name ~= "CharacterCreation" then
+        if widget.name ~= "CharacterCreation" or tostring(read(root, "Name") or ""):match("_c$") then
             return nil, "guardian editor not active"
         end
         local page, panel, tabList, header, popup, popupConfirm
