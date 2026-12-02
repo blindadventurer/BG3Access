@@ -1723,6 +1723,8 @@ function M.cameraTick()
     -- that forty metres is normal.
     local pad = _G.Pad
     if pad ~= nil and (pad.inDialogue == true or pad.screenUp == true) then return false end
+    -- The game's own pan mode on the pad (left stick click) takes the view away on purpose.
+    if _G.WorldUI and _G.WorldUI.panning and _G.WorldUI.panning() then return false end
     -- The handle straight off the character, not `M.combat()`: that one sweeps the level to
     -- build the whole roster, it runs in this same pass already, and it answers with a table
     -- whether or not there is a fight - so testing it for nil would have switched this off

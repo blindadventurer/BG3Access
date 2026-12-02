@@ -655,6 +655,23 @@ do
     check(onPad.spoken[#onPad.spoken]~=before,"d-pad down moves through the settings")
     onPad.button("B")
     check(not onPad.nav.status().settings and onPad.spoken[#onPad.spoken]=="Navigation settings closed","B closes them")
+    -- The saved off switch reaches the extender when the layer starts, before any character.
+    local switched
+    Core.new(setmetatable({loadConfig=function() return {padChords=false} end,padEnabled=function(on) switched=on end},
+        {__index=onPad.host}),Keys,Audio)
+    check(switched==false,"pad chords switched off in the settings are off from the start")
+    -- The game's pan mode: the cursor is the camera's look-at point, the listener faces its way.
+    local pan=fixture()
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={6,0,0},yaw=90})
+    pan.tick()
+    check(pan.nav.status().cursor[1]==6 and pan.nav.status().facing==90,"in pan mode the cursor is the camera's aim and the listener its yaw")
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,aim={6,0,0},yaw=180})
+    pan.tick()
+    check(pan.nav.status().cursor[1]==0 and pan.nav.status().facing==180,"in a fight the view swings on its own: the cursor stays the character")
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,2}})
+    pan.tick(); pan.tick(0.5)
+    local said=pan.spoken[#pan.spoken] or ""
+    check(said:find("Door",1,true),"panning onto an object names it when the view settles: "..said)
     -- Back + Y: status, or the aiming details while an action is readied.
     local calls={}
     local combat={action=function(id) calls[#calls+1]=id; return true end}
