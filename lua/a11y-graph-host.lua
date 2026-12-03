@@ -1033,10 +1033,23 @@ local function unlistedFocus(widget, snapshot, bindings, source)
     bindings[key] = { passive = true, control = element }
     return key, source
 end
+-- The game builds a keyboard screen only once it has left the pad (any key, the mouse), and then
+-- no controller twin is left in the tree; the extender's flag turns only on a navigation key.
+-- padInterfaceSeen: the game has shown its controller interface since the flag last said keyboard.
+local padInterfaceSeen = false
+local function keyboardInterface()
+    for _, widget in ipairs(widgets()) do
+        local name = read(widget.object, "Name")
+        if type(name) == "string" and name:sub(-2) == "_c" then return false end
+    end
+    return true
+end
+
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
     local widget, reason = current()
     if widget and followedTwin(widget) then
+        padInterfaceSeen = true
         -- The game owns input here; the graph only needs a focused window to be heard in.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
         inspectionCache = { properties = {}, children = {} }
@@ -1058,11 +1071,22 @@ function H.snapshot()
         snapshot.follow = true
         return snapshot
     end
-    if not api().IsKeyboardMode() then return nil, "controller input" end
-    if not api().CanOwnInput() then return nil, "game window unfocused" end
+    -- A keyboard screen the game put up while the extender still counts the pad is read without
+    -- taking keys until the first navigation key (heard 2026-12-03: level-up went over to its
+    -- keyboard twin, the graph stood aside and the old pad reader read it).
+    local awaitingKeys
+    if not api().IsKeyboardMode() then
+        if not widget or not padInterfaceSeen or not keyboardInterface() then return nil, "controller input" end
+        if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
+        awaitingKeys = true
+    else
+        padInterfaceSeen = false
+        if not api().CanOwnInput() then return nil, "game window unfocused" end
+    end
     if not widget then return nil, reason end
     local snapshot, details = inspect(widget)
     if not snapshot then return nil, details end
+    snapshot.awaitingKeys = awaitingKeys
     return snapshot
 end
 

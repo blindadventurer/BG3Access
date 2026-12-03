@@ -803,8 +803,9 @@ character, so the name joins the step's title. A finished level-up adds the keyb
 panel answers to; the host ranks it and routes it to the character adapter when the
 character adapter claims it, and the keyboard page stays the panel's. The legacy reader's
 level-up pass gave up these four twins the same day (its screen titles, level-up and
-budget watchers and the record reader); the keyboard `CharacterLevelUp` stays in its
-lists for the layout switch that leaves `IsKeyboardMode` behind. `CharacterAssign_c` is
+budget watchers and the record reader); the keyboard `CharacterLevelUp` stayed in its
+lists for the layout switch that leaves `IsKeyboardMode` behind, until that switch was
+heard on 2026-12-03 and the graph took it (the follow-mode section above). `CharacterAssign_c` is
 not followed: the keyboard graph does not read `CharacterAssign` either, and it is the
 multiplayer screen that hands characters to players.
 
@@ -1002,7 +1003,13 @@ example, beside `graph-issues.json` (the screens it had to give back): a focus t
 adapter lists, by screen, class, `x:Name` and Tag; a stop an adapter split; a screen the
 old pad reader still had to take; a character whose model name did not read. The screen is
 still read; the record names the adapter to teach.
- `GraphUI.speaks()` is true on a followed screen while
+
+A keyboard screen can come up while the extender still counts the pad: the game builds
+its keyboard twins on any key or on the mouse, the extender's flag turns only on a
+navigation key. Once the game's controller interface has been up and no `_c` widget is
+left, such a screen is read without taking keys until that key comes, so the old reader
+stays quiet (heard 2026-12-03: level-up went over to its keyboard twin and the old reader
+said "Level up, 23 lines"). `GraphUI.speaks()` is true on a followed screen while
 `GraphUI.owns()` stays false, and the gamepad reader stands down on the first. A
 device change swaps the twins a few frames apart; within 1.5 seconds the other twin
 of the same screen continues where the cursor was, without the title, and says the

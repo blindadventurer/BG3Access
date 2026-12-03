@@ -445,6 +445,28 @@ keyboardMode = false
 canvas.children = { node("ls.UIWidget", { Name = "ContainerWidget", ContextName = "ContainerInventory", DataContext = containerModel }) }
 local none, reason = Host.snapshot()
 check(none == nil and reason == "controller input", "the keyboard container still waits for a keyboard key")
+-- The game leaves the pad (any key, the mouse) and builds the keyboard twin before the extender
+-- has seen a keyboard key: once the pad's interface was up and none of it is left, the screen is
+-- read without taking keys, so the old pad reader stays quiet (2026-12-03, level-up).
+canvas.children = { hotbar, panelPad }
+assert(Host.snapshot())
+local keyboardExamine = node("ls.UIWidget", { Name = "ContainerWidget", ContextName = "ContainerInventory", DataContext = containerModel })
+canvas.children = { keyboardExamine }
+local awaiting, why = Host.snapshot()
+check(awaiting and awaiting.awaitingKeys and not awaiting.follow, "a keyboard screen after the pad is read: " .. tostring(why))
+spoken, published = {}, nil
+Nav.start()
+tick()
+check(#spoken > 0 and published == nil and Nav.speaks() and not Nav.owns(),
+    "it is said, takes no key, and the graph speaks for it")
+keyboardMode = true
+tick()
+check(published ~= nil and Nav.owns(), "the first keyboard key gives the graph its keys")
+Nav.stop()
+canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine" }, { node("ls.LSButton", { Name = "CloseExamine" }) }) }
+keyboardMode = true
+none = Host.snapshot()
+check(none == nil, "the keyboard examine panel is not read as its controller twin")
 -- An adapter that splits a stop (page, then equipment, then page again) no longer empties its
 -- screen: the stop is kept whole, and the split is recorded once as a gap.
 local realSnapshot, realGap, gaps = Host.snapshot, Host.recordGap, {}

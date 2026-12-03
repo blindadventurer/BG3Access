@@ -67,7 +67,8 @@ local function prompt(name, tag, event, extra)
     for k, v in pairs(extra or {}) do props[k] = v end
     return node("ls.LSButton", props)
 end
-local hotbar = node("ls.UIWidget", { Name = "HotBar" }, { prompt("unrelated", "Attack") })
+-- The pad's own HUD (an x:Name ending in _c) stands for the controller interface being up.
+local hotbar = node("ls.UIWidget", { Name = "HotBar_c", ContextName = "HotBar" }, { prompt("unrelated", "Attack") })
 local function quiet() return published == nil and #driven == 0 end
 
 -- Dialogue_c: the reply rows come from DialogueTemplates.xaml, the same as on the keyboard.
