@@ -177,10 +177,7 @@ function M.new(ui)
     -- not start on the slot it was closed on.
     local HOLD_LAST = 1500
     local lastReading = {}
-    local function clock()
-        local ok, now = pcall(function() return Ext.Utils.MonotonicTime() end)
-        return ok and tonumber(now) or 0
-    end
+    local function clock() return ui.time and tonumber(ui.time()) or 0 end
     local radialTrace
     local function inspectRadial(widget)
         local root = widget.object
@@ -204,9 +201,9 @@ function M.new(ui)
         end
         -- Which of these the live radial has: the page is not found yet (one slot, no "of 12").
         local seen = tostring(hotBarList ~= nil) .. "/" .. tostring(page ~= nil) .. "/" .. #slots .. "/" .. tostring(panel ~= nil)
-        if seen ~= radialTrace and Ext and Ext.Utils then
+        if seen ~= radialTrace and ui.trace then
             radialTrace = seen
-            Ext.Utils.Print("[graph] radial list=" .. tostring(hotBarList ~= nil) .. " page=" .. tostring(page ~= nil)
+            ui.trace("radial list=" .. tostring(hotBarList ~= nil) .. " page=" .. tostring(page ~= nil)
                 .. " selectedItem=" .. tostring(hotBarList and read(hotBarList, "SelectedItem") ~= nil)
                 .. " slots=" .. #slots .. " panel=" .. tostring(panel ~= nil)
                 .. " selected=" .. tostring(hotBarList and read(hotBarList, "SelectedIndex")))
@@ -272,7 +269,8 @@ function M.new(ui)
         return #out > 0 and table.concat(out, " ") or nil
     end
     -- The quick menu: the item under the stick, captioned as the game captions it, and the
-    -- others by their Tag. Like the radial, the last item stands while the stick is at rest.
+    -- others by their Tag. Like the radial, the last item stands for a moment while the stick
+    -- is at rest.
     local lastQuick = {}
     local function inspectQuickMenu(widget)
         local root = widget.object
@@ -288,8 +286,8 @@ function M.new(ui)
         end, 2000, 16)
         if #items == 0 then return nil, "quick menu empty" end
         local pointed = read(radial, "SelectedItem")
-        if pointed then lastQuick = { root = tostring(root), item = tostring(pointed) }
-        elseif lastQuick.root == tostring(root) then pointed = lastQuick.item end
+        if pointed then lastQuick = { root = tostring(root), item = tostring(pointed), at = clock() }
+        elseif lastQuick.root == tostring(root) and clock() - lastQuick.at <= HOLD_LAST then pointed = lastQuick.item end
         local snapshot = { key = "QuickMenu", title = T("QuickMenu", "Quick menu"), entries = {}, back = "close",
             context = "QuickMenu:" .. tostring(root), noGameFocus = true, focusSource = "MenuRadial.SelectedItem",
             stopTitles = { actions = T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") } }
