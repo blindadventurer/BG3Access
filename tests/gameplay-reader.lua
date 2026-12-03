@@ -30,9 +30,9 @@ A11y.realType = function(object) return object.Type end
 A11y.splitToString = function(kind) return kind, "" end
 A11y.kids = function(object) return object.children, #object.children end
 local Pad = assert(loadfile(root .. "/lua/a11y-pad.lua"))()
-local graphOwns, playing, dialogue, inventory = false, false, false, false
+local graphOwns, playing, dialogue = false, false, false
 GraphUI = { owns = function() return graphOwns end }
-local calls = { dialogue = 0, inventory = 0, walk = 0, combat = 0, step = 0, stop = 0 }
+local calls = { dialogue = 0, walk = 0, combat = 0, step = 0, stop = 0 }
 Nav = {
     me = function() return playing and {} or nil end,
     listen = function() end,
@@ -44,10 +44,8 @@ Nav = {
     walking = true,
 }
 Pad.dialogueTick = function() calls.dialogue = calls.dialogue + 1; return dialogue end
-Pad.slotTick = function() calls.inventory = calls.inventory + 1; return inventory end
 Pad.accessibleTip = function() return {}, nil end
-for _, name in ipairs({ "subtitleTick", "tutorialTick", "rollTick", "contextTick", "messageBox",
-    "campTick", "radialTick", "ccStepTick" }) do Pad[name] = function() return nil end end
+for _, name in ipairs({ "subtitleTick", "campTick", "radialTick", "ccStepTick" }) do Pad[name] = function() return nil end end
 Pad.start()
 local function tick(count)
     for _ = 1, count or 1 do now = now + 16; fire("Tick") end
@@ -83,10 +81,10 @@ tick()
 check(calls.step == 1, "world review command reaches navigation helper")
 check(not key("RETURN") and not key("A"), "ordinary keyboard keys are not suppressed to force controller UI")
 local container = node("ls.UIWidget", { Name = "Container_c", ContextName = "Container", IsVisible = true })
-canvas.children = { hud, container }; inventory = true
+canvas.children = { hud, container }
 local walked = calls.walk
 tick(30)
-check(calls.inventory > 0 and calls.walk == walked and Pad.screenUp, "inventory reader remains active and suspends world navigation")
+check(calls.walk == walked and Pad.screenUp, "an open container suspends world navigation")
 local dialogueWidget = node("ls.UIWidget", { Name = "Dialogue_c", IsVisible = true })
 canvas.children = { hud, dialogueWidget }; dialogue = true
 local dialogueCalls = calls.dialogue

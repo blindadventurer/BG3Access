@@ -1483,3 +1483,24 @@ refuse such a box, and the old pad reader read it instead. It now reads the fiel
 on the keyboard it is typed into the way the save name popup's is (`nativeEdit`, the cursor
 starting there); on the pad the game types into it with its own keyboard, so the field is read
 with what it holds as part of the box said whole on arrival.
+
+**What the old pad reader still reads.** The old reader (`a11y-pad.lua`, `readerTick`) speaks only
+where the graph does not, so every popup the graph follows on the pad made one of its passes
+dead. Each was checked against the graph's claims and is gone where the graph reads the screen on
+both devices:
+
+- the confirmation box (`messageBox`): the new-game adapter, `MessageBox_c` followed on the pad;
+- the world context menu (`contextTick`): the inventory adapter, `WorldContextMenu` while open;
+- the dice roll (`rollTick`): the dialogue adapter, `ActiveRoll` by `MainRollPanel` on the pad;
+- the tutorial modal (`tutorialTick`): the tutorial adapter, `ModalTutorial_c`;
+- the slot reader (`slotTick`): `Container_c` and `Trade_c` by the loot adapter, `CharacterPanel_c`
+  by the inventory adapter. Its "Taken:" line for an item lifted from a container had not been
+  heard since the graph began following those screens; the graph has no such line yet.
+
+Three stay. The camp (`campTick`) still reads the keyboard camp, which has no graph reader; on the
+pad the loot adapter follows `MakeCamp`. Ambient subtitles (`subtitleTick`) stand aside whenever
+the notices reader runs, which is always with the extender fork; they are kept for a build
+without it. Character-creation page turns (`ccStepTick`) still serve the pad's level-up and
+respec screens (`CharacterLevelUp_c`, `CharacterRespec_c`, `CharacterFullRespec_c`), which no
+adapter claims yet; claiming them is the character adapter's work, not a popup's. The action
+radial's own pass (`radialTick`) is left to the radial's branch.
