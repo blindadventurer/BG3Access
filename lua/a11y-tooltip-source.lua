@@ -173,6 +173,15 @@ function M.new(ui, pages)
         if page then return page end
         page = pages.page(target.label, { { text = authored(read(tip, "Content")) } })
         if page then return page end
+        -- The game hides an open card it has nothing for, by its own binding: the level-up's
+        -- empty spell slot (CCSpellRefTooltip, collapsed while Spell is null, 2026-12-03). Bound
+        -- to this row's data already, it will not fill by waiting; bound to another, it may.
+        local visibility = read(tip, "Visibility")
+        local data = read(tip, "DataContext")
+        if (visibility == "Collapsed" or visibility == "Hidden") and data ~= nil
+            and tostring(data) == tostring(read(object, "DataContext")) then
+            return nil, "hidden by the game"
+        end
         if ui.openTooltip then return nil, "pending" end
     end
     function S.control(root, title)
