@@ -181,7 +181,7 @@ local radial = node("ls.UIWidget", { Name = "ActionRadials", ContextName = "HotB
 canvas.children = { partyLine, radial, fly }
 s = assert(Host.snapshot())
 check(s.follow and s.key == "CombatFlyOut" and s.title == "Chromatic Orb", "the fly-out is followed over the radial, named by its spell")
-check(s.focusKey == "variant/1/1" and entry(s, "variant/1/1").label == "Chromatic Orb: Acid",
+check(s.focusKey == "variant/1/1" and entry(s, "variant/1/1").label == "Chromatic Orb: Acid, action",
     "the variant the game is on is the cursor")
 check(has(entry(s, "variant/1/2").label, "unavailable"), "a variant that cannot be cast says so")
 fresh(); Nav.start(); tick()

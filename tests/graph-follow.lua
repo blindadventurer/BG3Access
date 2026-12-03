@@ -397,7 +397,7 @@ check(radialSnapshot and radialSnapshot.key == "CombatRadial" and radialSnapshot
 Nav.start(); tick()
 check(last():find("Radial menu", 1, true) and last():find("Rage", 1, true), "opening says the wheel and the slot: " .. last())
 radial.props.Tag = bolt; tick()
-check(last() == "Fire Bolt, 2 of 2", "the stick moving says the slot and its place: " .. last())
+check(last() == "Fire Bolt, action, 2 of 2", "the stick moving says the slot and its place: " .. last())
 check(#driven == 0, "nothing in the radial is pressed by the graph")
 Nav.stop()
 print("graph-follow: " .. checks .. " checks passed")

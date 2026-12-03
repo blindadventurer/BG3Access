@@ -117,10 +117,10 @@ function M.new(ui)
         return #missing > 0 and F("CombatNeeds", "needs %s", table.concat(missing, ", ")) or nil
     end
 
-    -- One slot phrase for the bar and the radial. short: name and state only (unavailable and
-    -- why, how many left), for the wheel, where the stick passes many slots in a second; the
-    -- rest is in the description the tooltip reader opens.
-    local function slotLabel(slot, content, item, short)
+    -- One slot phrase for the bar, the radial and the fly-out. The radial once said a shorter
+    -- one, for a stick that passes many slots in a second; but each slot's speech cuts off the
+    -- one before, so the wheel says what the keyboard says.
+    local function slotLabel(slot, content, item)
         local parts = {}
         local usable = read(slot, "CanUse") == true
         if not usable then parts[#parts + 1] = T("CombatUnavailable", "unavailable") end
@@ -129,7 +129,7 @@ function M.new(ui)
         if item then
             local count = tonumber(read(content, "Count"))
             if count and count > 1 then parts[#parts + 1] = F("CombatQuantity", "%s left", count) end
-        elseif not short then
+        else
             parts[#parts + 1] = costText(content)
             local level = tonumber(read(content, "SpellSlotLevel"))
             if level and level > 0 then parts[#parts + 1] = F("CombatSpellLevel", "level %s spell", level) end
@@ -137,7 +137,7 @@ function M.new(ui)
             if read(content, "IsConcentrationSpell") == true then parts[#parts + 1] = T("CombatConcentration", "concentration") end
             if #list(content, "SpellUpcast") > 1 then parts[#parts + 1] = T("CombatHasLevels", "has higher levels") end
         end
-        local key = not short and read(slot, "HotKey") or nil
+        local key = read(slot, "HotKey")
         local keyText = key ~= nil and tostring(key) or ""
         if keyText ~= "" and keyText ~= "nil" and not keyText:find("^ResStr_") then parts[#parts + 1] = F("CombatKey", "key %s", keyText) end
         local out = {}
@@ -224,7 +224,7 @@ function M.new(ui)
             local binding = { slot = slot, model = slot, combat = true, passive = true }
             if content then
                 local item = enum(read(slot, "SlotType")) == "Item"
-                local label, usable = slotLabel(slot, content, item, true)
+                local label, usable = slotLabel(slot, content, item)
                 row.label = label
                 binding.usable = usable
                 if panel and isPointed(slot) then
@@ -348,7 +348,7 @@ function M.new(ui)
                 local content = read(slot, "Content")
                 local row = { key = "variant/" .. g .. "/" .. i, role = "Button", stop = stop, enabled = true }
                 if content then
-                    local label, usable = slotLabel(slot, content, enum(read(slot, "SlotType")) == "Item", true)
+                    local label, usable = slotLabel(slot, content, enum(read(slot, "SlotType")) == "Item")
                     row.label = label
                     bindings[row.key] = { model = slot, passive = true, usable = usable, description = description(content) }
                 else
