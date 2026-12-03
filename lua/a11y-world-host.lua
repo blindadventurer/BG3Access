@@ -55,16 +55,24 @@ local function vec(v)
     local x,y,z=soft(function() return v[1] end),soft(function() return v[2] end),soft(function() return v[3] end)
     if type(x)=="number" and type(y)=="number" and type(z)=="number" and x==x and y==y and z==z then return {x,y,z} end
 end
+-- The active game camera; a level can hold others (a cutscene's), so the first is only a fallback.
+local function activeCamera()
+    local first
+    for _,c in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("GameCameraBehavior") end) or {}) do
+        first=first or c
+        if soft(function() return c.Camera.Active end) then return c,true end
+    end
+    return first,false
+end
 local function readCamera()
-    local list=Ext.Entity.GetAllEntitiesWithComponent("GameCameraBehavior")
-    local e=list and list[1]
+    local e=activeCamera()
     local b=e and soft(function() return e.GameCameraBehavior end)
     if not b then return nil end
     local controller=soft(function() return e.Camera.Controller end)
     local eye=controller and vec(soft(function() return controller.WorldTransform.Translate end))
     local look=controller and vec(soft(function() return controller.LookAt end))
     local target=vec(soft(function() return b.TargetCurrent end))
-    local out={aim=look or target,eye=eye,look=look,target=target,fields={}}
+    local out={aim=look or target,eye=eye,look=look,target=target,fields={},entity=e}
     for _,name in ipairs({"PlayerInControl","CameraMode","TargetMode","SelectMode","AtLeashLimit","IsMoving","RotationY","Distance"}) do
         local value=soft(function() return b[name] end)
         if value~=nil then out.fields[name]=type(value)=="number" and value or tostring(value) end
@@ -265,18 +273,33 @@ function M.new()
     -- input. The stick and the screen then mean the compass, the listener that follows the
     -- camera on the pad stays north, and the wall tones' four directions stay put. RotationY 45
     -- is the view along +Z, north on the journal map. Cutscene and dialogue cameras take no
-    -- input and are left alone. The keys are untouched.
+    -- input and are left alone. Turned off, the camera gets back the turning speeds it had.
+    local function restoreTurning()
+        local e,speeds=h.northCamera,h.northSpeeds
+        if e and speeds then
+            pcall(function() local b=e.GameCameraBehavior; b.XRotationSpeed=speeds[1]; b.XRotationSpeedMouse=speeds[2] end)
+        end
+        h.northCamera,h.northSpeeds=nil,nil
+    end
     function h.keepNorth(enabled)
-        if not enabled then h.northCamera=nil; return end
+        if not enabled then restoreTurning(); return end
         local now=h.time()
         local e=h.northCamera
         if not e or not soft(function() return e.Camera.Active end) then
             if e==nil and now-(h.northLookedAt or -math.huge)<1 then return end
-            h.northLookedAt=now; e=nil
-            for _,c in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("GameCameraBehavior") end) or {}) do
-                if soft(function() return c.Camera.Active end) then e=c; break end
+            h.northLookedAt=now
+            local found,active=activeCamera()
+            e=active and found or nil
+            if e~=h.northCamera then
+                -- The speeds before the first write: those are the ones to give back, to the
+                -- camera left behind too.
+                restoreTurning()
+                h.northCamera=e
+                h.northSpeeds=e and soft(function()
+                    local b=e.GameCameraBehavior
+                    return {b.XRotationSpeed,b.XRotationSpeedMouse}
+                end) or nil
             end
-            h.northCamera=e
             if not e then return end
         end
         if not soft(function() return e.Camera.AcceptsInput end) then return end
@@ -325,8 +348,7 @@ function M.new()
             local away=math.sqrt(dx*dx+dz*dz)
             local pan=away>(h.pan and PAN_OFF or PAN_ON)
             if pan~=(h.pan==true) then
-                h.diagnostic("pan-mode",{pan=pan,distance=away,aim=camera.aim,eye=camera.eye,look=camera.look,
-                    target=camera.target,character=copy(p),fields=camera.fields})
+                h.diagnostic("pan-mode",{pan=pan,distance=away})
             end
             h.pan=pan; aim=pan and camera.aim or nil; yaw=camera.yaw
         elseif h.pan then h.diagnostic("pan-mode",{pan=false,reason=keyboard and "keyboard" or "camera unreadable"}); h.pan=false end
