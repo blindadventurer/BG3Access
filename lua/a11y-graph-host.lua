@@ -21,7 +21,8 @@ local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true, ModVerification
 -- CharacterLevelUp: the keyboard level-up, built from the same CCLib_k parts.
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true, CharacterLevelUp = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
-    DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true, RestPanel_c = true }
+    DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true, RestPanel_c = true,
+    Book = true, Book_c = true }
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 -- The combat HUD is a mod screen over the always-present HotBar: only while opened with Tab.
@@ -351,6 +352,8 @@ local function current()
         if SETTINGS[widget.name] then return 8 end
         if widget.name == "GameMenu" then return 7 end
         if widget.name == "DialogueHistory" or widget.name == "DialogueHistory_c" then return 6 end
+        -- A book is read over the inventory or the world it was opened from.
+        if widget.name == "Book" or widget.name == "Book_c" then return 6 end
         if widget.name == "ActiveRoll" or widget.name == "ActiveRoll_c" then return 5 end
         if DIALOGUE[widget.name] then return 3 end
         if CHARACTER[widget.name] then return 4 end
@@ -529,6 +532,7 @@ local function inspectUncached(widget)
             if not _G.DialogueGraph then return nil, "dialogue adapter unavailable" end
             dialogueAdapter = _G.DialogueGraph.new({ buttonName = padButton, read = read, text = text, renderedText = renderedText,
                 walk = walk, class = class, children = children, label = label,
+                paragraphs = function(value) return _G.A11y and _G.A11y.paragraphs and _G.A11y.paragraphs(value) end,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end

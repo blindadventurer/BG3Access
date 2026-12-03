@@ -14,8 +14,13 @@ local M = {}
 --   RestPanel_c.xaml     controller only (the keyboard has these on the hotbar): RestOptionsList
 --                        of CampItem, ShortRestItem, LongRestItem, FastTravelItem, with the
 --                        selected option's OptionDescription and OptionWarning beside it.
+--   Book_c.xaml          ContextName Book, as the keyboard's Book.xaml. Both are one property:
+--                        `ls:LSBook Text="{Binding BookFullText}"` lays the pages out itself, so
+--                        the tree holds no strings and the model holds the whole text, every
+--                        page at once. Nothing takes focus; the d-pad walks the paragraphs, as
+--                        on the history. The title is the item it was opened from (SourceItem).
 M.CONTROLLER = { Dialogue_c = true, ActiveRoll = "MainRollPanel", DialogueHistory = "bgFade",
-    RestPanel_c = true }
+    RestPanel_c = true, Book_c = true }
 function M.new(ui)
     local read, walk, class = ui.read, ui.walk, ui.class
     local D = {}
@@ -116,6 +121,7 @@ function M.new(ui)
         if rootName == "RestPanel_c" then return restPanel(widget) end
         local history = widget.name == "DialogueHistory" or widget.name == "DialogueHistory_c"
         local roll = widget.name == "ActiveRoll" or widget.name == "ActiveRoll_c"
+        local book = widget.name == "Book" or widget.name == "Book_c" or rootName == "Book_c"
         local root, model = widget.object, read(widget.object, "DataContext")
         local landmarks, buttons, lists = {}, {}, {}
         local editing = false
@@ -135,25 +141,33 @@ function M.new(ui)
         local claim = M.CONTROLLER[rootName]
         local controller = (claim == true and rootName:match("_c$") ~= nil)
             or (type(claim) == "string" and landmarks[claim] ~= nil)
-        local title = history and ui.translate("he9e4a39fg8a5dg4ac5gacffgaea214260c69", "Dialogue History")
+        local bookTitle = book and ui.text(read(read(model, "SourceItem"), "Name"))
+        local title = book and (bookTitle and ui.translate("Book41f9695f", "Book: ") .. bookTitle
+                or ui.translate("h44594f10g00bdg4c81g930cgf3789dcbf57d", "Note"))
+            or history and ui.translate("he9e4a39fg8a5dg4ac5gacffgaea214260c69", "Dialogue History")
             or roll and ui.translate("DialogueSkillCheck", "Skill check")
             or ui.translate("Dialogue", "Dialogue")
         -- On the pad a moved highlight is the player's own move: it is said, where the keyboard
         -- path says what its own arrows reach.
-        local snapshot = { key = history and "DialogueHistory" or roll and "ActiveRoll" or "Dialogue",
-            title = title, entries = {}, resetFocus = not history, quietAttach = not history,
-            quietUpdates = not history and not controller, modal = history or roll, repeatNavigation = true,
+        local reading = history or book
+        local snapshot = { key = book and "Book" or history and "DialogueHistory" or roll and "ActiveRoll" or "Dialogue",
+            title = title, entries = {}, resetFocus = not reading, quietAttach = not reading,
+            quietUpdates = not reading and not controller, modal = reading or roll, repeatNavigation = true,
             stopTitles = { line = title, replies = ui.translate("DialogueReplies", "Replies"),
                 actions = ui.translate("DialogueActions", "Dialogue actions"),
-                bonuses = ui.translate("DialogueBonuses", "Bonuses"), history = title } }
+                bonuses = ui.translate("DialogueBonuses", "Bonuses"), history = title, book = title } }
         local bindings, signature = {}, { token(widget.name), token(root), token(model) }
         local inputEnabled = read(root, "HasInputEnabled") ~= false and read(root, "IsEnabled") ~= false
             and (not roll or read(model, "CanRespondToCommands") ~= false)
+        -- A page can hold one control twice: the keyboard book closes from its cross and from the
+        -- dark surround (Book.xaml BookCloseBtn and ModalClose, both CloseWidget), and the pad
+        -- book has two PickupBtn (Book_c.xaml). The first stands; a key made twice leaves the
+        -- whole screen unbuilt (2026-12-08: the keyboard book was silent, "empty graph").
         local function add(key, label, stop, binding, enabled)
-            if not label then return end
+            if not label or bindings[key] then return end
             local row = { key = key, label = label, stop = stop, role = binding.passive and "Text" or "Button",
                 enabled = enabled ~= false, activate = not binding.passive and not controller, speechRole = false,
-                speechPosition = stop == "replies" or stop == "history" }
+                speechPosition = stop == "replies" or stop == "history" or stop == "book" }
             snapshot.entries[#snapshot.entries + 1], bindings[key] = row, binding
             binding.enabled = row.enabled
             signature[#signature + 1] = token(key) .. token(label) .. token(binding.model)
@@ -192,6 +206,29 @@ function M.new(ui)
                     if row and controller then row.value = padButton(object) end
                     snapshot.back = "close"
                     break
+                end
+            end
+        elseif book then
+            -- Every page at once, cut where a listener can breathe (A.paragraphs). The book
+            -- opens on its first paragraph; arrows on the keyboard and the d-pad on the pad walk
+            -- the rest, each with its place.
+            local text = read(model, "BookFullText")
+            for i, line in ipairs(ui.paragraphs and ui.paragraphs(type(text) == "string" and text or "") or {}) do
+                passive("book/" .. i, line, "book")
+            end
+            if not snapshot.entries[1] then return nil, "book opening" end
+            snapshot.initialKey = "book/1"
+            if controller then snapshot.focusKey, snapshot.padBrowse = "book/1", "book" end
+            signature[#signature + 1] = token(text)
+            for _, object in ipairs(buttons) do
+                local name = read(object, "Name")
+                if read(object, "CommandParameter") == "CloseWidget" then
+                    local row = button("close", object, ui.translate("hff1685e4g3845g4846g99bfg219ae73ce55d", "Close"))
+                    if row and controller then row.value = padButton(object) end
+                    snapshot.back = "close"
+                elseif name == "PickupBtn" then
+                    local row = button("action/pickup", object)
+                    if row and controller then row.value = padButton(object) end
                 end
             end
         elseif not roll then
@@ -394,7 +431,7 @@ function M.new(ui)
         if #snapshot.entries == 0 then return nil, "empty dialogue screen" end
         -- A graph stop is one contiguous group. Dice actions are discovered
         -- before and after the modifiers, so group them before building.
-        local rank = { line = 1, replies = 2, bonuses = 3, history = 1, actions = 4 }
+        local rank = { line = 1, replies = 2, bonuses = 3, history = 1, book = 1, actions = 4 }
         for i, row in ipairs(snapshot.entries) do row.order = i end
         table.sort(snapshot.entries, function(a, b)
             if a.stop ~= b.stop then return rank[a.stop] < rank[b.stop] end

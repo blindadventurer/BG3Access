@@ -80,6 +80,37 @@ function M.unmarkup(s)
     if s ~= "" then return s end
 end
 
+--- A long text as lines to read one at a time: a book, a note, a mod's description.
+---
+--- Larian's line breaks are `<br>`, singly between the lines of a list and doubled between
+--- paragraphs. Both are reading units - a list item is one, and so is a signature - so the
+--- text is split on every one of them rather than on the doubles.
+function M.paragraphs(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    local out = {}
+    for piece in (text .. "<br>"):gmatch("(.-)<[Bb][Rr]%s*/?>") do
+        local s = M.unmarkup(piece)
+        if type(s) == "string" and s ~= "" then
+            -- A paragraph longer than a breath is cut at a sentence end. 600 bytes is about
+            -- 300 Cyrillic letters, which is where a single utterance stops being something
+            -- a listener can hold and starts being something they have to replay.
+            while #s > 600 do
+                local cut = nil
+                for p in s:gmatch("()[%.%!%?%…]%s") do
+                    if p > 600 then break end
+                    cut = p
+                end
+                if cut == nil then break end
+                out[#out + 1] = s:sub(1, cut)
+                s = (s:sub(cut + 1):gsub("^%s+", ""))
+            end
+            if s ~= "" then out[#out + 1] = s end
+        end
+    end
+    if #out == 0 then return nil end
+    return out
+end
+
 M.seq = 0
 M.speechRequests = 0
 

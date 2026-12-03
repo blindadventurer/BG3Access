@@ -1178,6 +1178,15 @@ none of the three.
 - `DialogueHistory_c` takes no focus; the right stick scrolls it. It opens on the line said
   last, with its place. The d-pad up and down there belong to the graph, which walks the lines
   with a cursor of its own (see the pad section below); the game's stick still scrolls.
+- `Book_c` and the keyboard's `Book` (ContextName `Book` on both) are read by the dialogue
+  adapter as the history is. `ls:LSBook` lays out `BookFullText` itself, so the tree holds no
+  text and the model holds every page at once: it is cut at each `<br>` and at a sentence end
+  past 600 bytes (`A.paragraphs`, shared with the mod descriptions), titled by the item it was
+  opened from, and opens on its first paragraph. Nothing in it takes focus, so the d-pad walks
+  the paragraphs (`padBrowse = "book"`); B closes and A picks it up, the game's own buttons. It
+  ranks over the inventory it is opened from. The legacy reader's book pass went with it
+  (2026-12-03): on the pad that pass read the first paragraph and left the rest under
+  PageDown, which a pad does not have.
 - `Tutorial_c` (`ModalTutorial_c`) is read whole when it opens, like the keyboard window, but
   its title has no name and a category line ("General Tutorial") follows it; the category is
   recognised by the game's five captions and left out. The controller body shows each pad
