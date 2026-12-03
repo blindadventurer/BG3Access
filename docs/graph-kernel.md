@@ -814,6 +814,11 @@ opacity 0 until their storyboard runs; whether a selector's `Title` reads as a w
 the focus lands on the replacement icons and in their choose panels; and the feat and
 ability editors on the level-up, which reuse creation's rows unchanged.
 
+Heard on 2026-12-03: the list of what the new level gives (`animatedLevelUpItems`: the hit
+points, the class's new features) is a ListBox, so its items were read as a carousel and
+each borrowed the heading above the list, three in a row saying "You gain the following:".
+They are read-only rows now, each with its own text.
+
 ### Escape menu: September 30
 
 The keyboard `GameMenu` uses the menu adapter with initial focus on Resume.
