@@ -175,6 +175,40 @@ check(has(last(), "Surfaces"), "opening says the screen: " .. last())
 check(quiet(), "the surfaces take no key")
 Nav.stop()
 
+-- PinnedTooltips_c: R3 on the action radial pins the slot's tooltip, a modal of its own over the
+-- radial, so it stays when the stick is let go. The last list item is the tooltip; each term it
+-- explains is a Grid Container the d-pad focuses. Deep, as a real card is, with its text under
+-- the card's tooltipContent presenter.
+local function deep(levels, leaf)
+    for _ = 1, levels do leaf = node("Border", {}, { leaf }) end
+    return leaf
+end
+local spell = node("ListBoxItem", {}, { deep(50, node("ContentPresenter", { Name = "tooltipContent" }, {
+    node("StackPanel", {}, { text("Fire Bolt"), text("Hurl a mote of fire."), text("1d10 Fire") }) })) })
+local term = node("ContentPresenter", { Focusable = true }, { text("Fire"), text("Burns things.") })
+local radial = node("ls.UIWidget", { Name = "ActionRadials", ContextName = "HotBar" })
+local pinned = node("ls.UIWidget", { Name = "PinnedTooltips_c" }, {
+    node("ListBox", { Name = "PinnedTooltips" }, { spell }),
+    node("DockPanel", { Name = "ChildTooltips" }, { node("Grid", { Name = "Container" }, { term }) }),
+    prompt("PinBtn", "Pin", "UIAccept"), prompt("RemoveBtn", "Remove", "UICancel") })
+canvas.children = { hotbar, radial, pinned }
+snapshot = assert(Host.snapshot())
+local spellRow = find(snapshot, "Fire Bolt, Hurl a mote of fire., 1d10 Fire")
+check(snapshot.follow and snapshot.title == "Pinned tooltip" and spellRow, "the pinned tooltip is followed and read whole")
+check(snapshot.focusKey == nil and snapshot.initialKey == spellRow.key, "it starts on the tooltip itself")
+check(find(snapshot, "Remove").value == "B", "its prompts say their buttons")
+pinned.props.FocusedElement = term
+snapshot = assert(Host.snapshot())
+check(snapshot.focusKey == find(snapshot, "Fire, Burns things.").key, "the d-pad's term is the row")
+local tipPage = Host.tooltip(snapshot.context, spellRow.key)
+local tipText = {}
+for _, line in ipairs(tipPage and tipPage.lines or {}) do tipText[#tipText + 1] = line.text end
+check(table.concat(tipText, " "):find("Hurl a mote of fire.", 1, true), "the reader opens the tooltip whole")
+fresh(); Nav.start(); tick()
+check(has(last(), "Pinned tooltip"), "pinning says the screen: " .. last())
+check(quiet(), "the pinned tooltip takes no key")
+Nav.stop()
+
 -- JournalMap_c: the waypoints show only while Y holds them open.
 loca.h7b064d66g5d48g4f9dg93c7g020e32c40def = "Map"
 local grove = node("ContentControl", { Name = "Container", DataContext = node("ls.VMWaypoint", { Id = "grove", Name = "Emerald Grove" }) },

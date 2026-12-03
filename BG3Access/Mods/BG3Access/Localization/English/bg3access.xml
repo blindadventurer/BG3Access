@@ -1017,4 +1017,5 @@
   <content contentuid="BG3AccessTadpolePowerActive" version="1">unlocked</content>
   <content contentuid="BG3AccessInsertItem" version="1">Insert an item</content>
   <content contentuid="BG3AccessExamineSurfaces" version="1">Surfaces</content>
+  <content contentuid="BG3AccessPinnedTooltip" version="1">Pinned tooltip</content>
 </contentList>

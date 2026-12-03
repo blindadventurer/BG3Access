@@ -1020,4 +1020,5 @@
   <content contentuid="BG3AccessTadpolePowerActive" version="1">freigeschaltet</content>
   <content contentuid="BG3AccessInsertItem" version="1">Gegenstand einsetzen</content>
   <content contentuid="BG3AccessExamineSurfaces" version="1">Oberflächen</content>
+  <content contentuid="BG3AccessPinnedTooltip" version="1">Angehefteter Tooltip</content>
 </contentList>

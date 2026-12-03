@@ -1017,4 +1017,5 @@
   <content contentuid="BG3AccessTadpolePowerActive" version="1">открыто</content>
   <content contentuid="BG3AccessInsertItem" version="1">Вставить предмет</content>
   <content contentuid="BG3AccessExamineSurfaces" version="1">Поверхности</content>
+  <content contentuid="BG3AccessPinnedTooltip" version="1">Закреплённая подсказка</content>
 </contentList>

@@ -12,7 +12,7 @@
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
 M.CONTROLLER = { JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
-    Insert_c = true, Sort_c = true, ExamineSurfaces_c = true,
+    Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
 
@@ -55,7 +55,7 @@ function M.new(ui)
         if s == "-0" then s = "0" end
         return s
     end
-    local function words(root, skipButtons)
+    local function words(root, skipButtons, cap, depth)
         local out = {}
         if not root then return out end
         walk(root, function(o)
@@ -65,7 +65,7 @@ function M.new(ui)
                 if s and s ~= "" and s ~= "[ForceUpdate]" and not s:match("^[%s%p]+$") then out[#out + 1] = s end
                 return true
             end
-        end, 2048, 40)
+        end, cap or 2048, depth or 40)
         return out
     end
     local function named(root, wanted)
@@ -565,6 +565,13 @@ function M.new(ui)
     --   Combine_c.xaml, Insert_c.xaml  the ingredients or slots and the bag (Inventory), ListBoxes
     --   SortInventory_c.xaml  (Sort_c) the sort orders, an LSListBox whose selection the d-pad moves
     --   ExamineSurfaces_c.xaml  the cloud and surface under the cursor, and Close; no keyboard page
+    --   PinnedTooltips_c.xaml  a tooltip the player pinned: R3 on the action radial (UIShowInfo, the
+    --                         radial's PinTooltipBinding), Back on other pages (UIPinTooltip). A
+    --                         modal state of its own over the page it was pinned on, so it stays
+    --                         when the radial's stick is let go. ListBox PinnedTooltips, the last
+    --                         item the pinned tooltip; ChildTooltips, a Grid Container per term
+    --                         it explains, the d-pad's focus. Each is read whole, and the reader
+    --                         opens it as a document with its links.
     --   ModBrowserHome_c, ModBrowserInstalled_c, ModBrowser_c, AccountManagement_c, and the
     --                         splash and mod.io pages, which keep the keyboard's x:Name
     local GENERIC = {
@@ -581,6 +588,9 @@ function M.new(ui)
             rank = 7, pad = "Sort_c" },
         { name = "ExamineSurfaces", context = "ExamineSurfaces_c", title = { "ExamineSurfaces", "Surfaces" }, rank = 5,
             pad = "ExamineSurfaces_c" },
+        -- Above every page a tooltip can be pinned on (the radial, examine, the bag).
+        { name = "PinnedTooltips_c", title = { "PinnedTooltip", "Pinned tooltip" }, rank = 8,
+            pad = "PinnedTooltips_c", rows = { Container = "Grid" }, documents = true },
         { name = "CharacterFullRespec", title = { "FullRespec", "Full respec" }, rank = 5 },
         -- The in-game mod manager (Mods/ModBrowser/GUI/Pages). Home holds the page tabs; the
         -- page shown beside it lends them, so both are reachable from either page.
@@ -626,30 +636,59 @@ function M.new(ui)
                 rows = ui.translate("Choices", "Choices"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
             local follow = twin(root)
             local lastText, closeKey, n, chosenKey = nil, nil, 0, nil
+            -- A row that is a tooltip (spec.documents) is a deep card. Its text is under the
+            -- card's tooltipContent presenter (DefaultTheme_c.Styles.xaml), deeper than the
+            -- reader looks from the row, so the card is read from there, and the reader opens it
+            -- whole with its links, as the examine card is opened.
+            local cards = {}
+            local function card(o)
+                local key = tostring(o)
+                if cards[key] == nil then
+                    local found
+                    pcall(walk, o, function(c)
+                        if found then return true end
+                        if read(c, "Name") == "tooltipContent" then found = c; return true end
+                    end, 6000, 96)
+                    cards[key] = found or o
+                end
+                return cards[key]
+            end
+            local function document(o)
+                if spec.documents then return words(card(o), true, 6000, 96) end
+                return words(o, true)
+            end
+            local function rowBinding(o)
+                if spec.documents then return { passive = true, control = o, documentControl = card(o), document = true } end
+                return { passive = true, control = o, tooltipControl = o }
+            end
             local function visit(o)
                 if n >= 400 then return true end
                 local id, kind = read(o, "Name"), class(o)
                 -- A twin's focusable row that is no list item: one row, where the game's focus lands.
                 local rowClass = follow and spec.rows and id and spec.rows[id]
                 if rowClass and kind:find(rowClass, 1, true) then
-                    local parts = words(o, true)
+                    local parts = document(o)
                     local label = #parts > 0 and table.concat(parts, ", ") or modelLabel(read(o, "DataContext"))
                     if label then
                         n = n + 1
                         add({ key = "row/" .. n, label = label, stop = "rows", enabled = read(o, "IsEnabled") ~= false },
-                            { passive = true, control = o, tooltipControl = o })
+                            rowBinding(o))
                     end
                     return true
                 end
                 if kind:find("ListBoxItem", 1, true) then
-                    local parts = words(o, true)
+                    local parts = document(o)
                     -- A row that carries its own button (the installed mods' enable switch) is
                     -- that button, named by the row; otherwise the row is selected as a click
                     -- selects it.
+                    -- Only the keyboard page uses it: on a twin it raised at its depth inside a
+                    -- deep row (a pinned tooltip's card) and took the whole screen with it.
                     local inner = {}
-                    walk(o, function(c)
-                        if c ~= o and class(c):find("Button", 1, true) then inner[#inner + 1] = c; return true end
-                    end, 800, 32)
+                    if not follow then
+                        walk(o, function(c)
+                            if c ~= o and class(c):find("Button", 1, true) then inner[#inner + 1] = c; return true end
+                        end, 800, 32)
+                    end
                     -- The installed mods' switch is a plain LSButton (modEnableCheckBox) drawing
                     -- an icon from the row's model, so its state is the model's EnabledCurrent
                     -- (ModEnableButtonTemplate, Lib_Keyboard.xaml; read live 2026-11-29).
@@ -672,7 +711,7 @@ function M.new(ui)
                             local row = { key = "row/" .. n, label = label, stop = "rows", enabled = read(o, "IsEnabled") ~= false }
                             if type(enabled) == "boolean" then row.value = enabled; row.role = "TickBox" end
                             if read(o, "IsSelected") == true then chosenKey = chosenKey or row.key end
-                            add(row, { passive = true, control = o, tooltipControl = o })
+                            add(row, rowBinding(o))
                         end
                     elseif #parts > 0 and #inner > 0 then
                         for i, b in ipairs(inner) do
