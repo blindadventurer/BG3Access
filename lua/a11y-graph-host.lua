@@ -211,6 +211,11 @@ local function followedBy(widget)
     end
 end
 local function followedTwin(widget) return followedBy(widget) ~= nil end
+-- CharacterFullRespec_c keeps a ContextName of its own, which the keyboard page's generic
+-- panel answers to; on the pad it is built from creation's parts and read as creation is.
+local function characterTwin(widget)
+    return not CHARACTER[widget.name] and followedBy(widget) == "CharacterGraph"
+end
 combatWidget = function(widget)
     return _G.CombatGraph ~= nil and (_G.CombatGraph.keyboard(widget) or followedBy(widget) == "CombatGraph")
 end
@@ -342,6 +347,7 @@ local function current()
         if widget.name == "WorldContextMenu" then return worldMenuOpen(widget) and 11 or 0 end
         local declared = followRank(widget)
         if declared then return declared end
+        if characterTwin(widget) then return 4 end
         if widget.name == "MessageBox" or widget.name == "ModVerification" then return 10 end
         -- A reaction interrupts everything, the combat HUD and a dialogue included.
         if reactionWidget(widget.name) then return reactionPresent(widget) and 9 or 0 end
@@ -507,12 +513,25 @@ local function tutorialAdapterFor()
     return tutorialAdapter
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
+local function characterAdapterFor()
+    if not characterAdapter then
+        if not _G.CharacterGraph then return nil end
+        characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, read = read, text = text, renderedText = renderedText, walk = walk,
+            class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+    end
+    return characterAdapter
+end
 local function inspectUncached(widget)
     -- A context menu the game opened on a followed screen (the pad's X) is read before the screen.
     if _G.InventoryGraph and followedTwin(widget) then
         local menu, menuBindings = inventoryAdapterFor().followMenu(widget)
         if menu then return menu, menuBindings end
     end
+    if reactionWidget(widget.name) then return reactionAdapterFor().inspect(widget) end
+    if characterTwin(widget) then return characterAdapterFor().inspect(widget) end
+    local panel = panelFor(widget.name, widget)
+    if panel then return panel.inspect(widget) end
     if combatWidget(widget) then return combatAdapterFor().inspect(widget) end
     if tutorialWidget(widget.name) then return tutorialAdapterFor().inspect(widget) end
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
@@ -539,12 +558,7 @@ local function inspectUncached(widget)
         return dialogueAdapter.inspect(widget)
     end
     if CHARACTER[widget.name] then
-        if not characterAdapter then
-            if not _G.CharacterGraph then return nil, "character creation adapter unavailable" end
-            characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
-                format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
-        end
+        if not characterAdapterFor() then return nil, "character creation adapter unavailable" end
         return characterAdapter.inspect(widget)
     end
     if NEW_GAME[widget.name] or widget.name == "MessageBox" then

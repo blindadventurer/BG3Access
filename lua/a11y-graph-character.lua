@@ -60,14 +60,35 @@ local STAT_NAMES = { statInitiative = "h8c8cc7e3gdaf7g46d2g9d3bg04a31d8f0599",
 -- model's CharacterCreationStep goes stale here), appearance is a tab, skills are three tabs,
 -- and every carousel commits each press to the model. The game moves its own focus and does
 -- every press; the graph only says where that focus is.
-M.CONTROLLER = { CharacterCreation_c = true }
-local PAD_PAGES = { gamePlayPage = "gameplay", namingPage = "Naming", daisyPage = "Guardian", readyInfoPage = "Finish" }
+--
+-- The same CCLib_c parts make three more controller pages, read by the same recipe:
+--   CharacterLevelUp_c.xaml      ContextName CharacterLevelUp. Its page is the `levelUp` grid;
+--                                the tab bar is a sequence (SubListBoxBehavior) of dots with no
+--                                words (gameplayTabTemplate), so every tab is named here, a
+--                                spell or passive subtab by its selector's Title. Accept is the
+--                                held Y of ventureForthButton, Exit the held B of CancelLevelUpButton.
+--   CharacterRespec_c.xaml       ContextName CharacterCreation (Withers). A gamePlayPage like
+--                                creation's, ending on namingTab: the name and confirmButton.
+--   CharacterFullRespec_c.xaml   ContextName CharacterFullRespec. The `fullRespec` grid: the
+--                                subclass and spell preparation tabs only.
+-- And CharacterChangeAppearance_c.xaml (ContextName CharacterCreation, a hireling's look) is
+-- creation's appearance panel alone, read as the guardian page is.
+M.CONTROLLER = { CharacterCreation_c = true, CharacterLevelUp_c = true, CharacterRespec_c = true,
+    CharacterFullRespec_c = true, CharacterChangeAppearance_c = true }
+-- Each twin keys its pages under the keyboard screen it stands for.
+local PAD_SCREENS = { CharacterLevelUp_c = "CharacterLevelUp", CharacterRespec_c = "CharacterRespec",
+    CharacterFullRespec_c = "CharacterFullRespec" }
+local PAD_PAGES = { gamePlayPage = "gameplay", namingPage = "Naming", daisyPage = "Guardian", readyInfoPage = "Finish",
+    levelUp = "gameplay", fullRespec = "gameplay" }
 -- The keyboard's nine tabs and four of the controller's own, by x:Name; the game names
--- each by its Tag (CCLib_c gameplayTabTemplate2), with these handles.
+-- each by its Tag (CCLib_c gameplayTabTemplate2), with these handles. The level-up and
+-- respec tabs after them are dots: their names are the game's words for the step, or ours.
 local PAD_TABS = { originTab = "origin", raceTab = "race", subRaceTab = "subrace", classTab = "class",
     subClassTab = "subclass", deityTab = "deity", spellPrepTab = "spellprep", backgroundTab = "background",
     abilityTab = "ability", raceSkillsTab = "raceskills", skillsTab = "skills", expertiseTab = "expertise",
-    appearanceTab = "appearance" }
+    appearanceTab = "appearance",
+    levelupTab = "levelup", draconicTab = "draconic", draconicDragonbornTab = "draconicDragonborn",
+    spellReplaceTab = "spellreplace", featTab = "feat", featDetailsTab = "featdetails", namingTab = "naming" }
 local PAD_TAB_LABELS = {
     origin = "hd0d4922ag7581g43eag9142g44e22c131fa8", race = "hadf27237ge191g4922ga84cg055b984c9b1f",
     subrace = "hf4977710g272bg4334g84aegf749a3b18205", class = "h4d0d00cfg4edeg42c3gaa4agcc3908351b8d",
@@ -76,7 +97,13 @@ local PAD_TAB_LABELS = {
     ability = "h6406727cg0668g4fdag9ca1g72c679c0aeab", raceskills = "h5cba8e35g057eg4e08g84f2g186b89ba12cc",
     skills = "h12abe296ga0fbg44feg9451gb10a0bf92acb", expertise = "hb05a8953g3596g4e62g91c4gb1a8f8babd71",
     appearance = "h261cce55g1d1eg4c09g9675ge5c1be13e820",
+    -- Draconic Bloodline (gameplayTabTemplate2's draconic trigger), Feat, Name.
+    draconic = "h0e1fded7g681ag4e5fgb0a2gc5928ab399a1", draconicDragonborn = "h0e1fded7g681ag4e5fgb0a2gc5928ab399a1",
+    feat = "h86926dd9g4332g4ae2g9954g29f5fb4b7b26", featdetails = "h86926dd9g4332g4ae2g9954g29f5fb4b7b26",
+    naming = "h86ac5591g3822g45f1ga6d1gd39367a8481d",
 }
+-- Steps the game has no word for.
+local PAD_TAB_MOD_LABELS = { levelup = { "NewLevel", "New level" }, spellreplace = { "SpellReplacement", "Spell replacement" } }
 -- The controller tab draws no chosen value beside its name; the model holds it.
 local PAD_TAB_CHOICES = { origin = "SelectedOrigin", race = "SelectedRace", subrace = "SelectedSubRace",
     class = "SelectedClass", subclass = "SelectedSubClass", deity = "SelectedDeity", background = "SelectedBackground" }
@@ -92,8 +119,15 @@ local PAD_CAROUSEL_LABELS = { bodyTypeCarousel = "hc4f5c05bgc2feg4333ga08fg229b3
 -- Items declared inline in XAML never enter the visual tree; their count is authored.
 local PAD_FIXED_COUNTS = { customCarousel = 2, bodyTypeCarousel = 4, identityCarousel = 3 }
 -- A hold prompt's event comes from its unreadable Content; selectButton has no BoundEvent at all.
-local PAD_HOLD = { VentureForthButton = "UIDelete" }
+-- The appearance page's confirmButton is held; respec's, of the same name, is pressed.
+local PAD_HOLD = { VentureForthButton = "UIDelete", ventureForthButton = "UIDelete", CancelLevelUpButton = "UICancel",
+    CancelButton = "UICancel", ["CharacterChangeAppearance_c/confirmButton"] = "UIDelete" }
 local PAD_EVENTS = { selectButton = "UIAccept" }
+-- Prompts whose caption is drawn by their own template (nextButtonTemplate, respec's
+-- confirmButtonTemplate), in a TextBlock named text, rather than carried in the Tag.
+local PAD_WORDED = { nextButton = true, confirmButton = true }
+-- Level-up spell replacement: the spell going out and the one coming in, each an icon.
+local PAD_REPLACE = { outSpell = "OutSpellReplacement", inSpell = "InSpellReplacement" }
 
 function M.new(host)
     local guardian, abilities, completion
@@ -205,6 +239,11 @@ function M.new(host)
         end
         local named, all = padTexts(base)
         local list = ctx.ancestor(base, function(o) return class(o):match("ListBox$") ~= nil end)
+        if PAD_REPLACE[id] then
+            local spell = read(read(read(ctx.model, "ClassProgressionDetails"), PAD_REPLACE[id]), "Spell")
+            return { key = "replace/" .. id, label = ctx.heading or id,
+                value = modelName(spell) or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") }
+        end
         if id == "spellButton" then
             local spell = read(dc, "Spell")
             local identity = read(spell, "Id") or read(spell, "SpellId") or modelName(spell)
@@ -282,7 +321,8 @@ function M.new(host)
         walk(panel, function(o, _, parent)
             if parent then parents[tostring(o)] = parent end
             local id, kind = read(o, "Name"), class(o)
-            if (id == "base" and not kind:find("Panel", 1, true)) or id == "spellButton" or id == "newRandomAppearance" then
+            if (id == "base" and not kind:find("Panel", 1, true)) or id == "spellButton" or id == "newRandomAppearance"
+                or PAD_REPLACE[id] then
                 local row = padRow(o, ctx)
                 if row then
                     local group, model = row.group, row.model
@@ -323,16 +363,18 @@ function M.new(host)
         end
     end
     -- The prompt bar and the prompts placed beside content: captioned buttons the pad presses.
-    local function padPrompts(page, rows)
+    local function padPrompts(page, rows, screen)
         walk(page, function(o, _, parent)
             if not class(o):find("Button", 1, true) then return end
             local caption = text(read(o, "Tag"))
+            if not caption and PAD_WORDED[read(o, "Name")] then caption = words(o, "text")[1] end
             caption = caption and caption:match("^%s*(.-)%s*$")
             if caption and caption ~= "" then
                 local id = read(o, "Name") or read(parent, "Name") or caption
-                local event = PAD_HOLD[id] or read(o, "BoundEvent") or PAD_EVENTS[id]
+                local hold = PAD_HOLD[tostring(screen) .. "/" .. id] or PAD_HOLD[id]
+                local event = hold or read(o, "BoundEvent") or PAD_EVENTS[id]
                 local pad = host.buttonName and host.buttonName(event)
-                if pad and PAD_HOLD[id] then pad = host.format("PadHold", "hold %s", pad) end
+                if pad and hold then pad = host.format("PadHold", "hold %s", pad) end
                 rows.add("actions", "prompt/" .. id, { label = caption, value = pad,
                     enabled = read(o, "IsEnabled") ~= false, speechPosition = false }, { passive = true, control = o })
             end
@@ -370,7 +412,9 @@ function M.new(host)
             local tag = PAD_TABS[id]
             if not (tag and class(o):find("ListBoxItem", 1, true)) then return end
             if read(o, "IsEnabled") == false then return true end
-            local label = words(o, "label")[1] or text(PAD_TAB_LABELS[tag]) or tag
+            local mod = PAD_TAB_MOD_LABELS[tag]
+            local label = words(o, "label")[1] or text(PAD_TAB_LABELS[tag])
+                or (mod and host.translate(mod[1], mod[2])) or tag
             local tab = { key = "tab/" .. id, id = id, tag = tag, label = label, selected = read(o, "IsSelected") == true,
                 todo = padTodo(tag, model), value = padTabValue(tag, model), control = o }
             tabs[#tabs + 1] = tab
@@ -383,7 +427,8 @@ function M.new(host)
                     if not class(item):find("ListBoxItem", 1, true) then return end
                     if read(item, "IsEnabled") ~= false then
                         local dc = read(item, "DataContext")
-                        local title = words(item, "label")[1]
+                        -- A dot (gameplayTabSpellSelectorTemplate) is named by its selector.
+                        local title = words(item, "label")[1] or modelName(dc)
                         local identity = read(dc, "Id")
                         if type(identity) ~= "string" and type(identity) ~= "number" then identity = title or #tabs end
                         local sub = { key = "subtab/" .. id .. "/" .. listId .. "/" .. tostring(identity), label = title,
@@ -430,11 +475,14 @@ function M.new(host)
     end
     local function padInspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
+        local rootName = tostring(read(root, "Name") or "")
         local page, pageName
-        walk(root, function(o)
+        -- The appearance page is the appearance panel and its prompts, and nothing else.
+        if rootName == "CharacterChangeAppearance_c" then page, pageName = root, "Appearance" end
+        if not page then walk(root, function(o)
             local id = read(o, "Name")
             if PAD_PAGES[id] then page, pageName = o, PAD_PAGES[id]; return true end
-        end, 12000, 64)
+        end, 12000, 64) end
         if not page then return nil, "character creation page opening" end
         if not guardian then
             if not _G.GuardianGraph then return nil, "guardian adapter unavailable" end
@@ -456,7 +504,7 @@ function M.new(host)
         local rows = padRowList()
         local ctx = { model = model, readers = { abilities.padRow }, abilityName = function(ability)
             return text(ABILITY_NAMES[tostring(ability)]) end }
-        if pageName == "Guardian" then
+        if pageName == "Guardian" or pageName == "Appearance" then
             local title
             walk(page, function(o)
                 if read(o, "Name") == "pageTitle" then title = host.renderedText(o); return true end
@@ -464,7 +512,11 @@ function M.new(host)
             local panel
             walk(page, function(o) if read(o, "Name") == "appearancePanel" then panel = o; return true end end, 4000, 40)
             local picker = panel and guardian.pad(panel, rows, ctx, kit)
-            padPrompts(page, rows)
+            padPrompts(page, rows, rootName)
+            if pageName == "Appearance" then
+                return padSnapshot(root, model, "CharacterChangeAppearance/appearance" .. (picker and "/picker" or ""),
+                    picker and picker.title or text(PAD_TAB_LABELS.appearance), rows)
+            end
             return padSnapshot(root, model, "Guardian/appearance" .. (picker and "/picker" or ""),
                 picker and picker.title or title or host.translate("Guardian", "Guardian"), rows)
         end
@@ -490,20 +542,27 @@ function M.new(host)
             else padScan(panel, rows, ctx) end
         end
         if subPanel then padScan(subPanel, rows, ctx, true) end
-        padPrompts(page, rows)
+        padPrompts(page, rows, rootName)
+        -- The moment Accept starts working is shown only by a heading turning white; as on the keyboard.
+        if rootName == "CharacterLevelUp_c" and read(model, "IsLevelUpComplete") == true then
+            rows.add("actions", "levelup/complete", { label = host.translate("EveryChoiceIsMadeTheLevelUpCanBeFinished",
+                "Every choice is made. The level-up can be finished"), speechPosition = false }, { passive = true, control = root })
+        end
         -- The tab is the page title: the game's bumpers turn it, and its rows follow.
         local parts = { active.label, padPosition(active.index, count) }
         if active.tag and not PAD_TAB_CHOICES[active.tag] and padTabValue(active.tag, model) then
             parts[#parts + 1] = padTabValue(active.tag, model)
         end
+        -- Respec ends on the name, drawn big over the character and holding no focus.
+        if active.tag == "naming" then parts[#parts + 1] = display(read(model, "CharacterName")) end
         if active.todo then parts[#parts + 1] = host.translate("AChoiceIsNeeded", "a choice is needed") end
         local tabKey = active.id or active.key
-        return padSnapshot(root, model, "CharacterCreation/" .. tabKey .. "/" .. subpage .. (picker and "/picker" or ""),
-            picker and picker.title or table.concat(parts, ", "), rows)
+        return padSnapshot(root, model, (PAD_SCREENS[rootName] or "CharacterCreation") .. "/" .. tabKey .. "/" .. subpage
+            .. (picker and "/picker" or ""), picker and picker.title or table.concat(parts, ", "), rows)
     end
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
-        -- CharacterCreation_c shares the keyboard twin's ContextName; only its x:Name tells it apart.
+        -- A controller twin shares the keyboard page's ContextName; only its x:Name tells it apart.
         if M.CONTROLLER[tostring(read(root, "Name") or "")] then return padInspect(widget) end
         -- CharacterLevelUp_c shares the ContextName; the keyboard page has x:Name CharacterLevelUp.
         local levelUp = widget.name == "CharacterLevelUp" and read(root, "Name") == "CharacterLevelUp"
