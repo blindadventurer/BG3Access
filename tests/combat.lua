@@ -329,12 +329,16 @@ do
     local children = { widget("Minimap", nil, vm({ CurrentPlayer = player })) }
     local root = { Type = "Canvas", VisualChildrenCount = #children, VisualChild = function(_, i) return children[i] end }
     local saved = { Ext = _G.Ext, Nav = _G.Nav }
-    local subscribed, keyboardMode = 0, false
+    local subscribed, keyboardMode, postUpdate, hovers = 0, false, nil, {}
+    local picking = { Activated = true }
     _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return uuid == "tav" and me or nil end,
-        OnSystemPostUpdate = function() subscribed = subscribed + 1; return 1 end, Unsubscribe = function() end },
+        OnSystemPostUpdate = function(_, fn) subscribed = subscribed + 1; postUpdate = fn; return 1 end, Unsubscribe = function() end },
+        ClientUI = { GetPickingHelper = function() return picking end },
+        Navigation = { WriteHover = function(p, e) hovers[#hovers + 1] = { p = p, e = e }; return true, "hover written" end },
+        Utils = { PrintError = function(line) error(line) end },
         Graph = { IsKeyboardMode = function() return keyboardMode end },
         Input = { InjectRawInput = function() error("no click on the pad") end }, StaticData = { GetAll = function() return {} end } }
-    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, positionOf = function() return { 1, 2, 3 } end }
     local h = module("a11y-combat-host").new()
     local state = h.state()
     check(state and state.inCombat and state.actor.name == "Tav", "the fight is read from the Minimap's player on the controller HUD")
@@ -347,6 +351,11 @@ do
     check(not ok and reason == "On the pad, A uses the readied action", "on the pad the layer's click is refused, saying why")
     keyboardMode = true
     h.aim(me); check(subscribed == 1, "the keyboard still installs its aim override")
+    postUpdate()
+    check(#hovers == 1 and hovers[1].e == me and hovers[1].p[3] == 3,
+        "each frame the fork builds the hover for the aimed entity, at its position (one rule with ActAt)")
+    h.aimPoint({ 4, 5, 6 }); postUpdate()
+    check(hovers[2].e == nil and hovers[2].p[1] == 4, "a point is aimed with no entity")
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
