@@ -122,7 +122,10 @@ function M.new(host, K, T, P)
             if group and line and group ~= entry.label then line = group .. ". " .. line end
         elseif not title and entry and previous and entry.region and entry.region ~= previous.region then
             local zone = n.snapshot.regionTitles and n.snapshot.regionTitles[entry.region]
-            if zone and line and zone ~= entry.label then line = zone .. ". " .. line end
+            -- A line that already opens with the zone's header (a bag entered from outside says
+            -- its owner's header first) is not given the zone's name a second time.
+            local opens = zone and line and (line == zone or line:sub(1, #zone + 1) == zone .. "," or line:sub(1, #zone + 1) == zone .. ".")
+            if zone and line and zone ~= entry.label and not opens then line = zone .. ". " .. line end
         end
         traceValue(entry)
         if line then host.speak(line, true) end

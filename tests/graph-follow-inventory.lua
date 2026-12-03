@@ -281,6 +281,7 @@ check(last() == "Rope", "the d-pad into the bag says the item alone, a single it
 panelPad.props.FocusedElement = bookRoot
 tick()
 check(has(last(), "Gale") and has(last(), "Spellbook, new"), "crossing into another bag says whose it is")
+check(not has(last(), "Gale. Gale"), "the owner is said once, by the bag's header: " .. last())
 panelPad.props.FocusedElement = helmetRoot
 tick()
 check(has(last(), "tr:h091222a8ga54fg4ac6g862dg4b260b2c37f0") and has(last(), "tr:h58b71a66g5678g4147g937cg48c99e07c2d5"),
