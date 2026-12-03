@@ -295,19 +295,23 @@ function M.new(ui)
         for i, item in ipairs(items) do
             local tag = tostring(read(item, "Tag") or i)
             local here = pointed ~= nil and tostring(item) == tostring(pointed)
-            local label = here and said(parts.ActionTitle) or (QUICK_MENU[tag] and plain(QUICK_MENU[tag])) or tag
-            local row = { key = "quick/" .. tag, label = label, role = "Button", stop = "menu",
-                enabled = read(item, "IsEnabled") ~= false }
-            local binding = { control = item, passive = true }
-            if here then
-                local about = {}
-                for _, part in ipairs({ parts.Description, parts.ExtraInfo, parts.SaveLoadErrors }) do
-                    about[#about + 1] = said(part)
+            -- The Tag is the game's internal name ("FTB"): never spoken, so an item with no
+            -- caption and no known Tag is left out.
+            local label = here and said(parts.ActionTitle) or (QUICK_MENU[tag] and plain(QUICK_MENU[tag])) or nil
+            if label then
+                local row = { key = "quick/" .. tag, label = label, role = "Button", stop = "menu",
+                    enabled = read(item, "IsEnabled") ~= false }
+                local binding = { control = item, passive = true }
+                if here then
+                    local about = {}
+                    for _, part in ipairs({ parts.Description, parts.ExtraInfo, parts.SaveLoadErrors }) do
+                        about[#about + 1] = said(part)
+                    end
+                    binding.description = #about > 0 and table.concat(about, ". ") or nil
+                    snapshot.focusKey = row.key
                 end
-                binding.description = #about > 0 and table.concat(about, ". ") or nil
-                snapshot.focusKey = row.key
+                snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
             end
-            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
         end
         if parts.ButtonHintContainer then
             pcall(ui.walk, parts.ButtonHintContainer, function(object)
