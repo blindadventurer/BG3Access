@@ -1,4 +1,4 @@
--- Following the game's own focus on controller twins: LoadGame_c and SaveGame_c.
+-- Following the game's own focus on controller twins: LoadGame_c, SaveGame_c and the name box over it.
 -- The game drives these screens; the graph must never press, focus, scroll or set anything.
 local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
@@ -240,6 +240,47 @@ check(entry(snapshot, "button/DelCampaignBtn").value == "hold X", "a held prompt
 check(not entry(snapshot, "save/mira-1/Ancient").reason, "validity is a load concern only")
 check(not Host.perform(snapshot.context, "button/NewSaveBtn", "activate") and #driven == 0,
     "the host refuses to press anything on a followed screen")
+
+-- The name box over the save screen (SaveGameInputSaveNameDialog_c.xaml) keeps the keyboard's
+-- x:Name and ContextName; ChangeNameBtn tells it apart. It is read whole when it opens, and the
+-- name is the cursor once Y has put the game's focus into the TextBox.
+local nameField = node("ls.LSTextBox", { Name = "SaveName", Text = "Before the bridge" })
+local namePad = node("ls.UIWidget", { Name = "SaveGamePopup", ContextName = "NewSavegamePopup", DataContext = model }, {
+    text("Save game", "TitleContainer"), text("Name your save", "SubtitleContainer"),
+    node("Grid", { Name = "SavefileNameContainer" }, { nameField }),
+    node("TextBlock", { Name = "FeedbackContainer" }),
+    node("StackPanel", { Name = "ButtonContainer" }, {
+        prompt("AcceptBtn", "Save", "UIAccept"), prompt("ChangeNameBtn", "Change name", "UIMessageBoxY"),
+        prompt("CloseBtn", "Cancel", "UICancel", { CommandParameter = "CloseMessageBox" }) }) })
+canvas.children = { mainMenu, savePad, namePad }
+driven = {}
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "SaveName" and not snapshot.focusKey,
+    "the controller name box is followed over the save screen, with no cursor before the game focuses the name")
+check(snapshot.title == "Save game. Name your save: Before the bridge. Save, A. Change name, Y. Cancel, B",
+    "its title holds the box whole: the name in it and the pad's choices: " .. tostring(snapshot.title))
+check(not entry(snapshot, "name").nativeEdit and not entry(snapshot, "button/AcceptBtn").activate
+    and entry(snapshot, "button/ChangeNameBtn").value == "Y" and snapshot.back == "button/CloseBtn",
+    "nothing in it is the graph's to type into or press")
+spoken = {}
+Nav.start(); tick()
+check(last() == snapshot.title, "the box is said once, whole, when it opens")
+namePad.props.FocusedElement = nameField
+tick()
+check(last():find("Name your save", 1, true) and last():find("Before the bridge", 1, true),
+    "the game's focus in the name says the name: " .. last())
+nameField.props.Text = "Before the bridge 2"
+tick()
+check(last():find("Before the bridge 2", 1, true), "typing on the game's keyboard says the new name: " .. last())
+check(published == nil and #driven == 0, "no keys taken, nothing typed or pressed")
+Nav.stop()
+-- The keyboard name box still waits for the keyboard.
+local nameKeys = node("ls.UIWidget", { Name = "SaveGamePopup", ContextName = "NewSavegamePopup", DataContext = model }, {
+    text("Save game", "TitleContainer"), node("ls.LSTextBox", { Name = "SaveName", Text = "x" }),
+    node("ls.LSButton", { Name = "AcceptBtn" }, { text("Save") }), node("ls.LSButton", { Name = "CloseBtn" }, { text("Cancel") }) })
+canvas.children = { mainMenu, savePad, nameKeys }
+local noName, why = Host.snapshot()
+check(noName == nil and why == "controller input", "the keyboard name box is not followed")
 
 -- A controller message box over the load screen holds no focus: it is read whole on arrival.
 local boxModel = node("ls.DCMessageBox", { TitleProperty = "Missing mods" })
