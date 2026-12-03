@@ -125,11 +125,12 @@ M.GAME = {
     -- row, and with the caption written in Russian it could not find the row at all on an
     -- English game.
     inputModeRow    = { h = { "h8fd300d1gebfdg4ccfg8f56g4a47bc3e434e" } },
-    schemeAuto      = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_0" }, en = { "Automatic" }, ru = { "Авто" } },
-    schemeKeyboard  = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_1" }, en = { "Keyboard only" }, ru = { "Клавиатура" } },
+    schemeAuto      = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_0" }, en = { "Automatic" }, ru = { "Авто" }, de = { "Automatisch" } },
+    schemeKeyboard  = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_1" }, en = { "Keyboard only" }, ru = { "Клавиатура" }, de = { "Tastatur" } },
     schemeController= { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_2",
                               "h8477d7d0gd300g4038g900cg9fba6ea3f776" },
-                        en = { "Controller only", "Controller" }, ru = { "Контроллер" } },
+                        en = { "Controller only", "Controller" }, ru = { "Контроллер" },
+                        de = { "Controller" } },
 
     -- The buttons under the dialogue box. The strict reading takes the line from
     -- `TextBodyContainer` and never sees these; this set is what keeps the broad fallback from
@@ -171,7 +172,7 @@ M.GAME = {
     -- What that much food buys, which is the one line of the camp panel worth hearing whole.
     -- A root rather than a handle: the panel writes a sentence around the words, so what is
     -- wanted is the part of "Enough for a Long Rest" that stays put, matched in lower case.
-    longRest        = { en = { "rest" }, ru = { "отдых" } },
+    longRest        = { en = { "rest" }, ru = { "отдых" }, de = { "rast" } },
 }
 
 local resolved = {}
@@ -286,6 +287,35 @@ M.LANDMARKS = {
         "ell",      -- well
         "hrine",    -- shrine
     },
+    -- German puts the thing last in a compound, so "Holztür" and "Kellertreppe" are found by
+    -- the same stem as the word alone. Creatures are tested against these too, and German
+    -- hides short stems inside other words, so several are whole words in both cases: "ür" is
+    -- also für and Fürst, "urm" Wurm, "turm" Sturm, "iste" Meister, "eiter" Begleiter, "nopf"
+    -- Seelenopfer, "uke" Otilukes; "or" (Tor) is every Inquisitor. Hebel and Fass are left out,
+    -- "ebel" being Nebel and "ass" Wasser. Checked against the game's German names on
+    -- 2026-12-03. A gate the game flags as a door still counts.
+    de = {
+        "Tür", "tür",
+        "Luke", "luke",
+        "Leiter",
+        "reppe",    -- Treppe
+        "ingang",   -- Eingang
+        "usgang",   -- Ausgang
+        "ruhe",     -- Truhe
+        "Kiste", "kiste",
+        "ltar",     -- Altar
+        "uine",     -- Ruine
+        "ruft",     -- Gruft
+        "Turm",
+        "Knopf", "knopf",
+        "chalter",  -- Schalter
+        "ersteck",  -- Versteck
+        "ortal",    -- Portal
+        "agerfeuer", -- Lagerfeuer
+        "ager",     -- Lager
+        "runnen",   -- Brunnen
+        "chrein",   -- Schrein
+    },
 }
 
 function M.landmarks() return M.LANDMARKS[M.lang] end
@@ -294,7 +324,7 @@ function M.landmarks() return M.LANDMARKS[M.lang] end
 -- ending - two Cyrillic letters, four bytes, enough for "двери" and not for "рюкзак". English
 -- inflects less and the stems are longer, so one byte of plural is all that is wanted, and a
 -- longer tail would let "doorway" answer for "door".
-M.STEM_TAIL = { ru = 4, en = 2 }
+M.STEM_TAIL = { ru = 4, en = 2, de = 2 }
 
 function M.stemTail() return M.STEM_TAIL[M.lang] or 2 end
 
