@@ -40,6 +40,7 @@ local function fixture(combat,savedConfig)
         cue=function(name,gain,pan,pitch) cues[#cues+1]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         audioActive=function() end,stopAudio=function() end,tone=function() end}
+    function host.keepNorth(enabled) host.north=enabled end
     local nav=Core.new(host,Keys,Audio,combat)
     local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics,pad=pad,marks=marks}
     function f.button(button,modifier)
@@ -298,6 +299,8 @@ local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight
 check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
 a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")
 check(a.loops[0].name=="walltones/1/north" and a.loops[4].name=="up","original wall and slope assets selected")
+check(a.host.north==true,"the camera is kept facing north by default")
+a.nav.config.northUp=false; a.nav.tick(); check(a.host.north==false,"northUp false lets the camera turn")
 local wall=fixture(); wall.nav.config.walls="moving"; wall.block(true); wall.hold("W")
 wall.tick(0.1)
 check(wall.loops[0].gain>0,"while-moving wall tones remain audible when a held movement key hits a wall")
