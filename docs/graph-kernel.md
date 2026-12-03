@@ -899,7 +899,11 @@ When the last item is taken the game's focus often rests on nothing listed for a
 the graph's own fallback (the first prompt, "Open Inventory, right bumper", or the other
 side) is not the game's cursor, so nothing is said until the game's cursor lands; the same
 holds for a container reopened before its cells are filled, which says its name alone and
-then the cell, even where the graph already sat. While several items are being picked (the game shows `CancelMultiSelectButton`),
+then the cell, even where the graph already sat. While it waits, neither the fallback's moves
+nor its state are said (a toggle under it turning "selected" once spoke for nothing the
+player was on). A container with nothing on its side says "empty" (the game's own word) once
+the cursor has rested on nothing for 0.6 s: one being filled looks empty for under a tenth of
+a second, so the wait keeps a full corpse from being called empty. While several items are being picked (the game shows `CancelMultiSelectButton`),
 a picked cell says "selected". The visible prompts are listed as actions with their pad
 button. Nothing is taken by the graph. The old `Loot_c` name does not exist in Patch 8.
 

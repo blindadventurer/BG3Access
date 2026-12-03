@@ -202,6 +202,13 @@ function M.new(ui)
             end
         end
         if #snapshot.entries == 0 then return nil, "loot window opening" end
+        -- Nothing left on the container's side: said once the game's cursor rests on nothing
+        -- (a11y-graph-nav.lua), since a container still filling looks the same for a moment.
+        local holds = false
+        for _, row in ipairs(snapshot.entries) do
+            if row.stop == "container" and row.key:find("^item/") then holds = true; break end
+        end
+        if not holds then snapshot.emptyText = ui.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
         return snapshot, bindings
     end
 

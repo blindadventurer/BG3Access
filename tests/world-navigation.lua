@@ -150,6 +150,23 @@ do
     check((loot.spoken[#loot.spoken] or ""):find("Mind flayer, corpses, nothing to search",1,true),
         "a body with no inventory is announced as nothing to search")
 end
+-- Hidden from the lists is not hidden from the world: the pad's target or the cursor resting on
+-- a searched, empty body says it is empty (live 2026-12-03: the bare name was all there was).
+do
+    local loot=fixture()
+    loot.items[#loot.items+1]={id="emptyBody",entity="emptyBody",name="Imp",kind="corpses",contents="empty",
+        position={0.3,0,0},visible=true}
+    loot.tick(1)
+    local before=#loot.spoken
+    check(loot.nav.describeEntity("emptyBody")==true and #loot.spoken==before+1,
+        "the pad's target on a hidden empty body is described, not left to its bare name")
+    local said=loot.spoken[#loot.spoken] or ""
+    check(said:find("Imp, corpses, empty",1,true) and not said:find(" of ",1,true),
+        "it is said empty, with no place in a list it is not in: "..said)
+    check(loot.nav.selected~="emptyBody","it does not become the lists' selection")
+    loot.key("PAGEDOWN")
+    check(not (loot.spoken[#loot.spoken] or ""):find("Imp",1,true),"browsing still passes over it")
+end
 -- A story item in sight says so, unless the setting is off. A body holding one does not: what
 -- is inside stays unknown until searched (no-spoilers rule, 2026-11-30).
 do
