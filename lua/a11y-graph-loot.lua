@@ -202,13 +202,14 @@ function M.new(ui)
             end
         end
         if #snapshot.entries == 0 then return nil, "loot window opening" end
-        -- Nothing left on the container's side: said once the game's cursor rests on nothing
-        -- (a11y-graph-nav.lua), since a container still filling looks the same for a moment.
+        -- Nothing left on the container's side, by the slots its list is bound to: they are right
+        -- from the window's first frame, while the cells and the game's cursor come later (probe,
+        -- 2026-12-03). Said while the cursor is on nothing (a11y-graph-nav.lua).
         local holds = false
-        for _, row in ipairs(snapshot.entries) do
-            if row.stop == "container" and row.key:find("^item/") then holds = true; break end
+        for _, slot in ipairs(list(current and read(current, "LootInventory"), "Slots")) do
+            if read(slot, "Object") ~= nil then holds = true; break end
         end
-        if not holds then snapshot.emptyText = ui.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
+        if current and not holds then snapshot.emptyText = ui.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
         return snapshot, bindings
     end
 

@@ -907,9 +907,13 @@ side) is not the game's cursor, so nothing is said until the game's cursor lands
 holds for a container reopened before its cells are filled, which says its name alone and
 then the cell, even where the graph already sat. While it waits, neither the fallback's moves
 nor its state are said (a toggle under it turning "selected" once spoke for nothing the
-player was on). A container with nothing on its side says "empty" (the game's own word) once
-the cursor has rested on nothing for 0.6 s: one being filled looks empty for under a tenth of
-a second, so the wait keeps a full corpse from being called empty. While several items are being picked (the game shows `CancelMultiSelectButton`),
+player was on). A container with nothing on its side says "empty" (the game's own word) after
+its name. The first version waited 0.6 s for the cursor, since a container being filled has no
+cells for a moment and looks empty; a probe then showed that the slots the list is bound to
+(`CurrentContainer.LootInventory.Slots`) are right from the window's first frame, empty or
+full, and change with the cells when an item is taken, so "empty" is read from them and said
+at once. The probe itself walked the window's tree, counted each cell thousands of times and
+stalled the game two seconds a frame: the window's tree is not walked per frame for this. While several items are being picked (the game shows `CancelMultiSelectButton`),
 a picked cell says "selected". The visible prompts are listed as actions with their pad
 button. Nothing is taken by the graph. The old `Loot_c` name does not exist in Patch 8.
 
