@@ -731,7 +731,7 @@ check(panned.aim and panned.aim[3]==10 and padHost.status().pan==true,"the look-
 check(math.abs(panned.yaw)<0.001,"the listener faces where the camera looks: north")
 local function lastPan() for i=#padHost.diagnostics,1,-1 do local row=padHost.diagnostics[i]; if row.kind=="pan-mode" then return row end end end
 local logged=lastPan()
-check(logged and logged.kind=="pan-mode" and logged.data.pan==true and logged.data.fields.PlayerInControl=="true","the pan is logged with the fields read")
+check(logged and logged.kind=="pan-mode" and logged.data.pan==true and type(logged.data.distance)=="number","the pan is logged with how far it went")
 camera.Camera.Controller.LookAt={10,0,0}; now=now+50
 check(padHost.context().aim[3]==10,"the camera is read at most five times a second")
 now=now+300; local turned=padHost.context()
@@ -741,6 +741,19 @@ check(padHost.context().aim,"a pan only ends close to the character (hysteresis)
 camera.Camera.Controller.LookAt={1,0,0}; now=now+300
 local back=padHost.context()
 check(back.aim==nil and padHost.status().pan==false and lastPan().data.pan==false,"back on the character ends the pan")
+-- North up: the active camera is held facing north with its turning stopped, and gets its
+-- turning speeds back when the setting is turned off.
+local b=camera.GameCameraBehavior
+camera.Camera.Active,camera.Camera.AcceptsInput=true,true
+b.RotationY,b.XRotationSpeed,b.XRotationSpeedMouse=10,3,2
+padHost.keepNorth(true)
+check(b.RotationY==45 and b.XRotationSpeed==0 and b.XRotationSpeedMouse==0,"north up holds the camera north and stops its turning")
+b.RotationY=80; padHost.keepNorth(true)
+check(b.RotationY==45,"and puts it back each frame it is turned")
+padHost.keepNorth(false)
+check(b.XRotationSpeed==3 and b.XRotationSpeedMouse==2,"turned off, the camera turns again at its own speeds")
+b.RotationY=80; padHost.keepNorth(false)
+check(b.RotationY==80,"and is left where the player turns it")
 Ext.Entity.GetAllEntitiesWithComponent=entitiesWith; now=clockBefore
 keyboard=true; check(padHost.context().keyboard==true and padHost.context().aim==nil,"the keyboard still owns when it is in use, with no camera read")
 Ext.Graph=nil

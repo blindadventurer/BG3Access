@@ -622,6 +622,7 @@ function M.new(host,keys,audio,combat)
         {key="step",label="Cursor step size",delta=0.3048,min=0.15,max=5},
         {key="units",label="Distance units",values={"metres","feet"}},
         {key="wallSlide",label="Slide along walls",boolean=true},
+        {key="northUp",label="Keep the camera facing north",boolean=true},
         {key="walls",label="Wall tones",values={"off","moving","continuous"}},
         {key="sonar",label="Sonar",values={"off","moving","continuous"}},
         {key="slope",label="Slope tone",boolean=true},
@@ -1109,7 +1110,10 @@ function M.new(host,keys,audio,combat)
             n.wasMoving=moved; n.audio.tick(n,now,moved or not not attempting)
         else n.audio.stop() end
     end
-    function n.stop() release(); n.audio.stop(); n.actor=nil; n.menu=nil end
+    function n.stop()
+        release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil
+        if host.keepNorth then host.keepNorth(false) end
+    end
     function n.status() return {active=n.actor~=nil and n.enabled,keyboard=n.actor~=nil and n.actor.keyboard~=false,cursor=n.cursor and copy(n.cursor),selected=n.selected,
         facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable,
         category=categories[n.category].id,subcategory=categories[n.category].subs[n.subcategory],
