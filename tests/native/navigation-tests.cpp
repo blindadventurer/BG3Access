@@ -1,5 +1,6 @@
 #include "NavigationInput.h"
 #include "NavigationAudio.h"
+#include "WorldAction.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -15,6 +16,11 @@ int main(int argc,char** argv) {
         auto time=Input::Time{};
         auto press=[&](int key,int mods=0,bool repeat=false){return input.Process(key,true,repeat,mods,time);};
         auto release=[&](int key,int mods=0){return input.Process(key,false,false,mods,time);};
+        namespace action=bg3se::navigation::action;
+        Check(action::PadMoveRoute(27,true)&&!action::PadMoveRoute(26,true),"pad movement follows the game's controller mode");
+        Check(!action::PadMoveRoute(27,false),"pad object actions keep their own evaluation");
+        { uint8_t flags=27; { action::ScopedClear<uint8_t> pointer(flags,action::ControllerMode); Check(flags==26,"evaluation sees pointer mode"); flags|=0x40; }
+          Check(flags==(27|0x40),"controller mode restored, other changes kept"); }
         Check(!press(26),"inactive world key passes");
         input.Publish("world/A",bindings,time);
         Check(!press(26,0,true)&&input.Held(time).empty(),"cannot steal a key already held by the game");
@@ -57,7 +63,7 @@ int main(int argc,char** argv) {
         }
         Check(clips>=30,"expected complete sound bank");
         Check(!audio::Decode("not a wave"),"malformed audio rejected");
-        std::cout<<"Navigation chord ownership, lifetime, holds and "<<clips<<" WAV/mixer checks passed\n";
+        std::cout<<"Navigation chord ownership, lifetime, holds, pad movement route and "<<clips<<" WAV/mixer checks passed\n";
         return 0;
     } catch(std::exception const& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

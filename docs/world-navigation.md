@@ -204,6 +204,25 @@ September 21 build (Steam build 25605617); the project's addresses do not match
 the running game. Item use and dialogue with the corrected layout, examination,
 and lower-floor routes still require live confirmation.
 
+The December 2 test with a pad held the other way round: dialogue, loot and pickup
+installed and ran, yet all six walks to a point were refused before any candidate
+was logged, on open ground 47 to 56 m away. The controller's flags read 27 on the
+pad and 26 on the keyboard; the difference is `ControllerMode`. In the installed
+executable (the build whose `SetRunningTask` thunk is still RVA 0x4245940),
+MoveTo's `GetPriority` (slot 9, RVA 0x4263090) tests that bit and, when it is set,
+returns -1 unless a gate (RVA 0x1b41980) accepts. The gate accepts while the
+player's pad cursor is out, that is while `GameCameraBehavior.TargetMode` is 1,
+and in a few party states. The handler of `ToggleInputMode` (input event 0xC0,
+the left stick click) is what flips `TargetMode` between 0 and 1, and
+`CancelSelectorMode` (0xC1) sets it back to 0. So the pad's "aim and press A" is
+the same MoveTo, allowed only in that cursor mode. Nothing else in MoveTo, its
+`Enter`, or `SetRunningTask` reads the bit. On the pad a movement command evaluates
+MoveTo with `ControllerMode` cleared for the priority calls alone, the way the
+pointer path evaluates it, and puts the bit back before the task is installed.
+The log names the refusal (`candidate ... previewPriority=-1 controllerFlags=27`)
+and the second evaluation (`pad-pointer candidate`). Whether the character then
+walks on the pad still requires live confirmation.
+
 `Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
 command, controller and cursor records, including path completion and endpoint
 checks, terrain rejection reasons and audio state. These distinguish input
