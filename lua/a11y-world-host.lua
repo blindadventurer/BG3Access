@@ -70,10 +70,15 @@ local function readCamera()
         if value~=nil then out.fields[name]=type(value)=="number" and value or tostring(value) end
     end
     out.fields.FollowTarget=soft(function() return b.FollowTarget end)~=nil
-    if eye and look then
+    -- The render controller's eye reads 0,0,0 on the pad (every read on 2026-12-03); a yaw
+    -- from it is the bearing of the world origin, a steady 51 degrees on WLD_Main_A, and
+    -- turned the wall tones' four directions against the stick. The camera's own RotationY is
+    -- the view yaw plus 45 (Whispering Eye's north-up), so it stands in for an unread eye.
+    if eye and (eye[1]~=0 or eye[2]~=0 or eye[3]~=0) and look then
         local dx,dz=look[1]-eye[1],look[3]-eye[3]
         if dx*dx+dz*dz>0.01 then out.yaw=(math.atan(dx,dz)*180/math.pi)%360 end
     end
+    if not out.yaw and type(out.fields.RotationY)=="number" then out.yaw=(out.fields.RotationY-45)%360 end
     return out
 end
 -- The game's pan mode (left stick click): the look-at point is off the character. Hysteresis,
