@@ -288,6 +288,8 @@ function M.new()
             h.northError=tostring(err); h.diagnostic("north-up",{error=h.northError})
         end
     end
+    -- The game's own name for an entity, for one the scanner does not hold.
+    function h.entityName(entity) return entity and _G.Nav.nameOf(entity) or nil end
     function h.context()
         local function blocked(reason)
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
@@ -343,8 +345,18 @@ function M.new()
             h.storyItems=nil; h.storyRequestedAt=nil
         end
         local combat=component(entity,"CombatParticipant")
+        -- On the pad, the creature or object the game's own target cycle (the d-pad) has
+        -- selected: GetPickingHelper(1).Selection.field_0_Entity, its place in the cycle in
+        -- field_8_TurnOrder (read live by the old reader since 2026-08).
+        local target
+        if not keyboard then
+            target=soft(function()
+                local ph=Ext.ClientUI.GetPickingHelper(1)
+                return ph and ph.Selection and ph.Selection.field_0_Entity
+            end)
+        end
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,plain=plain,aim=aim,yaw=yaw,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,plain=plain,aim=aim,yaw=yaw,target=target,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).

@@ -996,7 +996,19 @@ function M.new(host,keys,audio,combat)
                 n.cursor=copy(at); n.audio.lastHeight=nil
             end
             if actor.yaw then n.facing=actor.yaw end
-        end
+            -- The game's own target cycle (the d-pad): each new target is said as period and
+            -- comma say a creature, with the combat preview after it, and nothing while it stays.
+            -- What the game writes under its cursor is not read: the game rewrites it by itself
+            -- at the start of a turn and after every action, which cut the combat log off
+            -- (2026-12-03), where the keyboard speaks only what the player moved to.
+            local key=actor.target~=nil and tostring(actor.target) or nil
+            if key~=n.padTargetKey then
+                n.padTargetKey=key
+                if actor.target~=nil and not n.describeEntity(actor.target) then
+                    speak(host.entityName and host.entityName(actor.target) or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target"))
+                end
+            end
+        else n.padTargetKey=nil end
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
             -- Switched off from the pad's own settings: nothing could close them then.
