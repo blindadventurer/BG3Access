@@ -152,6 +152,31 @@ slot.props.ToolTip.props.DataContext = object({})
 page, why = opener.control(slot, "New spell!")
 check(page == nil and why == "pending", "a hidden card still bound to another row is waited for")
 
+-- The pad builds a spell button's card itself when its cursor lands (ShowTooltipOnUIElementCommand),
+-- placed on something other than the button, bound to the button's data (2026-12-03,
+-- tooltip-watch-1..3: whole within 0.4 s, kept). That card is the row's; the reader must not take
+-- it over, which closed it and threw its data away. A card on another row that shares it is not.
+local spellRef = object({})
+local button = object({ DataContext = spellRef }, {})
+local anchor = object({})
+local gameCard = object({ IsOpen = true, PlacementTarget = anchor, DataContext = spellRef },
+    { object({ Text = "Ice Knife" }), object({ Text = "Throw a shard of ice." }) })
+button.props.ToolTip = gameCard
+local opened = 0
+local quiet = Source.new({
+    read = function(o, p) return o.props[p] end, text = text,
+    children = function(o) return o.children end,
+    visible = function(o) return o.props.IsVisible ~= false and o.props.Visibility ~= "Collapsed" end,
+    openTooltip = function() opened = opened + 1; return true end,
+}, T)
+local got = quiet.control(button, "Ice Knife")
+check(got and got.lines[#got.lines].text == "Throw a shard of ice." and opened == 0 and gameCard.props.PlacementTarget == anchor,
+    "the card the game built for this row is read where it stands, never taken over")
+local otherRow = object({ DataContext = spellRef, ToolTip = gameCard })
+gameCard.props.PlacementTarget = otherRow
+got = quiet.control(button, "Ice Knife")
+check(got == nil and opened == 1, "a shared card on another row with the same data is not this row's")
+
 -- The pad template prints the pin button's prompt above every pinnable card (uiHintContainer,
 -- "Untersuchen" in German, 2026-12-03). It is a picture of a button, not part of the card.
 local hint = object({ Name = "uiHintContainer" }, { object({ Text = "Examine" }) })
