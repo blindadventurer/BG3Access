@@ -48,7 +48,7 @@ function M.new(host)
         local snapshot = { key = name .. "/" .. phase, context = name .. ":" .. tostring(root)
             .. ":" .. tostring(model) .. ":" .. phase, entries = {}, title = host.translate("h46616d84g0ebag4586g9230gca30c54e7596", "Difficulty") }
         local bindings, buttons, prose, rows, order, byModel = {}, {}, {}, {}, {}, {}
-        local checkboxParents = {}
+        local checkboxParents, proseSeen = {}, {}
         local unsupported, list, presetList
         local modRows = {}
         local function add(entry, binding)
@@ -159,7 +159,12 @@ function M.new(host)
             end
             if dialog and kind == "TextBlock" then
                 local value = host.renderedText(object)
-                if value then prose[#prose + 1] = { value = value, control = object, parent = tostring(parent) } end
+                -- Each sentence once, however many TextBlocks carry it (the game-over box was heard
+                -- from the old pad reader with its sentence four times over, 2026-12-03).
+                if value and not proseSeen[value] then
+                    proseSeen[value] = true
+                    prose[#prose + 1] = { value = value, control = object, parent = tostring(parent) }
+                end
             end
         end, 6000, 64)
         if unsupported then return nil, unsupported end
