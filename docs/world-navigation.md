@@ -538,7 +538,11 @@ earlier, ...", at the place they were last seen and within the scanner range. Li
 characters are not remembered, since they move. When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
 drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
-game's approach to the object, or within 3 m of where it was last seen).
+game's approach to the object, or within 3 m of where it was last seen). The setting takes an
+emptied one out of the lists, not out of the world: the exploration cursor resting on it, or
+the pad's target passing over it, says "Imp, corpses, empty" without a place in a list. Before
+2026-12-03 the pad's target found it nowhere and said its bare name, which a player took for
+a body still worth searching.
 
 **Own marks.** Ctrl+Shift+B (free in the game's bindings and away from NVDA's Insert,
 CapsLock and numpad) places a mark where the exploration cursor stands, named after the

@@ -173,6 +173,17 @@ containerList.children = {}
 containerPad.props.FocusedElement = stray
 tick()
 check(#spoken == heard, "after the item is taken, the graph's own guess is not said")
+toggle.props.IsChecked = false
+tick()
+check(#spoken == heard, "a state change on the graph's guess is not said either")
+for _ = 1, 4 do tick() end
+check(#spoken == heard, "an emptied container is not called empty before the cursor has rested")
+tick()
+check(#spoken == heard + 1 and last() == "empty",
+    "once the cursor has rested on nothing, the emptied container says it is empty")
+tick(); tick()
+check(#spoken == heard + 1, "empty is said once")
+toggle.props.IsChecked = true
 containerPad.props.FocusedElement = ropeRoot
 tick()
 check(has(last(), "Tav") and has(last(), "Rope"), "the game's cursor moving to the bag on its own names the side")

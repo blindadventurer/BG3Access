@@ -128,17 +128,19 @@ function M.new(host,keys,audio,combat)
         n.lastScan=now
         local found=host.scan(n.cursor,n.config.range,n.actor,n.config)
         n.scanAvailable=found~=nil; n.items=found or {}
-        local unique,out={},{}
+        local unique,seen,out,hidden={},{},{},{}
         for _,item in ipairs(n.items) do
             -- A container or body the game marks "Empty" (opened, nothing left) is done with;
             -- the player asked not to step through them again (setting, on by default).
             local looted=n.config.hideLooted and (item.contents=="empty" or item.contents=="none")
                 and (item.kind=="containers" or item.kind=="corpses")
-            if item.visible==true and item.id and item.position and not unique[item.id] and not looted then
-                unique[item.id]=true; item.distance=distance(n.cursor,item.position); out[#out+1]=item
+            if item.visible==true and item.id and item.position and not seen[item.id] then
+                seen[item.id]=true; unique[item.id]=not looted or nil; item.distance=distance(n.cursor,item.position)
+                if looted then hidden[#hidden+1]=item else out[#out+1]=item end
             end
         end
-        n.items=out
+        -- Kept aside, not stepped through: the game's own target can still land on one.
+        n.items,n.looted=out,hidden
         table.sort(n.items,function(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end)
         if n.selected and not unique[n.selected] then n.selected=nil end
         rebuild()
@@ -302,6 +304,29 @@ function M.new(host,keys,audio,combat)
         n.selected=index; n.tourAnchor=index
         describe(present[index],position,#tour,prefix,group or categories[n.category].subs[n.subcategory])
     end
+    -- A creature the game itself has targeted (the pad's d-pad cycle), said with the very line
+    -- and preview the keyboard's period and comma give it, its place counted in its own kind.
+    -- False when the scanner does not hold it, so the caller can say it another way.
+    function n.describeEntity(entity)
+        if entity==nil or not n.actor then return false end
+        refresh(host.time(),true)
+        local key=tostring(entity); local found
+        for _,item in ipairs(n.items) do if item.entity~=nil and tostring(item.entity)==key then found=item; break end end
+        if not found then
+            -- A searched, empty one is out of the list but not out of reach: the pad's target
+            -- passing over it says it is empty, without a place in a list it is not in.
+            for _,item in ipairs(n.looted or {}) do
+                if item.entity~=nil and tostring(item.entity)==key then describe(item); return true end
+            end
+            return false
+        end
+        local list,index={},nil
+        for _,item in ipairs(n.items) do
+            if itemMatches(item,found.kind) then list[#list+1]=item; if item==found then index=#list end end
+        end
+        n.selected=found.id; describe(found,index,#list)
+        return true
+    end
     -- Steps a category or subcategory, passing over the ones with nothing in range. When all
     -- are empty it stays where it was and says so.
     local function switch(field,count,dir)
@@ -318,12 +343,16 @@ function M.new(host,keys,audio,combat)
         rebuild()
         return false
     end
+    -- A searched, empty one counts here too: the setting keeps it out of the lists, not out of
+    -- the world, so the cursor on it still says it is empty.
     local function cursorItem()
         local best,gap
-        for _,item in ipairs(n.items) do
-            local d=distance(n.cursor,item.position)
-            local reach=math.min(2.5,item.radius or 0.7)
-            if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach and (not gap or d<gap) then best,gap=item,d end
+        for _,list in ipairs({n.items,n.looted or {}}) do
+            for _,item in ipairs(list) do
+                local d=distance(n.cursor,item.position)
+                local reach=math.min(2.5,item.radius or 0.7)
+                if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach and (not gap or d<gap) then best,gap=item,d end
+            end
         end
         return best
     end
