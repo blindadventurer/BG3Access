@@ -501,6 +501,13 @@ function M.new(host, K, T, P)
             if key then readerKey(READER_KEY[key] or key) end
             return
         end
+        -- A screen whose tooltip the game shows better pinned (the radial, on R3) names that
+        -- button, and Back presses it: Back stays the key for a tooltip, as on the game's pages.
+        local pin = n.snapshot.padPin and P.padButtons and P.padButtons[n.snapshot.padPin]
+        if chord == pad.open and pin and host.padTap then
+            host.padTap(pin)
+            return
+        end
         if chord == pad.open then
             n.waitingTooltip = nil
             n.graph:tooltip()

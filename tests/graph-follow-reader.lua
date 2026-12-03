@@ -108,6 +108,14 @@ check(last() == "Accept, A. Back, B, unavailable", "Back + X says the prompts wi
 press(BACK_Y); tick()
 check(pad.taps and pad.taps[#pad.taps] == P.padButtons.BACK and n.status().tooltipDepth == 0,
     "Back + Y taps the game's Back and opens nothing")
+-- A screen that pins its tooltip (the radial, on R3): Back presses that button instead.
+current = screen("b"); current.padPin = "RIGHTSTICK"
+tick()
+press(OPEN); tick()
+check(pad.taps[#pad.taps] == P.padButtons.RIGHTSTICK and n.status().tooltipDepth == 0,
+    "Back on a screen that pins taps its pin button and opens nothing")
+current = screen("b")
+tick()
 -- Back alone opens the reader on the entry under the game's cursor.
 press(OPEN); tick()
 check(n.status().tooltipDepth == 1 and starts(last(), "Beta. Line one"), "Back alone opens the reader on the first line")
