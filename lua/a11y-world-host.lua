@@ -255,6 +255,34 @@ function M.new()
             end
         end)
     end
+    -- North up, as Mazzle's Whispering Eye keeps it (Client/Navigation/_Init.lua face_north):
+    -- the game camera held facing north and its turning stopped, every frame it accepts
+    -- input. The stick and the screen then mean the compass, the listener that follows the
+    -- camera on the pad stays north, and the wall tones' four directions stay put. RotationY 45
+    -- is the view along +Z, north on the journal map. Cutscene and dialogue cameras take no
+    -- input and are left alone. The keys are untouched.
+    function h.keepNorth(enabled)
+        if not enabled then h.northCamera=nil; return end
+        local now=h.time()
+        local e=h.northCamera
+        if not e or not soft(function() return e.Camera.Active end) then
+            if e==nil and now-(h.northLookedAt or -math.huge)<1 then return end
+            h.northLookedAt=now; e=nil
+            for _,c in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("GameCameraBehavior") end) or {}) do
+                if soft(function() return c.Camera.Active end) then e=c; break end
+            end
+            h.northCamera=e
+            if not e then return end
+        end
+        if not soft(function() return e.Camera.AcceptsInput end) then return end
+        local ok,err=pcall(function()
+            local b=e.GameCameraBehavior
+            b.RotationY=45; b.XRotationSpeed=0; b.XRotationSpeedMouse=0
+        end)
+        if not ok and h.northError~=tostring(err) then
+            h.northError=tostring(err); h.diagnostic("north-up",{error=h.northError})
+        end
+    end
     function h.context()
         local function blocked(reason)
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end

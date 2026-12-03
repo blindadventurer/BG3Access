@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,questHelp="hints",
-    rememberSeen=true,marks=true,bindings={}}
+    rememberSeen=true,marks=true,bindings={},northUp=true}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -982,6 +982,7 @@ function M.new(host,keys,audio,combat)
         if not n.actor or actor.context~=n.actor.context then
             release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
+        if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
         -- looks in its pan mode (left stick click), else the character; the listener faces the
         -- way the camera does (controller plan 5a).
