@@ -151,6 +151,37 @@ check(#driven == 0, "following the container drives nothing")
 snapshot = assert(Host.snapshot())
 check(not Host.perform(snapshot.context, "item/container/Potion-of-Healing", "activate") and #driven == 0,
     "nothing is taken by the graph")
+-- A container reopened before its cells are filled: the game's focus is on nothing listed, so the
+-- title alone is said, and the cell is said when the cursor lands, even where the graph already sat.
+multiCancel.props.Visibility = "Collapsed"
+local ropeRoot = ownBag.children[1].children[1]
+local stray = node("Border")
+containerPad.props.FocusedElement = potionRoot
+tick()
+player.props.UIData.props.CurrentContainer = body
+containerPad.children[1].props.Text = "Goblin"
+containerPad.props.FocusedElement = stray
+tick()
+check(last() == "Goblin, 2 of 2", "a container whose cursor is on nothing yet says its name alone")
+containerPad.props.FocusedElement = potionRoot
+tick()
+check(has(last(), "Potion of Healing") and not has(last(), "Goblin"), "the cell is said when the game's cursor lands on it")
+-- The last item taken and the game's focus on nothing listed: the graph's fallback is not said.
+local containerList = containerPad.children[2].children[1]
+local heard = #spoken
+containerList.children = {}
+containerPad.props.FocusedElement = stray
+tick()
+check(#spoken == heard, "after the item is taken, the graph's own guess is not said")
+containerPad.props.FocusedElement = ropeRoot
+tick()
+check(has(last(), "Tav") and has(last(), "Rope"), "the game's cursor moving to the bag on its own names the side")
+-- Opening on the bag beside the container: the container's name, then whose bag it is.
+player.props.UIData.props.CurrentContainer = chest
+containerPad.children[1].props.Text = "Chest"
+tick()
+check(has(last(), "Chest, 1 of 2. Tav. Rope"), "opening on the player's bag says it is the bag, not the container")
+check(#driven == 0, "following the container still drives nothing")
 Nav.stop()
 
 -- Pickpocket_c: the same recipe over the victim's Container.

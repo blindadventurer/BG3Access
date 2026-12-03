@@ -892,7 +892,14 @@ the cursor turns its cell into one. The game's focus is the cell's `CellRoot`, w
 DataContext is the item. The container and the player's bag are separate groups, so crossing
 from one to the other says whose cells these are; the title is the container's name and,
 with several open, its place among them ("Goblin, 2 of 2"), said again when the pad switches
-container. While several items are being picked (the game shows `CancelMultiSelectButton`),
+container. Because the title names the container (`titleStop`), a window that opens with the
+cursor on the player's bag says the bag's owner after it: hearing only the corpse's name
+before a bag item once led a player to press A and give a stack of scrolls to the corpse.
+When the last item is taken the game's focus often rests on nothing listed for a moment, and
+the graph's own fallback (the first prompt, "Open Inventory, right bumper", or the other
+side) is not the game's cursor, so nothing is said until the game's cursor lands; the same
+holds for a container reopened before its cells are filled, which says its name alone and
+then the cell, even where the graph already sat. While several items are being picked (the game shows `CancelMultiSelectButton`),
 a picked cell says "selected". The visible prompts are listed as actions with their pad
 button. Nothing is taken by the graph. The old `Loot_c` name does not exist in Patch 8.
 
