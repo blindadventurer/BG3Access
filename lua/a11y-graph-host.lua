@@ -505,6 +505,7 @@ reactionPresent = function(widget) return reactionAdapterFor().present(widget) e
 local function combatAdapterFor()
     if not combatAdapter then
         combatAdapter = _G.CombatGraph.new({ buttonName = padButton, read = read, text = text, walk = walk,
+            time = function() return H.time() end, trace = function(line) H.trace(line) end,
             -- A real click on a game button (its Click triggers run), as the mod manager's rows.
             press = function(control) return api().Activate(control) == true end,
             translate = function(key, fallback) return H.translate(key, fallback) end,

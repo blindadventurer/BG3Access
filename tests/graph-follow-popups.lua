@@ -157,6 +157,9 @@ menuRadial.props.SelectedItem = nil
 local before = #spoken
 tick()
 check(#spoken == before, "the stick at rest leaves the last item standing, unsaid")
+now = now + 2000
+s = assert(Host.snapshot())
+check(s.focusKey ~= "quick/Map", "a moment later it is let go, so the menu opened again does not start on it")
 check(quiet(), "the quick menu took no key and drove nothing")
 Nav.stop()
 
