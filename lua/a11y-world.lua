@@ -1026,8 +1026,17 @@ function M.new(host,keys,audio,combat)
                 n.padOwn=nil
             elseif own and own.aim and host.aimPoint then host.aimPoint(own.aim) end
             n.padAt=copy(at)
-            if not n.padOwn and not same(n.cursor,at) then
-                padMoved=aim~=nil and distance(n.cursor,at)>=0.05
+            -- Aiming, the game jumps its selector onto the target it picks; the keyboard's cursor
+            -- stays where it was while period and comma choose, so the pad's does too. Where the
+            -- following starts again in a fight (an action done, a new turn), the cursor goes to
+            -- the selector without a word: the game put it there, not the stick (heard
+            -- 2026-12-03: the target said again, "no path to cursor" over the preview).
+            local aiming=actor.combat and combat and combat.armed~=nil
+            local following=not aiming and aim~=nil
+            local silent=actor.combat and following~=(n.padFollowing==true)
+            n.padFollowing=following
+            if not n.padOwn and not aiming and not same(n.cursor,at) then
+                padMoved=aim~=nil and not silent and distance(n.cursor,at)>=0.05
                 n.cursor=copy(at); n.audio.lastHeight=nil
             end
             if padMoved then n.padMovedAt=now; n.lastMoveStepped=false end
