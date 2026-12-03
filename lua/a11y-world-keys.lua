@@ -96,7 +96,11 @@ M.defaults={
 -- button numbers; a chord is button + (modifier + 1) * 32, as the extender's PadInput
 -- encodes it. armed: the action taken instead while a combat action is readied.
 M.padButtons={A=0,B=1,X=2,Y=3,BACK=4,GUIDE=5,START=6,LEFTSTICK=7,RIGHTSTICK=8,
-    LEFTSHOULDER=9,RIGHTSHOULDER=10,DPAD_UP=11,DPAD_DOWN=12,DPAD_LEFT=13,DPAD_RIGHT=14}
+    LEFTSHOULDER=9,RIGHTSHOULDER=10,DPAD_UP=11,DPAD_DOWN=12,DPAD_LEFT=13,DPAD_RIGHT=14,
+    -- Left stick flicks under a held modifier, given when the stick comes back to the middle
+    -- (the extender's PadInput: FlickFirst 24, eight directions clockwise from up).
+    FLICK_UP=24,FLICK_UP_RIGHT=25,FLICK_RIGHT=26,FLICK_DOWN_RIGHT=27,
+    FLICK_DOWN=28,FLICK_DOWN_LEFT=29,FLICK_LEFT=30,FLICK_UP_LEFT=31}
 function M.padChord(button,modifier)
     return assert(M.padButtons[button],button)+(modifier and assert(M.padButtons[modifier],modifier)+1 or 0)*32
 end
@@ -105,6 +109,8 @@ end
 local function pad(id,modifier,button,armed) return {id=id,chord=M.padChord(button,modifier),armed=armed} end
 local function bare(id,button) return {id=id,chord=M.padChord(button),plain=true} end
 local function tap(modifier,button,gameButton) return {tap=gameButton,chord=M.padChord(button,modifier)} end
+-- step: one cell of the keyboard's Shift+W, A, S, D (dx right, dz forward), from a stick flick.
+local function flick(button,dx,dz) return {step={dx,dz},chord=M.padChord(button,"B")} end
 -- Both layouts.
 M.pad={
     pad("subcategoryNext","B","RIGHTSHOULDER"), pad("subcategoryPrevious","B","LEFTSHOULDER"),
@@ -116,6 +122,8 @@ M.pad={
     pad("combatSummary","BACK","START"),
     pad("combatLog","BACK","LEFTSHOULDER"), pad("combatLogNewer","BACK","RIGHTSHOULDER"),
     pad("ping","BACK","RIGHTSTICK"),
+    flick("FLICK_UP",0,1), flick("FLICK_UP_RIGHT",1,1), flick("FLICK_RIGHT",1,0), flick("FLICK_DOWN_RIGHT",1,-1),
+    flick("FLICK_DOWN",0,-1), flick("FLICK_DOWN_LEFT",-1,-1), flick("FLICK_LEFT",-1,0), flick("FLICK_UP_LEFT",-1,1),
 }
 -- The "Pad layout" setting. dpad (plan 5a, variant to test): the scanner on the bare d-pad,
 -- the game's short-range object cycle dropped; Jump and Sneak move under B. chords: every

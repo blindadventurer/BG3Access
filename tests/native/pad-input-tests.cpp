@@ -186,6 +186,42 @@ int main() {
         Check(press(DpadUp) == Action::Pass && release(DpadUp) == Action::Pass, "unpublished bare d-pad is the game's");
         Check(press(R3) == Action::Pass && release(R3) == Action::Pass, "unpublished bare R3 is the game's");
 
+        // B + a left stick flick: one cursor step, given when the stick comes back to the middle.
+        // Virtual buttons from FlickFirst, eight directions clockwise from up; SDL's y grows down.
+        constexpr int FlickUp = Input::FlickFirst, FlickRight = Input::FlickFirst + 2, FlickDownLeft = Input::FlickFirst + 5;
+        Input::Bindings flicks = chords;
+        flicks[Input::Chord(FlickUp, B)] = flicks[Input::Chord(FlickRight, B)] = flicks[Input::Chord(FlickDownLeft, B)] = true;
+        input.Publish("world/flick", flicks, time);
+        // Both axes, x then y; true when the game is shown both centred.
+        auto stick = [&](int x, int y) { bool centredX = input.Axis(0, x, time); bool centredY = input.Axis(1, y, time); return centredX && centredY; };
+        auto flicked = [&]() { auto event = input.Poll(time); return event ? event->Chord : -1; };
+        Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "no modifier held: the stick is the game's");
+        press(B);
+        Check(stick(0, -20000) && flicked() == -1, "B held: the game sees the stick centred, and nothing while it is pushed");
+        Check(stick(0, -30000) && flicked() == -1, "still pushed, still nothing");
+        Check(stick(0, -4000) && flicked() == Input::Chord(FlickUp, B) && flicked() == -1, "one flick up, given as the stick comes back");
+        stick(25000, 0); stick(0, 0);
+        Check(flicked() == Input::Chord(FlickRight, B), "a flick right");
+        stick(-20000, 20000); stick(0, 0);
+        Check(flicked() == Input::Chord(FlickDownLeft, B), "a flick down and left, the furthest push deciding");
+        stick(20000, 20000); stick(0, 0);
+        Check(flicked() == -1, "an unbound direction is swallowed");
+        stick(0, -12000); stick(0, 0);
+        Check(flicked() == -1, "a nudge short of the flick distance is no flick");
+        Check(release(B) == Action::Consume && replays() == 0, "B after a flick is not replayed");
+        Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "B up: the stick is the game's again");
+        // A walk the modifier interrupts: the stick must come back to the middle first.
+        stick(0, -30000); press(B);
+        Check(stick(0, -30000) && flicked() == -1, "pushed before B: the game sees it centred, no flick yet");
+        stick(0, 0); Check(flicked() == -1, "coming back from that walk is no flick");
+        stick(0, -30000); stick(0, 0); Check(flicked() == Input::Chord(FlickUp, B), "the next push is");
+        stick(30000, 0); release(B); stick(0, 0);
+        Check(flicked() == -1 && replays() == 0, "B let go before the stick came back: no flick, and no B for the game");
+        // Back has no flick bound: with Back held the stick stays the game's.
+        press(Back);
+        Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "a modifier with no flick bound leaves the stick to the game");
+        release(Back); time += Input::ReplayHold; replays();
+
         Check(input.Process(-1, true, 0, time) == Action::Pass && input.Process(Input::Buttons, true, 0, time) == Action::Pass,
             "out-of-range button rejected");
         std::cout << "Pad chord ownership, replay, lease and off switch checks passed\n";
