@@ -475,6 +475,18 @@ for _, e in ipairs(snapshot.entries) do check(not e.activate, "nothing on the le
 tick()
 check(last():find("New level, 1 of 4", 1, true) and last():find("Hit Points, Increase", 1, true),
     "opening says the step, then the row under the game's focus: " .. last())
+-- What the level gives (animatedLevelUpItems): each item says its own text, never the heading
+-- above the list (2026-12-03: three items in a row said "You gain the following:").
+local hpGain = node("ContentControl", { Name = "base" }, { text("Hit Points"), text("8"), text("15") })
+levelPanel.children[#levelPanel.children + 1] = text("You gain the following:")
+levelPanel.children[#levelPanel.children + 1] = node("ListBox", { Name = "animatedLevelUpItems" },
+    { node("ListBoxItem", {}, { hpGain }) })
+levelUpWidget.props.FocusedElement = hpGain
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, snapshot.focusKey).label == "Hit Points" and entry(snapshot, snapshot.focusKey).value == "8, 15",
+    "a gained item is its own text: " .. tostring(entry(snapshot, snapshot.focusKey).label))
+tick()
+check(last():find("Hit Points, 8, 15", 1, true) and not last():find("You gain", 1, true), "and is said so: " .. last())
 -- The game opens a spell selector: the strip loses its selection to the dot of the selector.
 for _, item in pairs(lvTabs) do item.props.IsSelected = false end
 lvSubtab.props.IsSelected = true

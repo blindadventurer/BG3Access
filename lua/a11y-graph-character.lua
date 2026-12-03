@@ -117,6 +117,10 @@ local PAD_CAROUSELS = { customCarousel = { "origin" }, originCarousel = { "origi
 local PAD_CAROUSEL_LABELS = { bodyTypeCarousel = "hc4f5c05bgc2feg4333ga08fg229b33c42437",
     identityCarousel = "hcc23cfaagbc1eg4bb0gafb9g9f720497b786" }
 -- Items declared inline in XAML never enter the visual tree; their count is authored.
+-- Lists whose items are what a level gives, not choices (CharacterLevelUp_c animatedLevelUpItems:
+-- the hit points, the class's new features): each item is a read-only row with its own text,
+-- never the heading above the list (2026-12-03: three items in a row said "You gain the following:").
+local PAD_FEATURE_LISTS = { animatedLevelUpItems = true }
 local PAD_FIXED_COUNTS = { customCarousel = 2, bodyTypeCarousel = 4, identityCarousel = 3 }
 -- A hold prompt's event comes from its unreadable Content; selectButton has no BoundEvent at all.
 -- The appearance page's confirmButton is held; respec's, of the same name, is pressed.
@@ -262,7 +266,7 @@ function M.new(host)
                 group = ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end),
                 model = dc }
         end
-        if list and list ~= ctx.panel then
+        if list and list ~= ctx.panel and not PAD_FEATURE_LISTS[read(list, "Name")] then
             local listId = read(list, "Name")
             local tag, inherited = read(list, "Tag"), read(list, "InheritedTag")
             local identity = listId or (type(tag) == "string" and tag ~= "True" and tag ~= "False" and tag)
