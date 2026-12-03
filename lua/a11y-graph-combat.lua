@@ -229,6 +229,9 @@ function M.new(ui)
                 binding.usable = usable
                 if panel and isPointed(slot) then
                     binding.document, binding.documentControl = true, panel
+                    -- Back pins it, as R3 does (the radial's PinTooltipBinding, UIShowInfo):
+                    -- the pinned tooltip stays when the stick is let go and reads line by line.
+                    snapshot.padPin = "RIGHTSTICK"
                 else binding.description = description(content) end
             else
                 row.label = T("CombatEmptySlot", "empty")

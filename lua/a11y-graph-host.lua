@@ -288,6 +288,15 @@ local function children(object)
     if inspectionCache then inspectionCache.children[object] = out end
     return out
 end
+-- A rendered card's lines, as the reader opens them (TooltipSource.capture): what a row says
+-- and what Back opens are then one text, never a second walk that splits it otherwise.
+local function documentLines(object)
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, _G.Tooltips)
+    local page = object and source.capture(object, "", nil, true)
+    local out = {}
+    for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
+    return out
+end
 -- Near the root only: a landmark of a screen's layout, visible or not.
 function H.hasNamed(root, name)
     local budget = 400
@@ -464,7 +473,8 @@ panelFor = function(name, widget)
     if not _G.PanelsGraph then return nil end
     if not panelsAdapter then
         panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class,
-            renderedText = renderedText, api = api, label = label, buttonName = padButton, hasNamed = H.hasNamed,
+            renderedText = renderedText, documentLines = documentLines, api = api, label = label,
+            buttonName = padButton, hasNamed = H.hasNamed,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end

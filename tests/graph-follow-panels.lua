@@ -175,37 +175,44 @@ check(has(last(), "Surfaces"), "opening says the screen: " .. last())
 check(quiet(), "the surfaces take no key")
 Nav.stop()
 
--- PinnedTooltips_c: R3 on the action radial pins the slot's tooltip, a modal of its own over the
--- radial, so it stays when the stick is let go. The last list item is the tooltip; each term it
--- explains is a Grid Container the d-pad focuses. Deep, as a real card is, with its text under
--- the card's tooltipContent presenter.
+-- PinnedTooltips_c: R3 on the action radial pins the slot's tooltip (Back there too), a modal
+-- of its own over the radial, so it stays when the stick is let go. The selected list item is
+-- the tooltip; each term it explains is a Grid Container the game's d-pad focuses. Deep, as a
+-- real card is, with its text under the card's tooltipContent presenter.
 local function deep(levels, leaf)
     for _ = 1, levels do leaf = node("Border", {}, { leaf }) end
     return leaf
 end
-local spell = node("ListBoxItem", {}, { deep(50, node("ContentPresenter", { Name = "tooltipContent" }, {
+local spell = node("ListBoxItem", { IsSelected = true }, { deep(50, node("ContentPresenter", { Name = "tooltipContent" }, {
     node("StackPanel", {}, { text("Fire Bolt"), text("Hurl a mote of fire."), text("1d10 Fire") }) })) })
+local older = node("ListBoxItem", { IsSelected = false }, { node("ContentPresenter", { Name = "tooltipContent" }, {
+    text("Older pin") }) })
 local term = node("ContentPresenter", { Focusable = true }, { text("Fire"), text("Burns things.") })
 local radial = node("ls.UIWidget", { Name = "ActionRadials", ContextName = "HotBar" })
 local pinned = node("ls.UIWidget", { Name = "PinnedTooltips_c" }, {
-    node("ListBox", { Name = "PinnedTooltips" }, { spell }),
+    node("ListBox", { Name = "PinnedTooltips" }, { older, spell }),
     node("DockPanel", { Name = "ChildTooltips" }, { node("Grid", { Name = "Container" }, { term }) }),
     prompt("PinBtn", "Pin", "UIAccept"), prompt("RemoveBtn", "Remove", "UICancel") })
 canvas.children = { hotbar, radial, pinned }
 snapshot = assert(Host.snapshot())
-local spellRow = find(snapshot, "Fire Bolt, Hurl a mote of fire., 1d10 Fire")
-check(snapshot.follow and snapshot.title == "Pinned tooltip" and spellRow, "the pinned tooltip is followed and read whole")
-check(snapshot.focusKey == nil and snapshot.initialKey == spellRow.key, "it starts on the tooltip itself")
+local first, second, third = find(snapshot, "Fire Bolt"), find(snapshot, "Hurl a mote of fire."), find(snapshot, "1d10 Fire")
+check(snapshot.follow and snapshot.title == "Pinned tooltip" and first and second and third,
+    "the pinned tooltip is followed in the reader's lines")
+check(first.stop == "card" and second.stop == "card" and third.stop == "card", "the lines are one run")
+check(not find(snapshot, "Older pin"), "a pinned card not chosen is not read")
+check(not find(snapshot, "Fire, Burns things.") and not find(snapshot, "Burns things."),
+    "the terms it explains are not rows")
+check(snapshot.focusKey == first.key and snapshot.padBrowse == "card", "the d-pad walks the lines from the first")
 check(find(snapshot, "Remove").value == "B", "its prompts say their buttons")
 pinned.props.FocusedElement = term
 snapshot = assert(Host.snapshot())
-check(snapshot.focusKey == find(snapshot, "Fire, Burns things.").key, "the d-pad's term is the row")
-local tipPage = Host.tooltip(snapshot.context, spellRow.key)
+check(snapshot.focusKey == first.key, "the game's d-pad on a term does not move the cursor")
+local tipPage = Host.tooltip(snapshot.context, second.key)
 local tipText = {}
 for _, line in ipairs(tipPage and tipPage.lines or {}) do tipText[#tipText + 1] = line.text end
-check(table.concat(tipText, " "):find("Hurl a mote of fire.", 1, true), "the reader opens the tooltip whole")
+check(table.concat(tipText, " ") == "Fire Bolt Hurl a mote of fire. 1d10 Fire", "the reader opens the tooltip whole")
 fresh(); Nav.start(); tick()
-check(has(last(), "Pinned tooltip"), "pinning says the screen: " .. last())
+check(has(last(), "Pinned tooltip") and has(last(), "Fire Bolt"), "pinning says the screen and the first line: " .. last())
 check(quiet(), "the pinned tooltip takes no key")
 Nav.stop()
 

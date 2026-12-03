@@ -566,12 +566,14 @@ function M.new(ui)
     --   SortInventory_c.xaml  (Sort_c) the sort orders, an LSListBox whose selection the d-pad moves
     --   ExamineSurfaces_c.xaml  the cloud and surface under the cursor, and Close; no keyboard page
     --   PinnedTooltips_c.xaml  a tooltip the player pinned: R3 on the action radial (UIShowInfo, the
-    --                         radial's PinTooltipBinding), Back on other pages (UIPinTooltip). A
-    --                         modal state of its own over the page it was pinned on, so it stays
-    --                         when the radial's stick is let go. ListBox PinnedTooltips, the last
-    --                         item the pinned tooltip; ChildTooltips, a Grid Container per term
-    --                         it explains, the d-pad's focus. Each is read whole, and the reader
-    --                         opens it as a document with its links.
+    --                         radial's PinTooltipBinding; Back there too, see the combat adapter),
+    --                         Back on other pages (UIPinTooltip). A modal state of its own over
+    --                         the page it was pinned on, so it stays when the radial's stick is
+    --                         let go. ListBox PinnedTooltips, the selected (last) item the pinned
+    --                         tooltip; ChildTooltips, a Grid Container per term it explains, where
+    --                         the game's d-pad goes. The tooltip is read in the reader's own lines
+    --                         and the d-pad walks them, as a book's paragraphs; the terms are the
+    --                         reader's links, so their explanations are not rows of their own.
     --   ModBrowserHome_c, ModBrowserInstalled_c, ModBrowser_c, AccountManagement_c, and the
     --                         splash and mod.io pages, which keep the keyboard's x:Name
     local GENERIC = {
@@ -590,7 +592,7 @@ function M.new(ui)
             pad = "ExamineSurfaces_c" },
         -- Above every page a tooltip can be pinned on (the radial, examine, the bag).
         { name = "PinnedTooltips_c", title = { "PinnedTooltip", "Pinned tooltip" }, rank = 8,
-            pad = "PinnedTooltips_c", rows = { Container = "Grid" }, documents = true },
+            pad = "PinnedTooltips_c", skip = { ChildTooltips = true }, documents = true },
         { name = "CharacterFullRespec", title = { "FullRespec", "Full respec" }, rank = 5 },
         -- The in-game mod manager (Mods/ModBrowser/GUI/Pages). Home holds the page tabs; the
         -- page shown beside it lends them, so both are reachable from either page.
@@ -638,8 +640,9 @@ function M.new(ui)
             local lastText, closeKey, n, chosenKey = nil, nil, 0, nil
             -- A row that is a tooltip (spec.documents) is a deep card. Its text is under the
             -- card's tooltipContent presenter (DefaultTheme_c.Styles.xaml), deeper than the
-            -- reader looks from the row, so the card is read from there, and the reader opens it
-            -- whole with its links, as the examine card is opened.
+            -- reader looks from the row, so the card is read from there, line by line as the
+            -- reader opens it (ui.documentLines), and the reader opens it whole with its links,
+            -- as the examine card is opened.
             local cards = {}
             local function card(o)
                 local key = tostring(o)
@@ -653,10 +656,7 @@ function M.new(ui)
                 end
                 return cards[key]
             end
-            local function document(o)
-                if spec.documents then return words(card(o), true, 6000, 96) end
-                return words(o, true)
-            end
+            local firstLine
             local function rowBinding(o)
                 if spec.documents then return { passive = true, control = o, documentControl = card(o), document = true } end
                 return { passive = true, control = o, tooltipControl = o }
@@ -664,10 +664,11 @@ function M.new(ui)
             local function visit(o)
                 if n >= 400 then return true end
                 local id, kind = read(o, "Name"), class(o)
+                if spec.skip and id and spec.skip[id] then return true end
                 -- A twin's focusable row that is no list item: one row, where the game's focus lands.
                 local rowClass = follow and spec.rows and id and spec.rows[id]
                 if rowClass and kind:find(rowClass, 1, true) then
-                    local parts = document(o)
+                    local parts = words(o, true)
                     local label = #parts > 0 and table.concat(parts, ", ") or modelLabel(read(o, "DataContext"))
                     if label then
                         n = n + 1
@@ -676,8 +677,19 @@ function M.new(ui)
                     end
                     return true
                 end
+                -- A pinned card: one row per line, under its own cursor (a pinned card not
+                -- chosen is the one before it, dimmed by the game).
+                if follow and spec.documents and kind:find("ListBoxItem", 1, true) then
+                    if read(o, "IsSelected") == false then return true end
+                    for _, line in ipairs(ui.documentLines(card(o))) do
+                        n = n + 1
+                        local row = add({ key = "line/" .. n, label = line, stop = "card" }, rowBinding(o))
+                        firstLine = firstLine or row.key
+                    end
+                    return true
+                end
                 if kind:find("ListBoxItem", 1, true) then
-                    local parts = document(o)
+                    local parts = words(o, true)
                     -- A row that carries its own button (the installed mods' enable switch) is
                     -- that button, named by the row; otherwise the row is selected as a click
                     -- selects it.
@@ -810,6 +822,8 @@ function M.new(ui)
             if not follow then return finish(tostring(root)) end
             -- The sort list moves its selection, not the focus: with no focus, the selection.
             if chosenKey and read(root, "FocusedElement") == nil then snapshot.focusKey = chosenKey end
+            -- A pinned card has no cursor in it: the d-pad walks the graph's, from its first line.
+            if firstLine then snapshot.focusKey, snapshot.padBrowse = firstLine, "card" end
             local _, bindings = finish(tostring(root))
             -- One screen while it is up: rows that change are said as rows, not as a new screen.
             snapshot.context = token(spec.name) .. token(root) .. token("follow")
