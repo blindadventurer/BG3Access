@@ -1448,3 +1448,13 @@ by ContextName (`PartyLine`). The host now looks a widget up by both names, and 
 (or the mod check) counts the HUD as HUD the way a dialogue or a loot window does: the game
 raises both as modal states, so nothing can be a modal over them. The box's text is collected
 once per sentence, however many TextBlocks carry it.
+
+**Reactions.** `ReactionDecisionPopup_c.xaml` shares the keyboard prompt's ContextName and view
+models, and the reaction adapter now reads both layouts from one table of their names: the pad's
+event is `EventRoot`, its call to choose `ReactionCTAText`, each reaction a `FocusableContent`
+button whose `VMInterruptDecision` says `Decision` "Use" once chosen (it is no toggle), and the
+spell being cast, `SourceSpell`, is a place of its own because the game's focus can rest there.
+The game's cursor is the widget's `FocusedElement`. The four prompts (Select, Confirm selection,
+Tooltips, Skip all) are captioned by their Tag and carry their buttons (Confirm is Y,
+`UITakeAll`). On the pad a choice or a prompt coming alive leaves the screen the same, so it is
+said as a state ("selected"), not as the prompt again.
