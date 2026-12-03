@@ -1008,4 +1008,11 @@
   <content contentuid="BG3AccessWayOut" version="1">way out</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">the way you came in</content>
   <content contentuid="BG3AccessLeadsOutOfThisArea" version="1">leads out of this area</content>
+  <content contentuid="BG3AccessPanelRowState" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessTadpolePowerHidden" version="1">locked</content>
+  <content contentuid="BG3AccessTadpolePowerUnreachable" version="1">not reachable yet</content>
+  <content contentuid="BG3AccessTadpolePowerAvailable" version="1">can be unlocked</content>
+  <content contentuid="BG3AccessTadpolePowerActive" version="1">unlocked</content>
+  <content contentuid="BG3AccessInsertItem" version="1">Insert an item</content>
+  <content contentuid="BG3AccessExamineSurfaces" version="1">Surfaces</content>
 </contentList>

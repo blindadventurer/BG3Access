@@ -1011,4 +1011,11 @@
   <content contentuid="BG3AccessWayOut" version="1">Ausgang</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">der Weg, auf dem Ihr gekommen seid</content>
   <content contentuid="BG3AccessLeadsOutOfThisArea" version="1">führt aus diesem Gebiet hinaus</content>
+  <content contentuid="BG3AccessPanelRowState" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessTadpolePowerHidden" version="1">gesperrt</content>
+  <content contentuid="BG3AccessTadpolePowerUnreachable" version="1">noch nicht erreichbar</content>
+  <content contentuid="BG3AccessTadpolePowerAvailable" version="1">kann freigeschaltet werden</content>
+  <content contentuid="BG3AccessTadpolePowerActive" version="1">freigeschaltet</content>
+  <content contentuid="BG3AccessInsertItem" version="1">Gegenstand einsetzen</content>
+  <content contentuid="BG3AccessExamineSurfaces" version="1">Oberflächen</content>
 </contentList>

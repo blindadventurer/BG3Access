@@ -197,7 +197,7 @@ end
 -- number there ranks a twin that opens over another followed screen (the split over a bag).
 local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true }
 local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
-    "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph" }
+    "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph", "PanelsGraph" }
 local function followedBy(widget)
     local name = read(widget.object, "Name")
     if type(name) ~= "string" then return nil end
@@ -457,11 +457,16 @@ panelFor = function(name, widget)
     if not _G.PanelsGraph then return nil end
     if not panelsAdapter then
         panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class,
-            renderedText = renderedText, api = api,
+            renderedText = renderedText, api = api, label = label, buttonName = padButton, hasNamed = H.hasNamed,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
-    return panelsAdapter.find(name, widget)
+    local panel = panelsAdapter.find(name, widget)
+    -- A twin another adapter follows (Trade_c, RewardPanel_c, the camp) shares the keyboard
+    -- panel's ContextName and is that adapter's.
+    local follower = panel and widget and followedBy(widget)
+    if follower and follower ~= "PanelsGraph" then return nil end
+    return panel
 end
 reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
 local function combatAdapterFor()

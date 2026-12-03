@@ -1377,3 +1377,57 @@ and the rendered text skips it ("Verwende , um die Kamera zu drehen.", heard liv
 reader now names the picture where it stands, with the tutorial adapter's
 `TutorialGraph.inputGlyphText`: the pad's button on the controller layout, the key's `Shortcut`
 on the keyboard one. A text without a picture is read exactly as before.
+
+## The keyboard panels on the controller (2026-12-03)
+
+The panels read by `a11y-graph-panels.lua` had no controller claim at all, and `PanelsGraph`
+was not among the host's followers. It is now, and its `M.CONTROLLER` lists the twins of its
+pages, read by the same readers (the pad is another input, not another product). Nothing here
+has been heard in the game yet; `tests/graph-follow-panels.lua` covers each against a tree with
+the game's XAML names, and asserts that no key is taken and nothing is pressed.
+
+- **Map** (`JournalMap_c`). No tabs on the pad; the region is `SubRegionName`. The waypoints
+  show only while Y (`WaypointBtn`) holds the list open: each is a focusable ContentControl
+  `Container`, and A travels there. A shut list is not "no waypoints discovered", so that line is
+  only said when the list is up and empty. Opening the list changes rows, not the screen: the
+  title is not said again. `OverviewMap_c` is not the map's pad form but a picture of the world
+  with one line and an OK button, and the keyboard has no reader for it either; left alone.
+- **Combining, inserting and learning** (`Combine_c`, `Insert_c`, `LearnSpells_c`). The
+  ingredients, the slots and the bag are icons: a list item with no text is named by its model
+  (a slot's item, or an item), and an empty slot is said as empty. The scrolls are not list
+  items but `LSNineSliceImage` rows named `Container`, inside an outer Grid of the same name, so a
+  pad row is matched by x:Name and class. The keyboard `Insert` page had no reader; it is read
+  generically now, like `Combine`.
+- **Illithid powers** (`TadpolePowersTree_c`). Each power is a Grid `Container` over an icon; it
+  is named by `Power.DisplayName` (else `Name`) of its `ls:VMTadpolePower`, with its `State`
+  (Hidden, Disabled, Enabled, Active in the XAML's own comment) said as locked, not reachable
+  yet, can be unlocked, unlocked. Which of the two names the model carries is not known yet.
+- **Sorting the bag** (`Sort_c`, ContextName `SortInventoryContext`) and **the surfaces**
+  (`ExamineSurfaces_c`, no ContextName) are controller-only. The sort list is not focusable and
+  the d-pad moves its selection, so with no `FocusedElement` the selected order is the cursor.
+- **The mod manager** (`ModBrowserHome_c`, `ModBrowserInstalled_c`, `ModBrowser_c`,
+  `AccountManagement_c`, and the splash and mod.io pages, which keep the keyboard's x:Name and
+  are told by `ModioPrivacyBtn` and `rootPanel`). Home's controller page lends its tabs as the
+  keyboard one does. On the installed list the focus sits on the row's `contentHolder` and the
+  switch is an `LSCheckBox` drawing an icon, so the row says on or off from `EnabledCurrent`. A
+  check box with its own caption (the policy page) is a tick box on both layouts now. The legacy
+  reader's mod manager pass (`MOD_SCREENS`, `modTick`, the card reader) went with it: the
+  graph reads the page, and the old reader was quiet under it anyway.
+
+On every followed panel the prompts (LSButtons with a `BoundEvent`) are listed with the pad
+button they raise, and the screen's context stays the same while it is up, so a row that changes
+is said as a row.
+
+Writing the test showed that every twin sharing a keyboard panel's ContextName fell to that
+panel: `P.find` hands back the first panel of a ContextName when no page matches, and the host
+asked the panels before the loot and inventory adapters. `Pickpocket_c`, `Trade_c`,
+`RewardPanel_c`, the controller camp, `SplitItem_c` and `Examine_c` were read by the keyboard's
+generic reading whenever `PanelsGraph` was loaded, which the earlier tests did not load. The host
+now leaves a twin another follower claims to that follower.
+
+Not claimed here, and why: `ModVerification_c` is the new-game adapter's already;
+`CharacterFullRespec_c` has a keyboard panel but belongs with the character screens;
+`Henchmen_c` carries the ContextName `CharacterCreation` and so belongs to the character
+adapter; `SpellBook_c` and `Alchemy_c` (`AlchemyPanel_c.xaml`, ContextName `Alchemy`) are the
+pad's pages of the character panel, whose keyboard reading is the inventory adapter's, and
+should be followed there rather than read generically beside it.

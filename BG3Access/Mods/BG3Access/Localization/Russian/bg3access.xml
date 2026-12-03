@@ -1008,4 +1008,11 @@
   <content contentuid="BG3AccessWayOut" version="1">выход</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">путь, которым вы пришли</content>
   <content contentuid="BG3AccessLeadsOutOfThisArea" version="1">ведёт из этой части местности</content>
+  <content contentuid="BG3AccessPanelRowState" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessTadpolePowerHidden" version="1">закрыто</content>
+  <content contentuid="BG3AccessTadpolePowerUnreachable" version="1">пока недоступно</content>
+  <content contentuid="BG3AccessTadpolePowerAvailable" version="1">можно открыть</content>
+  <content contentuid="BG3AccessTadpolePowerActive" version="1">открыто</content>
+  <content contentuid="BG3AccessInsertItem" version="1">Вставить предмет</content>
+  <content contentuid="BG3AccessExamineSurfaces" version="1">Поверхности</content>
 </contentList>

@@ -67,6 +67,8 @@ add_test(NAME graph-follow-dialogue COMMAND lua-check "${ROOT}/tests/graph-follo
 set_tests_properties(graph-follow-dialogue PROPERTIES TIMEOUT 15)
 add_test(NAME graph-follow-screens COMMAND lua-check "${ROOT}/tests/graph-follow-screens.lua" "${ROOT}")
 set_tests_properties(graph-follow-screens PROPERTIES TIMEOUT 15)
+add_test(NAME graph-follow-panels COMMAND lua-check "${ROOT}/tests/graph-follow-panels.lua" "${ROOT}")
+set_tests_properties(graph-follow-panels PROPERTIES TIMEOUT 15)
 add_test(NAME graph-follow-character COMMAND lua-check "${ROOT}/tests/graph-follow-character.lua" "${ROOT}")
 set_tests_properties(graph-follow-character PROPERTIES TIMEOUT 15)
 add_test(NAME graph-follow-reader COMMAND lua-check "${ROOT}/tests/graph-follow-reader.lua" "${ROOT}")
