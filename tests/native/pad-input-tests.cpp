@@ -58,12 +58,24 @@ int main() {
         Check(replays() == 0, "neither modifier replayed after their chord");
         Check(press(A) == Action::Pass && release(A) == Action::Pass, "unbound bare button is the game's");
 
-        // Context change mid-hold: no replay into the new context, no leaked release.
+        // Context change mid-hold, as a chord's own command causes: a context that still
+        // binds the modifier keeps the hold, so the next chord under it still works.
         press(B);
         input.Publish("world/2", chords, time);
-        Check(press(Y) == Action::Consume && !input.Poll(time), "a hold from the old context swallows Y without a command");
+        auto kept = (press(Y), input.Poll(time));
+        Check(kept && kept->Chord == Input::Chord(Y, B) && kept->Context == "world/2", "a hold kept by the new context makes its chord there");
+        release(Y);
+        Check(release(B) == Action::Consume && replays() == 0, "the kept hold, used, is neither replayed nor leaked");
+        // A context that no longer binds the modifier: the hold is the old context's.
+        Input::Bindings bare{};
+        bare[Input::Chord(Y)] = true;
+        input.Publish("world/2a", chords, time);
+        press(B);
+        input.Publish("menu/0", bare, time);
+        Check(press(Y) == Action::Consume && !input.Poll(time), "a hold the new context does not bind swallows Y without a command");
         release(Y);
         Check(release(B) == Action::Consume && replays() == 0, "old hold neither replayed nor leaked");
+        input.Publish("world/2b", chords, time);
         press(B); press(DpadDown);
         input.Publish("world/3", chords, time);
         Check(!input.Poll(time), "context change drops the queued chord");
