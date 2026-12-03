@@ -4,9 +4,6 @@ local BASE_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "TAB", "HOME", "END", "RETURN
 -- A device change tears one twin's widgets down and builds the other's a few frames later.
 -- Within this window the same screen coming back in the other mode is the same screen.
 local TWIN_GRACE = 1500
--- How long the game's cursor rests on nothing before a screen that holds nothing says so: a
--- container the game is still filling has its cells within a tenth of a second (2026-12-03).
-local EMPTY_SETTLE = 600
 
 -- The pad on a followed screen, through the extender's PadInput chords and the buttons of
 -- a11y-world-keys.lua (P). Back + Y opens the tooltip reader where the game's cursor is, as
@@ -110,7 +107,7 @@ function M.new(host, K, T, P)
         -- first landing is said when it comes: the graph's own guess is not where the game is.
         if title and n.snapshot.follow and not n.snapshot.focusKey then
             line = nil
-            n.focusUnheard = { stop = n.snapshot.titleStop, at = host.time() }
+            n.focusUnheard = { stop = n.snapshot.titleStop }
         end
         -- A title that names one stop (the loot window names the container) says the stop the
         -- cursor opens on when it is another, such as the player's own bag beside it.
@@ -383,11 +380,11 @@ function M.new(host, K, T, P)
         elseif n.focusUnheard and snapshot.follow and snapshot.titleStop then
             -- Still on nothing listed: the graph's own fallback entry is not the game's cursor,
             -- so neither its moves nor its state (a toggle turning "selected") are said. A screen
-            -- that holds nothing (an empty container) says so once the cursor has rested.
+            -- that holds nothing (an empty container) says so after its title, once.
             local unheard = n.focusUnheard
-            if snapshot.emptyText and not unheard.emptySaid and host.time() - unheard.at >= EMPTY_SETTLE then
+            if snapshot.emptyText and not unheard.emptySaid then
                 unheard.emptySaid = true
-                host.speak(snapshot.emptyText, true)
+                host.speak(snapshot.emptyText, false)
             end
             n.lastKey, n.lastText = key, currentText
         elseif snapshot.quietUpdates then
@@ -416,7 +413,7 @@ function M.new(host, K, T, P)
             -- The entry under the game's cursor is gone (an item taken) and the game's focus is on
             -- nothing listed: the graph's fallback is a guess (an action prompt, the other side),
             -- so nothing is said until the game's cursor lands.
-            n.focusUnheard = n.focusUnheard or { stop = oldEntry.stop, at = host.time() }
+            n.focusUnheard = n.focusUnheard or { stop = oldEntry.stop }
             n.lastKey, n.lastText = key, currentText
         elseif oldKey ~= key or n.lastText ~= currentText then
             announce(oldKey)

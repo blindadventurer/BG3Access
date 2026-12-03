@@ -74,8 +74,14 @@ local hotbar = node("ls.UIWidget", { Name = "HotBar_c", ContextName = "HotBar" }
 -- Container_c: two open containers, the second one shown; the player's bag toggled on later.
 local potion = item("Potion of Healing", { Count = 3 })
 local dagger = item("Dagger", { IsStolen = true })
-local chest = node("VMContainer", { Name = "Chest" })
-local body = node("VMContainer", { Name = "Goblin" })
+-- LootInventory.Slots: what the window's list is bound to, the source of "empty".
+local function slots(...)
+    local out = {}
+    for i, object in ipairs({ ... }) do out[i] = node("ls.VMInventorySlot", { Index = i, Object = object }) end
+    return node("ls.VMInventory", { Slots = out })
+end
+local chest = node("VMContainer", { Name = "Chest", LootInventory = slots(item("Coin")) })
+local body = node("VMContainer", { Name = "Goblin", LootInventory = slots(potion, dagger) })
 local player = node("ls.VMPlayer", { ContainerInventoryList = { chest, body },
     UIData = node("UIData", { CurrentContainer = body }),
     SelectedCharacter = node("ls.Character", { Name = "Tav" }) })
@@ -163,6 +169,9 @@ containerPad.children[1].props.Text = "Goblin"
 containerPad.props.FocusedElement = stray
 tick()
 check(last() == "Goblin, 2 of 2", "a container whose cursor is on nothing yet says its name alone")
+local named = #spoken
+tick()
+check(#spoken == named, "a container still drawing its cells is not called empty")
 containerPad.props.FocusedElement = potionRoot
 tick()
 check(has(last(), "Potion of Healing") and not has(last(), "Goblin"), "the cell is said when the game's cursor lands on it")
@@ -176,11 +185,9 @@ check(#spoken == heard, "after the item is taken, the graph's own guess is not s
 toggle.props.IsChecked = false
 tick()
 check(#spoken == heard, "a state change on the graph's guess is not said either")
-for _ = 1, 4 do tick() end
-check(#spoken == heard, "an emptied container is not called empty before the cursor has rested")
+body.props.LootInventory = slots()
 tick()
-check(#spoken == heard + 1 and last() == "empty",
-    "once the cursor has rested on nothing, the emptied container says it is empty")
+check(#spoken == heard + 1 and last() == "empty", "once its slots hold nothing, the emptied container says it is empty")
 tick(); tick()
 check(#spoken == heard + 1, "empty is said once")
 toggle.props.IsChecked = true
