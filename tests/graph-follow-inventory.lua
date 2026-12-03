@@ -372,6 +372,15 @@ panelPad.props.FocusedElement = anchor
 snapshot = assert(Host.snapshot())
 check(snapshot.focusKey == nil, "the empty navigation anchor is not a row")
 panelPad.children[1].children[#panelPad.children[1].children] = nil
+-- A focus too large to capture (past the tooltip scan limit) stays unsaid; the screen still reads.
+local many = {}
+for i = 1, 3100 do many[i] = text("line " .. i) end
+local huge = node("Grid", { Name = "WholePanel" }, many)
+panelPad.children[1].children[#panelPad.children[1].children + 1] = huge
+panelPad.props.FocusedElement = huge
+snapshot = assert(Host.snapshot())
+check(snapshot.focusKey == nil and #snapshot.entries > 0, "a focus too large to capture leaves the screen read, unsaid itself")
+panelPad.children[1].children[#panelPad.children[1].children] = nil
 tabs.children = { node("ContentPresenter", { Name = "CharacteristicsContent" }, { strength }) }
 panelPad.props.FocusedElement = strength
 tick()

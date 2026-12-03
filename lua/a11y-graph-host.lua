@@ -1015,16 +1015,21 @@ H.gameFocus = gameFocus
 -- after a bumper, a feature group's header) is said by its own text, under a stop of its own so
 -- that it never splits another stop, and recorded as a gap. The game's empty navigation anchors
 -- (WidgetNavigationPrimaryFakeElement and its twin) have no text and stay unsaid.
-local unlistedNoted
+-- Its text is captured once while the focus stays; a capture that fails (an element past the
+-- tooltip scan limit, such as a whole panel) leaves it unsaid rather than silencing the screen.
+local unlistedNoted, unlistedLines
 local function unlistedFocus(widget, snapshot, bindings, source)
     local element = gameFocus(widget.object)
     if not element then return nil end
     local name, tag = read(element, "Name"), read(element, "Tag")
-    local lines = documentLines(element)
+    local lines = unlistedLines
     if unlistedNoted ~= tostring(element) then
-        unlistedNoted = tostring(element)
+        local ok, captured = pcall(documentLines, element)
+        lines = ok and captured or {}
+        unlistedNoted, unlistedLines = tostring(element), lines
         pcall(H.recordGap, table.concat({ "unlisted focus:", tostring(read(widget.object, "Name") or widget.name),
-            class(element), tostring(name or "-"), type(tag) == "string" and tag ~= "" and tag or "-" }, " "), lines[1])
+            class(element), tostring(name or "-"), type(tag) == "string" and tag ~= "" and tag or "-" }, " "),
+            ok and lines[1] or "capture failed: " .. tostring(captured))
     end
     if #lines == 0 then return nil end
     local key = "unlisted/" .. tostring(name or class(element))
