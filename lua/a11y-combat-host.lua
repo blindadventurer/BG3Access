@@ -340,6 +340,10 @@ function M.new()
         end
     end
     function h.aim(entity) setAim(not padMode() and entity or nil, false, nil) end
+    -- The pad's stepped cursor in a fight (a11y-world, B + a stick flick): the hover names the
+    -- point until it is taken back, so the game's own A acts there, as the click does for Enter
+    -- on the keyboard and the hover does for B + X. Clearing leaves an entity aim alone.
+    function h.aimPoint(point) if point or aimIsPoint then setAim(point, point ~= nil, nil) end end
 
     -- Using an action is the player's left click (live 2026-11-20: installing the Spell task
     -- through ActAt left it ready and unused; an SDL mouse button event was ignored). The hover

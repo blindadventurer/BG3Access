@@ -1853,6 +1853,11 @@ function M.new()
         h.diagnostic("controller-inspect",{accepted=ok,reason=detail,target=fresh.id})
         return ok
     end
+    -- The pad's stepped cursor in a fight, named to the game's hover (a11y-combat-host).
+    function h.aimPoint(point)
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        if combat and combat.aimPoint then combat.aimPoint(point) end
+    end
     -- The game's menu for the review target, through the combat host's aim override.
     function h.contextMenu(item)
         local fresh=h.resolve(item.id,h.actor)

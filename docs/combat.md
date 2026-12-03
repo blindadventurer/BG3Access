@@ -188,21 +188,39 @@ in its cursor text, "Move, 2.7 m", and "Move, 0.2 m, provokes attacks of opportu
 that was what the player heard.
 
 That text is no longer read on the pad since the same morning (8eae1ee): the game rewrites it
-after every action and it cut the combat log short. So the stick's plan may now be silent.
-Next time: listen whether a stick move in a fight still says its cost, and if not, say the
-plan from `UIData.MovementResourceCostPreview` when the `MoveTo` preview changes, as
-Backspace does, instead of the cursor text. Even before that, the player heard the cost once
-("2.7 m") and then nothing more while the stick went on.
+after every action and it cut the combat log short. Even before that, the player heard the
+cost once ("2.7 m") and then nothing more while the stick went on.
 
-The stick in a fight is also silent to the ear: no wall tones, no sonar. On the pad the world
-layer's cursor is the camera's aim, but only out of a fight (`a11y-world.lua`, "Not in a
-fight: the game swings the view onto whoever acts there"); in a fight it stays on the
-character, which does not move until A. The keyboard's cursor has no such rule: W, A, S, D
-glide it at 4.6 m a second with the wall tones, Shift with them steps it a 1.5 m cell at a
-time and says the cell (direction and distance, walkable, up, down or a drop, fog, what is
-there), and the "Primary cursor mode" setting swaps the two. The cost is said only on
-Backspace. So on our turn, with the game's `SelectMode` on, the cursor should follow the
-selector as it does the aim out of a fight.
+The stick in a fight was also silent to the ear: no wall tones, no sonar. On the pad the
+world layer's cursor was the camera's aim only out of a fight ("the game swings the view onto
+whoever acts there"); in a fight it stayed on the character, which does not move until A. The
+keyboard's cursor has no such rule: W, A, S, D glide it at 4.6 m a second with the wall
+tones, Shift with them steps it a 1.5 m cell at a time and says the cell (direction and
+distance, walkable, up, down or a drop, fog, what is there), and the "Primary cursor mode"
+setting swaps the two. When it comes to rest in a fight it says "Path length, 6 m, Remaining
+movement, 9 m"; Backspace then plans and walks.
+
+Built the same day, not yet heard in the game:
+
+- On our turn, while the game's `SelectMode` is on, the pad's cursor follows the selector (the
+  camera's look-at point), so the stick plays the wall tones and sonar as W, A, S, D do. The
+  camera is read every 0.2 s, so the cursor counts as moving until it has stood still for
+  0.45 s; then the keyboard's resting line is said once, "Path length, Remaining movement".
+  That replaces the game's cursor text.
+- B and a flick of the left stick step the cursor one cell, the keyboard's Shift+W, A, S, D,
+  with the same readout: eight directions, the stick pushed past half and back to the
+  middle, the step given as it comes back, so B can stay held for the next one. While B is
+  held the extender shows the game a centred stick (fork `PadInput.h`, `Axis`), so neither
+  the selector nor the character moves; a stick already pushed when B went down must come
+  back first. Whispering Eye's B and stick walk did the same with the game's bindings and
+  walked on B's release.
+- A stepped cursor stays where it was stepped until the game's own spot, its d-pad target or
+  the character moves. In a fight, on our turn, the game's hover is put on the stepped cell
+  (the combat host's aim override, as B + X uses it), so the game's own A acts there: walks
+  there, or casts a readied action at it. Not tried: whether the game's A on the pad takes
+  the hover. Its `pad-step` and `combat-aim` records are in the world diagnostics.
+- After a step the resting path line follows the cell readout instead of cutting it off, on
+  the keyboard too.
 
 Still to compare by ear, since the pad has no Tab screen: what the screen gives that the pad's
 HUD and radials may not. Spell slots and other resources (R names action, bonus action,

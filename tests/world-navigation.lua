@@ -613,7 +613,7 @@ do
     for _,layout in ipairs({"dpad","chords"}) do
         local seen,layers,bare={},{},{}
         for _,entry in ipairs(Keys.padFor(layout)) do
-            check(entry.tap and Keys.padButtons[entry.tap] or ids[entry.id] and (not entry.armed or ids[entry.armed]),
+            check(entry.tap and Keys.padButtons[entry.tap] or entry.step or ids[entry.id] and (not entry.armed or ids[entry.armed]),
                 layout..": pad chord "..tostring(entry.id or entry.tap).." runs an existing keyboard action or a game button")
             check(not seen[entry.chord],layout..": pad chord "..tostring(entry.id or entry.tap).." is unique"); seen[entry.chord]=true
             local modifier=entry.chord//32-1
@@ -625,12 +625,12 @@ do
         end
         check(layers[Keys.padButtons.BACK]==8,layout..": eight information chords")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==13,"chords only: thirteen navigation chords and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==21,"chords only: thirteen navigation chords, eight flicks and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==13,"scanner on d-pad: thirteen B chords, Jump and Sneak among them")
+            check(layers[b.B]==21,"scanner on d-pad: thirteen B chords, Jump and Sneak among them, and eight flicks")
         end
     end
     -- Scanner on the d-pad, the default.
@@ -727,6 +727,41 @@ do
     sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
     fighter(nil); sel.tick()
     check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
+    -- B and a flick of the left stick: one step of Shift+W, A, S, D, said the same way.
+    local kb,fl=fixture(),fixture()
+    fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0})
+    fl.tick(); kb.tick()
+    local kbBefore,flBefore=#kb.spoken,#fl.spoken
+    kb.key("W",1); fl.button("FLICK_UP","B")
+    check(fl.spoken[flBefore+1]~=nil and fl.spoken[flBefore+1]==kb.spoken[kbBefore+1],
+        "B + flick up says the cell as Shift+W does: "..tostring(fl.spoken[flBefore+1]))
+    check(near(fl.nav.status().cursor[3],1.524) and near(kb.nav.status().cursor[3],1.524),"and steps the cursor one cell forward")
+    fl.button("FLICK_UP_RIGHT","B")
+    check(near(fl.nav.status().cursor[1],1.524) and near(fl.nav.status().cursor[3],3.048),"a diagonal flick steps one cell each way")
+    fl.tick(0.5)
+    check(near(fl.nav.status().cursor[3],3.048),"the stepped cursor stays while the game's spot stays put")
+    fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0,aim={6,0,0}})
+    fl.tick()
+    check(fl.nav.status().cursor[1]==6,"moving the view takes the cursor back to the game's spot")
+    -- In a fight on our turn the game's hover is put on the stepped cell, so the game's A acts
+    -- there; the path follows the cell readout instead of cutting it off.
+    local st=fixture(); local hover,interrupts={}, {}
+    st.host.aimPoint=function(p) hover[#hover+1]=p or false end
+    st.host.speak=function(s,interrupt) st.spoken[#st.spoken+1]=s; interrupts[#st.spoken]=interrupt end
+    st.route({reached=true,cost=1.5,straight=true})
+    local function turn(selector,position)
+        st.actor({context="A/player",position=position or {0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector=selector,movement=9,yaw=0})
+    end
+    turn({0,0,0}); st.tick(); st.tick(0.5)
+    local stBefore=#st.spoken
+    st.button("FLICK_RIGHT","B"); st.tick(0.1)
+    check(hover[#hover] and near(hover[#hover][1],1.524),"a flick in a fight puts the game's hover on the stepped cell")
+    local last=st.spoken[#st.spoken] or ""
+    check(#st.spoken==stBefore+2 and last:find("^Path length") and interrupts[#st.spoken]==false and interrupts[#st.spoken-1]==true,
+        "the cell is said, then the path after it: "..last)
+    turn({0,0,0},{1.5,0,0}); st.tick()
+    check(hover[#hover]==false and st.nav.status().cursor[1]==0,"once the character walks, the hover and the cursor go back to the game")
     -- Back + Y: status, or the aiming details while an action is readied.
     local calls={}
     local combat={action=function(id) calls[#calls+1]=id; return true end}
