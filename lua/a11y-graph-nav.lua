@@ -17,7 +17,8 @@ local READER_KEY = { LEFT = "HOME", RIGHT = "END" }
 
 function M.new(host, K, T, P)
     T = T or _G.Tooltips
-    local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, serial = 0, lastScan = -math.huge }
+    local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, gapsNoted = {}, serial = 0,
+        lastScan = -math.huge }
     local pad = P and P.padChord and P.padMenu
         -- Back alone opens the reader, as Space does on the keyboard: the game binds it to pinning
         -- a tooltip, which shows a picture and says nothing, so the game's own Back moves to Back + Y.
@@ -236,7 +237,34 @@ function M.new(host, K, T, P)
         n.reason = reason
     end
 
+    -- The graph takes each stop as one run: a stop met again after another one left the whole
+    -- screen unbuilt ("empty graph", the character sheet's tabs on 2026-12-03). Entries keep
+    -- their order inside a stop and stops the order they first appear in; the adapter that
+    -- split it is named once a session in the gaps.
+    local function groupStops(snapshot)
+        local order, byStop, last, again = {}, {}, nil, nil
+        for _, entry in ipairs(snapshot.entries) do
+            local stop = entry.stop or false
+            if not byStop[stop] then byStop[stop] = {}; order[#order + 1] = stop
+            elseif stop ~= last then again = again or stop end
+            byStop[stop][#byStop[stop] + 1] = entry
+            last = stop
+        end
+        if not again then return end
+        local entries = {}
+        for _, stop in ipairs(order) do
+            for _, entry in ipairs(byStop[stop]) do entries[#entries + 1] = entry end
+        end
+        snapshot.entries = entries
+        local gap = "stop met twice: " .. tostring(snapshot.key) .. "/" .. tostring(again)
+        if host.recordGap and not n.gapsNoted[gap] then
+            n.gapsNoted[gap] = true
+            pcall(host.recordGap, gap)
+        end
+    end
+
     local function attach(snapshot)
+        groupStops(snapshot)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
         local fresh = changed and not n.states[snapshot.key]
         local reset = changed and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context

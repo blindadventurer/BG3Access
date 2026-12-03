@@ -124,6 +124,12 @@ local EXAMINE_ROWS = { PortraitHP = true, ACInfo = true, RaceTypeInfo = true, NP
     InitiativeStat = true, MovementStat = true, DarkVisionStat = true, SizeStat = true, weightStat = true,
     ResistanceRow = true, ConditionsListTemplate = true, ItemHealth = true }
 local EXAMINE_LISTS = { AbilitiesRow = true, StatusHolder = true, FeaturesHolder = true, SavingThrowRow = true }
+-- The rows the game's focus lands on in the character sheet's tabs (PreloadedCharacterPanel_c.xaml,
+-- Patch 8 Hotfix 9, after the pad test of 2026-12-03 found them unlisted): the stat entries, each
+-- condition, resistance, feature and skill, the experience bar, the level-up button and the
+-- weapon lines. A group's header is its Expander's ExpanderButton.
+local SHEET_ROWS = { EntryRoot = true, FocusableContent = true, ExperienceBarRoot = true, LevelUp = true,
+    MeleeText = true, MeleeTextOffHand = true, RangedText = true, RangedTextOffHand = true }
 -- The reactions page's "Ask" switch caption (InterruptPanelTemplate, CharacterSheetTemplates_k).
 local REACTION_ASK = "h0b717014gd250g44ccg9653g68b111f2fefb"
 local MENU_WAIT = 1000 -- ms a requested context menu may take to open
@@ -308,19 +314,22 @@ function M.new(host)
         return { label = text(EMPTY) or "Empty", role = "Text", selected = selected }, { container = cell }
     end
 
-    -- CharacterPanel_c: the bags, the equipment, the selector and the filter drawer.
+    local nameGapNoted
+    -- CharacterPanel_c: the bags, the equipment, the selector, the filter drawer and the sheet's tabs.
     local function panel(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         local player = model and read(model, "CurrentPlayer")
         local character = player and read(player, "SelectedCharacter")
         if not character then return nil, "character panel model unavailable" end
-        local owner, parties, slots, rows, prompts = {}, {}, {}, {}, {}
+        local owner, parties, slots, rows, prompts, groups = {}, {}, {}, {}, {}, {}
         local selector, filter, tab, hints, multi
         walk(root, function(object, _, parent)
             local name, kind = read(object, "Name"), class(object)
             local area = parent and owner[id(parent)]
             if area then owner[id(object)] = area end
+            local group = parent and groups[id(parent)]
+            if group then groups[id(object)] = group end
             if name == "TabContentPresenter" then tab = read(object, "Tag") end
             if name == "InventoryFilter" or name == "EquipmentFilter" then
                 filter = { root = object, boxes = {} }; owner[id(object)] = filter; return
@@ -359,10 +368,21 @@ function M.new(host)
                 if kind:find("Button", 1, true) then return true end
                 return
             end
-            if name == "EntryRoot" then rows[#rows + 1] = object; return true end
+            if kind == "Expander" or kind:match("%.Expander$") then groups[id(object)] = { expander = object }; return end
+            if name == "ExpanderButton" and group then rows[#rows + 1] = { object = object, header = group }; return true end
+            if SHEET_ROWS[name] then rows[#rows + 1] = { object = object, group = group }; return true end
         end, 30000, 128)
         tab = type(tab) == "string" and TAB_NAMES[tab] and tab or (#parties > 0 and "Inventory") or nil
-        local person = text(read(character, "Name")) or text(INVENTORY) or "Inventory"
+        -- The model's Name reads nothing on some characters (2026-12-03: "Inventory, Inventory");
+        -- the bag header renders it, so the selected character's own header names it then.
+        local person = text(read(character, "Name"))
+        for _, party in ipairs(parties) do
+            if not person and party.title and id(party.character) == id(character) then person = party.title end
+        end
+        if not person and not nameGapNoted and host.gap then
+            nameGapNoted = true
+            host.gap("character name unread: CharacterPanel_c SelectedCharacter.Name", tostring(read(character, "Name")))
+        end
         local context = table.concat({ widget.name, id(root), id(model), id(character), tostring(tab) }, ":")
         local equipment = read(character, "Equipment")
 
@@ -390,7 +410,8 @@ function M.new(host)
 
         -- The equipment selector, opened by A on a slot.
         if selector and (not equipment or read(equipment, "ShowAvailableEquipment") ~= false) then
-            local snapshot, bindings, add = followSnapshot("InventoryAvailable", selector.title or text(EQUIPMENT) or person,
+            local snapshot, bindings, add = followSnapshot("InventoryAvailable", selector.title or text(EQUIPMENT) or person
+                or text(INVENTORY) or "Inventory",
                 context .. ":available:" .. id(selector.root))
             snapshot.stopTitles.available = snapshot.title
             for i, cell in ipairs(selector.cells) do
@@ -408,13 +429,14 @@ function M.new(host)
 
         local tabName = tab and text(TAB_NAMES[tab]) or text(INVENTORY) or "Inventory"
         local snapshot, bindings, add, addPrompts = followSnapshot("Inventory",
-            host.format("InventoryPanelTitle", "%s, %s", tabName, person), context)
+            person and host.format("InventoryPanelTitle", "%s, %s", tabName, person) or tabName, context)
         snapshot.stopTitles.party, snapshot.stopTitles.equipment = text(INVENTORY), text(EQUIPMENT)
         snapshot.stopTitles.page = tabName
         if tab == "Inventory" then
             -- One zone per party member: the header names the bag the cursor has crossed into.
             for p, party in ipairs(parties) do
                 local name = party.title or (party.character and text(read(party.character, "Name"))) or person
+                    or text(INVENTORY) or "Inventory"
                 local region = "party/" .. p
                 snapshot.regionTitles[region] = name
                 local header
@@ -433,8 +455,16 @@ function M.new(host)
             end
         else
             for i, row in ipairs(rows) do
-                local found = words(row, 120)
-                if #found > 0 then add({ key = "row/" .. i, label = table.concat(found, ", "), stop = "page" }, { control = row }) end
+                local found = words(row.object, 120)
+                if #found > 0 then
+                    local entry = { key = "row/" .. i, label = table.concat(found, ", "), stop = "page" }
+                    if row.header then
+                        entry.expandable = true
+                        entry.expanded = read(row.header.expander, "IsExpanded") ~= false
+                        row.header.key = entry.key
+                    elseif row.group and row.group.key then entry.parent = row.group.key end
+                    add(entry, { control = row.object })
+                end
             end
         end
         for _, control in ipairs(slots) do
@@ -447,20 +477,6 @@ function M.new(host)
                     item and itemLabel(item) or text(EMPTY) or "Empty"), stop = "equipment", reason = item and itemStates(item) or nil },
                     { control = control, model = slot, description = item and itemDetails(item) or nil,
                       findTooltip = tooltipFinder(control) })
-            end
-        end
-        -- On a page this layer has no recipe for yet, the focused element is still named.
-        if tab ~= "Inventory" then
-            local focused = read(root, "FocusedElement")
-            local known = false
-            for _, binding in pairs(bindings) do
-                if focused and binding.control and id(binding.control) == id(focused) then known = true end
-            end
-            if focused and not known then
-                local found = words(focused, 200)
-                if #found > 0 then
-                    add({ key = "focus", label = table.concat(found, ", "), stop = "page", speechPosition = false }, { control = focused })
-                end
             end
         end
         addPrompts(prompts)

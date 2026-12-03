@@ -986,8 +986,23 @@ cursor from its model sets `snapshot.focusKey` itself; otherwise the host finds 
 widget's `FocusedElement` (read live on every controller screen tried), else the chain
 of `IsKeyboardFocusWithin` down to `IsFocused`, matched to an entry by its control,
 container or hover, then by view-model, then by the container that holds it.
+When nothing matches, the focused element is read by its own text as one entry under a
+stop of its own, and the host records it (below); the game's empty navigation anchors
+(`WidgetNavigationPrimaryFakeElement` and its twin, where a bumper parks the focus) have
+no text and stay unsaid. Before the pad test of 2026-12-03 an unmatched focus was simply
+silent, and the character panel's own fallback for it reopened a stop it had already
+closed, which left the whole tab unbuilt ("empty graph") until the d-pad found a listed
+row. The navigator now keeps every stop whole, whatever order an adapter lists them in.
 Other controller screens fall through to the keyboard path unchanged, and so to the
-legacy gamepad reader. `GraphUI.speaks()` is true on a followed screen while
+legacy gamepad reader.
+
+What the graph does not know yet on the pad is kept in
+`Script Extender/A11y/graph-gaps.json`, counted, with the first and last time and one
+example, beside `graph-issues.json` (the screens it had to give back): a focus target no
+adapter lists, by screen, class, `x:Name` and Tag; a stop an adapter split; a screen the
+old pad reader still had to take; a character whose model name did not read. The screen is
+still read; the record names the adapter to teach.
+ `GraphUI.speaks()` is true on a followed screen while
 `GraphUI.owns()` stays false, and the gamepad reader stands down on the first. A
 device change swaps the twins a few frames apart; within 1.5 seconds the other twin
 of the same screen continues where the cursor was, without the title, and says the
@@ -1175,8 +1190,14 @@ keyboard's slot handles. When A on a slot opens `EquipmentSelector` (while
 `Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot, until it
 closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
 drawer is the screen, its filters and sort options in two groups and the checked ones
-"selected". On the other tabs the adapter has no recipe yet: it lists the `EntryRoot` rows it
-finds and always names the element the game focused. The `Hints` strip is listed as actions,
+"selected". On the other tabs the rows are the elements the game's focus lands on, as on the
+examine sheet: the stat entries (`EntryRoot`), each condition, resistance, feature and skill
+(`FocusableContent`), the experience bar, the level-up button and the weapon lines; a group's
+header (an `Expander`'s `ExpanderButton`) is a group that reports its expanded state, with its
+rows inside. Until the pad test of 2026-12-03 only the `EntryRoot` rows were listed, so a
+bumper or a group header left the game's cursor on nothing the graph knew. When the model's
+`Name` reads nothing the selected character's own bag header names it, and a tab with no bags
+is titled by the tab alone, never "Inventory, Inventory". The `Hints` strip is listed as actions,
 each with its pad button, "hold" for the inventory lock and the multi-select start; picked
 cells say "selected" while the game shows `CancelMultiSelectButton`.
 
