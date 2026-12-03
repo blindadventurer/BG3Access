@@ -1031,6 +1031,21 @@ with their buttons. Whether `FocusedElement` names the row there, and whether mo
 into the objectives leaves `SelectedJournalItemView` alone, still need a live check; the
 model's selection is the fallback cursor. `tests/graph-follow-menus.lua` covers it.
 
+The journal's other controller pages are left unfollowed on purpose (checked 2026-12-03).
+`JournalInspiration_c`, `JournalDialogues_c` and `JournalTutorials_c` are reached on the pad
+by the bumpers from the quest page (`TabInspiration`, `TabDialogues`, `TabTutorials` in
+`JournalTemplates_c.xaml`), but their keyboard twins (`JournalInspiration`,
+`JournalDialogues`, `JournalTutorials`) are not graph screens yet, so there is no keyboard
+reading for the pad to follow; claiming them would make the pad a reader of its own. They
+are silent on both devices alike, and the old pad reader never knew them either.
+`JournalCombatLog_c` is opened on the pad from the X menu (`OpenJournalCombatLog`); the
+keyboard's `JournalCombatLog` state loads no page at all. The log itself is read on both
+devices by the same world command, L and Shift+L on the keyboard and Back with a bumper on
+the pad (`h.logLines` in `a11y-combat-host.lua`), so the page adds nothing to follow. When
+the keyboard pages become graph screens, their controller twins follow as the quest page
+does: the tree or list from the model, `FocusedElement.DataContext` as the cursor, and the
+`SidePanel` that each binds to it as the focused entry's text.
+
 ## Character panel inventory
 
 `lua/a11y-graph-inventory.lua` adapts the keyboard `CharacterPanel.xaml` (`x:Name`
