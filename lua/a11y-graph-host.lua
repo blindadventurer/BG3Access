@@ -297,6 +297,22 @@ local function documentLines(object)
     for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
     return out
 end
+-- Parts joined as sentences, without doubling the punctuation a part already ends with; empty
+-- parts are skipped. The ellipsis is matched as its three bytes: inside a byte class its 0x80 and
+-- 0xA6 would also take the last byte of a Russian "р" or "Ц" for punctuation.
+local function endsSentence(s) return s:find("[%.!?:]$") ~= nil or s:sub(-3) == "…" end
+function H.sentences(parts)
+    local out, last = nil, 0
+    -- A part may be nil; the extender's Lua has no table.maxn, so find the last index.
+    for i in pairs(parts) do if type(i) == "number" and i > last then last = i end end
+    for i = 1, last do
+        local part = parts[i]
+        if type(part) == "string" and part ~= "" then
+            out = out and (out .. (endsSentence(out) and " " or ". ") .. part) or part
+        end
+    end
+    return out
+end
 -- Near the root only: a landmark of a screen's layout, visible or not.
 function H.hasNamed(root, name)
     local budget = 400
@@ -529,7 +545,7 @@ local function savesAdapterFor()
 end
 local function tutorialAdapterFor()
     if not tutorialAdapter then
-        tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, read = read, walk = walk, class = class, label = label,
+        tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, sentences = H.sentences, read = read, walk = walk, class = class, label = label,
             renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end, hasNamed = H.hasNamed })
     end
@@ -562,7 +578,7 @@ local function inspectUncached(widget)
     if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
     if lootWidget(widget) then
         if not lootAdapter then
-            lootAdapter = _G.LootGraph.new({ buttonName = padButton, read = read, text = text, walk = walk, class = class,
+            lootAdapter = _G.LootGraph.new({ buttonName = padButton, sentences = H.sentences, read = read, text = text, walk = walk, class = class,
                 label = label, renderedText = renderedText,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
@@ -572,7 +588,7 @@ local function inspectUncached(widget)
     if DIALOGUE[widget.name] then
         if not dialogueAdapter then
             if not _G.DialogueGraph then return nil, "dialogue adapter unavailable" end
-            dialogueAdapter = _G.DialogueGraph.new({ buttonName = padButton, read = read, text = text, renderedText = renderedText,
+            dialogueAdapter = _G.DialogueGraph.new({ buttonName = padButton, sentences = H.sentences, read = read, text = text, renderedText = renderedText,
                 walk = walk, class = class, children = children, label = label,
                 paragraphs = function(value) return _G.A11y and _G.A11y.paragraphs and _G.A11y.paragraphs(value) end,
                 translate = function(key, fallback) return H.translate(key, fallback) end,

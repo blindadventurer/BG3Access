@@ -212,14 +212,7 @@ function M.new(ui)
         return snapshot, bindings
     end
 
-    -- Sentences, without doubling the punctuation a part already ends with.
-    local function sentences(parts)
-        local out
-        for _, part in ipairs(parts) do
-            if part then out = out and (out .. (out:find("[%.!?…:]$") and " " or ". ") .. part) or part end
-        end
-        return out
-    end
+    local sentences = ui.sentences
     local function rendered(object) return object and ui.renderedText(object) or nil end
     -- A screen's prompts: each button the game binds, its caption and the pad button it raises.
     local function prompt(add, bindings, object, name, held)

@@ -200,6 +200,13 @@ canvas.children = { hotbar, dialogue }
 -- d-pad walks the paragraphs; B closes and A picks it up, the game's own buttons.
 _P = _P or function() end
 A11y = A11y or assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+-- Russian text: "р" ends in the byte 0x80 and "Ц" in 0xA6, both also bytes of the ellipsis.
+check(Host.sentences({ "Мастер", "Ход" }) == "Мастер. Ход" and Host.sentences({ "Конец…", "Ход" }) == "Конец… Ход"
+    and Host.sentences({ nil, "Один", "" }) == "Один" and Host.sentences({}) == nil,
+    "sentences end at real punctuation only, in Russian too, and skip empty parts")
+local long = string.rep("Это мир и вор сэр дар. ", 40)
+local cut = A11y.paragraphs(long)
+check(cut and #cut > 1 and cut[1]:sub(-1) == ".", "a long paragraph is cut at a full stop, never after a Russian word ending in р")
 local bookModel = node("ls.DCBook", { BookFullText = "And we row!<br>The spray in our faces.<br><br>- the crew",
     SourceItem = node("ls.Item", { Name = "Sea Shanties for Umberlee" }) })
 local function bookPage(name, buttons)

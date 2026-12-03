@@ -95,10 +95,16 @@ function M.paragraphs(text)
             -- 300 Cyrillic letters, which is where a single utterance stops being something
             -- a listener can hold and starts being something they have to replay.
             while #s > 600 do
+                -- The ellipsis is matched as its three bytes: in a byte class its 0x80
+                -- and 0xA6 would also cut after a Russian "р" or "Ц".
                 local cut = nil
-                for p in s:gmatch("()[%.%!%?%…]%s") do
+                for p in s:gmatch("()[%.%!%?]%s") do
                     if p > 600 then break end
                     cut = p
+                end
+                for p in s:gmatch("()…%s") do
+                    if p + 2 > 600 then break end
+                    if not cut or p + 2 > cut then cut = p + 2 end
                 end
                 if cut == nil then break end
                 out[#out + 1] = s:sub(1, cut)

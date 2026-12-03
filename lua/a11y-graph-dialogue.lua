@@ -36,14 +36,7 @@ function M.new(ui)
         value = tostring(value or "")
         return #value .. ":" .. value
     end
-    -- Join as sentences without doubling the punctuation a text already ends with.
-    local function sentences(out)
-        local joined = out[1]
-        for i = 2, #out do
-            joined = joined .. (joined:find("[%.!?…:]$") and " " or ". ") .. out[i]
-        end
-        return joined
-    end
+    local sentences = ui.sentences
     local function texts(object)
         local out = {}
         if object then walk(object, function(child)
