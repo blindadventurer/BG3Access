@@ -531,6 +531,26 @@ check(entry(snapshot, "prompt/ventureForthButton").label == "Accept" and entry(s
     "Accept is a held Y")
 check(entry(snapshot, "levelup/complete"), "a finished level-up says so, as on the keyboard")
 check(#driven == 0 and published == nil, "the controller level-up is never driven")
+-- A spell button's card (CCSpellRefTooltip, shared by every spell button): the pad builds it itself
+-- when its cursor lands, placed on something other than the button and bound to the button's data,
+-- whole within 0.4 s and kept (2026-12-03, tooltip-watch-1..3: Ice Knife's damage, dice, save and
+-- description). The reader reads it where it stands. Taking it over closed it and lost its data:
+-- "No tooltip" on every spell.
+local spellCard = node("ls.LSTooltip", { IsOpen = true, PlacementTarget = node("ContentPresenter"),
+    DataContext = fireBoltButton.props.DataContext, Content = fireBolt },
+    { node("StackPanel", {}, { text("Fire Bolt"), text("Hurl a mote of fire.") }) })
+fireBoltButton.props.ToolTip = spellCard
+for _, item in pairs(lvTabs) do item.props.IsSelected = false end
+lvSubtab.props.IsSelected = true
+lvSubPanel.props.Tag, lvSubPanel.children = "spells", { spellPanel }
+levelUpWidget.props.FocusedElement = fireBoltButton
+snapshot = assert(Host.snapshot())
+local before = #driven
+local card = Host.tooltip(snapshot.context, snapshot.focusKey)
+check(card and card.lines[#card.lines].text == "Hurl a mote of fire.",
+    "a spell's card, built by the game for the cursor, is read where it stands")
+check(#driven == before, "and nothing of it is set: the game's card is not taken over")
+fireBoltButton.props.ToolTip = nil
 
 -- CharacterRespec_c (ContextName CharacterCreation): a gamePlayPage of dots ending on the name.
 local respecModel = node("ls.DCCharacterCreation", { CharacterName = "Tav", SelectedClass = node("ls.VMClass", { Name = "Wizard" }) })

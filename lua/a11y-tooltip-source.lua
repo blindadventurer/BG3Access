@@ -80,7 +80,16 @@ function M.new(ui, pages)
         local tip = read(object, "ToolTip")
         if not tip or type(tip) == "string" then return tip end
         local owner = read(tip, "Inline") or read(tip, "PlacementTarget")
-        if owner and tostring(owner) ~= tostring(object) then return nil end
+        if owner and tostring(owner) ~= tostring(object) then
+            -- The pad builds a spell button's card itself when its cursor lands, placed on something
+            -- else but bound to the button's data (2026-12-03, tooltip-watch-1..3). That card is this
+            -- row's, open and whole; taken over, it closed and lost its data. Not so when it hangs
+            -- on another row carrying the same shared card.
+            local data = read(tip, "DataContext")
+            local boundHere = data ~= nil and tostring(data) == tostring(read(object, "DataContext"))
+            local otherRow = tostring(read(owner, "ToolTip")) == tostring(tip)
+            if not (boundHere and not otherRow and read(tip, "IsOpen") == true) then return nil end
+        end
         -- ManagedTooltip resources are shared. Only their current owner may
         -- read a generated card. An authored string needs no owner context.
         if not authored(read(tip, "Content")) and (not owner or read(tip, "IsOpen") ~= true) then return nil end
