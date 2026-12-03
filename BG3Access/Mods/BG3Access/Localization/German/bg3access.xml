@@ -830,6 +830,7 @@
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Zugreihenfolge nicht verfügbar</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provoziert Gelegenheitsangriffe</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">leer</content>
+  <content contentuid="BG3AccessCombatVariants" version="1">Varianten</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Zug beenden abgebrochen</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Zug beenden angefordert</content>
   <content contentuid="BG3AccessCombatPadUsesA" version="1">Am Controller setzt A die bereite Aktion ein</content>

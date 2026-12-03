@@ -5955,7 +5955,9 @@ end
 -- returns to -1 the moment the stick is let go. So the announcement follows the index, and
 -- the resting state says nothing rather than repeating itself.
 
-M.RADIAL_WIDGETS = { ActionRadials = T("RadialMenu", "Radial menu"), shortcutsMenu = T("QuickMenu", "Quick menu") }
+-- The quick menu is the graph's now (a11y-graph-combat.lua follows it); its shape above stays as
+-- the record of how it was first measured.
+M.RADIAL_WIDGETS = { ActionRadials = T("RadialMenu", "Radial menu") }
 
 -- The action economy, as the model spells it.
 local RADIAL_COST = {

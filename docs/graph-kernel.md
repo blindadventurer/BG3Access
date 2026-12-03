@@ -1458,3 +1458,21 @@ The game's cursor is the widget's `FocusedElement`. The four prompts (Select, Co
 Tooltips, Skip all) are captioned by their Tag and carry their buttons (Confirm is Y,
 `UITakeAll`). On the pad a choice or a prompt coming alive leaves the screen the same, so it is
 said as a state ("selected"), not as the prompt again.
+
+**The quick menu and the variants fly-out.** The pad has two more wheels beside the action
+radial, and the combat adapter follows both the way it follows the radial. The quick menu
+(`ShortcutsMenu_c.xaml`) carries the main menu's ContextName, `GameMenu`, so only its x:Name
+(`shortcutsMenu`) tells it apart; its items are named by nothing but a Tag (`CharacterSheet`,
+`LongRest`, `Map`), and the game writes the caption and description of the one under the stick
+into `ActionTitle` and `Description` beside the wheel. So the item under the stick is said as the
+game captions it, and the others by the caption the game's own trigger would give them, from a
+table of their handles. A closed item (a long rest in a fight) is unavailable; the description,
+the supplies a long rest needs, and why saving is refused are the item's page for the tooltip
+reader. As on the radial, the last item stands while the stick is at rest. The prompts carry
+their buttons, Quickload held. The old pad reader read this menu as a second radial; it no
+longer does.
+
+The fly-out (`SelectionFlyOut_c.xaml`) is what the radial opens for a spell with variants
+(Chromatic Orb and its elements). It is ranked over the radial, titled by the spell it was
+opened from (`ParentControl`'s slot), and each variant is said as the radial says a slot, the
+cursor on `OptionsContainer.LocalFocus`.

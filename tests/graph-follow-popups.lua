@@ -7,6 +7,7 @@ local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 ReactionGraph = assert(loadfile(root .. "/lua/a11y-graph-reaction.lua"))()
+CombatGraph = assert(loadfile(root .. "/lua/a11y-graph-combat.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
 local checks, serial = 0, 0
@@ -120,5 +121,74 @@ check(quiet(), "no key taken, nothing pressed")
 Nav.stop()
 reactionRoot.props.Visibility = "Collapsed"
 check(Host.snapshot() == nil, "answered, the prompt is gone")
+
+-- ShortcutsMenu_c: ContextName GameMenu, x:Name shortcutsMenu. Its items are named by Tag only;
+-- the game writes the pointed one's caption and description beside the wheel.
+loca.hf76cbcb4g83ddg49d3gb01cgd00359f84713 = "Character sheet"
+loca.h54a9edbag9cf2g4f2egb188g1431d56c3159 = "Long rest"
+loca.h7c93a57bga2c1g42f2gaf44g494414ff2f56 = "Map"
+local sheetItem = node("ls.LSRadialListItem", { Name = "ShortCutCharacterSheet", Tag = "CharacterSheet" })
+local restItem = node("ls.LSRadialListItem", { Name = "LongRestItem", Tag = "LongRest", IsEnabled = false })
+local mapItem = node("ls.LSRadialListItem", { Tag = "Map" })
+local menuRadial = node("ls.Radial", { Name = "MenuRadial" }, { node("Canvas", { Name = "PART_ContentHolder" }, { sheetItem, restItem, mapItem }) })
+local actionTitle, actionText = text("", "ActionTitle"), text("", "Description")
+local quick = node("ls.UIWidget", { Name = "shortcutsMenu", ContextName = "GameMenu" }, { node("Grid", { Name = "BackgroundCover" }, {
+    node("Grid", { Name = "RadialResizer" }, { menuRadial }),
+    node("StackPanel", { Name = "shortCutInfo" }, { actionTitle, actionText }),
+    node("StackPanel", { Name = "ButtonHintContainer" }, { prompt("MenuButton", "Select", "UIAccept", { IsEnabled = false }),
+        prompt("QuickSave", "Quicksave", "UIMessageBoxY"), node("ls.LSButton", { Name = "QuickLoad", Tag = "Quickload" }),
+        prompt("PingButton", "Ping", "JumpToFromTab", { Visibility = "Collapsed" }), prompt("CancelButton", "Back", "UICancel") }) }) })
+canvas.children = { partyLine, quick }
+s = assert(Host.snapshot())
+check(s.follow and s.key == "QuickMenu" and s.title == "Quick menu", "the quick menu is followed over the HUD")
+check(entry(s, "quick/CharacterSheet").label == "Character sheet" and entry(s, "quick/LongRest").enabled == false,
+    "each item is named by the game's own caption, and a closed one is unavailable")
+check(entry(s, "button/QuickSave").value == "Y" and entry(s, "button/QuickLoad").value == "hold X"
+    and entry(s, "button/CancelButton").value == "B" and not entry(s, "button/PingButton"), "the prompts carry their buttons")
+fresh(); Nav.start(); tick()
+check(has(last(), "Quick menu"), "opening says the quick menu")
+menuRadial.props.SelectedItem = mapItem
+actionTitle.props.Text, actionText.props.Text = "Map", "Open the map."
+tick()
+check(last() == "Map, 3 of 3", "the stick on an item says it and its place: " .. last())
+s = assert(Host.snapshot())
+check(s.focusKey == "quick/Map", "the item under the stick is the cursor")
+menuRadial.props.SelectedItem = nil
+local before = #spoken
+tick()
+check(#spoken == before, "the stick at rest leaves the last item standing, unsaid")
+check(quiet(), "the quick menu took no key and drove nothing")
+Nav.stop()
+
+-- SelectionFlyOut_c: the variants of a spell, opened from the radial, which stays up below it.
+local function slot(name, extra)
+    local props = { CanUse = true, SlotType = "Spell", Content = node("ls.VMCharacterAction", { Name = name, MainCost = "Action",
+        CostSummary = {}, SpellUpcast = {} }) }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.VMHotBarSlot", props)
+end
+local orb = slot("Chromatic Orb")
+local acid, cold = slot("Chromatic Orb: Acid"), slot("Chromatic Orb: Cold", { CanUse = false })
+local group = node("ls.VMSlotGroup", { Title = "", ObjectCollection = { acid, cold } })
+local acidCell = node("ls.LSListBoxItem", { DataContext = acid })
+local options = node("ls.LSListBox", { Name = "OptionsContainer", LocalFocus = acidCell }, { acidCell })
+local flyModel = node("ls.DCSelectionFlyOut", { ObjectCollectionList = { group },
+    ParentControl = node("ls.LSRadialListItem", { DataContext = orb }) })
+local fly = node("ls.UIWidget", { Name = "SelectionFlyOut_c", ContextName = "SelectionFlyOut", DataContext = flyModel },
+    { node("Grid", {}, { node("ls.LSSelectionFlyOut", {}, { options }) }) })
+local radial = node("ls.UIWidget", { Name = "ActionRadials", ContextName = "HotBar", Tag = orb },
+    { node("ls.LSListBox", { Name = "HotBarList", Tag = node("ls.PageView", { ItemsSource = { orb } }) }) })
+canvas.children = { partyLine, radial, fly }
+s = assert(Host.snapshot())
+check(s.follow and s.key == "CombatFlyOut" and s.title == "Chromatic Orb", "the fly-out is followed over the radial, named by its spell")
+check(s.focusKey == "variant/1/1" and entry(s, "variant/1/1").label == "Chromatic Orb: Acid",
+    "the variant the game is on is the cursor")
+check(has(entry(s, "variant/1/2").label, "unavailable"), "a variant that cannot be cast says so")
+fresh(); Nav.start(); tick()
+check(has(last(), "Chromatic Orb") and has(last(), "Acid"), "opening says the spell and the variant: " .. last())
+options.props.LocalFocus = node("ls.LSListBoxItem", { DataContext = cold }); tick()
+check(has(last(), "Cold") and has(last(), "2 of 2"), "the game's next variant is said with its place: " .. last())
+check(quiet(), "the fly-out took no key and drove nothing")
+Nav.stop()
 
 print("graph-follow-popups: " .. checks .. " checks passed")

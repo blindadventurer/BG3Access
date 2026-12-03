@@ -827,6 +827,7 @@
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Turn order unavailable</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provokes attacks of opportunity</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">empty</content>
+  <content contentuid="BG3AccessCombatVariants" version="1">Variants</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">End turn cancelled</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">End turn requested</content>
   <content contentuid="BG3AccessCombatPadUsesA" version="1">On the pad, A uses the readied action</content>
