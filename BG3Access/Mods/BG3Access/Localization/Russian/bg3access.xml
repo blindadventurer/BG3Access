@@ -827,6 +827,7 @@
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Порядок ходов недоступен</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">провоцирует атаки по возможности</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">пусто</content>
+  <content contentuid="BG3AccessCombatVariants" version="1">Варианты</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Конец хода отменён</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Запрошен конец хода</content>
   <content contentuid="BG3AccessCombatPadUsesA" version="1">На геймпаде готовое действие применяет кнопка A</content>
