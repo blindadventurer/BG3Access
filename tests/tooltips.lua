@@ -151,6 +151,13 @@ check(page == nil and why == "hidden by the game", "a card the game hides for th
 slot.props.ToolTip.props.DataContext = object({})
 page, why = opener.control(slot, "New spell!")
 check(page == nil and why == "pending", "a hidden card still bound to another row is waited for")
+-- Hidden is not empty: the game holds a hotbar slot's card collapsed while it builds it, with the
+-- slot's action as its Content (ManagedTooltip; 2026-12-03 on the keyboard, Jump, Dip, Witch Bolt,
+-- Sleep and Thunderwave said "No tooltip" at once). Only a hidden card with nothing in it is none.
+slot.props.ToolTip.props.DataContext = slotModel
+slot.props.ToolTip.props.Content = slotModel
+page, why = opener.control(slot, "Jump")
+check(page == nil and why == "pending", "a hidden card that holds the row's value is waited for: " .. tostring(why))
 
 -- The pad builds a spell button's card itself when its cursor lands (ShowTooltipOnUIElementCommand),
 -- placed on something other than the button, bound to the button's data (2026-12-03,
