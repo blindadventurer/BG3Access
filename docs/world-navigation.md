@@ -220,8 +220,22 @@ the same MoveTo, allowed only in that cursor mode. Nothing else in MoveTo, its
 MoveTo with `ControllerMode` cleared for the priority calls alone, the way the
 pointer path evaluates it, and puts the bit back before the task is installed.
 The log names the refusal (`candidate ... previewPriority=-1 controllerFlags=27`)
-and the second evaluation (`pad-pointer candidate`). Whether the character then
-walks on the pad still requires live confirmation.
+and the second evaluation (`pad-pointer candidate`). Heard on December 3: walks to
+exits and unexplored openings started from the pad and arrived.
+
+The same test explains a character that would not walk with the stick: the camera
+read `TargetMode` 1 and `SelectMode` true, the cursor mode above, switched on by a
+stray left stick click; in it the stick steers the cursor, not the character. On the
+pad the host now logs a `movement-state` record whenever the running or previewed
+task, the camera's modes or whether the character moved changes, sampled once a
+second.
+
+The game's own menu for the scanner's object (Examine, Talk, Pick up...) opens with
+Shift+I on the keyboard and B + X on the pad, beside I and B + A for its default
+action, as the game itself pairs A and X with its own selection. It reuses the
+combat host's aim override, which names the object to the hover as for a click; the
+game's menu input then opens it: the right button on the keyboard, X tapped through
+on the pad. The exits chord moved from B + X to B + R3.
 
 `Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
 command, controller and cursor records, including path completion and endpoint
