@@ -303,6 +303,32 @@ check(last() == "Missing mods. Load anyway?. Yes, A. No, B", "the box is said on
 check(published == nil and #driven == 0, "no keys taken, nothing pressed")
 Nav.stop()
 
+-- The game-over box (GameOverMessageBox, MessageBox_c.xaml) opens over the controller HUD, whose
+-- portraits are buttons. The pad reader lists that HUD by x:Name (PartyLine_c) while the graph
+-- names widgets by ContextName (PartyLine); the box is modal, so the HUD never counts as a modal
+-- over it, and a sentence two TextBlocks carry is said once.
+local overModel = node("ls.DCMessageBox", { Context = "GameOver" })
+local over = node("ls.UIWidget", { Name = "MessageBox_c", ContextName = "MessageBox", DataContext = overModel }, {
+    text("Game over", "Title"), text("Your party has been defeated ...", "Message"),
+    text("Your party has been defeated ..."),
+    node("ItemsControl", { Name = "ActionsList" }, {
+        node("ls.LSButton", { Name = "Btn", Tag = "Main menu", BoundEvent = "UICancel" }),
+        node("ls.LSButton", { Name = "Btn", Tag = "Load game", BoundEvent = "UIAccept" }) }) })
+local partyLine = node("ls.UIWidget", { Name = "PartyLine_c", ContextName = "PartyLine" }, { node("ls.LSButton", { Name = "Portrait" }) })
+Pad.HUD_WIDGETS.PartyLine_c = true
+canvas.children = { partyLine, over }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.modal, "the game-over box is followed over the HUD")
+check(snapshot.title == "Game over. Your party has been defeated .... Main menu, B. Load game, A",
+    "the box is whole, each sentence once: " .. snapshot.title)
+spoken = {}
+Nav.start(); tick()
+check(#spoken == 1 and last() == snapshot.title, "the game-over box is said once when it opens")
+tick(); tick()
+check(#spoken == 1 and published == nil and #driven == 0, "and not again; no keys taken, nothing pressed")
+Nav.stop()
+Pad.HUD_WIDGETS.PartyLine_c = nil
+
 -- The controller mod check: the game's cursor walks the mod rows.
 -- Each row carries the marker Tag="noEdit" (ModVerification_c.xaml); heard live as the label once.
 local rowA = node("ContentControl", { Name = "contentHolder", Tag = "noEdit", DataContext = node("VMMod") }, { text("Some Mod") })

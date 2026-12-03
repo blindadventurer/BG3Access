@@ -1431,3 +1431,20 @@ Not claimed here, and why: `ModVerification_c` is the new-game adapter's already
 adapter; `SpellBook_c` and `Alchemy_c` (`AlchemyPanel_c.xaml`, ContextName `Alchemy`) are the
 pad's pages of the character panel, whose keyboard reading is the inventory adapter's, and
 should be followed there rather than read generically beside it.
+
+## Popups on the controller: the game-over box, reactions and the quick menu (2026-12-03)
+
+The pad's last popups are followed by the graph too, and the old reader's copies of them are
+gone.
+
+**The game-over box.** When the party fell on the pad (heard 2026-12-03), the game pushed
+`GameOverMessageBox`, whose widget is the same `MessageBox_c.xaml` the graph already followed
+over the save screens, and still the old pad reader read it, its sentence four times over. The
+graph had stood aside: the box opens over the controller HUD, which stays visible, and the
+portraits there are buttons. The host yields to an unknown interactive widget, in case it is a
+modal over the screen it found, and it did not know the portraits were HUD: the pad reader's
+`HUD_WIDGETS` lists the controller HUD by x:Name (`PartyLine_c`), while the host names widgets
+by ContextName (`PartyLine`). The host now looks a widget up by both names, and a message box
+(or the mod check) counts the HUD as HUD the way a dialogue or a loot window does: the game
+raises both as modal states, so nothing can be a modal over them. The box's text is collected
+once per sentence, however many TextBlocks carry it.

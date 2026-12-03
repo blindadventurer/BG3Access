@@ -389,9 +389,16 @@ local function current()
     if combatWidget(candidate) and followedBy(candidate) == "CombatGraph" then return candidate end
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
+    -- A message box is modal in the game's state machine too (GameOverMessageBox, IsModal): the
+    -- HUD it opens over stays visible and full of buttons, and none of it is a modal over the box
+    -- (heard 2026-12-03: the party fell on the pad, and the graph stood aside for the HUD).
+    local box = candidate.name == "MessageBox" or candidate.name == "ModVerification"
     for _, widget in ipairs(all) do
-        local hud = (DIALOGUE[candidate.name] or lootWidget(candidate) or tutorialWidget(candidate.name)
-            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
+        local hud = (box or DIALOGUE[candidate.name] or lootWidget(candidate) or tutorialWidget(candidate.name)
+            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)
+            or reactionWidget(candidate.name) or panelFor(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS
+            -- The controller HUD is listed by x:Name (PartyLine_c); its ContextName is the keyboard's.
+            and (_G.Pad.HUD_WIDGETS[widget.name] or _G.Pad.HUD_WIDGETS[tostring(read(widget.object, "Name") or "")])
         if hud and widget ~= candidate and widget.name == "WorldContextMenu" and worldMenuOpen(widget) then
             return nil, "world context menu open"
         end
