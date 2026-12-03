@@ -3,7 +3,18 @@
 -- widget can sit in the tree hidden, and inspect(widget) -> snapshot, bindings. Enter runs the
 -- command the panel's own mouse gesture runs, with the same parameter; nothing is decided
 -- for the player. None of this has been driven in the game yet.
+--
+-- On the pad the same readers follow the controller twins (a11y-graph-host.lua followedBy): the
+-- game drives the page, its focus picks the row, and the graph presses nothing. A twin's
+-- prompts (LSButtons with a BoundEvent and a translated Tag) are listed with the pad button
+-- they raise. A string names an element only the controller layout has, where both layouts
+-- keep one x:Name (ModBrowserSplashScreen, ModioSignIn). The trade, camp, reward, pickpocket,
+-- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
+M.CONTROLLER = { JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
+    Insert_c = true, Sort_c = true, ExamineSurfaces_c = true,
+    ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
+    ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
 
 function M.new(ui)
     local read, walk, class, text = ui.read, ui.walk, ui.class, ui.text
@@ -162,6 +173,36 @@ function M.new(ui)
         local row = { key = key, label = label, stop = stop, activate = true, enabled = read(object, "IsEnabled") ~= false }
         for k, v in pairs(extra or {}) do row[k] = v end
         return add(row, { control = object, tooltipControl = object })
+    end
+    -- The controller twin of a page (M.CONTROLLER): the game drives it and the graph follows.
+    local function twin(root)
+        local claim = M.CONTROLLER[tostring(read(root, "Name") or "")]
+        return claim == true or (type(claim) == "string" and ui.hasNamed ~= nil and ui.hasNamed(root, claim) == true)
+    end
+    -- A twin's prompt is pressed on the pad, never by the graph: its caption and the button.
+    local function prompt(add, object, key, stop)
+        local label = (ui.label and ui.label(object)) or words(object)[1]
+        if not label then return end
+        local row = { key = key, label = label, stop = stop or "actions", enabled = read(object, "IsEnabled") ~= false,
+            value = ui.buttonName and ui.buttonName(read(object, "BoundEvent")) or nil }
+        if class(object):find("Toggle", 1, true) then row.selected = read(object, "IsChecked") == true or nil end
+        return add(row, { passive = true, control = object })
+    end
+    -- A cell drawn as an icon is named by its view-model: an inventory slot's item, an item
+    -- itself, or a tadpole power (ls:VMTadpolePower, State Hidden, Disabled, Enabled, Active).
+    local POWER_STATE = { Hidden = { "TadpolePowerHidden", "locked" }, Disabled = { "TadpolePowerUnreachable", "not reachable yet" },
+        Enabled = { "TadpolePowerAvailable", "can be unlocked" }, Active = { "TadpolePowerActive", "unlocked" } }
+    local function modelLabel(dc)
+        if dc == nil or type(dc) == "string" then return nil end
+        local item = read(dc, "Object")
+        if item then return (itemRow(item)) end
+        local power = read(dc, "Power")
+        if power then
+            local name = text(read(power, "DisplayName")) or text(read(power, "Name"))
+            local state = POWER_STATE[tostring(read(dc, "State"))]
+            return name and state and ui.format("PanelRowState", "%s, %s", name, ui.translate(state[1], state[2])) or name
+        end
+        if read(dc, "EntityUUID") ~= nil or read(dc, "EntityHandle") ~= nil then return (itemRow(dc)) end
     end
 
     -- Trade.xaml (x:Name Trade, ContextName Trade), data context ls DCTrade:
@@ -348,17 +389,25 @@ function M.new(ui)
     --   TravelError         why travel is refused now (WaypointErrorMessage)
     --   CloseButton         CustomEvent CloseAll
     -- The map picture itself (LSWorldMap) is not read; the scanner and the place list cover it.
+    -- JournalMap_c.xaml (x:Name JournalMap_c, the same ContextName) on the pad: no tabs, the
+    --   region in SubRegionName, and the waypoints under WaypointContainer only while Y
+    --   (WaypointBtn) shows them: each a focusable ContentControl Container holding its name
+    --   (txt); A travels there (WaypointListTravelBinding). The prompts sit in the bottom strip.
     local JOURNAL_TABS = {
         { "MapButton", "h7b064d66g5d48g4f9dg93c7g020e32c40def" }, { "QuestsButton", "h70f42b48g6d94g4fadga21egd28627f404d6" },
         { "InspirationButton", "hccf10b5eg7400g48beg8523gb20b5431dd4d" }, { "DialoguesButton", "hc610c4aeg0285g4e2agbc31g4bb458c1c7b3" },
         { "TutorialsButton", "h20907681g950fg42f3g844fg251c11592d4d" } }
-    local map = { WIDGETS = { JournalMap = true }, present = keyboardPage("JournalMap") }
+    local map = { WIDGETS = { JournalMap = true }, present = function(widget)
+        local name = read(widget.object, "Name")
+        return name == "JournalMap" or name == "JournalMap_c"
+    end }
     function map.inspect(widget)
         local root = widget.object
+        local follow = twin(root)
         local snapshot, add, finish = builder("JournalMap", text("h7b064d66g5d48g4f9dg93c7g020e32c40def") or ui.translate("Map", "Map"))
         snapshot.stopTitles = { tabs = ui.translate("Sections", "Sections"), zone = ui.translate("MapZone", "Region"),
             actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
-        local wanted = { ZoneName = true, Waypoints = true, CloseButton = true }
+        local wanted = { ZoneName = true, SubRegionName = true, Waypoints = true, CloseButton = true }
         for _, tab in ipairs(JOURNAL_TABS) do wanted[tab[1]] = true end
         local found = named(root, wanted)
         for _, tab in ipairs(JOURNAL_TABS) do
@@ -370,20 +419,21 @@ function M.new(ui)
                     { control = o })
             end
         end
-        local zone = found.ZoneName and words(found.ZoneName)[1]
-        if zone then add({ key = "zone", label = zone, stop = "zone", role = "Text" }, { passive = true, control = found.ZoneName }) end
+        local zoneName = found.ZoneName or found.SubRegionName
+        local zone = zoneName and words(zoneName)[1]
+        if zone then add({ key = "zone", label = zone, stop = "zone", role = "Text" }, { passive = true, control = zoneName }) end
         local count, region, regions = 0, "waypoints", 0
         if found.Waypoints then
             walk(found.Waypoints, function(o)
                 local id, kind = read(o, "Name"), class(o)
-                if id == "WaypointEntryButton" and kind:find("Button", 1, true) then
+                if (id == "WaypointEntryButton" and kind:find("Button", 1, true)) or (follow and id == "Container") then
                     local dc = read(o, "DataContext")
                     local label = words(o)[1] or (dc and text(read(dc, "Name")))
                     if label then
                         count = count + 1
                         local enabled = read(o, "IsEnabled") ~= false
                         add({ key = "waypoint/" .. tostring(dc and (read(dc, "Id") or read(dc, "WaypointID")) or label), label = label,
-                            stop = region, activate = true, enabled = enabled }, { control = o })
+                            stop = region, activate = not follow, enabled = enabled }, { control = o, passive = follow or nil })
                         if not snapshot.initialKey and enabled then snapshot.initialKey = snapshot.entries[#snapshot.entries].key end
                     end
                     return true
@@ -399,7 +449,8 @@ function M.new(ui)
                 end
             end, 12000, 64)
         end
-        if count == 0 then
+        -- On the pad the list is shut until Y opens it: no list is not no waypoints.
+        if count == 0 and (found.Waypoints or not follow) then
             add({ key = "waypoints/none", label = ui.translate("MapNoWaypoints", "No waypoints discovered"), stop = "zone", role = "Text" },
                 { passive = true, control = root })
         end
@@ -411,10 +462,22 @@ function M.new(ui)
             add({ key = "travelError", label = ui.translate("MapTravelBlocked", "Fast travel is not possible now"),
                 value = tostring(travelError), stop = "zone", role = "Text" }, { passive = true, control = root })
         end
-        if control(add, found.CloseButton, "button/CloseButton", "actions", "h6fefa28bg2149g4cacga071gd95b236b2d0b") then
+        if follow then
+            walk(root, function(o)
+                if class(o):find("Button", 1, true) and read(o, "BoundEvent") ~= nil then
+                    prompt(add, o, "button/" .. tostring(read(o, "Name") or read(o, "BoundEvent")))
+                    return true
+                end
+            end, 12000, 64)
+        elseif control(add, found.CloseButton, "button/CloseButton", "actions", "h6fefa28bg2149g4cacga071gd95b236b2d0b") then
             snapshot.back = "button/CloseButton"
         end
-        return finish(tostring(model))
+        if not follow then return finish(tostring(model)) end
+        if #snapshot.entries == 0 then return nil, "map opening" end
+        local _, bindings = finish(tostring(model))
+        -- Opening the waypoints with Y changes rows, not the screen.
+        snapshot.context = token("JournalMap") .. token(root) .. token("follow")
+        return snapshot, bindings
     end
     P.map = map
 
@@ -493,48 +556,58 @@ function M.new(ui)
     --   Combine.xaml          the crafting slots and StartActionCommand
     --   TadpolePowersTree.xaml  the illithid powers and their buttons
     --   CharacterFullRespec.xaml  gameplayTabs and finishFullRespec (FinishRespec)
+    --   Insert.xaml           the slots an item is put into (SlotsList) beside the bag (Inventory)
+    -- Their controller twins (pad) are followed with the same reading: prompts are listed with
+    -- their button, a cell drawn as an icon is named by its model, and rows that are not list
+    -- items are named in rows (x:Name and the class it must have):
+    --   LearnSpells_c.xaml    an ItemsControl ScrollList of LSNineSliceImage Container rows
+    --   TadpolePowersTree_c.xaml  Powers, a Grid Container per ls:VMTadpolePower
+    --   Combine_c.xaml, Insert_c.xaml  the ingredients or slots and the bag (Inventory), ListBoxes
+    --   SortInventory_c.xaml  (Sort_c) the sort orders, an LSListBox whose selection the d-pad moves
+    --   ExamineSurfaces_c.xaml  the cloud and surface under the cursor, and Close; no keyboard page
+    --   ModBrowserHome_c, ModBrowserInstalled_c, ModBrowser_c, AccountManagement_c, and the
+    --                         splash and mod.io pages, which keep the keyboard's x:Name
     local GENERIC = {
         { name = "SplitItem", title = { "SplitStack", "Split stack" }, rank = 7 },
-        { name = "LearnSpells", context = "LearnSpellsContext", title = { "LearnSpells", "Learn spells from scrolls" }, rank = 5 },
+        { name = "LearnSpells", context = "LearnSpellsContext", title = { "LearnSpells", "Learn spells from scrolls" }, rank = 5,
+            pad = "LearnSpells_c", rows = { Container = "NineSlice" } },
         { name = "Pickpocket", title = { "Pickpocket", "Pickpocket" }, rank = 5 },
         { name = "Examine", title = { "Examine", "Examine" }, rank = 5 },
-        { name = "Combine", title = { "Combine", "Combine items" }, rank = 5 },
-        { name = "TadpolePowersTree", title = { "TadpolePowers", "Illithid powers" }, rank = 5 },
+        { name = "Combine", title = { "Combine", "Combine items" }, rank = 5, pad = "Combine_c" },
+        { name = "TadpolePowersTree", title = { "TadpolePowers", "Illithid powers" }, rank = 5,
+            pad = "TadpolePowersTree_c", rows = { Container = "Grid" } },
+        { name = "Insert", title = { "InsertItem", "Insert an item" }, rank = 5, pad = "Insert_c" },
+        { name = "SortInventory", context = "SortInventoryContext", title = { "h6074b15bg8b28g4581gbc17g6f6576c30397", "Sort" },
+            rank = 7, pad = "Sort_c" },
+        { name = "ExamineSurfaces", context = "ExamineSurfaces_c", title = { "ExamineSurfaces", "Surfaces" }, rank = 5,
+            pad = "ExamineSurfaces_c" },
         { name = "CharacterFullRespec", title = { "FullRespec", "Full respec" }, rank = 5 },
         -- The in-game mod manager (Mods/ModBrowser/GUI/Pages). Home holds the page tabs; the
         -- page shown beside it lends them, so both are reachable from either page.
-        { name = "ModBrowserInstalled", title = { "ModsInstalled", "Installed mods" }, rank = 6, extra = { "ModBrowserHome" } },
-        { name = "ModBrowser", context = "ModBrowserDownload", title = { "ModsBrowse", "Browse mods" }, rank = 6, extra = { "ModBrowserHome" } },
-        { name = "ModBrowserHome", title = { "ModManager", "Mod manager" }, rank = 5 },
+        { name = "ModBrowserInstalled", title = { "ModsInstalled", "Installed mods" }, rank = 6, extra = { "ModBrowserHome" },
+            pad = "ModBrowserInstalled_c" },
+        { name = "ModBrowser", context = "ModBrowserDownload", title = { "ModsBrowse", "Browse mods" }, rank = 6, extra = { "ModBrowserHome" },
+            pad = "ModBrowser_c" },
+        { name = "ModBrowserHome", title = { "ModManager", "Mod manager" }, rank = 5, pad = "ModBrowserHome_c" },
         { name = "ModBrowserSplashScreen", context = "ModBrowserHome", title = { "ModManager", "Mod manager" }, rank = 7 },
         { name = "ModVerification", title = { "ModVerification", "Mods needed by this save" }, rank = 7 },
         { name = "ModioSignIn", title = { "ModioSignIn", "Sign in to mod.io" }, rank = 7 },
-        { name = "AccountManagement", title = { "AccountManagement", "Accounts" }, rank = 7 },
-        -- The first start (Mods/MainUI/GUI/Pages, Game.pak 2026-12-04): Eula (title, "By
-        -- accepting, you agree...", ToSButton and PrivacyButton open the browser, AcceptBtn
-        -- goes on to SensitiveSettings, read as an options page), then GammaCalibration (one
-        -- Slider bound to Gamma 0.5-1.5, AcceptButton; ResetButtonFirstTimeSetup) or, with an
-        -- HDR display, HDRCalibration (two phases of sliders, AcceptButton each). The title
-        -- is the page header's own handle; the page starts on the button that goes on.
-        { name = "Eula", title = { "hf21c0f1egd4a5g440fgb099gb721c5997f5a", "EULA" }, rank = 7, initial = "button/AcceptBtn" },
-        { name = "GammaCalibration", title = { "h9cf496a5gae80g41f4g9e8ag47703135a6a0", "Gamma correction" }, rank = 7,
-            slider = "h9cf496a5gae80g41f4g9e8ag47703135a6a0", initial = "button/AcceptButton" },
-        { name = "HDRCalibration", title = { "h9cf496a5gae80g41f4g9e8ag47703135a6a0", "Gamma correction" }, rank = 7,
-            sliderFromText = true, initial = "button/AcceptButton" },
+        { name = "AccountManagement", title = { "AccountManagement", "Accounts" }, rank = 7, pad = "AccountManagement_c" },
     }
     local function genericPanel(spec)
         local panel = { WIDGETS = { [spec.context or spec.name] = true }, rank = spec.rank, present = function(widget)
             local name = read(widget.object, "Name")
             -- A page with no x:Name of its own (HDRCalibration.xaml) is known by its ContextName.
             if name == nil then return widget.name == (spec.context or spec.name) end
-            return name == spec.name
+            return name == spec.name or (spec.pad ~= nil and name == spec.pad)
         end }
-        -- Sibling widgets whose controls this page lends (by x:Name), read before the page.
+        -- Sibling widgets whose controls this page lends (by x:Name, or its pad twin's), read
+        -- before the page.
         local function siblings()
             local out = {}
             if not spec.extra or not ui.api then return out end
             local want = {}
-            for _, name in ipairs(spec.extra) do want[name] = true end
+            for _, name in ipairs(spec.extra) do want[name], want[name .. "_c"] = true, true end
             local top = ui.api().GetRoot()
             if top then
                 walk(top, function(o)
@@ -551,10 +624,23 @@ function M.new(ui)
             local snapshot, add, finish = builder(spec.name, ui.translate(spec.title[1], spec.title[2]))
             snapshot.stopTitles = { content = ui.translate("Description", "Description"),
                 rows = ui.translate("Choices", "Choices"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
-            local lastText, closeKey, n = nil, nil, 0
+            local follow = twin(root)
+            local lastText, closeKey, n, chosenKey = nil, nil, 0, nil
             local function visit(o)
                 if n >= 400 then return true end
                 local id, kind = read(o, "Name"), class(o)
+                -- A twin's focusable row that is no list item: one row, where the game's focus lands.
+                local rowClass = follow and spec.rows and id and spec.rows[id]
+                if rowClass and kind:find(rowClass, 1, true) then
+                    local parts = words(o, true)
+                    local label = #parts > 0 and table.concat(parts, ", ") or modelLabel(read(o, "DataContext"))
+                    if label then
+                        n = n + 1
+                        add({ key = "row/" .. n, label = label, stop = "rows", enabled = read(o, "IsEnabled") ~= false },
+                            { passive = true, control = o, tooltipControl = o })
+                    end
+                    return true
+                end
                 if kind:find("ListBoxItem", 1, true) then
                     local parts = words(o, true)
                     -- A row that carries its own button (the installed mods' enable switch) is
@@ -576,7 +662,19 @@ function M.new(ui)
                             if ok then enabled = v end
                         end
                     end
-                    if #parts > 0 and #inner > 0 then
+                    if follow then
+                        -- The game's focus says where the cursor is; a cell drawn as an icon is
+                        -- named by its model, and an empty slot is said as empty.
+                        local label = #parts > 0 and table.concat(parts, ", ") or modelLabel(model)
+                            or (model ~= nil and class(model):find("Slot", 1, true) and ui.translate("LootEmpty", "Empty")) or nil
+                        if label then
+                            n = n + 1
+                            local row = { key = "row/" .. n, label = label, stop = "rows", enabled = read(o, "IsEnabled") ~= false }
+                            if type(enabled) == "boolean" then row.value = enabled; row.role = "TickBox" end
+                            if read(o, "IsSelected") == true then chosenKey = chosenKey or row.key end
+                            add(row, { passive = true, control = o, tooltipControl = o })
+                        end
+                    elseif #parts > 0 and #inner > 0 then
                         for i, b in ipairs(inner) do
                             n = n + 1
                             local own = words(b)[1]
@@ -599,7 +697,12 @@ function M.new(ui)
                     end
                     return true
                 end
-                if kind:find("Button", 1, true) then
+                if follow and kind:find("Button", 1, true) and read(o, "BoundEvent") ~= nil then
+                    n = n + 1
+                    prompt(add, o, "button/" .. (id ~= "" and id or n))
+                    return true
+                end
+                if kind:find("Button", 1, true) or kind:find("CheckBox", 1, true) then
                     local label = words(o)[1]
                     local tip = read(o, "ToolTip")
                     if not label and type(tip) == "string" then label = text(tip) end
@@ -611,8 +714,10 @@ function M.new(ui)
                         local key = "button/" .. (id ~= "" and id or n)
                         local row = { key = key, label = label, stop = "actions", activate = true,
                             enabled = read(o, "IsEnabled") ~= false }
-                        if kind:find("Toggle", 1, true) then row.value = read(o, "IsChecked") == true; row.role = "TickBox" end
-                        row = add(row, { control = o, tooltipControl = o })
+                        if kind:find("Toggle", 1, true) or kind:find("CheckBox", 1, true) then
+                            row.value = read(o, "IsChecked") == true; row.role = "TickBox"
+                        end
+                        row = add(row, { control = o, tooltipControl = o, passive = follow or nil })
                         if id and id:find("Close", 1, true) then closeKey = row.key end
                     end
                     return true
@@ -663,7 +768,13 @@ function M.new(ui)
             for _, row in ipairs(snapshot.entries) do
                 if spec.initial and row.key == spec.initial then snapshot.initialKey = row.key break end
             end
-            return finish(tostring(root))
+            if not follow then return finish(tostring(root)) end
+            -- The sort list moves its selection, not the focus: with no focus, the selection.
+            if chosenKey and read(root, "FocusedElement") == nil then snapshot.focusKey = chosenKey end
+            local _, bindings = finish(tostring(root))
+            -- One screen while it is up: rows that change are said as rows, not as a new screen.
+            snapshot.context = token(spec.name) .. token(root) .. token("follow")
+            return snapshot, bindings
         end
         return panel
     end

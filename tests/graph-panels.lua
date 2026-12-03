@@ -219,7 +219,8 @@ check(entry(s, "travelError") and entry(s, "travelError").value == "InCombat", "
 check(s.back == "button/CloseButton", "Escape closes the map")
 local mapController = node("ls.UIWidget", { Name = "JournalMap_c", ContextName = "JournalMap" }, {})
 canvas.children = { hotbar, mapController }
-check(Host.snapshot() == nil, "the controller map page is left to the gamepad reader")
+local none, reason = Host.snapshot()
+check(none == nil and reason == "map opening", "the controller map page is followed (graph-follow-panels.lua), and empty it waits")
 canvas.children = {}
 
 -- Quest reward (RewardPanel.xaml) ----------------------------------------------------------
