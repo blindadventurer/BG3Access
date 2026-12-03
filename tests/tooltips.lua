@@ -134,6 +134,24 @@ check(source.follow(uiRoot, target) ~= nil, "rendered contextual tooltip require
 uiRoot.children[2] = object({ Text = "Armour Class protects you.", Inlines = { span } })
 check(source.follow(uiRoot, target) == nil, "recreated parent nodes invalidate old paths")
 
+-- An open card the game itself hides, bound to the row's own data, will not fill by waiting:
+-- the level-up's empty spell slot (CCSpellRefTooltip collapses while Spell is null, 2026-12-03,
+-- tooltip-miss-1). A card still bound to another row's data may yet change, so it waits.
+local opener = Source.new({
+    read = function(o, p) return o.props[p] end, text = text,
+    children = function(o) return o.children end,
+    visible = function(o) return o.props.IsVisible ~= false and o.props.Visibility ~= "Collapsed" end,
+    openTooltip = function() return true end,
+}, T)
+local slotModel = object({})
+local slot = object({ DataContext = slotModel }, { object({ Text = "New spell!" }) })
+slot.props.ToolTip = object({ IsOpen = true, PlacementTarget = slot, Visibility = "Collapsed", DataContext = slotModel })
+local page, why = opener.control(slot, "New spell!")
+check(page == nil and why == "hidden by the game", "a card the game hides for this row answers at once: " .. tostring(why))
+slot.props.ToolTip.props.DataContext = object({})
+page, why = opener.control(slot, "New spell!")
+check(page == nil and why == "pending", "a hidden card still bound to another row is waited for")
+
 -- A failed resolver still leaves Back available on the same page.
 local failed = T.reader(K, {
     translate = function(key, fallback) return fallback or key end, speak = function(s) said[#said + 1] = s end,
