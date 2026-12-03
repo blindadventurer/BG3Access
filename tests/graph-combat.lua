@@ -194,8 +194,12 @@ do
     check(radialBindings["radial/1"].description == "Enter a rage.", "the description waits for the tooltip reader")
     check(not G.perform(radialBindings["radial/1"], "activate"), "the game uses the slot, not the graph")
     radialRoot.Tag = nil
+    -- The game frees the slot the stick left: reading it again is an error (live 2026-12-03).
+    setmetatable(bolt, { __index = function() error("BaseComponent whose lifetime has expired") end })
+    for key in pairs(bolt) do bolt[key] = nil end
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
-    check(radial.focusKey == "radial/2", "between two slots the last slot stands, so the radial is not opened again")
+    check(radial.focusKey == "radial/2" and radial.entries[2].label == "unavailable, Fire Bolt, needs Action point",
+        "between two slots the last reading stands, without touching the slot the game freed")
     hotBarList.Tag = nil; radialRoot.Tag = rage
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
     check(#radial.entries == 1 and radial.focusKey == "radial/1", "without the page, the slot under the stick alone")
