@@ -1,6 +1,6 @@
 -- Following the game on the controller twins of dialogue, dice rolls, dialogue history, the
 -- tutorials and the rest panel. The trees use the names in Dialogue_c.xaml, ActiveRoll_c.xaml,
--- DialogueHistory_c.xaml, Tutorial_c.xaml, TutorialPopup_c.xaml and RestPanel_c.xaml.
+-- DialogueHistory_c.xaml, Tutorial_c.xaml, TutorialPopup_c.xaml, RestPanel_c.xaml and Book_c.xaml.
 -- The game drives these screens; the graph must never press, focus, scroll or take a key.
 local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
@@ -192,6 +192,41 @@ local keyboardHistory = node("ls.UIWidget", { Name = "DialogueHistory", DataCont
 canvas.children = { hotbar, dialogue, keyboardHistory }
 local none, reason = Host.snapshot()
 check(none == nil and reason == "controller input", "the keyboard history still waits for the keyboard")
+canvas.children = { hotbar, dialogue }
+
+-- Book_c: ContextName Book, as the keyboard page. The tree holds no text; BookFullText on the
+-- model is every page at once, and SourceItem names the book. Nothing takes focus, so the
+-- d-pad walks the paragraphs; B closes and A picks it up, the game's own buttons.
+_P = _P or function() end
+A11y = A11y or assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+local bookModel = node("ls.DCBook", { BookFullText = "And we row!<br>The spray in our faces.<br><br>- the crew",
+    SourceItem = node("ls.Item", { Name = "Sea Shanties for Umberlee" }) })
+local function bookPage(name, buttons)
+    return node("ls.UIWidget", { Name = name, ContextName = "Book", DataContext = bookModel },
+        { node("Grid", { Name = "Root" }, { node("ls.LSBook", { Name = "BookMain" }), node("StackPanel", {}, buttons) }) })
+end
+canvas.children = { hotbar, bookPage("Book_c", { prompt("PickupBtn", "Pick up", "UIAccept"),
+    prompt("ControllerCloseBtn", "Close", "UICancel", { CommandParameter = "CloseWidget" }) }) }
+snapshot = assert(Host.snapshot())
+local lines = {}
+for _, row in ipairs(snapshot.entries) do if row.stop == "book" then lines[#lines + 1] = row.label end end
+check(snapshot.follow and snapshot.key == "Book" and snapshot.focusKey == "book/1",
+    "the controller book is followed from its first paragraph")
+check(#lines == 3 and lines[1] == "And we row!" and lines[3] == "- the crew", "every page is read, a line per <br>")
+check(snapshot.padBrowse == "book", "the pad's d-pad walks the paragraphs")
+check(entry(snapshot, "close").value == "B" and snapshot.back == "close", "closing is the game's B")
+check(entry(snapshot, "action/pickup").value == "A", "picking it up is the game's A")
+spoken, driven = {}, {}
+Nav.stop(); Nav.start(); tick()
+check(has(last(), "Book: Sea Shanties for Umberlee") and has(last(), "And we row!") and has(last(), "1 of 3"),
+    "opening says the title and the first paragraph with its place: " .. last())
+check(quiet(), "the book takes no key of the game's and drives nothing")
+canvas.children = { hotbar, bookPage("Book", { prompt("BookCloseBtn", "Close", nil, { CommandParameter = "CloseWidget" }) }) }
+keyboardMode = true
+snapshot = assert(Host.snapshot())
+check(not snapshot.follow and snapshot.key == "Book" and snapshot.initialKey == "book/1" and snapshot.back == "close",
+    "the keyboard book opens on its first paragraph and Escape closes it")
+keyboardMode = false
 canvas.children = { hotbar, dialogue }
 
 -- ActiveRoll_c: the keyboard's x:Name and ContextName, told apart by MainRollPanel. The game's

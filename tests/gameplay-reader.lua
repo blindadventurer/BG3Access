@@ -46,7 +46,7 @@ Nav = {
 Pad.dialogueTick = function() calls.dialogue = calls.dialogue + 1; return dialogue end
 Pad.slotTick = function() calls.inventory = calls.inventory + 1; return inventory end
 Pad.accessibleTip = function() return {}, nil end
-for _, name in ipairs({ "subtitleTick", "bookTick", "tutorialTick", "rollTick", "contextTick", "messageBox",
+for _, name in ipairs({ "subtitleTick", "tutorialTick", "rollTick", "contextTick", "messageBox",
     "campTick", "radialTick", "ccStepTick" }) do Pad[name] = function() return nil end end
 Pad.start()
 local function tick(count)
