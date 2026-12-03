@@ -566,6 +566,20 @@ check(h.resolve("chest",actor)==remembered,"a remembered object resolves for wal
 local noMemory=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
 check(noMemory,"with the setting off nothing out of sight is remembered")
+-- A body seen before is still a body once out of sight, and one searched and emptied stays
+-- done with (live 2026-12-03: the looted fisher came back as an unsearched container).
+do
+    local nav=_G.Nav
+    _G.Nav=setmetatable({lootOpened=function(e) return e.Loot and (e.Loot.Flags//2)%2==1 end,
+        bodyContentsOf=function(e) return e.bodyItems or {} end},{__index=nav})
+    lootBody.Loot={Flags=3}; lootBody.bodyItems={}
+    h.scan({0,0,0},10,actor,options)
+    local wasSeen=h.visible.lootBody; h.visible.lootBody=nil
+    local body; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="lootBody" then body=entry end end
+    check(body and body.remembered and body.kind=="corpses" and body.contents=="empty",
+        "a searched empty body out of sight stays an empty body, not an unsearched container")
+    h.visible.lootBody=wasSeen; lootBody.Loot=nil; lootBody.bodyItems=nil; _G.Nav=nav
+end
 -- Doors and ways out are kept even with the setting off (2026-12-01: the door out of a cave).
 h.scan({0,0,0},10,actor,{})
 local doorVisible=h.visible.door; h.visible.door=nil

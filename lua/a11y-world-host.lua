@@ -461,11 +461,14 @@ function M.new()
             elseif components["eoc::item::PortalComponent"] or components.ItemPortal or components.LevelTransition
                 or components.Ladder then kind="exits"
             elseif components.Trap then kind="traps"
+            -- A character before an inventory: a body has one too, and read as a container it
+            -- waited for HasOpened, which a body never gets (live 2026-12-03: the fisher on the
+            -- beach, looted and empty, came back "container, not searched" once out of sight).
+            elseif components["ecl::Character"] or components.ClientCharacter then
+                kind=component(entity,"Death") and "corpses" or "neutrals"
             elseif components["eoc::inventory::OwnerComponent"] or components.InventoryOwner then kind="containers"
             elseif components.CanInteract or components.UseAction or breakable then kind="objects"
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
-            elseif components["ecl::Character"] or components.ClientCharacter then
-                kind=component(entity,"Death") and "corpses" or "neutrals"
             else return nil end
         end
         local name=_G.Nav.nameOf(entity) or h.translate("World" .. kind, kind)
