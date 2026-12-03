@@ -68,7 +68,8 @@ local function item(name, extra)
     for k, v in pairs(extra or {}) do props[k] = v end
     return node("ls.VMItem", props)
 end
-local hotbar = node("ls.UIWidget", { Name = "HotBar" }, { prompt("unrelated", "Attack") })
+-- The pad's own HUD (an x:Name ending in _c) stands for the controller interface being up.
+local hotbar = node("ls.UIWidget", { Name = "HotBar_c", ContextName = "HotBar" }, { prompt("unrelated", "Attack") })
 local function fresh() spoken, driven = {}, {} end
 
 -- MakeCamp_c: the keyboard's x:Name, told apart by MakeCampHolder.

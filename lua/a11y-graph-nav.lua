@@ -411,8 +411,9 @@ function M.new(host, K, T, P)
 
     local function publish()
         if not n.active then return end
-        -- A controller screen is driven by the game; the graph takes no keys there.
-        if n.snapshot.follow then return end
+        -- A controller screen is driven by the game; the graph takes no keys there, nor on a
+        -- keyboard screen up before the extender has seen a keyboard key (host.snapshot).
+        if n.snapshot.follow or n.snapshot.awaitingKeys then return end
         local keys = {}
         local entry = entryFor(n.state.curKey.key)
         -- Some screens bind UILeft/UIRight to game-owned controls with their
