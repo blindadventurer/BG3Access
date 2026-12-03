@@ -315,6 +315,56 @@ panelPad.props.FocusedElement = strength
 tick()
 check(has(last(), "tr:hf47ecf7fg134ag450bgbd19g842767d4bf78, Tav") and has(last(), "Strength, 14"),
     "a new tab says its name and the focused row")
+-- A sheet tab's feature group: its header (an Expander's ExpanderButton) and each row in it are
+-- where the game's focus lands, and the rows belong to the header (2026-12-03 pad test).
+local groupButton = node("ls.LSToggleButton", { Name = "ExpanderButton", Tag = "ExpanderGroup" }, { text("Conditions", "Title") })
+local burning = node("ContentControl", { Name = "FocusableContent" }, { text("Burning", "Name") })
+local conditions = node("Expander", { Name = "ExpanderButtonConditions", IsExpanded = true },
+    { node("DockPanel", { Name = "DockRoot" }, { groupButton, burning }) })
+local banner = node("ContentControl", {}, { text("Level 3 Cleric") })
+tabs.children = { node("ContentPresenter", { Name = "CharacteristicsContent" }, { strength, conditions, banner }) }
+panelPad.props.FocusedElement = groupButton
+snapshot = assert(Host.snapshot())
+local groupKey = snapshot.focusKey
+check(groupKey and entry(snapshot, groupKey).label == "Conditions" and entry(snapshot, groupKey).expandable
+    and entry(snapshot, groupKey).expanded, "a feature group's header is a row with its expanded state")
+tick()
+check(has(last(), "Conditions") and has(last(), "expanded"), "the header is said with its state: " .. last())
+panelPad.props.FocusedElement = burning
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, snapshot.focusKey).label == "Burning" and entry(snapshot, snapshot.focusKey).parent == groupKey,
+    "a condition is its own row inside its group")
+tick()
+check(has(last(), "Burning"), "the condition under the game's cursor is said")
+-- Focus on something no adapter lists: said by its own text, under a stop of its own.
+panelPad.props.FocusedElement = banner
+snapshot = assert(Host.snapshot())
+check(snapshot.focusKey == "unlisted/ContentControl" and entry(snapshot, snapshot.focusKey).label == "Level 3 Cleric"
+    and entry(snapshot, snapshot.focusKey).stop == "unlisted", "an unlisted focus target is read by its text")
+tick()
+check(has(last(), "Level 3 Cleric"), "and said where the game's cursor is: " .. last())
+-- The game's empty navigation anchor (after a bumper) has no text: nothing is said for it.
+local anchor = node("Border", { Name = "WidgetNavigationPrimaryFakeElement" })
+panelPad.children[1].children[#panelPad.children[1].children + 1] = anchor
+panelPad.props.FocusedElement = anchor
+snapshot = assert(Host.snapshot())
+check(snapshot.focusKey == nil, "the empty navigation anchor is not a row")
+panelPad.children[1].children[#panelPad.children[1].children] = nil
+tabs.children = { node("ContentPresenter", { Name = "CharacteristicsContent" }, { strength }) }
+panelPad.props.FocusedElement = strength
+tick()
+-- A character whose model Name reads nothing is named by its own bag header; on a tab without
+-- bags the title is the tab alone, never "Inventory, Inventory".
+tav.props.Name = nil
+snapshot = assert(Host.snapshot())
+check(snapshot.title == "tr:hf47ecf7fg134ag450bgbd19g842767d4bf78", "a sheet tab without the name says the tab alone")
+tabs.props.Tag = "Inventory"
+tabs.children = { node("ContentPresenter", { Name = "InventoryContent" }, { node("Grid", { Name = "InventoryTabRoot" }, {
+    node("StackPanel", { Name = "InventorPanel" }, { tavBag, galeBag }) }) }) }
+panelPad.props.FocusedElement = ropeRoot
+snapshot = assert(Host.snapshot())
+check(snapshot.title == "tr:h283ce3cbg6733g4d4fgb15ag88eaac9d99fa, Tav", "the bag header names the character: " .. tostring(snapshot.title))
+tav.props.Name = "Tav"
 check(#driven == 0 and published == nil, "following the panel drives nothing and takes no key")
 Nav.stop()
 
@@ -395,8 +445,20 @@ keyboardMode = false
 canvas.children = { node("ls.UIWidget", { Name = "ContainerWidget", ContextName = "ContainerInventory", DataContext = containerModel }) }
 local none, reason = Host.snapshot()
 check(none == nil and reason == "controller input", "the keyboard container still waits for a keyboard key")
-canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine" }, { node("ls.LSButton", { Name = "CloseExamine" }) }) }
-keyboardMode = true
-none = Host.snapshot()
-check(none == nil, "the keyboard examine panel is not read as its controller twin")
+-- An adapter that splits a stop (page, then equipment, then page again) no longer empties its
+-- screen: the stop is kept whole, and the split is recorded once as a gap.
+local realSnapshot, realGap, gaps = Host.snapshot, Host.recordGap, {}
+Host.recordGap = function(what) gaps[#gaps + 1] = what end
+Host.snapshot = function()
+    return { key = "Split", title = "Split", context = "split:1", follow = true, focusKey = "b", entries = {
+        { key = "a", label = "Alpha", stop = "page" }, { key = "s", label = "Slot", stop = "equipment" },
+        { key = "b", label = "Beta", stop = "page" } } }
+end
+spoken = {}
+Nav.start()
+tick(); tick()
+check(Nav.speaks() and has(last(), "Beta") and has(last(), "2 of 2"), "a split stop still builds its screen: " .. last())
+check(#gaps == 1 and gaps[1] == "stop met twice: Split/page", "and the split is named once in the gaps")
+Nav.stop()
+Host.snapshot, Host.recordGap = realSnapshot, realGap
 print("graph-follow-inventory: " .. checks .. " checks passed")

@@ -501,6 +501,7 @@ local function inventoryAdapterFor()
     if not inventoryAdapter then
         inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api, time = function() return H.time() end,
+            gap = function(what, example) pcall(H.recordGap, what, example) end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             log = function(message) H.log(message) end })
@@ -1010,7 +1011,28 @@ local function focusKeyFor(root, snapshot, bindings)
     return nil, source
 end
 H.gameFocus = gameFocus
-
+-- The game's focus on something no adapter lists (heard 2026-12-03: the character sheet's tabs
+-- after a bumper, a feature group's header) is said by its own text, under a stop of its own so
+-- that it never splits another stop, and recorded as a gap. The game's empty navigation anchors
+-- (WidgetNavigationPrimaryFakeElement and its twin) have no text and stay unsaid.
+local unlistedNoted
+local function unlistedFocus(widget, snapshot, bindings, source)
+    local element = gameFocus(widget.object)
+    if not element then return nil end
+    local name, tag = read(element, "Name"), read(element, "Tag")
+    local lines = documentLines(element)
+    if unlistedNoted ~= tostring(element) then
+        unlistedNoted = tostring(element)
+        pcall(H.recordGap, table.concat({ "unlisted focus:", tostring(read(widget.object, "Name") or widget.name),
+            class(element), tostring(name or "-"), type(tag) == "string" and tag ~= "" and tag or "-" }, " "), lines[1])
+    end
+    if #lines == 0 then return nil end
+    local key = "unlisted/" .. tostring(name or class(element))
+    snapshot.entries[#snapshot.entries + 1] = { key = key, label = table.concat(lines, ", "), stop = "unlisted",
+        role = "Text", speechRole = false, enabled = true, speechPosition = false }
+    bindings[key] = { passive = true, control = element }
+    return key, source
+end
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
     local widget, reason = current()
@@ -1023,6 +1045,10 @@ function H.snapshot()
             -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
             if found and not found.focusKey and not found.noGameFocus then
                 found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
+                if found.focusKey then unlistedNoted = nil
+                elseif found.focusSource then
+                    found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, found.focusSource)
+                end
             end
             return found, bindings
         end)
@@ -1425,21 +1451,34 @@ function H.blackbox(kind, detail)
     pcall(function() Ext.IO.SaveFile("A11y/blackbox.json", Ext.Json.Stringify(blackbox)) end)
 end
 
--- Screens the navigator had to give back to the game, kept across reloads in
--- Script Extender/A11y/graph-issues.json: reason, first and last time, count.
-local issues
-function H.recordIssue(reason)
-    if not issues then
-        local ok, saved = pcall(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/graph-issues.json") or "") end)
-        issues = ok and type(saved) == "table" and saved or {}
+-- A count kept across reloads in Script Extender/A11y/<file>: per entry the count, the first
+-- and last time, and the first example given.
+local tallies = {}
+local function tally(file, what, example)
+    local store = tallies[file]
+    if not store then
+        local ok, saved = pcall(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/" .. file) or "") end)
+        store = ok and type(saved) == "table" and saved or {}
+        tallies[file] = store
     end
     local okDate, stamp = pcall(function() return os.date("%Y-%m-%d %H:%M:%S") end)
     if not okDate or type(stamp) ~= "string" then stamp = "t+" .. tostring(math.floor(Ext.Utils.MonotonicTime() / 1000)) .. "s" end
-    local entry = issues[reason]
+    local entry = store[what]
     if entry then entry.count, entry.last = (entry.count or 0) + 1, stamp
-    else issues[reason] = { count = 1, first = stamp, last = stamp } end
-    Ext.IO.SaveFile("A11y/graph-issues.json", Ext.Json.Stringify(issues))
+    else store[what] = { count = 1, first = stamp, last = stamp, example = example } end
+    Ext.IO.SaveFile("A11y/" .. file, Ext.Json.Stringify(store))
+end
+-- Screens the navigator had to give back to the game (graph-issues.json).
+function H.recordIssue(reason)
+    tally("graph-issues.json", reason)
     Ext.Utils.PrintError("[graph] screen not readable: " .. tostring(reason))
+end
+-- What the graph does not know yet on the pad (graph-gaps.json): a focus target no adapter
+-- lists, a stop an adapter splits in two, a screen the old pad reader had to take. The screen
+-- is still read; the record says which adapter to teach.
+function H.recordGap(what, example)
+    tally("graph-gaps.json", what, example)
+    Ext.Utils.PrintError("[graph] gap: " .. tostring(what) .. (example and (" (" .. tostring(example) .. ")") or ""))
 end
 function H.log(message)
     Ext.Utils.PrintError("[graph] " .. tostring(message))

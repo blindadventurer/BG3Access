@@ -7260,6 +7260,14 @@ local function ancestry(o, maxUp)
 end
 M.ancestry = ancestry
 
+--- A screen this reader still takes is one the graph does not read yet: it goes into the graph's
+--- gaps (A11y/graph-gaps.json), so what is left for the graph to learn is known.
+function M.noteGap(name)
+    soft(function()
+        if _G.GraphHost and _G.GraphHost.recordGap then _G.GraphHost.recordGap("old pad reader: " .. tostring(name)) end
+    end)
+end
+
 --- The per-tick pass: which widget is up, and where its focus is.
 ---
 --- Deliberately does not collect text. Reading a screen's text is what costs milliseconds,
@@ -7582,6 +7590,7 @@ local function readerTick()
             M.chainMisses = M.chainMisses + 1
             _P("[pad] screen -> " .. tostring(a.name) .. " (" .. a.nodes .. " nodes, " ..
                #a.texts .. " strings, no focus, " .. math.floor(M.cost / 1000) .. " ms)")
+            M.noteGap(a.name)
             -- No focus to follow here. Say the title, and the once-per-session reminder that
             -- the review cursor is how such a screen gets read at all.
             pend(screenTitle(a) .. ", " .. M.plural(#M.lines, "Line", "line"))
@@ -7620,6 +7629,7 @@ local function readerTick()
         _P("[pad] screen -> " .. tostring(widget.name) .. " (" .. info.nodes ..
            " nodes, " .. #info.texts .. " strings, showInfo=" ..
            tostring(M.showInfo) .. ")")
+        M.noteGap(widget.name)
         pend(screenTitle({ name = widget.name, node = widget.node, texts = info.texts }))
         dumpStructure(widget)
     end
