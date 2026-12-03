@@ -161,7 +161,8 @@ function M.new(ui)
         local victim = read(model, "Container")
         name = name or (victim and ui.text(read(victim, "Name"))) or ui.translate("Loot", "Loot")
         local character = player and read(player, "SelectedCharacter")
-        local snapshot = { key = "Loot", entries = {}, stopTitles = {
+        -- The title is the container's name: opening on the player's bag or a prompt names that side.
+        local snapshot = { key = "Loot", entries = {}, titleStop = "container", stopTitles = {
             container = name,
             character = character and ui.text(read(character, "Name")) or ui.translate("h283ce3cbg6733g4d4fgb15ag88eaac9d99fa", "Inventory"),
             actions = ui.translate("LootActions", "Actions") },

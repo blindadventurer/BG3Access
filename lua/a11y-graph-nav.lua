@@ -90,17 +90,31 @@ function M.new(host, K, T, P)
         end
     end
 
-    local function announce(from, title)
+    -- fromStop: the stop the player last heard, when its entry is gone (an item taken).
+    local function announce(from, title, fromStop)
         local key = n.state.curKey and n.state.curKey.key
         if not key then return end
         local line = K.compose(n.graph.render, from, key)
         local entry = entryFor(key)
         -- A controller box with no focus of its own (MessageBox_c): its title already holds all of it.
-        if title and n.snapshot.follow and not n.snapshot.focusKey then line = nil end
+        -- Where the game's cursor is not yet on anything listed (a container still filling), its
+        -- first landing is said when it comes: the graph's own guess is not where the game is.
+        if title and n.snapshot.follow and not n.snapshot.focusKey then
+            line = nil
+            n.focusUnheard = { stop = n.snapshot.titleStop }
+        end
+        -- A title that names one stop (the loot window names the container) says the stop the
+        -- cursor opens on when it is another, such as the player's own bag beside it.
+        local titleStop = n.snapshot.titleStop
+        if title and line and entry and titleStop and entry.stop ~= titleStop then
+            local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
+            if group and group ~= entry.label then line = group .. ". " .. line end
+        end
         if title and line and (not entry or title ~= entry.label) then line = title .. ". " .. line
         elseif title and not line and n.snapshot.follow then line = title end
         local previous = from and entryFor(from)
-        if not title and entry and previous and entry.stop ~= previous.stop then
+        local previousStop = previous and previous.stop or fromStop
+        if not title and entry and previousStop and entry.stop ~= previousStop then
             local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
             if group and line and group ~= entry.label then line = group .. ". " .. line end
         elseif not title and entry and previous and entry.region and entry.region ~= previous.region then
@@ -208,6 +222,7 @@ function M.new(host, K, T, P)
         n.waitingTooltip = nil
         n.pendingAttach = nil
         n.pendingBrowse = nil
+        n.focusUnheard = nil
         if reason == "no supported screen" or reason:find("startup screen", 1, true) or reason == "stopped" then
             n.passiveSpeech = {}
         end
@@ -234,6 +249,7 @@ function M.new(host, K, T, P)
             n.waitingTooltip = nil
             n.reader.clear()
             n.padBrowsed = nil
+            n.focusUnheard = nil
             n.serial = n.serial + 1
             n.state = (not reset and n.states[snapshot.key]) or K.newState()
             n.states[snapshot.key] = n.state
@@ -310,6 +326,12 @@ function M.new(host, K, T, P)
                 host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
                 n.lastKey, n.lastText = key, currentText
             else focusAndAnnounce(pending.from, pending.title, pending.deadline) end
+        elseif n.focusUnheard and snapshot.follow and snapshot.focusKey then
+            -- The game's cursor lands at last: said even where the graph already sat, with its
+            -- stop when that is not the one the player last heard.
+            local unheard = n.focusUnheard
+            n.focusUnheard = nil
+            announce(nil, nil, unheard.stop)
         elseif snapshot.quietUpdates then
             n.lastKey, n.lastText = key, currentText
         elseif oldKey == key and n.lastText ~= currentText and oldEntry
@@ -331,6 +353,12 @@ function M.new(host, K, T, P)
             if oldEntry.reason ~= current.reason and current.reason then parts[#parts + 1] = current.reason end
             if #parts > 0 then host.speak(table.concat(parts, ", "), true) end
             traceValue(current)
+            n.lastKey, n.lastText = key, currentText
+        elseif snapshot.follow and not snapshot.focusKey and oldKey ~= key and oldEntry and not entryFor(oldKey) then
+            -- The entry under the game's cursor is gone (an item taken) and the game's focus is on
+            -- nothing listed: the graph's fallback is a guess (an action prompt, the other side),
+            -- so nothing is said until the game's cursor lands.
+            n.focusUnheard = n.focusUnheard or { stop = oldEntry.stop }
             n.lastKey, n.lastText = key, currentText
         elseif oldKey ~= key or n.lastText ~= currentText then
             announce(oldKey)
