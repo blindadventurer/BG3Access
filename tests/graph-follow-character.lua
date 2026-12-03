@@ -1,4 +1,6 @@
--- Following the game's own focus on CharacterCreation_c (CharacterCreation_c.xaml, CCLib_c.xaml).
+-- Following the game's own focus on CharacterCreation_c (CharacterCreation_c.xaml, CCLib_c.xaml), and on
+-- the pages built from the same parts: CharacterLevelUp_c, CharacterRespec_c, CharacterFullRespec_c
+-- and CharacterChangeAppearance_c.
 -- The game moves the focus and commits every carousel press; the graph must never press, focus,
 -- scroll or set anything, and says where the game's focus is and what each press changed.
 local root = assert(arg[1])
@@ -406,5 +408,178 @@ cc.props.FocusedElement = nil
 tick()
 check(last() == "Ready. Waiting for other players. Back, B", "the ready page is said whole with its prompt")
 check(#driven == 0 and published == nil, "no page of the controller character creation is driven")
+
+-- The other pages built from CCLib_c: level-up, respec, full respec and the appearance page.
+-- Their tab bars are dots (gameplayTabTemplate), so nothing in a tab is a word.
+local function dot(name, tag, extra, children)
+    local props = { Name = name, Tag = tag }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    local kids = { node("Image", { Name = "tabDot" }) }
+    for _, child in ipairs(children or {}) do kids[#kids + 1] = child end
+    return node("ListBoxItem", props, kids)
+end
+local function worded(name, caption, event, extra)
+    local props = { Name = name, BoundEvent = event }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.LSButton", props, { node("ls.LSNineSliceImage", { Name = "bg" }, { text(caption, "text") }) })
+end
+
+-- CharacterLevelUp_c: the levelUp grid, a sequence of dots, Continue, the held Accept and Exit.
+local outFireBolt = node("ls.VMSpellReference", { Spell = fireBolt })
+local lvModel = node("ls.DCCharacterLevelUp", { IsLevelUpComplete = false,
+    ClassProgressionDetails = node("ls.VMProgressionDetails", { OutSpellReplacement = outFireBolt,
+        InSpellReplacement = node("ls.VMSpellReference", {}) }) })
+local lvSelector = node("ls.VMSpellSelector", { Id = "wizardLevel2", Title = "Wizard Spells", IsComplete = false })
+local lvSubtab = node("ListBoxItem", { DataContext = lvSelector }, { node("Image", { Name = "dot" }) })
+local lvTabs = {
+    levelup = dot("levelupTab", "levelup", { IsSelected = true }),
+    class = dot("classTab", "class", { Visibility = "Collapsed" }),
+    feat = dot("featTab", "feat"),
+    replace = dot("spellReplaceTab", "spellreplace", nil, { node("StackPanel", { Name = "subTabs" }, {
+        node("ListBox", { Name = "subTabsSpellsList" }, { lvSubtab }) }) }),
+}
+local lvTabList = node("ListBox", { Name = "gameplayTabs", Tag = "levelup" },
+    { lvTabs.levelup, lvTabs.class, lvTabs.feat, lvTabs.replace })
+local hitPoints = feature("Hit Points", "Increase")
+local levelPanel = node("DockPanel", {}, { text("Level 2", "classPanelTitleText"),
+    node("ItemsControl", {}, { node("ContentPresenter", {}, { hitPoints }) }) })
+local outSpell = node("ls.LSButton", { Name = "outSpell" }, { node("Rectangle") })
+local inSpell = node("ls.LSButton", { Name = "inSpell" }, { node("Rectangle") })
+local replacePanel = node("StackPanel", {}, { text("Replace a spell you know"),
+    node("StackPanel", { Name = "replaceSummary" }, { text("Replace"), outSpell, text("With"), inSpell }) })
+local lvGameplayPanel = node("Control", { Name = "gameplayPanel" }, { levelPanel })
+local lvSubPanel = node("ContentControl", { Name = "gameplaySubPanel", Tag = "" })
+local ventureForth = node("ls.LSNineSliceImage", { Name = "ventureForthButton", Visibility = "Collapsed" },
+    { node("ls.LSButton", { Tag = "Accept" }) })
+local levelUpWidget = node("ls.UIWidget", { Name = "CharacterLevelUp_c", ContextName = "CharacterLevelUp", DataContext = lvModel }, {
+    node("Control", { Name = "levelUpControl" }, { node("Grid", { Name = "levelUp" }, {
+        node("Grid", { Name = "leftSidePanels" }, { lvSubPanel, lvGameplayPanel }),
+        node("Grid", { Name = "tabNavigation" }, { node("StackPanel", {}, {
+            worded("nextButton", "Continue", "UIDelete"), ventureForth, lvTabList }) }),
+        node("StackPanel", { Name = "bottomControls" }, { node("ContentControl", { Name = "bottomButtons" }, {
+            prompt("CancelLevelUpButton", "Exit", nil) }) }) }) }) })
+spoken, driven, published = {}, {}, nil
+canvas.children = { levelUpWidget }
+levelUpWidget.props.FocusedElement = hitPoints
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "CharacterLevelUp/levelupTab/", "the controller level-up is followed, keyed as its own screen")
+check(snapshot.title == "New level, 1 of 4", "a dot is named by its step, a selector dot counts, a collapsed tab does not: " .. tostring(snapshot.title))
+check(entry(snapshot, "tab/featTab").label == "tr:h86926dd9g4332g4ae2g9954g29f5fb4b7b26", "the feat step has the game's word")
+check(snapshot.focusKey == "row/Hit Points", "the game's focus on a feature of the new level")
+check(entry(snapshot, "prompt/nextButton").label == "Continue" and entry(snapshot, "prompt/nextButton").value == "Y",
+    "Continue is read from its own template, with its pad button")
+check(entry(snapshot, "prompt/CancelLevelUpButton").value == "hold B", "Exit is a held B")
+check(not entry(snapshot, "prompt/ventureForthButton") and not entry(snapshot, "levelup/complete"),
+    "Accept is not offered before the last step, nor is the level-up said finished")
+for _, e in ipairs(snapshot.entries) do check(not e.activate, "nothing on the level-up is pressed by the graph: " .. e.key) end
+tick()
+check(last():find("New level, 1 of 4", 1, true) and last():find("Hit Points, Increase", 1, true),
+    "opening says the step, then the row under the game's focus: " .. last())
+-- The game opens a spell selector: the strip loses its selection to the dot of the selector.
+for _, item in pairs(lvTabs) do item.props.IsSelected = false end
+lvSubtab.props.IsSelected = true
+lvSubPanel.props.Tag, lvSubPanel.children = "spells", { spellPanel }
+lvGameplayPanel.children = {}
+levelUpWidget.props.FocusedElement = emptySlot
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "CharacterLevelUp/subtab/spellReplaceTab/subTabsSpellsList/wizardLevel2/spells"
+    and snapshot.title == "Wizard Spells, 4 of 4, a choice is needed", "a selector's dot is named by its own title: " .. snapshot.title)
+tick()
+check(last():find("Wizard Spells, 4 of 4", 1, true) and last():find("empty", 1, true), "the selector's first slot is said")
+-- Spell replacement: the spell going out and the one coming in, under their headings.
+lvSubtab.props.IsSelected, lvSubPanel.children, lvSubPanel.props.Tag = false, {}, ""
+lvTabs.replace.props.IsSelected = true
+lvGameplayPanel.children = { replacePanel }
+levelUpWidget.props.FocusedElement = outSpell
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "replace/outSpell").label == "Replace" and entry(snapshot, "replace/outSpell").value == "Fire Bolt",
+    "the spell going out is named from the model under its heading")
+check(entry(snapshot, "replace/inSpell").value == "empty" and snapshot.focusKey == "replace/outSpell", "nothing chosen to come in yet")
+tick()
+check(last():find("Spell replacement, 3 of 4", 1, true) and last():find("Replace, Fire Bolt", 1, true), "the replacement step and its spell")
+-- The last step: Accept appears, held Y, and the model says every choice is made.
+show(ventureForth, true)
+lvModel.props.IsLevelUpComplete = true
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "prompt/ventureForthButton").label == "Accept" and entry(snapshot, "prompt/ventureForthButton").value == "hold Y",
+    "Accept is a held Y")
+check(entry(snapshot, "levelup/complete"), "a finished level-up says so, as on the keyboard")
+check(#driven == 0 and published == nil, "the controller level-up is never driven")
+
+-- CharacterRespec_c (ContextName CharacterCreation): a gamePlayPage of dots ending on the name.
+local respecModel = node("ls.DCCharacterCreation", { CharacterName = "Tav", SelectedClass = node("ls.VMClass", { Name = "Wizard" }) })
+local respecTabs = { class = dot("classTab", "class", { IsSelected = true }), ability = dot("abilityTab", "ability"),
+    naming = dot("namingTab", "naming") }
+local respecConfirm = worded("confirmButton", "Confirm", "UIDelete")
+local respecNaming = node("Control", { Name = "namingBackground" })
+local respecGameplay = node("Control", { Name = "gameplayPanel" }, { node("DockPanel", {}, { (carousel("classCarousel", {}, 1, "Wizard")) }) })
+local respec = node("ls.UIWidget", { Name = "CharacterRespec_c", ContextName = "CharacterCreation", DataContext = respecModel }, {
+    node("Control", { Name = "gamePlayPage" }, {
+        node("Grid", { Name = "leftSidePanels" }, { node("ContentControl", { Name = "gameplaySubPanel", Tag = "" }), respecGameplay }),
+        respecNaming,
+        node("Grid", { Name = "tabNavigation" }, { worded("nextButton", "Continue", "UIDelete"),
+            node("ListBox", { Name = "gameplayTabs" }, { respecTabs.class, respecTabs.ability, respecTabs.naming }) }),
+        node("Control", { Name = "bottomButtons" }, { prompt("backButton", "Back", "UICancel") }) }) })
+canvas.children = { respec }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "CharacterRespec/classTab/" and snapshot.title == "tr:h4d0d00cfg4edeg42c3gaa4agcc3908351b8d, 1 of 3"
+    or false, "the controller respec is followed from its class step: " .. tostring(snapshot.title))
+check(entry(snapshot, "prompt/backButton").value == "B", "Back is the game's B")
+-- The last step holds no focus: the name is in the title, Confirm is the pressed Y.
+respecTabs.class.props.IsSelected, respecTabs.naming.props.IsSelected = false, true
+respecGameplay.props.Visibility = "Collapsed"
+respecNaming.children = { node("Grid", {}, { text("Tav", "characterName"), respecConfirm }) }
+respec.props.FocusedElement = nil
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "CharacterRespec/namingTab/" and snapshot.title == "tr:h86ac5591g3822g45f1ga6d1gd39367a8481d, 3 of 3, Tav",
+    "the naming step says the name: " .. tostring(snapshot.title))
+check(entry(snapshot, "prompt/confirmButton").label == "Confirm" and entry(snapshot, "prompt/confirmButton").value == "Y",
+    "respec's Confirm is read from its template and is pressed, not held")
+tick()
+check(last():find("3 of 3, Tav", 1, true), "arriving on the name says it")
+check(#driven == 0 and published == nil, "the controller respec is never driven")
+
+-- CharacterFullRespec_c keeps its own ContextName, which the keyboard page's generic panel
+-- answers to; on the pad it is creation's parts again and the character adapter reads it.
+PanelsGraph = assert(loadfile(root .. "/lua/a11y-graph-panels.lua"))()
+local fullModel = node("ls.DCCharacterFullRespec", { SelectedSubClass = node("ls.VMClass", { Name = "Evocation" }) })
+local fullRespec = node("ls.UIWidget", { Name = "CharacterFullRespec_c", ContextName = "CharacterFullRespec", DataContext = fullModel }, {
+    node("Grid", { Name = "fullRespec" }, {
+        node("Grid", { Name = "leftSidePanels" }, { node("ContentControl", { Name = "gameplaySubPanel", Tag = "" }),
+            node("Control", { Name = "gameplayPanel" }, { node("DockPanel", {}, { (carousel("subclassCarousel", {}, 1, "Evocation")) }) }) }),
+        node("Grid", { Name = "tabNavigation" }, { worded("nextButton", "Continue", "UIDelete"),
+            node("ListBox", { Name = "gameplayTabs", Tag = "levelup" }, { dot("subClassTab", "subclass", { IsSelected = true }),
+                dot("spellPrepTab", "spellprep", { Visibility = "Collapsed" }) }) }) }) })
+canvas.children = { fullRespec }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "CharacterFullRespec/subClassTab/"
+    and snapshot.title == "tr:h1e67bc9cg0f53g4218g8ce8geb6a6636f141, 1 of 1",
+    "the controller full respec is followed by the character adapter, not the keyboard's panel: " .. tostring(snapshot.key))
+check(entry(snapshot, "prompt/nextButton").value == "Y", "its Continue is the game's Y")
+local keyboardFull = node("ls.UIWidget", { Name = "CharacterFullRespec", ContextName = "CharacterFullRespec", DataContext = fullModel },
+    { node("Grid", { Name = "fullRespec" }, { node("ls.LSButton", { Name = "finishFullRespec" }, { text("Finish") }) }) })
+canvas.children = { keyboardFull }
+Ext.Graph.IsKeyboardMode, Ext.Graph.CanOwnInput = function() return true end, function() return true end
+snapshot = assert(Host.snapshot())
+check(not snapshot.follow and snapshot.title == "Full respec", "the keyboard full respec is still the generic panel's")
+Ext.Graph.IsKeyboardMode, Ext.Graph.CanOwnInput = function() return false end, function() return false end
+
+-- CharacterChangeAppearance_c: creation's appearance panel and two held prompts.
+local changeLook = node("ls.UIWidget", { Name = "CharacterChangeAppearance_c", ContextName = "CharacterCreation", DataContext = model }, {
+    node("Grid", {}, { node("Control", { Name = "appearancePanel" }, { appearanceContent }),
+        node("ContentControl", {}, { prompt("confirmButton", "Confirm", nil) }),
+        node("StackPanel", {}, { node("Control", { Name = "bottomButtons" }, { prompt("ToggleTooltips", "Tooltips", "UIShowInfo") }),
+            prompt("CancelButton", "Exit", nil) }) }) })
+canvas.children = { changeLook }
+changeLook.props.FocusedElement = hairBase
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "CharacterChangeAppearance/appearance"
+    and snapshot.title == "tr:h261cce55g1d1eg4c09g9675ge5c1be13e820", "the appearance page is followed and titled Appearance")
+check(snapshot.focusKey == "carousel/hairStyles", "its rows are creation's appearance rows")
+check(entry(snapshot, "prompt/confirmButton").value == "hold Y" and entry(snapshot, "prompt/CancelButton").value == "hold B",
+    "Confirm is a held Y and Exit a held B")
+tick()
+check(last():find("Hairstyle, Hair 4", 1, true), "arriving says the row under the game's focus: " .. last())
+check(#driven == 0 and published == nil, "the appearance page is never driven")
 Nav.stop()
 print("graph-follow-character: " .. checks .. " checks passed")

@@ -787,11 +787,9 @@ M.SCREEN_TITLES = {
     CharacterCreation = T("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation"),
     -- Levelling up is built from the same panels and has the same problem: its first string
     -- is the heading of whichever step the sequence happens to be on ("Заклинания"), which
-    -- says what the player is choosing and not that a level is being taken at all.
-    CharacterLevelUp_c = T("LevelUp", "Level up"),
+    -- says what the player is choosing and not that a level is being taken at all. The
+    -- controller twins, and those of both respecs, are the graph's since 2026-12-03.
     CharacterLevelUp = T("LevelUp", "Level up"),
-    CharacterRespec_c = T("Respec", "Respec"),
-    CharacterFullRespec_c = T("FullRespec", "Full respec"),
     -- The loot panel's first string is the weight readout ("49,1"), which as a title says
     -- nothing about what has just opened in front of the player.
     Container_c = T("h53036495g7042g4fceg9318g99ad1bf3c679", "Container"),
@@ -3825,8 +3823,7 @@ end
 M.abilityName = abilityName
 
 M.LEVELUP_SCREENS = {
-    CharacterLevelUp_c = true, CharacterLevelUp = true,
-    CharacterRespec_c = true, CharacterFullRespec_c = true,
+    CharacterLevelUp = true,
     -- Character creation is the same machine wearing tabs. Thirteen of them are static and
     -- read fine; the ones that do not are built at runtime, one per selector the character's
     -- class and race grant, out of three strips - subTabsSpellsList, subTabsPassivesList and
@@ -4561,8 +4558,7 @@ M.ccReady = nil
 -- Every screen built on the character view model, all of which spend one budget or another.
 M.BUDGET_SCREENS = {
     CharacterCreation_c = true, CharacterCreation = true,
-    CharacterLevelUp_c = true, CharacterLevelUp = true,
-    CharacterRespec_c = true, CharacterFullRespec_c = true,
+    CharacterLevelUp = true,
 }
 
 --- The budgets a screen is spending, as they stand.
@@ -5386,8 +5382,7 @@ M.CHARACTER_PANELS = {
 -- nowhere else - it is cheap but not free, and on a screen whose focus reads fine it would
 -- only be a chance to say something worse.
 M.RECORD_SCREENS = {
-    CharacterLevelUp_c = true, CharacterLevelUp = true,
-    CharacterRespec_c = true, CharacterFullRespec_c = true,
+    CharacterLevelUp = true,
     CharacterPanel_c = true, CharacterPanel = true,
     -- Character creation picks the first spells a character will ever have, and it picked them
     -- in silence. It builds that page out of the same controls a level-up does: the focus lands

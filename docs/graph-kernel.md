@@ -767,6 +767,53 @@ a repeat button commits once per press or several times, the summary sheet once 
 takes the focus, and the pad names of prompts the legacy table does not know
 (`UISort`, `UICreate`, `UIShowInfo`), which are said by caption alone for now.
 
+### Level-up, respec and the appearance page on the pad (2026-12-03)
+
+The question about level-up and respec above answered itself once their controller pages
+were read: they are the same CCLib_c parts in a different shell, so the adapter claims
+them too and reads them with creation's controller recipe. `CharacterLevelUp_c` has no
+`gamePlayPage`; its page is the `levelUp` grid. `CharacterRespec_c` (Withers) has a
+`gamePlayPage` like creation's. `CharacterFullRespec_c` is the `fullRespec` grid with the
+subclass and spell-preparation tabs only. `CharacterChangeAppearance_c` (a hireling's
+look) is creation's appearance panel and two prompts, read as the guardian page is and
+titled with the game's "Appearance". Each keys its pages under its keyboard screen
+(`CharacterLevelUp/...`, `CharacterRespec/...`), so a step is the same place on both
+devices.
+
+What differs is the tab bar. Creation's controller tabs carry their names
+(`gameplayTabTemplate2`); these pages use `gameplayTabTemplate`, a dot per step and not a
+word anywhere, and their selector subtabs are dots too. A dot is named by its Tag, from
+the game's handles where it has one (Feat, Draconic Bloodline, Name) and from ours where it
+has none (New level, Spell replacement), and a selector's dot by the selector's own
+`Title`. The strip is a sequence driven by `SubListBoxBehavior`: Y on Continue goes on and
+B goes back, both the game's.
+
+Three prompts draw their caption in their template instead of their Tag: Continue
+(`nextButtonTemplate`) and respec's Confirm (`confirmButtonTemplate`), each read from its
+`text` TextBlock. Accept on the last level-up step, Exit (`CancelLevelUpButton`) and the
+appearance page's Confirm and Exit are held, which their unreadable Content alone says, so
+they are listed by name; respec's Confirm shares the appearance page's x:Name and is
+pressed, so the held one is named with its page. The spell-replacement step's two icons,
+`outSpell` and `inSpell`, are rows named by the heading above each and valued by the spell
+the model holds there. Respec's last step holds no focus and shows the name over the
+character, so the name joins the step's title. A finished level-up adds the keyboard's
+"every choice is made" row.
+
+`CharacterFullRespec_c` keeps a ContextName of its own, which the keyboard page's generic
+panel answers to; the host ranks it and routes it to the character adapter when the
+character adapter claims it, and the keyboard page stays the panel's. The legacy reader's
+level-up pass gave up these four twins the same day (its screen titles, level-up and
+budget watchers and the record reader); the keyboard `CharacterLevelUp` stays in its
+lists for the layout switch that leaves `IsKeyboardMode` behind. `CharacterAssign_c` is
+not followed: the keyboard graph does not read `CharacterAssign` either, and it is the
+multiplayer screen that hands characters to players.
+
+`tests/graph-follow-character.lua` builds all four from the XAML names. Not yet heard: the
+level-up's opening, where the intro banner fades and the tab bar and prompts start at
+opacity 0 until their storyboard runs; whether a selector's `Title` reads as a word; where
+the focus lands on the replacement icons and in their choose panels; and the feat and
+ability editors on the level-up, which reuse creation's rows unchanged.
+
 ### Escape menu: September 30
 
 The keyboard `GameMenu` uses the menu adapter with initial focus on Resume.
