@@ -487,6 +487,20 @@ check(entry(snapshot, snapshot.focusKey).label == "Hit Points" and entry(snapsho
     "a gained item is its own text: " .. tostring(entry(snapshot, snapshot.focusKey).label))
 tick()
 check(last():find("Hit Points, 8, 15", 1, true) and not last():find("You gain", 1, true), "and is said so: " .. last())
+-- A feature's card is the one the game opened on the focused row (ManagedTooltip), not the
+-- model's description, which keeps its arguments unfilled (2026-12-03, tooltip-miss-3: "No
+-- tooltip" on the pad for Evocation Savant while the card stood open and full).
+local savantModel = node("ls.VMFeatureBoost", { Description = "Costs [1] gold per spell level." })
+local savant = node("ContentControl", { Name = "base", DataContext = savantModel }, { text("Evocation Savant") })
+savant.props.ToolTip = node("ls.LSTooltip", { IsOpen = true, PlacementTarget = savant, Content = savantModel,
+    DataContext = savantModel }, { node("StackPanel", {}, { text("Evocation Savant"),
+    text("Copying Evocation spells costs half the gold (25 gold per spell level).") }) })
+levelPanel.children[#levelPanel.children].children[1].children[2] = savant
+levelUpWidget.props.FocusedElement = savant
+snapshot = assert(Host.snapshot())
+local savantTip = Host.tooltip(snapshot.context, "row/Evocation Savant")
+check(savantTip and savantTip.lines[1].text == "Copying Evocation spells costs half the gold (25 gold per spell level).",
+    "a level-up feature on the pad reads the card the game opened")
 -- The game opens a spell selector: the strip loses its selection to the dot of the selector.
 for _, item in pairs(lvTabs) do item.props.IsSelected = false end
 lvSubtab.props.IsSelected = true
