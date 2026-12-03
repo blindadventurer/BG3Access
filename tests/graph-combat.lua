@@ -172,7 +172,7 @@ check(G.perform(bindings[jump.key], "activate") and ran[#ran][1] == "UseSlotComm
 check(chosen and chosen.spell ~= "" and chosen.name, "and the combat layer remembers the choice")
 _G.WorldUI = nil
 -- The pad's action radial: the graph follows the slot under the stick (ActionRadials.Tag), on
--- the page the stick last moved on (HotBarList.Tag), with the short slot phrase.
+-- the page the stick last moved on (HotBarList.Tag), each slot said as the bar says it.
 do
     local rage = slot("Rage", { cost = "BonusAction", target = "Shout" })
     rage.Content.Description = "Enter a rage."
@@ -187,8 +187,8 @@ do
     local radial, radialBindings = G.inspect({ object = radialRoot, name = "HotBar" })
     check(radial and radial.key == "CombatRadial" and #radial.entries == 4, "the radial lists the page's slots")
     check(radial.title == "Radial menu, page 2 of 3", "the title names the page: " .. tostring(radial and radial.title))
-    check(radial.entries[1].label == "Rage", "a slot is short, its name only: " .. radial.entries[1].label)
-    check(radial.entries[2].label == "unavailable, Fire Bolt, needs Action point", "an unavailable slot says why: " .. radial.entries[2].label)
+    check(radial.entries[1].label == "Rage, bonus action, self", "a slot is said as on the bar: " .. radial.entries[1].label)
+    check(radial.entries[2].label:find("^unavailable, Fire Bolt, needs Action point, action"), "an unavailable slot says why: " .. radial.entries[2].label)
     check(radial.entries[3].label == "Potion, 3 left" and radial.entries[4].label == "empty", "items say how many; empty slots stay in place")
     check(radial.focusKey == "radial/2" and radial.noGameFocus, "the focus is the slot under the stick")
     check(radialBindings["radial/1"].description == "Enter a rage.", "the description waits for the tooltip reader")
@@ -198,7 +198,7 @@ do
     setmetatable(bolt, { __index = function() error("BaseComponent whose lifetime has expired") end })
     for key in pairs(bolt) do bolt[key] = nil end
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
-    check(radial.focusKey == "radial/2" and radial.entries[2].label == "unavailable, Fire Bolt, needs Action point",
+    check(radial.focusKey == "radial/2" and radial.entries[2].label:find("^unavailable, Fire Bolt, needs Action point"),
         "between two slots the last reading stands, without touching the slot the game freed")
     hotBarList.Tag = nil; radialRoot.Tag = rage
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
