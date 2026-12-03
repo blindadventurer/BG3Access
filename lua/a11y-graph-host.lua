@@ -197,7 +197,7 @@ end
 -- number there ranks a twin that opens over another followed screen (the split over a bag).
 local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true }
 local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
-    "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph", "PanelsGraph" }
+    "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph", "PanelsGraph", "ReactionGraph" }
 local function followedBy(widget)
     local name = read(widget.object, "Name")
     if type(name) ~= "string" then return nil end
@@ -453,7 +453,7 @@ local inventoryAdapter, combatAdapter, reactionAdapter
 local function reactionAdapterFor()
     if not reactionAdapter then
         reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, class = class,
-            renderedText = renderedText,
+            renderedText = renderedText, buttonName = padButton,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
