@@ -126,9 +126,10 @@ function M.new()
     end
     h.currentPlayer = currentPlayer
     -- The pad: the game steers the hover and uses the action itself (A); the layer's aim
-    -- override and click are keyboard machinery and would fight it.
+    -- override and click are keyboard machinery and would fight it. The device is the world
+    -- layer's (any key returns it to the keyboard), not the graph's, which waits for an arrow.
     local function padMode()
-        return soft(function() return Ext.Graph.IsKeyboardMode() end) == false
+        return soft(function() return not Ext.Navigation.CanOwnInput() and Ext.Graph.CanOwnPad() end) == true
     end
     h.padMode = padMode
 
@@ -328,7 +329,12 @@ function M.new()
             soft(function() Ext.ClientUI.GetPickingHelper(1).TargetOverride = nil end)
         end
     end
-    function h.aim(entity) setAim(not padMode() and entity or nil, false, nil) end
+    -- On the pad the game aims; only an entity aim left from the keyboard goes, never the
+    -- stepped cursor's point below.
+    function h.aim(entity)
+        if not padMode() then setAim(entity, false, nil)
+        elseif aimTarget and not aimIsPoint then setAim(nil, false, nil) end
+    end
     -- The pad's stepped cursor in a fight (a11y-world, B + a stick flick): the hover names the
     -- point until it is taken back, so the game's own A acts there, as the click does for Enter
     -- on the keyboard and the hover does for B + X. Clearing leaves an entity aim alone.

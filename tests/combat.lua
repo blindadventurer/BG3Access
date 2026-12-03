@@ -334,9 +334,12 @@ do
     _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return uuid == "tav" and me or nil end,
         OnSystemPostUpdate = function(_, fn) subscribed = subscribed + 1; postUpdate = fn; return 1 end, Unsubscribe = function() end },
         ClientUI = { GetPickingHelper = function() return picking end },
-        Navigation = { WriteHover = function(p, e) hovers[#hovers + 1] = { p = p, e = e }; return true, "hover written" end },
+        Navigation = { WriteHover = function(p, e) hovers[#hovers + 1] = { p = p, e = e }; return true, "hover written" end,
+            CanOwnInput = function() return keyboardMode end },
         Utils = { PrintError = function(line) error(line) end },
-        Graph = { IsKeyboardMode = function() return keyboardMode end },
+        -- The graph's own flag stays on the pad until an arrow, Enter, Tab or Space: the world's
+        -- device (Ext.Navigation.CanOwnInput) is the one that counts.
+        Graph = { IsKeyboardMode = function() return false end, CanOwnPad = function() return true end },
         Input = { InjectRawInput = function() error("no click on the pad") end }, StaticData = { GetAll = function() return {} end } }
     _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, positionOf = function() return { 1, 2, 3 } end }
     local h = module("a11y-combat-host").new()
@@ -350,12 +353,17 @@ do
     local ok, reason = h.useOn(me)
     check(not ok and reason == "On the pad, A uses the readied action", "on the pad the layer's click is refused, saying why")
     keyboardMode = true
-    h.aim(me); check(subscribed == 1, "the keyboard still installs its aim override")
+    h.aim(me); check(subscribed == 1, "the keyboard still installs its aim override, though the graph still counts the pad")
     postUpdate()
     check(#hovers == 1 and hovers[1].e == me and hovers[1].p[3] == 3,
         "each frame the fork builds the hover for the aimed entity, at its position (one rule with ActAt)")
     h.aimPoint({ 4, 5, 6 }); postUpdate()
     check(hovers[2].e == nil and hovers[2].p[1] == 4, "a point is aimed with no entity")
+    -- On the pad, a d-pad target said (h.aim) leaves the flick cell's point aimed.
+    keyboardMode = false
+    h.aim(me); postUpdate()
+    check(hovers[3] and hovers[3].e == nil and hovers[3].p[1] == 4, "on the pad an entity aim leaves the stepped point in place")
+    keyboardMode = true
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
