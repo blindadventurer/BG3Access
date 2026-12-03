@@ -147,15 +147,25 @@ function M.new(ui)
     end
     -- The stick passes between slots through a moment with nothing under it (Tag nil); the radial
     -- is still open, so the last slot stands until the next one, rather than the screen closing
-    -- and opening again ("Radial menu" before every slot, heard 2026-12-03).
-    local lastPointed = {}
+    -- and opening again ("Radial menu" before every slot, heard 2026-12-03). What stands is the
+    -- reading already made: the game frees the slot the stick left, and reading it again failed
+    -- ("BaseComponent whose lifetime has expired", every slot of the fight on 2026-12-03), which
+    -- detached the screen just the same. Only for a moment, so a radial opened again later does
+    -- not start on the slot it was closed on.
+    local HOLD_LAST = 1500
+    local lastReading = {}
+    local function clock()
+        local ok, now = pcall(function() return Ext.Utils.MonotonicTime() end)
+        return ok and tonumber(now) or 0
+    end
     local radialTrace
     local function inspectRadial(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         local pointed = read(root, "Tag")
-        if pointed then lastPointed = { root = tostring(root), slot = pointed }
-        elseif lastPointed.root == tostring(root) then pointed = lastPointed.slot end
+        if not pointed and lastReading.root == tostring(root) and clock() - lastReading.at <= HOLD_LAST then
+            return lastReading.snapshot, lastReading.bindings
+        end
         local hotBarList, panel = radialParts(root)
         local page = hotBarList and read(hotBarList, "Tag")
         local slots = page and list(page, "ItemsSource") or {}
@@ -205,6 +215,9 @@ function M.new(ui)
         end
         if #snapshot.entries == 0 then return nil, "radial empty" end
         snapshot.focusSource = "ActionRadials.Tag"
+        if pointed then
+            lastReading = { root = tostring(root), at = clock(), snapshot = snapshot, bindings = bindings }
+        end
         return snapshot, bindings
     end
 
