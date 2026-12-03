@@ -92,6 +92,10 @@ end
 -- The game's pan mode (left stick click): the look-at point is off the character. Hysteresis,
 -- so the camera's own lag behind a walking character never counts as a pan.
 local PAN_ON,PAN_OFF,CAMERA_EVERY=3,1.5,0.2
+-- How the character stands on the pad, sampled once a second and logged when it changes: the
+-- running and previewed task, the camera's modes and whether the character moved. A player
+-- who cannot walk shows up as the state that held (heard 2026-12-03: stuck after a Jump).
+local MOVEMENT_EVERY,MOVED=1,0.05
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -352,6 +356,27 @@ function M.new()
             end
             h.pan=pan; aim=pan and camera.aim or nil; yaw=camera.yaw
         elseif h.pan then h.diagnostic("pan-mode",{pan=false,reason=keyboard and "keyboard" or "camera unreadable"}); h.pan=false end
+        -- In a fight, on our turn, the game's selector is up (SelectMode): the left stick moves
+        -- the look-at point over the ground and A walks there. The stick never walks the
+        -- character in a fight (movement-state, 2026-12-03: no MoveController in the fight).
+        local selector=camera and camera.fields and camera.fields.SelectMode=="true" and camera.aim or nil
+        if not keyboard and (not h.movementAt or h.time()-h.movementAt>=MOVEMENT_EVERY) then
+            h.movementAt=h.time()
+            local controller=soft(function() return entity.ClientCharacter.InputController end)
+            local function taskType(name) return soft(function() local t=controller[name]; return t and tostring(t.TaskType) end) or "none" end
+            local last=h.movementAtPosition
+            local moved=last~=nil and ((p[1]-last[1])^2+(p[3]-last[3])^2)^0.5>MOVED
+            h.movementAtPosition=copy(p)
+            local fields=camera and camera.fields or {}
+            local state={running=taskType("RunningTask"),preview=taskType("PreviewTask"),moving=moved,
+                cameraMode=fields.CameraMode,selectMode=fields.SelectMode,targetMode=fields.TargetMode,pan=h.pan==true}
+            local key=""
+            for _,name in ipairs({"running","preview","moving","cameraMode","selectMode","targetMode","pan"}) do key=key..tostring(state[name]).."|" end
+            if key~=h.movementKey then
+                h.movementKey=key; state.character=copy(p)
+                h.diagnostic("movement-state",state)
+            end
+        end
         local flags=soft(function() return tostring(entity.ClientCharacter.Flags) end) or ""
         if flags:find("InDialog",1,true) then return blocked("character in dialogue") end
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
@@ -378,7 +403,7 @@ function M.new()
             end)
         end
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,plain=plain,aim=aim,yaw=yaw,target=target,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).

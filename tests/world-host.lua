@@ -741,6 +741,16 @@ check(padHost.context().aim,"a pan only ends close to the character (hysteresis)
 camera.Camera.Controller.LookAt={1,0,0}; now=now+300
 local back=padHost.context()
 check(back.aim==nil and padHost.status().pan==false and lastPan().data.pan==false,"back on the character ends the pan")
+-- How the character stands, logged when it changes: the camera's select mode turning on shows.
+local function movementRows() local rows={}; for _,row in ipairs(padHost.diagnostics) do if row.kind=="movement-state" then rows[#rows+1]=row end end; return rows end
+now=now+1100; padHost.context()
+local before=#movementRows()
+check(before>=1 and movementRows()[before].data.running=="none","the pad's movement state is logged")
+now=now+1100; padHost.context()
+check(#movementRows()==before,"an unchanged state is not logged again")
+camera.GameCameraBehavior.SelectMode=true; now=now+1100; padHost.context()
+local rows=movementRows()
+check(#rows==before+1 and rows[#rows].data.selectMode=="true","a change of the camera's select mode is logged")
 -- North up: the active camera is held facing north with its turning stopped, and gets its
 -- turning speeds back when the setting is turned off.
 local b=camera.GameCameraBehavior
