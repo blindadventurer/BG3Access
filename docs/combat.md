@@ -206,7 +206,14 @@ Built the same day, not yet heard in the game:
   camera's look-at point), so the stick plays the wall tones and sonar as W, A, S, D do. The
   camera is read every 0.2 s, so the cursor counts as moving until it has stood still for
   0.45 s; then the keyboard's resting line is said once, "Path length, Remaining movement".
-  That replaces the game's cursor text.
+  That replaces the game's cursor text. Heard in the second fight of December 3: walls on the
+  stick, one path line at rest, flicks and A on the stepped cell all worked. But readying an
+  action or picking a target makes the game jump its selector onto the creature, and the
+  cursor followed: the creature was said again ("here, 0.0 m") and "No path to cursor" cut the
+  preview; at a turn's start the selector lands on the character, with the same two lines.
+  The keyboard's cursor stays put while period and comma choose, so now the pad's does too:
+  while an action is readied it does not follow, and where following starts again in a fight
+  the cursor joins the selector without a word.
 - B and a flick of the left stick step the cursor one cell, the keyboard's Shift+W, A, S, D,
   with the same readout: eight directions, the stick pushed past half and back to the
   middle, the step given as it comes back, so B can stay held for the next one. Held out, the

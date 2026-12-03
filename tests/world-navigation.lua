@@ -727,6 +727,25 @@ do
     sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
     fighter(nil); sel.tick()
     check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
+    -- Aiming, the game jumps its selector onto the target it picks: the cursor stays where it
+    -- was, as the keyboard's does while period chooses, and nothing is said for the jump.
+    local aimCombat={action=function() return false end}
+    local am=fixture(aimCombat)
+    am.route({reached=true,cost=3,straight=true})
+    local function selectorAt(z)
+        am.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector={0,0,z},movement=9,yaw=0})
+    end
+    selectorAt(0); am.tick(); selectorAt(3); am.tick(); am.tick(0.5)
+    local heard=#am.spoken
+    aimCombat.armed={name="Sacred Flame"}
+    selectorAt(8); am.tick(); am.tick(0.5)
+    check(am.nav.status().cursor[3]==3 and #am.spoken==heard,"aiming: the selector's jump moves no cursor and says nothing")
+    aimCombat.armed=nil
+    am.tick(); am.tick(0.5)
+    check(am.nav.status().cursor[3]==8 and #am.spoken==heard,"the action done, the cursor joins the selector without a word")
+    selectorAt(10); am.tick(); am.tick(0.5)
+    check((am.spoken[#am.spoken] or ""):find("^Path length"),"and the stick is followed and heard again")
     -- B and a flick of the left stick: one step of Shift+W, A, S, D, said the same way.
     local kb,fl=fixture(),fixture()
     fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0})
