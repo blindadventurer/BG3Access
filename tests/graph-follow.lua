@@ -172,6 +172,13 @@ expanders[mira].props.IsExpanded = true
 tick()
 check(last() == "expanded", "the game expanding the character is said as a state change")
 check(#driven == 0, "following drives nothing")
+-- The fork's window focus (Ext.Graph.IsWindowFocused): a followed screen is not read in the background.
+local focused = false
+function Ext.Graph.IsWindowFocused() return focused end
+local unfocused, why = Host.snapshot()
+check(unfocused == nil and why == "game window unfocused", "a followed screen is not read while the game is in the background")
+focused = true
+check(Host.snapshot() ~= nil, "it is read again once the window has focus")
 local status = Nav.status()
 check(status.follow and status.focus == miraKey, "the status reports follow mode and the game's cursor")
 

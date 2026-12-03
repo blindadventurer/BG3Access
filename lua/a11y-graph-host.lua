@@ -1051,6 +1051,7 @@ function H.snapshot()
     if widget and followedTwin(widget) then
         padInterfaceSeen = true
         -- The game owns input here; the graph only needs a focused window to be heard in.
+        -- IsWindowFocused is a later fork function; an older fork reads regardless.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
         inspectionCache = { properties = {}, children = {} }
         local ok, snapshot, details = pcall(function()
