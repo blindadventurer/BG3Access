@@ -744,6 +744,7 @@
   <content contentuid="BG3AccessSaveUnnamed" version="1">Unbenannter Spielstand</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">Keine Spielstände</content>
   <content contentuid="BG3AccessPadHold" version="1">[1] halten</content>
+  <content contentuid="BG3AccessTextField" version="1">Textfeld</content>
   <content contentuid="BG3AccessPadCameraBack" version="1">. Linker Stick drücken oder linker Trigger holt die Ansicht zurück</content>
   <content contentuid="BG3AccessPadLeftStickPress" version="1">Linken Stick drücken</content>
   <content contentuid="BG3AccessPadRightStickPress" version="1">Rechten Stick drücken</content>

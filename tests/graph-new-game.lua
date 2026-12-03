@@ -261,8 +261,11 @@ message.children[#message.children] = nil
 check(Host.perform(snapshot.context, "button/2", "activate"), "cancel action is independently invokable")
 message.children[2].props.Text = "A different question"
 check(not Host.perform(snapshot.context, "button/1", "activate"), "changed dialog body rejects stale queued confirmation")
-message.children[#message.children + 1] = node("ls.LSTextBox", { Name = "Input" })
-check(Host.snapshot() == nil, "text-entry dialog yields until editing integration is implemented")
+message.children[#message.children + 1] = node("ls.LSTextBox", { Name = "Input", Text = "Camp" })
+local named = Host.snapshot()
+check(named and entry(named, "field").nativeEdit and entry(named, "field").value == "Camp" and named.initialKey == "field",
+    "a text-entry dialog is typed into as the save name popup is, starting in its field")
+message.children[#message.children] = nil
 canvas.children = { dm, node("ls.UIWidget", { Name = "UnknownModal" }, { button("Go", "Go") }) }
 check(Host.snapshot() == nil, "unknown interactive overlay still blocks new game actions")
 canvas.children = { dm, node("ls.UIWidget", { Name = "LoadingScreen" }) }

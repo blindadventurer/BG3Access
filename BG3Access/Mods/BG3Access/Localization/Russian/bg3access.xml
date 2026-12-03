@@ -741,6 +741,7 @@
   <content contentuid="BG3AccessSaveUnnamed" version="1">Сохранение без названия</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">Сохранений нет</content>
   <content contentuid="BG3AccessPadHold" version="1">удерживать [1]</content>
+  <content contentuid="BG3AccessTextField" version="1">текстовое поле</content>
   <content contentuid="BG3AccessPadCameraBack" version="1">. Нажатие левого стика или левый курок возвращает камеру</content>
   <content contentuid="BG3AccessPadLeftStickPress" version="1">нажатие левого стика</content>
   <content contentuid="BG3AccessPadRightStickPress" version="1">нажатие правого стика</content>

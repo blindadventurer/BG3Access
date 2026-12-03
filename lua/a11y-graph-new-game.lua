@@ -49,7 +49,7 @@ function M.new(host)
             .. ":" .. tostring(model) .. ":" .. phase, entries = {}, title = host.translate("h46616d84g0ebag4586g9230gca30c54e7596", "Difficulty") }
         local bindings, buttons, prose, rows, order, byModel = {}, {}, {}, {}, {}, {}
         local checkboxParents, proseSeen = {}, {}
-        local unsupported, list, presetList
+        local unsupported, list, presetList, field
         local modRows = {}
         local function add(entry, binding)
             if bindings[entry.key] then error("Duplicate new game control: " .. entry.key) end
@@ -85,6 +85,13 @@ function M.new(host)
                 unsupported = "new game controller template"; return true
             end
             if kind:find("TextBox", 1, true) or kind:find("PasswordBox", 1, true) then
+                -- A box that asks for a name (MessageBoxTemplates' Input) is read with its field: on
+                -- the keyboard the field is typed into as the save name popup's is, on the pad the
+                -- game types into it with its own keyboard and the box is read whole.
+                if dialog and kind:find("TextBox", 1, true) then
+                    field = { value = text(read(object, "Text")), control = object }
+                    return true
+                end
                 unsupported = "new game text entry"; return true
             end
             if id == "TitleText" then snapshot.title = host.label(object) or snapshot.title end
@@ -183,11 +190,21 @@ function M.new(host)
                     { passive = true, control = item.control })
                 snapshot.context = snapshot.context .. "/" .. item.value
             end
+            if field then
+                add({ key = "field", label = host.translate("TextField", "text field"), value = field.value,
+                    role = "Edit", nativeEdit = not controller, stop = "field", speechPosition = false,
+                    enabled = read(field.control, "IsEnabled") ~= false }, { control = field.control, passive = controller })
+                if not controller then snapshot.initialKey = "field" end
+            end
             for _, button in ipairs(buttons) do snapshot.context = snapshot.context .. "/" .. button.entry.label end
             if controller then
                 -- Nobody can arrow through a box the game drives: say it all when it opens.
                 local whole = {}
                 for _, item in ipairs(prose) do whole[#whole + 1] = item.value end
+                if field then
+                    local label = host.translate("TextField", "text field")
+                    whole[#whole + 1] = field.value and host.format("PadPrompt", "%s, %s", label, field.value) or label
+                end
                 for _, button in ipairs(buttons) do
                     local entry = button.entry
                     whole[#whole + 1] = entry.value ~= nil and host.format("PadPrompt", "%s, %s", entry.label, tostring(entry.value))
