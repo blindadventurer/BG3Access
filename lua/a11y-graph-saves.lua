@@ -102,9 +102,11 @@ function M.new(host)
             end
         end, 4000, 48)
         if not field then return nil, "save name popup opening" end
+        -- The pad twin names its tell (a string claim); a nil claim tells nothing.
+        local claim = M.CONTROLLER[tostring(read(root, "Name") or "")]
         local controller = false
         for _, button in ipairs(buttons) do
-            if button.name == M.CONTROLLER[tostring(read(root, "Name") or "")] then controller = true end
+            if type(claim) == "string" and button.name == claim then controller = true end
         end
         local title = snapshot.title or host.translate("SaveName", "Save name")
         snapshot.title = title
@@ -263,8 +265,9 @@ function M.new(host)
                 { header = true, playthrough = playthrough, owner = model, expander = header.expander,
                   toggle = header.toggle, control = header.button, list = holder })
             firstHeader = firstHeader or headerKey
+            local playthroughString = read(playthrough, "PlaythroughString")
             if controller and followed.playthrough and (id(followed.playthrough) == id(playthrough)
-                or read(followed.playthrough, "PlaythroughString") == read(playthrough, "PlaythroughString")) then
+                or playthroughString ~= nil and read(followed.playthrough, "PlaythroughString") == playthroughString) then
                 snapshot.focusKey, snapshot.focusSource = headerKey, "SelectedPlaythrough"
             end
             local saves = {}
