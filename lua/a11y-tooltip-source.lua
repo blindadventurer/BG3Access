@@ -122,6 +122,9 @@ function M.new(ui, pages)
             count = count + 1
             if count > 3000 then error("Tooltip scan limit exceeded") end
             if not visible(object) then return end
+            -- The pad template's picture of the pin button ("Untersuchen") above a pinnable card
+            -- (DefaultTheme_c, 2026-12-03): a prompt, not part of what the card says.
+            if read(object, "Name") == "uiHintContainer" then return end
             local raw = M.renderedText(ui, object)
             if raw and raw:match("^[%s%p]+$") then return end -- visual list separators
             if raw and pages.clean(raw) then

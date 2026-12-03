@@ -152,6 +152,14 @@ slot.props.ToolTip.props.DataContext = object({})
 page, why = opener.control(slot, "New spell!")
 check(page == nil and why == "pending", "a hidden card still bound to another row is waited for")
 
+-- The pad template prints the pin button's prompt above every pinnable card (uiHintContainer,
+-- "Untersuchen" in German, 2026-12-03). It is a picture of a button, not part of the card.
+local hint = object({ Name = "uiHintContainer" }, { object({ Text = "Examine" }) })
+local padCard = object({}, { hint, object({ Text = "Chromatic Orb" }), object({ Text = "Hurl a sphere of energy." }) })
+local read = source.capture(padCard, "Chromatic Orb", nil, true)
+check(read and #read.lines == 2 and read.lines[1].text == "Chromatic Orb",
+    "the pad's pin prompt is not read as a line of the card")
+
 -- A failed resolver still leaves Back available on the same page.
 local failed = T.reader(K, {
     translate = function(key, fallback) return fallback or key end, speak = function(s) said[#said + 1] = s end,
