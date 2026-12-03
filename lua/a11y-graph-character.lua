@@ -421,8 +421,10 @@ function M.new(host)
             if not (tag and class(o):find("ListBoxItem", 1, true)) then return end
             if read(o, "IsEnabled") == false then return true end
             local mod = PAD_TAB_MOD_LABELS[tag]
+            -- Never the Tag itself, the game's internal name: a tab with no name is left out.
             local label = words(o, "label")[1] or text(PAD_TAB_LABELS[tag])
-                or (mod and host.translate(mod[1], mod[2])) or tag
+                or (mod and host.translate(mod[1], mod[2]))
+            if not label then return true end
             local tab = { key = "tab/" .. id, id = id, tag = tag, label = label, selected = read(o, "IsSelected") == true,
                 todo = padTodo(tag, model), value = padTabValue(tag, model), control = o }
             tabs[#tabs + 1] = tab
