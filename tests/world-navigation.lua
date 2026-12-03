@@ -295,6 +295,31 @@ f.unhold(); f.key("A",3); check(f.nav.enabled,"focus can be restored")
 f.actor(nil); f.tick(); check(not f.nav.status().active,"menu/loading/no actor releases world ownership")
 local list,map=Keys.build(); check(list and map and not map[Keys.chord("SPACE")],"Space keeps vanilla gameplay semantics")
 check(not Keys.build({move={Keys.chord("RETURN")}}),"conflicting binding rejected")
+-- The pad's own target (the game's d-pad cycle) is said with the keyboard's period line.
+do
+    -- Period's line, with the kind: the game's d-pad cycle mixes kinds, period's list does not.
+    local kb=fixture(); kb.key("PERIOD"); local keyboardLine=kb.spoken[#kb.spoken]:gsub("^Upper, ","Upper, enemies, ")
+    local p=fixture(); local before=#p.spoken
+    check(p.nav.describeEntity("upper")==true and p.spoken[#p.spoken]==keyboardLine and #p.spoken==before+1,
+        "the pad's target is said as period says it, with its kind: "..tostring(p.spoken[#p.spoken]).." / "..tostring(keyboardLine))
+    check(p.nav.selected=="upper","the pad's target becomes the scanner's selection")
+    check(p.nav.describeEntity("nobody")==false,"a target the scanner does not hold is left to the caller")
+    -- The world layer itself follows the game's target on the pad (actor.target), once per target.
+    local t=fixture(); t.host.entityName=function(e) return "Name of "..tostring(e) end
+    local function target(id) t.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,target=id}) end
+    target(nil); t.tick(); local count=#t.spoken
+    target("upper"); t.tick()
+    check(#t.spoken==count+1 and t.spoken[#t.spoken]==keyboardLine,"a new d-pad target is said with the period line: "..tostring(t.spoken[#t.spoken]))
+    t.tick(); t.tick(0.5)
+    check(#t.spoken==count+1,"a target that stays is not said again")
+    target("nobody"); t.tick()
+    check(t.spoken[#t.spoken]=="Name of nobody","a target the scanner does not hold is named by the game")
+    target(nil); t.tick(); target("nobody"); t.tick()
+    check(t.spoken[#t.spoken]=="Name of nobody" and #t.spoken==count+3,"the same target after none is said again")
+    local kb2=fixture(); local n2=#kb2.spoken
+    kb2.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,target="upper"}); kb2.tick()
+    check(#kb2.spoken==n2,"on the keyboard the game's target is not followed")
+end
 local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight","reachable route plays original review cue")
 check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
 a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")

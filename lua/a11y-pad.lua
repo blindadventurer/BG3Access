@@ -5686,17 +5686,10 @@ local function readerTick()
         -- The world list, kept true as the player walks through it rather than as of the last
         -- key they pressed. Silent: it rebuilds, it never speaks.
         if M.ticks % 15 == 0 then soft(function() nav.scanTick() end) end
-        local worldOwns = _G.WorldUI and _G.WorldUI.owns()
-        local saidTarget = not worldOwns and soft(function() return nav.targetTick() end)
-        -- What the game writes under the world cursor, for the same reason: the player is
-        -- aiming in order to hear where the aim landed, and the game has already worked out
-        -- the verb, the distance and whether the move is even possible.
-        --
-        -- But never in the same breath as the target. Stepping the d-pad through a fight
-        -- rewrites both, and the cursor's version - "Урон:, Атака основной рукой, Недостаточно
-        -- движения" - arrived second and overwrote the one that names who is being aimed at.
-        -- The speech bridge carries one line per tick (E6), so second means instead of.
-        if not saidTarget and not worldOwns then soft(function() nav.cursorTick() end) end
+        -- The pad's target cycle is the world layer's now (a11y-world, n.tick), said as the
+        -- keyboard's period and comma say a creature. The game's cursor text is no longer
+        -- read: the game rewrote it by itself at every turn and after every action, and the
+        -- reading cut the combat log off (2026-12-03).
         if M.ticks % 30 == 0 then
             -- Before anything that reads the world: a level change invalidates the index, and
             -- an index from the level before is what sends a character through a door they
