@@ -105,15 +105,7 @@ function M.new(ui)
         return ok and #found.texts > 0
     end
 
-    -- Sentences, without doubling the punctuation a part already ends with.
-    local function sentences(parts)
-        local out = ""
-        for _, part in ipairs(parts) do
-            if out == "" then out = part
-            else out = out .. (out:find("[%.!?…:]$") and " " or ". ") .. part end
-        end
-        return out
-    end
+    local sentences = ui.sentences
     -- A controller description puts each pad button in as a picture: an inline container whose
     -- ContentControl holds the input event (IEventID). Say the button's name in its place.
     local glyphs = { read = read, renderedText = ui.renderedText,
