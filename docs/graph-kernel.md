@@ -901,6 +901,18 @@ save screen New save (a `ContentControl` tagged `NewSave`) is the cursor until
 something is selected. The prompts (`ButtonPrompts`) are listed as actions, each its
 caption and the pad button that raises it, "hold" for a held one.
 
+The name box that opens over the save screen on the pad,
+`SaveGameInputSaveNameDialog_c.xaml`, kept the keyboard's `x:Name` (`SaveGamePopup`)
+and ContextName, so the keyboard reader took it for its own, found the keyboard
+waiting, and the pad heard nothing at all. It is told apart by `ChangeNameBtn`, a
+prompt only the controller box has, and read by the keyboard's recipe in follow mode
+(2026-12-03). All three of its buttons are prompts: A saves, Y puts the game's focus
+into the `SaveName` text box to type, B closes. Nobody arrows through a box the game
+drives, so it is said whole when it opens, as the controller message box is: the
+title, the name already in the box, and each choice with its button. Once Y has put
+the focus in the text box the name is the cursor, and a name changed there is said.
+The graph types nothing and presses nothing.
+
 The host chooses follow mode from the screen, never from `IsKeyboardMode`: a root
 whose `x:Name` an adapter declares in its `CONTROLLER` set (the menu and settings recipe
 in the host keeps its own). That is a twin's `_c` name, or the plain name of a screen

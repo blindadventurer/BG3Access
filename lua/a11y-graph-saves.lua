@@ -23,11 +23,18 @@
 -- virtualises, so a save's place comes from its ListBox PlaythroughSavegames' SelectedIndex and
 -- the character's Saves. New save is a ContentControl tagged "NewSave"; the buttons are the
 -- StackPanel ButtonPrompts, each captioned by its Tag and pressed by its BoundEvent.
+--
+-- The name box's twin, SaveGameInputSaveNameDialog_c.xaml, keeps the keyboard's x:Name
+-- (SaveGamePopup) and ContextName, so it is told apart by ChangeNameBtn, a prompt only it has.
+-- Its buttons are prompts: AcceptBtn (UIAccept) saves, ChangeNameBtn (UIMessageBoxY) puts the
+-- game's focus into the TextBox SaveName to type, CloseBtn (UICancel) closes. The box is read
+-- whole when it opens, the name in it and the pad's choices included; with the game's focus in
+-- the TextBox, the name is the cursor.
 local M = {}
 M.LOAD = { LoadSaveGames = true, LoadGame = true }
 M.SAVE = { Savegames = true, SaveGame = true }
 M.POPUP = { NewSavegamePopup = true, SaveGamePopup = true }
-M.CONTROLLER = { LoadGame_c = true, SaveGame_c = true }
+M.CONTROLLER = { LoadGame_c = true, SaveGame_c = true, SaveGamePopup = "ChangeNameBtn" }
 M.WIDGETS = {}
 for _, set in ipairs({ M.LOAD, M.SAVE, M.POPUP }) do for name in pairs(set) do M.WIDGETS[name] = true end end
 
@@ -95,26 +102,45 @@ function M.new(host)
             end
         end, 4000, 48)
         if not field then return nil, "save name popup opening" end
+        local controller = false
+        for _, button in ipairs(buttons) do
+            if button.name == M.CONTROLLER[tostring(read(root, "Name") or "")] then controller = true end
+        end
         local title = snapshot.title or host.translate("SaveName", "Save name")
         snapshot.title = title
         snapshot.stopTitles.name = title
         snapshot.stopTitles.actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions")
         local value = read(field, "Text")
+        value = type(value) == "string" and value or nil
         snapshot.entries[#snapshot.entries + 1] = { key = "name", label = snapshot.subtitle or title,
-            value = type(value) == "string" and value or nil, role = "Edit", nativeEdit = true, stop = "name",
+            value = value, role = "Edit", nativeEdit = not controller, stop = "name",
             enabled = read(field, "IsEnabled") ~= false, reason = feedback, speechPosition = false }
         bindings.name = { control = field }
+        local whole = { title }
+        if snapshot.subtitle then
+            whole[#whole + 1] = value and value ~= "" and host.format("SaveDetail", "%s: %s", snapshot.subtitle, value)
+                or snapshot.subtitle
+        end
+        if feedback then whole[#whole + 1] = feedback end
         for _, button in ipairs(buttons) do
             local label = host.label(button.object)
             if label and button.name then
                 local key = "button/" .. button.name
-                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, role = "Button",
-                    stop = "actions", activate = true, enabled = read(button.object, "IsEnabled") ~= false }
+                local row = { key = key, label = label, role = "Button",
+                    stop = "actions", activate = not controller, enabled = read(button.object, "IsEnabled") ~= false }
+                if controller then
+                    -- A prompt is pressed on the pad, never by the graph: name the button.
+                    row.value = host.buttonName and host.buttonName(read(button.object, "BoundEvent"))
+                    whole[#whole + 1] = row.value and host.format("PadPrompt", "%s, %s", label, row.value) or label
+                end
+                snapshot.entries[#snapshot.entries + 1] = row
                 bindings[key] = { control = button.object }
                 if button.name == "CloseBtn" then snapshot.back = key end
             end
         end
-        snapshot.initialKey = "name"
+        -- Nobody arrows through a box the game drives: say it all when it opens. The name is the
+        -- cursor only while the game's focus is in the TextBox (the host's FocusedElement).
+        if controller then snapshot.title = table.concat(whole, ". ") else snapshot.initialKey = "name" end
         return snapshot, bindings
     end
 
