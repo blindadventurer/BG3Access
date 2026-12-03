@@ -366,6 +366,12 @@ function M.new(host,keys,audio,combat)
         host.release(); if host.padRelease then host.padRelease() end
         n.held={}; n.wasMoving=false; n.stepAt=0; n.serial=n.serial+1
     end
+    -- A flick-stepped cell aims the game's hover each frame while it holds (a11y-combat-host
+    -- aimPoint); whatever ends it gives the hover back to the game.
+    local function dropPadAim()
+        if n.padOwn and n.padOwn.aim and host.aimPoint then host.aimPoint(nil) end
+        n.padOwn=nil
+    end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
         n.tour=nil; n.tourAnchor=nil
@@ -795,6 +801,8 @@ function M.new(host,keys,audio,combat)
         elseif id=="interactReview" then interact(selected())
         elseif id=="menuReview" then
             local item=selected()
+            -- The object's menu aims at the object; a stepped cell's aim would take it over.
+            dropPadAim()
             if not item then speak(T("NothingSelected", "Nothing selected"))
             elseif not host.contextMenu or not host.contextMenu(item) then speak(T("GameMenuUnavailable", "Game menu unavailable")) end
         elseif id=="guide" then guideWalk()
@@ -1000,11 +1008,11 @@ function M.new(host,keys,audio,combat)
         local actor=host.context()
         if not actor then
             if n.actor then release(); n.audio.stop() end
-            n.actor=nil; n.menu=nil; n.lastTime=nil; return
+            dropPadAim(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
         end
         local now=host.time()
         if not n.actor or actor.context~=n.actor.context then
-            release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
+            release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
         if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
@@ -1022,8 +1030,7 @@ function M.new(host,keys,audio,combat)
             local own=n.padOwn
             if own and (distance(own.at,at)>=0.05 or own.target~=actor.target or distance(own.from,actor.position)>=0.5
                 or own.aim and not (actor.combat and actor.selector)) then
-                if own.aim and host.aimPoint then host.aimPoint(nil) end
-                n.padOwn=nil
+                dropPadAim()
             elseif own and own.aim and host.aimPoint then host.aimPoint(own.aim) end
             n.padAt=copy(at)
             -- Aiming, the game jumps its selector onto the target it picks; the keyboard's cursor
@@ -1055,10 +1062,7 @@ function M.new(host,keys,audio,combat)
             end
         else
             n.padTargetKey=nil
-            if n.padOwn then
-                if n.padOwn.aim and host.aimPoint then host.aimPoint(nil) end
-                n.padOwn=nil
-            end
+            dropPadAim()
         end
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)

@@ -72,9 +72,9 @@ Why an action cannot be used comes from the game (the preview's reason, the curs
 
 On the pad the game's own target cycle is the list. Each d-pad step to a new target is said by
 the world layer exactly as period says it, preview included; a target that stays is not said
-again. The game's cursor text is not read on the pad any more: the game rewrites it by itself
-when a turn begins and after every action ("Main hand attack, 75%"), and reading it cut the
-combat log short (heard on December 3).
+again. The game's cursor text is not read on the pad: the game rewrites it by itself when a
+turn begins and after every action ("Main hand attack, 75%"), and reading it cut the combat log
+short (heard 2026-12-03).
 
 ## Movement
 
@@ -149,87 +149,52 @@ Final keys must be checked against world navigation (L is taken) and the game de
 - End turn stays the game's Space. Optional: with an action or bonus action left, warn once
   and require a second press.
 
-## On the pad (December 3)
+## On the pad
 
 The pad is another input to the same fight, not another fight: what the keyboard says, the
-pad says, from the same code. Played on December 3 against the intellect devourers on the
-beach, in German, with Shadowheart.
+pad says, from the same code. Checked live on 2026-12-03 unless said otherwise.
 
-- The fight speaks on the pad. It used to need a widget called `HotBar`, which the pad's HUD
-  does not have, so a fight on the pad was silent; it is now read from whichever HUD widget is
-  up. Turns ("Your turn: lenar, Shadowheart. Shadowheart: action, bonus action, reaction, 9 m
-  movement"; "Intellect devourer's turn, enemy"), the combat log and an end-turn request are
-  said as on the keyboard.
-- Actions come from the game's own radial, not from the Tab screen. The graph follows the slot
-  under the stick, short (name and state), with the radial's tooltip in the reader on Back.
-  The spell variants fly-out (Chromatic Orb's elements) and the quick menu on the view button
-  (character sheet, spellbook, rests, camp, turn-based mode, combat log, map) are followed the
-  same way. Choosing a slot is announced as a readied action is on the keyboard: "Aiming Fire
-  Bolt".
-- Targets are the game's own d-pad cycle, each said as period says it, preview included
-  ("Intellect devourer, enemy, south-west, 3.4 m, 9 of 15 health, 1 of 3", then "50% to hit,
-  1 to 8 damage"); see Targeting. A is the game's own confirm, where Enter and I are on the
-  keyboard: the spell was cast and the log read it.
-- The reaction prompt is followed in the graph: the reactions, the spell being cast, the
-  buttons.
+- The fight is read from whichever HUD widget is up (the pad's HUD has no `HotBar`). Turns
+  ("Your turn: Shadowheart. Shadowheart: action, bonus action, reaction, 9 m movement";
+  "Intellect devourer's turn, enemy"), the combat log and an end-turn request are said as on
+  the keyboard.
+- Actions come from the game's own radial, not from the Tab screen: the graph follows the slot
+  under the stick, the spell variants fly-out and the quick menu on the view button, with the
+  tooltip in the reader on Back (`docs/graph-kernel.md`). Choosing a slot is announced as a
+  readied action is on the keyboard: "Aiming Fire Bolt". The radial is titled by its page, the
+  bar the shoulder buttons turn to, in the name the keyboard bar gives it ("Common", the class's
+  name, "Items"), with its place: "Cleric, page 2 of 3". It is not called "Radial menu", and an
+  empty slot says nothing: the game plays its own sounds for both, and the words came before
+  every slot of a fight, 115 times, and 36 empty slots as "empty" (2026-12-05).
+- Targets are the game's own d-pad cycle, each said as period says it, preview included (see
+  Targeting). A is the game's own confirm, where Enter and I are on the keyboard.
+- The reaction prompt is followed in the graph.
 - The keys that answer sit under a held Back: Back + Y status (R; the aim breakdown, O, while
   aiming), Back + X turn order (Shift+R), Back + Start the summary (U), Back + LB / RB the log
   (L / Shift+L). End turn is the game's Y, cancel it the game's B.
 
-Moving in a fight is not moving out of one, and the movement record of the world diagnostics
-shows the difference. Out of a fight the left stick walks the character: the running task is
-`MoveController`, and the camera's `SelectMode` is off. In a fight the game never runs
-`MoveController`. On our turn `SelectMode` is on, the stick moves the game's own selector
-over the ground, the preview task is `MoveTo` with its cost, and the character stays where it
-is until A, when `MoveTo` runs and it walks. On an enemy's turn `SelectMode` goes off again.
-(December 3 log, about fifty records in the fight, none with `MoveController`.) So the stick
-is the pad's first Backspace, the plan, and A its second, the walk. The game said the plan
-in its cursor text, "Move, 2.7 m", and "Move, 0.2 m, provokes attacks of opportunity", and
-that was what the player heard.
+Moving in a fight is not moving out of one. Out of a fight the left stick walks the character:
+the running task is `MoveController`, and the camera's `SelectMode` is off. In a fight the game
+never runs `MoveController`. On our turn `SelectMode` is on, the stick moves the game's own
+selector over the ground, the preview task is `MoveTo` with its cost, and the character stays
+where it is until A, when `MoveTo` runs and it walks. On an enemy's turn `SelectMode` goes off
+again. So the stick is the pad's first Backspace, the plan, and A its second, the walk.
 
-That text is no longer read on the pad since the same morning (8eae1ee): the game rewrites it
-after every action and it cut the combat log short. Even before that, the player heard the
-cost once ("2.7 m") and then nothing more while the stick went on.
+The pad's cursor follows that selector on our turn (the camera's look-at point), so the stick
+plays the wall tones and sonar as W, A, S, D do. The camera is read every 0.2 s, so the cursor
+counts as moving until it has stood still for 0.45 s; then the keyboard's resting line is said
+once, "Path length, Remaining movement", in place of the game's cursor text. Readying an action
+or picking a target makes the game jump its selector onto the creature; as the keyboard's cursor
+stays put while period and comma choose, the pad's does not follow while an action is readied,
+and where following starts again the cursor joins the selector without a word.
 
-The stick in a fight was also silent to the ear: no wall tones, no sonar. On the pad the
-world layer's cursor was the camera's aim only out of a fight ("the game swings the view onto
-whoever acts there"); in a fight it stayed on the character, which does not move until A. The
-keyboard's cursor has no such rule: W, A, S, D glide it at 4.6 m a second with the wall
-tones, Shift with them steps it a 1.5 m cell at a time and says the cell (direction and
-distance, walkable, up, down or a drop, fog, what is there), and the "Primary cursor mode"
-setting swaps the two. When it comes to rest in a fight it says "Path length, 6 m, Remaining
-movement, 9 m"; Backspace then plans and walks.
-
-Built the same day, not yet heard in the game:
-
-- On our turn, while the game's `SelectMode` is on, the pad's cursor follows the selector (the
-  camera's look-at point), so the stick plays the wall tones and sonar as W, A, S, D do. The
-  camera is read every 0.2 s, so the cursor counts as moving until it has stood still for
-  0.45 s; then the keyboard's resting line is said once, "Path length, Remaining movement".
-  That replaces the game's cursor text. Heard in the second fight of December 3: walls on the
-  stick, one path line at rest, flicks and A on the stepped cell all worked. But readying an
-  action or picking a target makes the game jump its selector onto the creature, and the
-  cursor followed: the creature was said again ("here, 0.0 m") and "No path to cursor" cut the
-  preview; at a turn's start the selector lands on the character, with the same two lines.
-  The keyboard's cursor stays put while period and comma choose, so now the pad's does too:
-  while an action is readied it does not follow, and where following starts again in a fight
-  the cursor joins the selector without a word.
-- B and a flick of the left stick step the cursor one cell, the keyboard's Shift+W, A, S, D,
-  with the same readout: eight directions, the stick pushed past half and back to the
-  middle, the step given as it comes back, so B can stay held for the next one. Held out, the
-  stick repeats as a held Shift and movement key does: a step at 0.35 s, then one every
-  0.1 s, where it points, and none more when it comes back. While B is
-  held the extender shows the game a centred stick (fork `PadInput.h`, `Axis`), so neither
-  the selector nor the character moves; a stick already pushed when B went down must come
-  back first. Whispering Eye's B and stick walk did the same with the game's bindings and
-  walked on B's release.
-- A stepped cursor stays where it was stepped until the game's own spot, its d-pad target or
-  the character moves. In a fight, on our turn, the game's hover is put on the stepped cell
-  (the combat host's aim override, as B + X uses it), so the game's own A acts there: walks
-  there, or casts a readied action at it. Not tried: whether the game's A on the pad takes
-  the hover. Its `pad-step` and `combat-aim` records are in the world diagnostics.
-- After a step the resting path line follows the cell readout instead of cutting it off, on
-  the keyboard too.
+B and a flick of the left stick step the cursor one cell, the keyboard's Shift+W, A, S, D, with
+the same readout (`docs/world-navigation.md`, "On the pad"). A stepped cursor stays where it was
+stepped until the game's own spot, its d-pad target or the character moves. In a fight, on our
+turn, the game's hover is put on the stepped cell (the combat host's aim override, as B + X
+uses it), so the game's own A acts there: walks there, or casts a readied action at it. After a
+step the resting path line follows the cell readout instead of cutting it off, on the keyboard
+too. The steps are `pad-step` records in the world diagnostics.
 
 Still to compare by ear, since the pad has no Tab screen: what the screen gives that the pad's
 HUD and radials may not. Spell slots and other resources (R names action, bonus action,
@@ -277,17 +242,14 @@ melee, damage 2-7, one observable damage preview. The physical pointer played no
 `aim(nil)` and `ActionCancelCommand` the task returned to MoveTo. The override stays in Lua.
 The write must skip dead targets' character slot (corpses use `DeadCharacter`, as in ActAt).
 
-**Moved to native, 2026-12-03.** The Lua write was a copy of ActAt's hit, and the copy knew only
-dead or alive. That was enough while every aim was a creature in a fight. The object menu on
-B + X and Shift+I then aimed at whatever the scanner had selected, items too: an item was written
-as a living character (`Character` and `Tooltip` the item, kind 0), the pad's X followed, and the
-game hung in its own update, two threads spinning, no Lua on the stack (the Nautiloid's tank,
-while the character walked to it). ActAt itself had it right all along: item 1, corpse 2, living
-character 0. So the hit is now built in one place, `WorldAction.h` (`ClassifyHit`, `PlaceHover`,
-`AimHover`), and `Ext.Navigation.WriteHover(point, entity)` writes it for the frame; the Lua
-post-update calls it and keeps only the timing (what is aimed, and until when). Unlike ActAt,
-WriteHover leaves the controller's `Selection` as it is. Whether the pad's X wants the selection
-set instead of the hover is still to hear.
+**Native since 2026-12-03.** The hover a hit writes is built in one place, `WorldAction.h`
+(`ClassifyHit`, `PlaceHover`, `AimHover`), and `Ext.Navigation.WriteHover(point, entity)` writes
+it for the frame; the Lua post-update calls it and keeps only the timing (what is aimed, and
+until when). The kind matters: an item is 1, a corpse 2, a living character 0, as ActAt has it.
+A Lua copy that knew only dead or alive wrote an item as a living character when the object
+menu (B + X, Shift+I) aimed at one, and the game then hung in its own update. Unlike ActAt,
+WriteHover leaves the controller's `Selection` as it is; whether the pad's X wants the
+selection set instead of the hover is still to hear.
 
 ## Using an action (live 2026-11-20)
 
