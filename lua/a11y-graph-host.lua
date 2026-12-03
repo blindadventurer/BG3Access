@@ -356,9 +356,10 @@ local function widgets()
 end
 
 -- The world object menu (WorldContextMenu.xaml) is always in the tree; its popup is open or not.
+-- Every scan runs this, so a tree past the walk's limit counts as no menu instead of raising.
 local function worldMenuOpen(widget)
     local opened = false
-    walk(widget.object, function(object)
+    pcall(walk, widget.object, function(object)
         local popup = read(object, "ContextMenu")
         if popup and read(popup, "IsOpen") == true then opened = true; return true end
     end, 256, 16)
