@@ -1,5 +1,5 @@
 -- Following the game on the remaining controller screens: the camp's supplies (MakeCamp_c), the
--- reward chooser (RewardPanel_c, and RewardPanel on the keyboard), trade (Trade_c), the
+-- reward chooser (RewardPanel_c), trade (Trade_c), the
 -- difficulty screens (NewGameSettings_c, NewGameSettingsInformationPopup_c) and the context
 -- menu the pad opens on X (WorldContextMenu, or a focused cell's own). The trees use the names in
 -- the game's XAML. On a followed screen the graph must never press, focus, scroll or take a key.
@@ -159,24 +159,6 @@ tick()
 check(last() == "selected", "choosing the item is said as its state")
 check(quiet(), "the rewards take no key and drive nothing")
 Nav.stop()
--- The keyboard reward panel had no reader at all: Enter presses the item's own button.
-local swordButton = node("ls.LSButton", { CommandParameter = sword })
-local closeButton = node("ls.LSButton", { Name = "CloseButton" }, { text("Accept") })
-local rewardKeys = node("ls.UIWidget", { Name = "RewardPanel", ContextName = "RewardPanel", DataContext = rewardModel }, {
-    text("Save the Refugees", "QuestName"),
-    node("ItemsControl", { Name = "MandatoryTreasure" }, { node("ContentPresenter", { DataContext = node("ls.VMInventorySlot", { Object = ring }) }) }),
-    node("ListBox", { Name = "OptionalTreasure" }, { node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = sword }) },
-        { swordButton }) }),
-    closeButton })
-canvas.children = { hotbar, rewardKeys }
-keyboardMode = true
-snapshot = assert(Host.snapshot())
-check(not snapshot.follow and entry(snapshot, "item/choose/sword").activate and entry(snapshot, "item/choose/sword").selected
-    and entry(snapshot, "button/CloseButton").activate, "the keyboard rewards can be chosen and accepted")
-driven = {}
-check(Host.perform(snapshot.context, "item/choose/sword", "activate") and driven[#driven].name == "Activate"
-    and driven[#driven].object == swordButton, "Enter on an item presses its own button")
-keyboardMode = false
 
 -- Trade_c: both sides, the price of each item, and the gold.
 local tradeModel = node("ls.DCTrade", { TradePartyGold = 100, TraderInventoryGold = 500, CharacterOfferGold = 0,

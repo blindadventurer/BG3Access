@@ -30,14 +30,13 @@
 --                        MakeCampHolder. SuppliesView lists PartyCampSupplies.Slots, ListBoxItems
 --                        whose DataContext is the slot (Object, SelectedAmount); A toggles the
 --                        focused one (IsSelected). The total is SelectedSuppliesAmount of
---                        CurrentPlayer.RequiredPartySupplies. The keyboard camp stays with the
---                        gamepad reader, which speaks its totals.
+--                        CurrentPlayer.RequiredPartySupplies. The keyboard camp is the panels
+--                        adapter's.
 --   RewardPanel.xaml, RewardPanel_c.xaml  ContextName RewardPanel, ls:DCRewardPanel: QuestName,
 --                        QuestDescription, MandatoryTreasure over MandatoryItems.Slots (always
 --                        received), OptionalTreasure over OptionalItems (choose up to
 --                        MaxSelectedItems; the chosen ones are in SelectedItems). The keyboard
---                        page presses an optional item's LSButton (ToggleOptionalItemCommand) and
---                        CloseButton (GetRewardsAndClose); on the pad the game does it,
+--                        page is the panels adapter's; on the pad the game chooses,
 --                        SelectItemButton (A) and AcceptSelectionButton (UIEndTurn).
 --   Trade_c.xaml         x:Name Trade_c, ContextName Trade. A carousel of Trade and Barter
 --                        (TradingModeCarouselList); cells are SlotRoot Grids whose DataContext is
@@ -45,7 +44,7 @@
 --                        (the party), PlayerOffer and TraderOffer. The gold: TradePartyGold,
 --                        TraderInventoryGold, CharacterOfferGold, TraderOfferGold.
 local M = {}
-M.WIDGETS = { ContainerInventory = true, ContainerWidget = true, RewardPanel = true }
+M.WIDGETS = { ContainerInventory = true, ContainerWidget = true }
 M.CONTROLLER = { Container_c = true, Pickpocket_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true,
     Trade_c = true }
 local TAKE_ALL = "h1cc89290gfa2eg406cg9e5bg75a612b65633"
@@ -296,9 +295,9 @@ function M.new(ui)
         return snapshot, bindings
     end
 
-    -- The reward chooser, both layouts: what the quest gives, what to choose from, and the
-    -- choice so far. On the keyboard Enter presses the real buttons; on the pad the game does.
-    local function reward(widget, model, controller)
+    -- The pad's reward chooser: what the quest gives, what to choose from, and the choice so
+    -- far. The game chooses and accepts; the keyboard page is the panels adapter's.
+    local function reward(widget, model)
         local root = widget.object
         local sides, texts, buttons = {}, {}, {}
         local selected = {}
@@ -316,11 +315,7 @@ function M.new(ui)
                 local slot = read(object, "DataContext")
                 local item = slot and read(slot, "Object")
                 if item then
-                    local button
-                    pcall(ui.walk, object, function(child)
-                        if ui.class(child):find("LSButton", 1, true) then button = child; return true end
-                    end, 200, 24)
-                    side.cells[#side.cells + 1] = { container = object, item = item, button = button }
+                    side.cells[#side.cells + 1] = { container = object, item = item }
                     return true
                 end
                 return
@@ -337,7 +332,7 @@ function M.new(ui)
         local title = sentences({ texts.Title, texts.QuestName or quest, texts.Description or about })
             or ui.translate("RewardPanel", "Rewards")
         local snapshot, bindings, add = screen("RewardPanel", title,
-            table.concat({ widget.name, id(root), id(model), tostring(controller) }, ":"))
+            table.concat({ widget.name, id(root), id(model) }, ":"))
         snapshot.stopTitles.receive = texts.YouReceive or texts.ReceiveText
         snapshot.stopTitles.choose = texts.Choose or texts.ChooseText
         for _, side in ipairs(sides) do
@@ -347,15 +342,8 @@ function M.new(ui)
                 local choose = side.side == "choose"
                 local row = { key = key, label = (itemLabel(cell.item)), stop = side.side,
                     selected = choose and selected[id(cell.item)] == true or nil }
-                if choose and not controller and cell.button then
-                    -- Enter is the item's own button: ToggleOptionalItemCommand with its Object.
-                    row.activate = true
-                    add(row, { control = cell.button, container = cell.container, model = cell.item,
-                        description = itemDetails(cell.item) })
-                else
-                    add(row, { passive = true, container = cell.container, model = cell.item,
-                        description = itemDetails(cell.item) })
-                end
+                add(row, { passive = true, container = cell.container, model = cell.item,
+                    description = itemDetails(cell.item) })
                 snapshot.initialKey = snapshot.initialKey or key
             end
         end
@@ -366,14 +354,7 @@ function M.new(ui)
         end
         for _, object in ipairs(buttons) do
             local name = read(object, "Name")
-            if controller then prompt(add, bindings, object, name)
-            elseif name == "CloseButton" or name == "InventoryButton" then
-                local caption = ui.label(object)
-                if caption then
-                    add({ key = "button/" .. name, label = caption, stop = "actions", activate = true,
-                        enabled = read(object, "IsEnabled") ~= false }, { control = object })
-                end
-            end
+            prompt(add, bindings, object, name)
         end
         return snapshot, bindings
     end
@@ -455,7 +436,7 @@ function M.new(ui)
         if not model then return nil, "loot model unavailable" end
         local rootName = tostring(read(root, "Name") or "")
         if rootName == "MakeCamp" then return camp(widget, model) end
-        if rootName == "RewardPanel" or rootName == "RewardPanel_c" then return reward(widget, model, rootName == "RewardPanel_c") end
+        if rootName == "RewardPanel_c" then return reward(widget, model) end
         if rootName == "Trade_c" then return trade(widget, model) end
         if M.CONTROLLER[rootName] then return follow(widget, model) end
         local containers = list(read(model, "CurrentPlayer"), "ContainerInventoryList")
