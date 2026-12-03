@@ -333,8 +333,12 @@ function M.new(host)
                     row.group, row.model = nil, nil
                     -- A row says its place in its own list (below), never in the graph's stop.
                     row.region, row.speechPosition = region, false
+                    -- A feature's card hangs on the row itself (ManagedTooltip), as on the keyboard
+                    -- twin; without it the reader tried the model's unfilled description and waited
+                    -- (2026-12-03, the level-up's features said "No tooltip" with the card open).
                     local entry = rows.add("choices", row.key, row, { passive = true, control = o, hover = o,
-                        container = o, model = model, description = row.description })
+                        container = o, model = model, description = row.description,
+                        tooltipControl = model and read(o, "ToolTip") and o or nil })
                     row.description = nil
                     if group then
                         local list = counted[tostring(group)] or {}
