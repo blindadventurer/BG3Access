@@ -232,6 +232,8 @@ local helmet = node("ls.VMEquipmentSlot", { SlotType = "Helmet" })
 local boots = node("ls.VMEquipmentSlot", { SlotType = "Boots", Item = item("Leather Boots") })
 local helmetRoot = node("ContentControl", { Name = "EquipmentButtonRoot", Tag = "Equipment", DataContext = helmet })
 local bootsRoot = node("ContentControl", { Name = "EquipmentButtonRoot", Tag = "Equipment", DataContext = boots })
+local campBoots = node("ls.VMEquipmentSlot", { SlotType = "VanityBoots", Item = item("Tasteful Boots") })
+local campBootsRoot = node("ContentControl", { Name = "EquipmentButtonRoot", Tag = "Equipment", DataContext = campBoots })
 local actionButton = prompt("ItemActionButton", "Read", "UIAccept")
 local lock = prompt("ToggleInventoryLockButton", "Lock inventory", "UIMessageBoxY")
 local tabs = node("Grid", { Name = "TabContentPresenter", Tag = "Inventory" }, {
@@ -246,9 +248,11 @@ local filter = node("ContentPresenter", { Name = "InventoryFilter", Visibility =
     node("ls.LSNineSliceImage", { Name = "FilterRoot" }, { text("Filters"), filterBox, sortBox }) })
 local panelPad = node("ls.UIWidget", { Name = "CharacterPanel_c", ContextName = "CharacterPanels", DataContext = panelModel }, {
     node("Grid", { Name = "CharSheetPanelRoot" }, { tabs, filter,
-        node("Grid", { Name = "Equipment" }, { node("Grid", { Name = "EquipmentSlots" }, {
+        node("Grid", { Name = "Equipment" }, { node("Grid", { Name = "EquipmentSlotsMainSection" }, {
             node("ContentPresenter", { Name = "HelmetSlot" }, { helmetRoot }),
-            node("ContentPresenter", { Name = "BootsSlot" }, { bootsRoot }) }), selector }),
+            node("ContentPresenter", { Name = "BootsSlot" }, { bootsRoot }) }),
+            node("Grid", { Name = "VanityArmorSlots" }, { node("ContentPresenter", { Name = "VanityBootsSlot" }, { campBootsRoot }) }),
+            selector }),
         node("ls:AlignableWrapPanel", { Name = "Hints" }, { actionButton, lock,
             prompt("CloseWidgetButton", "Close", "UICancel") }) }) })
 local portraits = node("ls.UIWidget", { Name = "PlayerPortraits_c", ContextName = "PlayerPortraits_c" },
@@ -286,6 +290,17 @@ panelPad.props.FocusedElement = helmetRoot
 tick()
 check(has(last(), "tr:h091222a8ga54fg4ac6g862dg4b260b2c37f0") and has(last(), "tr:h58b71a66g5678g4147g937cg48c99e07c2d5"),
     "moving to the paperdoll names the equipment group and the slot")
+-- Camp shoes are "Boots" in the game's own words too: their section's heading tells them apart.
+panelPad.props.FocusedElement = campBootsRoot
+tick()
+check(has(last(), "tr:hd0ce1dceg17fcg427cga007gad73bae7e0ab") and has(last(), "Tasteful Boots"),
+    "crossing into the camp clothes says their heading: " .. last())
+panelPad.props.FocusedElement = bootsRoot
+tick()
+check(has(last(), "tr:h091222a8ga54fg4ac6g862dg4b260b2c37f0") and has(last(), "Leather Boots"),
+    "and back in the main section it is the equipment again: " .. last())
+panelPad.props.FocusedElement = helmetRoot
+tick()
 -- A on the slot: the selector opens and the game moves its focus into it.
 selector.props.Visibility = "Visible"
 tav.props.Equipment.props.ShowAvailableEquipment = true
