@@ -209,7 +209,9 @@ Built the same day, not yet heard in the game:
   That replaces the game's cursor text.
 - B and a flick of the left stick step the cursor one cell, the keyboard's Shift+W, A, S, D,
   with the same readout: eight directions, the stick pushed past half and back to the
-  middle, the step given as it comes back, so B can stay held for the next one. While B is
+  middle, the step given as it comes back, so B can stay held for the next one. Held out, the
+  stick repeats as a held Shift and movement key does: a step at 0.35 s, then one every
+  0.1 s, where it points, and none more when it comes back. While B is
   held the extender shows the game a centred stick (fork `PadInput.h`, `Axis`), so neither
   the selector nor the character moves; a stick already pushed when B went down must come
   back first. Whispering Eye's B and stick walk did the same with the game's bindings and
