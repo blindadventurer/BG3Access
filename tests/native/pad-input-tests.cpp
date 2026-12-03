@@ -194,7 +194,8 @@ int main() {
         input.Publish("world/flick", flicks, time);
         // Both axes, x then y; true when the game is shown both centred.
         auto stick = [&](int x, int y) { bool centredX = input.Axis(0, x, time); bool centredY = input.Axis(1, y, time); return centredX && centredY; };
-        auto flicked = [&]() { auto event = input.Poll(time); return event ? event->Chord : -1; };
+        // The layer renews its context every frame, then asks for events.
+        auto flicked = [&]() { input.Publish("world/flick", flicks, time); auto event = input.Poll(time); return event ? event->Chord : -1; };
         Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "no modifier held: the stick is the game's");
         press(B);
         Check(stick(0, -20000) && flicked() == -1, "B held: the game sees the stick centred, and nothing while it is pushed");
@@ -208,6 +209,25 @@ int main() {
         Check(flicked() == -1, "an unbound direction is swallowed");
         stick(0, -12000); stick(0, 0);
         Check(flicked() == -1, "a nudge short of the flick distance is no flick");
+        // Held out, it repeats as Shift with a held movement key does: after 0.35 s, then every 0.1 s.
+        stick(0, -30000);
+        time += std::chrono::milliseconds(340);
+        Check(flicked() == -1, "held out: nothing before the repeat delay");
+        time += std::chrono::milliseconds(10);
+        Check(flicked() == Input::Chord(FlickUp, B) && flicked() == -1, "the first step comes at 0.35 s");
+        time += std::chrono::milliseconds(90);
+        Check(flicked() == -1, "the next waits 0.1 s");
+        time += std::chrono::milliseconds(10);
+        Check(flicked() == Input::Chord(FlickUp, B), "then one every 0.1 s");
+        stick(25000, 0);
+        time += std::chrono::milliseconds(100);
+        Check(flicked() == Input::Chord(FlickRight, B), "turned while held, it repeats the new way");
+        stick(0, 0);
+        Check(flicked() == -1, "coming back after repeats adds no step");
+        time += std::chrono::milliseconds(400);
+        Check(flicked() == -1, "and nothing repeats once it is back");
+        stick(0, -30000); time += std::chrono::milliseconds(200); stick(0, 0);
+        Check(flicked() == Input::Chord(FlickUp, B) && flicked() == -1, "a quick flick is still one step");
         Check(release(B) == Action::Consume && replays() == 0, "B after a flick is not replayed");
         Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "B up: the stick is the game's again");
         // A walk the modifier interrupts: the stick must come back to the middle first.
