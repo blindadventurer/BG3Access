@@ -781,6 +781,19 @@ do
         "the cell is said, then the path after it: "..last)
     turn({0,0,0},{1.5,0,0}); st.tick()
     check(hover[#hover]==false and st.nav.status().cursor[1]==0,"once the character walks, the hover and the cursor go back to the game")
+    -- A screen over the world (a reaction, a dialogue) ends the stepped aim too.
+    turn({0,0,0}); st.tick(); st.tick(0.5)
+    st.button("FLICK_RIGHT","B"); st.tick(0.1)
+    check(hover[#hover] and near(hover[#hover][1],1.524),"stepped again")
+    st.actor(nil); st.tick()
+    local count=#hover; st.tick()
+    check(hover[count]==false and #hover==count,"a screen taking the world away gives the hover back, once")
+    -- The object's menu aims at the object, so a stepped cell lets go first.
+    turn({0,0,0}); st.tick(); st.tick(0.5)
+    st.button("FLICK_RIGHT","B"); st.tick(0.1)
+    st.host.contextMenu=function() return true end
+    st.nav.action("menuReview")
+    check(hover[#hover]==false,"the object's menu drops the stepped cell's aim")
     -- Back + Y: status, or the aiming details while an action is readied.
     local calls={}
     local combat={action=function(id) calls[#calls+1]=id; return true end}
