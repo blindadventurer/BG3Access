@@ -170,7 +170,14 @@ function M.new(host, K, T, P)
         if page then
             n.tooltipContext, n.tooltipKey = n.snapshot.context, key
             if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key) end
-        else host.speak(host.translate("NoTooltip", "No tooltip"), true) end
+        else
+            -- Which row had none, and whether the card was asked for and never came ("pending"
+            -- past its second) or was never there: the host's trace says why it did not open.
+            local asked = key:match("^[^/]+/[^/]+") or key
+            trace("tooltip none screen=" .. tostring(n.snapshot.key) .. " key=" .. key .. " last=" .. tostring(reason))
+            if host.recordGap then pcall(host.recordGap, "no tooltip: " .. tostring(n.snapshot.key) .. " " .. asked, tostring(reason)) end
+            host.speak(host.translate("NoTooltip", "No tooltip"), true)
+        end
     end
 
     local function focusAndAnnounce(from, title, deadline)

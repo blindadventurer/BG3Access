@@ -1100,23 +1100,38 @@ local function setTooltipProperty(tip, property, value)
     -- Larian's Inline can be a reflected property rather than a DP.
     return pcall(function() tip:SetProperty(property, value) end)
 end
+-- Each step that can keep a card from opening says so in the log, with the owner's x:Name:
+-- "No tooltip" alone left the level-up's spells (2026-12-03, on the pad) without a cause.
 local function openNativeTooltip(object, tip)
+    local function refused(why)
+        H.trace("tooltip not opened owner=" .. tostring(read(object, "Name")) .. " " .. class(object)
+            .. " tip=" .. class(tip) .. ": " .. why)
+        return false
+    end
     local inline = class(object):find("Run", 1, true) or class(object):find("Span", 1, true)
         or class(object):find("Inline", 1, true)
     local property = inline and "Inline" or "PlacementTarget"
     local found = api().Read(tip, property)
-    if not found then return false end
+    if not found then return refused("no " .. property) end
     if not inline and read(tip, "Inline") then
         api().SetControlValue(tip, "IsOpen", false)
-        if not setTooltipProperty(tip, "Inline", nil) then return false end
+        if not setTooltipProperty(tip, "Inline", nil) then return refused("Inline not cleared") end
     end
     local owner = read(tip, property)
     if tostring(owner) ~= tostring(object) then
         if read(tip, "IsOpen") == true then api().SetControlValue(tip, "IsOpen", false) end
-        if not setTooltipProperty(tip, property, object) then return false end
+        if not setTooltipProperty(tip, property, object) then
+            return refused(property .. " not set, held by " .. tostring(read(owner, "Name")))
+        end
+    elseif read(tip, "IsOpen") ~= true then
+        -- Ours already, yet shut again: the game closed what was opened.
+        H.trace("tooltip reopened owner=" .. tostring(read(object, "Name")) .. ": closed since the last try")
     end
-    if tostring(read(tip, property)) ~= tostring(object) then return false end
-    return api().SetControlValue(tip, "IsOpen", true)
+    if tostring(read(tip, property)) ~= tostring(object) then
+        return refused(property .. " reads " .. tostring(read(read(tip, property), "Name")) .. " after setting")
+    end
+    if not api().SetControlValue(tip, "IsOpen", true) then return refused("IsOpen refused") end
+    return true
 end
 local function tooltipOrigin(binding, kind, preview)
     if kind == "document" then return binding.documentControl or binding.control end
