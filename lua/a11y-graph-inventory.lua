@@ -128,6 +128,13 @@ local EXAMINE_LISTS = { AbilitiesRow = true, StatusHolder = true, FeaturesHolder
 -- Patch 8 Hotfix 9, after the pad test of 2026-12-03 found them unlisted): the stat entries, each
 -- condition, resistance, feature and skill, the experience bar, the level-up button and the
 -- weapon lines. A group's header is its Expander's ExpanderButton.
+-- The paperdoll's sections under their own headings (PreloadedCharacterPanel_c.xaml,
+-- equipmentSlotLabelStyle): camp clothes, melee, ranged, light. The main section has none on
+-- screen; it is the equipment itself. Camp shoes are named "Boots" by the game like the real
+-- ones, so only the heading tells the two apart (heard 2026-12-03).
+local EQUIPMENT_SECTIONS = { VanityArmorSlots = "hd0ce1dceg17fcg427cga007gad73bae7e0ab",
+    MeleeSection = "hde2dafecgf6f5g489ag9baeg23d0610570f5", RangedSection = "h52df2583g5fc1g4182g9511g36238e4e0c19",
+    LightSourceSection = "h9e813583g1a66g47aeg9d3cg4bb5ee402f04", EquipmentSlotsMainSection = false }
 local SHEET_ROWS = { EntryRoot = true, FocusableContent = true, ExperienceBarRoot = true, LevelUp = true,
     MeleeText = true, MeleeTextOffHand = true, RangedText = true, RangedTextOffHand = true }
 -- The reactions page's "Ask" switch caption (InterruptPanelTemplate, CharacterSheetTemplates_k).
@@ -322,7 +329,7 @@ function M.new(host)
         local player = model and read(model, "CurrentPlayer")
         local character = player and read(player, "SelectedCharacter")
         if not character then return nil, "character panel model unavailable" end
-        local owner, parties, slots, rows, prompts, groups = {}, {}, {}, {}, {}, {}
+        local owner, parties, slots, rows, prompts, groups, sections = {}, {}, {}, {}, {}, {}, {}
         local selector, filter, tab, hints, multi
         walk(root, function(object, _, parent)
             local name, kind = read(object, "Name"), class(object)
@@ -330,6 +337,9 @@ function M.new(host)
             if area then owner[id(object)] = area end
             local group = parent and groups[id(parent)]
             if group then groups[id(object)] = group end
+            local section = parent and sections[id(parent)]
+            if EQUIPMENT_SECTIONS[name] ~= nil then section = name end
+            if section then sections[id(object)] = section end
             if name == "TabContentPresenter" then tab = read(object, "Tag") end
             if name == "InventoryFilter" or name == "EquipmentFilter" then
                 filter = { root = object, boxes = {} }; owner[id(object)] = filter; return
@@ -359,7 +369,7 @@ function M.new(host)
                 if kind:find("ListBoxItem", 1, true) then area.cells[#area.cells + 1] = object; return true end
                 return
             end
-            if name == "EquipmentButtonRoot" then slots[#slots + 1] = object; return true end
+            if name == "EquipmentButtonRoot" then slots[#slots + 1] = { object = object, section = section }; return true end
             if name == "Hints" then hints = {}; owner[id(object)] = hints; return end
             if area and area == hints then
                 if name == "CancelMultiSelectButton" then multi = true end
@@ -467,14 +477,21 @@ function M.new(host)
                 end
             end
         end
-        for _, control in ipairs(slots) do
+        for _, placed in ipairs(slots) do
+            local control = placed.object
+            local region = placed.section and "section/" .. placed.section or nil
+            if region then
+                local heading = EQUIPMENT_SECTIONS[placed.section]
+                snapshot.regionTitles[region] = heading and text(heading) or text(EQUIPMENT)
+            end
             local slot = read(control, "DataContext")
             local slotType = slot and enum(read(slot, "SlotType"))
             if slotType then
                 local item = read(slot, "Item")
                 local slotName = text(SLOTS[slotType]) or slotType
                 add({ key = "slot/" .. slotType, label = host.format("InventorySlotItem", "%s: %s", slotName,
-                    item and itemLabel(item) or text(EMPTY) or "Empty"), stop = "equipment", reason = item and itemStates(item) or nil },
+                    item and itemLabel(item) or text(EMPTY) or "Empty"), stop = "equipment", region = region,
+                    reason = item and itemStates(item) or nil },
                     { control = control, model = slot, description = item and itemDetails(item) or nil,
                       findTooltip = tooltipFinder(control) })
             end

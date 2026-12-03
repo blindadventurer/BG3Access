@@ -1193,7 +1193,9 @@ character, said again when either changes; the tabs are named by the carousel's 
 On the inventory tab the bags are one group with a zone per character, so the d-pad crossing
 from Tav's cells into Gale's says Gale; a bag header is a group that reports the game's
 expanded state, and each cell is its item, with new and stolen, or Empty. The slots use the
-keyboard's slot handles. When A on a slot opens `EquipmentSelector` (while
+keyboard's slot handles, and each paperdoll section is a zone named by its heading on screen
+(camp clothes, melee, ranged, light; the main section is the equipment): the game calls camp
+shoes "Boots" as it does the real ones, and on 2026-12-03 the two were heard as two boots. When A on a slot opens `EquipmentSelector` (while
 `Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot, until it
 closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
 drawer is the screen, its filters and sort options in two groups and the checked ones
