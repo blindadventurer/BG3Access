@@ -236,6 +236,7 @@
   <content contentuid="BG3AccessInspectReviewTarget" version="1">Betrachtetes Ziel untersuchen</content>
   <content contentuid="BG3AccessInspectTargetUnderCursor" version="1">Ziel unter dem Cursor untersuchen</content>
   <content contentuid="BG3AccessInspectionUnavailable" version="1">Untersuchen nicht möglich</content>
+  <content contentuid="BG3AccessGameMenuUnavailable" version="1">Spielmenü nicht verfügbar</content>
   <content contentuid="BG3AccessInstalledOff" version="1">installiert, aus</content>
   <content contentuid="BG3AccessInstalledOn" version="1">installiert, an</content>
   <content contentuid="BG3AccessIntelligenceSavingThrow" version="1">Intelligenz-Rettungswurf</content>
@@ -343,6 +344,7 @@
   <content contentuid="BG3AccessNoObjectiveInSight" version="1">Kein Ziel in Sicht</content>
   <content contentuid="BG3AccessNoObjectsInThisCategory" version="1">Keine Objekte in dieser Kategorie</content>
   <content contentuid="BG3AccessNoPathToCursor" version="1">Kein Weg zum Cursor</content>
+  <content contentuid="BG3AccessNoPrompts" version="1">Keine Hinweise</content>
   <content contentuid="BG3AccessNoRouteThere" version="1">Kein Weg dorthin</content>
   <content contentuid="BG3AccessNoRouteThereItIsNoLongerHere" version="1">Kein Weg dorthin: Es ist nicht mehr hier</content>
   <content contentuid="BG3AccessNoRouteThereThatIsAnotherPlace" version="1">Kein Weg dorthin: Das ist ein anderer Ort</content>
@@ -614,6 +616,7 @@
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Betrachtetes Ziel untersuchen</content>
   <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Am Cursor interagieren</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Mit betrachtetem Ziel interagieren</content>
+  <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Spielmenü für das gewählte Objekt</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Cursor nach links bewegen</content>
   <content contentuid="BG3AccessWorldBindingmarkers" version="1">Interessante Orte durchgehen</content>
   <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">Vorherigen interessanten Ort ansehen</content>
@@ -654,6 +657,8 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Interessante Orte</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unerforscht</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interaktive Objekte</content>
+  <content contentuid="BG3AccessWorldSettingpadChords" version="1">Controller-Kombinationen</content>
+  <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Controller-Belegung</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Durchsuchte leere Behälter und Leichen ausblenden</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Haupt-Cursormodus</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner-Reichweite</content>
@@ -669,10 +674,13 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">An Wänden entlanggleiten</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wandtöne</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">Sichtbarkeit der Welt nicht verfügbar</content>
+  <content contentuid="BG3AccessWorldchords" version="1">nur Kombinationen</content>
+  <content contentuid="BG3AccessWorlddpad" version="1">Scanner auf dem Steuerkreuz</content>
   <content contentuid="BG3AccessWorldabove" version="1">oben</content>
   <content contentuid="BG3AccessWorldall" version="1">alles</content>
   <content contentuid="BG3AccessWorldallies" version="1">Verbündete</content>
   <content contentuid="BG3AccessWorldbelow" version="1">unten</content>
+  <content contentuid="BG3AccessWorldchanges" version="1">bei Änderung</content>
   <content contentuid="BG3AccessWorldcharacters" version="1">Charaktere</content>
   <content contentuid="BG3AccessWorldcontainers" version="1">Behälter</content>
   <content contentuid="BG3AccessWorldcontinuous" version="1">durchgehend</content>
@@ -719,10 +727,12 @@
   <content contentuid="BG3AccessLootWeight" version="1">Gewicht: [1] kg</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Leer</content>
   <content contentuid="BG3AccessLootActions" version="1">Aktionen</content>
+  <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
   <content contentuid="BG3AccessTutorialTitle" version="1">Tutorial</content>
   <content contentuid="BG3AccessTutorialActions" version="1">Tutorial-Aktionen</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Vorherige Seite</content>
   <content contentuid="BG3AccessTutorialNext" version="1">Nächste Seite</content>
+  <content contentuid="BG3AccessRestPanel" version="1">Rast</content>
   <content contentuid="BG3AccessLoadGame" version="1">Spiel laden</content>
   <content contentuid="BG3AccessSaveGame" version="1">Spiel speichern</content>
   <content contentuid="BG3AccessSaveName" version="1">Name des Spielstands</content>
@@ -733,6 +743,17 @@
   <content contentuid="BG3AccessSavePlaythrough" version="1">Spieldurchlauf</content>
   <content contentuid="BG3AccessSaveUnnamed" version="1">Unbenannter Spielstand</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">Keine Spielstände</content>
+  <content contentuid="BG3AccessPadHold" version="1">[1] halten</content>
+  <content contentuid="BG3AccessPadCameraBack" version="1">. Linker Stick drücken oder linker Trigger holt die Ansicht zurück</content>
+  <content contentuid="BG3AccessPadLeftStickPress" version="1">Linken Stick drücken</content>
+  <content contentuid="BG3AccessPadRightStickPress" version="1">Rechten Stick drücken</content>
+  <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessPadView" version="1">Ansichtstaste</content>
+  <content contentuid="BG3AccessPadMenu" version="1">Menütaste</content>
+  <content contentuid="BG3AccessPadLeftTrigger" version="1">Linker Trigger</content>
+  <content contentuid="BG3AccessPadRightTrigger" version="1">Rechter Trigger</content>
+  <content contentuid="BG3AccessPadLeftBumper" version="1">Linke Schultertaste</content>
+  <content contentuid="BG3AccessPadRightBumper" version="1">Rechte Schultertaste</content>
   <content contentuid="BG3AccessSaveList" version="1">Spielstände</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">aktualisiert</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Keine Quests</content>
@@ -742,6 +763,7 @@
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">Diese Seite ist noch nicht mit der Tastatur bedienbar</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Kategorie</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
   <content contentuid="BG3AccessCombatActingNow" version="1">ist jetzt am Zug</content>
@@ -807,6 +829,11 @@
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Nicht im Kampf</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Zugreihenfolge nicht verfügbar</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provoziert Gelegenheitsangriffe</content>
+  <content contentuid="BG3AccessCombatEmptySlot" version="1">leer</content>
+  <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Zug beenden abgebrochen</content>
+  <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Zug beenden angefordert</content>
+  <content contentuid="BG3AccessCombatPadUsesA" version="1">Am Controller setzt A die bereite Aktion ein</content>
+  <content contentuid="BG3AccessCombatRadialPage" version="1">Seite [1] von [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">[1] übrig</content>
   <content contentuid="BG3AccessCombatReaction" version="1">Reaktion</content>
   <content contentuid="BG3AccessCombatReady" version="1">bereit</content>
@@ -855,6 +882,14 @@
   <content contentuid="BG3AccessWalkableDown" version="1">begehbar, [1] runter</content>
   <content contentuid="BG3AccessFogOfWar" version="1">Kriegsnebel</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Ausgänge</content>
+  <content contentuid="BG3AccessSkillGranted" version="1">verliehen</content>
+  <content contentuid="BG3AccessCampSuppliesCount" version="1">Vorräte [1] von [2]</content>
+  <content contentuid="BG3AccessRewardPanel" version="1">Belohnungen</content>
+  <content contentuid="BG3AccessTradeGold" version="1">Euer Gold [1], Gold des Händlers [2]</content>
+  <content contentuid="BG3AccessTradeOffers" version="1">Ihr bietet [1] Gold, der Händler bietet [2] Gold</content>
+  <content contentuid="BG3AccessTradePrice" version="1">[1] Gold</content>
+  <content contentuid="BG3AccessTradeTraderOffer" version="1">Angebot des Händlers</content>
+  <content contentuid="BG3AccessContextMenuOpen" version="1">Aktionen, [1]</content>
   <content contentuid="BG3AccessWorldCategoryquests" version="1">Questziele</content>
   <content contentuid="BG3AccessWorldquests" version="1">Questziel</content>
   <content contentuid="BG3AccessRouteLength" version="1">Weg [1]</content>
