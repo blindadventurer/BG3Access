@@ -277,6 +277,18 @@ melee, damage 2-7, one observable damage preview. The physical pointer played no
 `aim(nil)` and `ActionCancelCommand` the task returned to MoveTo. The override stays in Lua.
 The write must skip dead targets' character slot (corpses use `DeadCharacter`, as in ActAt).
 
+**Moved to native, 2026-12-03.** The Lua write was a copy of ActAt's hit, and the copy knew only
+dead or alive. That was enough while every aim was a creature in a fight. The object menu on
+B + X and Shift+I then aimed at whatever the scanner had selected, items too: an item was written
+as a living character (`Character` and `Tooltip` the item, kind 0), the pad's X followed, and the
+game hung in its own update, two threads spinning, no Lua on the stack (the Nautiloid's tank,
+while the character walked to it). ActAt itself had it right all along: item 1, corpse 2, living
+character 0. So the hit is now built in one place, `WorldAction.h` (`ClassifyHit`, `PlaceHover`,
+`AimHover`), and `Ext.Navigation.WriteHover(point, entity)` writes it for the frame; the Lua
+post-update calls it and keeps only the timing (what is aimed, and until when). Unlike ActAt,
+WriteHover leaves the controller's `Selection` as it is. Whether the pad's X wants the selection
+set instead of the hover is still to hear.
+
 ## Using an action (live 2026-11-20)
 
 Installing the client Spell task does not attack: `ActAt` on the aimed imp chose task type 4

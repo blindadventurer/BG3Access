@@ -3,12 +3,25 @@
 #include "WorldAction.h"
 #include <filesystem>
 #include <fstream>
+#include <array>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 using bg3se::navigation::Input;
 namespace audio=bg3se::navigation::audio;
 void Check(bool value,char const* message) { if(!value) throw std::runtime_error(message); }
+// Stand-ins for the game's pointer hit (GameDefinitions/Picking.h), same field names.
+struct Vec3 { float x{},y{},z{}; bool operator==(Vec3 const&) const=default; };
+struct Hit {
+    Vec3 CharacterPosition,DeadCharacterPosition,ItemPosition,TooltipPosition;
+    uint64_t Character{},DeadCharacter{},Item{},Tooltip{},GameObject{},field_58{}; uint8_t Flags{};
+};
+struct Hover {
+    std::array<Hit,2> Inner;
+    Vec3 PlaceablePosition,PlaceableNormal,Position,Normal,SceneryPosition,SceneryNormal,WorldPosition,WorldNormal;
+    uint64_t PlaceableObject{},PlaceableEntity{},AiGridTile{}; float PlaceableFraction{},Fraction{},SceneryFraction{};
+    uint8_t field_154_Flags{};
+};
 int main(int argc,char** argv) {
     try {
         Input input; Input::Bindings bindings{};
@@ -21,6 +34,28 @@ int main(int argc,char** argv) {
         Check(!action::PadMoveRoute(27,false),"pad object actions keep their own evaluation");
         { uint8_t flags=27; { action::ScopedClear<uint8_t> pointer(flags,action::ControllerMode); Check(flags==26,"evaluation sees pointer mode"); flags|=0x40; }
           Check(flags==(27|0x40),"controller mode restored, other changes kept"); }
+        // One hover rule for ActAt and WriteHover: an item is never a character.
+        Check(action::ClassifyHit(false,false)==action::HitKind::Item&&action::ClassifyHit(false,true)==action::HitKind::Item,
+            "anything without a character component is an item");
+        Check(action::ClassifyHit(true,true)==action::HitKind::Corpse&&action::ClassifyHit(true,false)==action::HitKind::Character,
+            "a character is a corpse or alive");
+        { Hover hover{}; Vec3 at{1,2,3};
+          hover.Inner[0].Character=hover.Inner[1].Item=99; hover.PlaceableObject=99; hover.AiGridTile=7; hover.field_154_Flags=4;
+          action::PlaceHover(hover,at);
+          Check(hover.Inner[0].Character==0&&hover.Inner[1].Item==0&&hover.PlaceableObject==0,"the former hit is cleared");
+          Check(hover.Position==at&&hover.WorldPosition==at&&hover.SceneryPosition==at&&hover.Normal==Vec3{0,1,0}&&hover.Fraction==1,
+              "every position is the point");
+          Check(hover.AiGridTile==7&&hover.field_154_Flags==4,"the game's validity metadata is left to the tile");
+          action::AimHover(hover,uint64_t{5},at,action::HitKind::Item);
+          Check(hover.Inner[0].Item==5&&hover.Inner[0].Tooltip==5&&hover.Inner[0].Character==0&&hover.Inner[0].Flags==1
+              &&hover.Inner[0].ItemPosition==at&&hover.PlaceableEntity==5&&hover.PlaceableObject==0,"an item hit names the item");
+          Check(hover.Inner[1].Item==5&&hover.Inner[1].GameObject==5,"both slots carry the hit");
+          action::PlaceHover(hover,at); action::AimHover(hover,uint64_t{6},at,action::HitKind::Corpse);
+          Check(hover.Inner[0].DeadCharacter==6&&hover.Inner[0].Tooltip==0&&hover.Inner[0].Flags==2&&hover.PlaceableEntity==0,
+              "a corpse hit names only the corpse");
+          action::PlaceHover(hover,at); action::AimHover(hover,uint64_t{7},at,action::HitKind::Character);
+          Check(hover.Inner[0].Character==7&&hover.Inner[0].Tooltip==7&&hover.Inner[0].Item==0&&hover.Inner[0].Flags==0
+              &&hover.PlaceableObject==7&&hover.PlaceableEntity==7,"a living character carries the tooltip too"); }
         Check(!press(26),"inactive world key passes");
         input.Publish("world/A",bindings,time);
         Check(!press(26,0,true)&&input.Held(time).empty(),"cannot steal a key already held by the game");

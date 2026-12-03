@@ -289,38 +289,27 @@ function M.new()
 
     -- The hover override. The game rebuilds the hover from the physical pointer in the
     -- PickingHelper system each frame; writing after it makes the preview, and a click,
-    -- name the aimed creature. Mirrors ActAt's hit construction (ClientNavigation.inl).
+    -- name the aimed creature or object. The fork builds the hover as ActAt does
+    -- (Ext.Navigation.WriteHover, WorldAction.h): an item, a corpse and a living character
+    -- are three kinds of hit. A copy of that rule here knew only dead or alive, and an item
+    -- written as a living character, then the pad's X, hung the game (2026-12-03).
     -- aimTarget is an entity or a point ({x, y, z}); aimUntil ends a temporary aim (a click
     -- with nothing aimed before).
     local aimTarget, aimIsPoint, aimUntil, aimSub
     local function writeAim()
-        local ph = Ext.ClientUI.GetPickingHelper(1)
-        if not ph or not ph.Activated or not aimTarget then return end
+        if not aimTarget then return end
         if aimUntil and h.time() > aimUntil then
-            aimTarget, aimUntil = nil, nil; ph.TargetOverride = nil; return
+            aimTarget, aimUntil = nil, nil
+            local ph = Ext.ClientUI.GetPickingHelper(1)
+            if ph then ph.TargetOverride = nil end
+            return
         end
         local entity = not aimIsPoint and aimTarget or nil
         local p = aimIsPoint and aimTarget or _G.Nav.positionOf(entity); if not p then return end
-        local inner = ph.Inner
-        inner.Position = p; inner.WorldPosition = p; inner.PlaceablePosition = p; inner.SceneryPosition = p
-        inner.Normal = { 0, 1, 0 }; inner.WorldNormal = { 0, 1, 0 }
-        inner.PlaceableNormal = { 0, 1, 0 }; inner.SceneryNormal = { 0, 1, 0 }
-        inner.PlaceableObject = entity; inner.PlaceableEntity = entity
-        inner.field_154_Flags = inner.field_154_Flags | 1
-        local dead = entity and soft(function() return entity.Death end) ~= nil
-        for i = 1, 2 do
-            local hit = inner.Inner[i]
-            hit.GameObject = entity; hit.Item = nil
-            if not entity then
-                hit.Character = nil; hit.Tooltip = nil; hit.DeadCharacter = nil; hit.Flags = 0
-            elseif dead then
-                hit.DeadCharacter = entity; hit.DeadCharacterPosition = p; hit.Character = nil; hit.Tooltip = nil; hit.Flags = 2
-            else
-                hit.Character = entity; hit.Tooltip = entity; hit.CharacterPosition = p; hit.TooltipPosition = p
-                hit.DeadCharacter = nil; hit.Flags = 0
-            end
-        end
-        ph.TargetOverride = p
+        if not (Ext.Navigation and Ext.Navigation.WriteHover) then error("no hover in this extender build") end
+        local ok, reason = Ext.Navigation.WriteHover(p, entity)
+        -- Inactive picking (a menu over the world) is the game's, not a fault.
+        if not ok and reason ~= "picking helper inactive" then error(reason) end
     end
     local function setAim(target, isPoint, untilTime)
         if target ~= aimTarget and _G.GraphHost and _G.GraphHost.blackbox then
