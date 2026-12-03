@@ -1476,3 +1476,10 @@ The fly-out (`SelectionFlyOut_c.xaml`) is what the radial opens for a spell with
 (Chromatic Orb and its elements). It is ranked over the radial, titled by the spell it was
 opened from (`ParentControl`'s slot), and each variant is said as the radial says a slot, the
 cursor on `OptionsContainer.LocalFocus`.
+
+**A box that asks for a name.** `MessageBox_c` and the keyboard's `MessageBox` carry a text field
+(`MessageBoxTemplates`' `Input`) when the game asks for a name. The new-game adapter used to
+refuse such a box, and the old pad reader read it instead. It now reads the field with the box:
+on the keyboard it is typed into the way the save name popup's is (`nativeEdit`, the cursor
+starting there); on the pad the game types into it with its own keyboard, so the field is read
+with what it holds as part of the box said whole on arrival.

@@ -327,6 +327,13 @@ check(#spoken == 1 and last() == snapshot.title, "the game-over box is said once
 tick(); tick()
 check(#spoken == 1 and published == nil and #driven == 0, "and not again; no keys taken, nothing pressed")
 Nav.stop()
+-- A box that asks for a name holds a text field; on the pad the game types into it, and the box is
+-- read whole with what the field holds (the old pad reader read these, and is gone).
+over.children[#over.children + 1] = node("ls.LSTextBox", { Name = "Input", Text = "Tav" })
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and entry(snapshot, "field").value == "Tav" and not entry(snapshot, "field").nativeEdit
+    and snapshot.title:find("text field, Tav", 1, true), "the pad's text field is read, not typed into: " .. snapshot.title)
+table.remove(over.children)
 Pad.HUD_WIDGETS.PartyLine_c = nil
 
 -- The controller mod check: the game's cursor walks the mod rows.
