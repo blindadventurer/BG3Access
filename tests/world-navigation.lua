@@ -707,6 +707,26 @@ do
     pan.tick(); pan.tick(0.5)
     local said=pan.spoken[#pan.spoken] or ""
     check(said:find("Door",1,true),"panning onto an object names it when the view settles: "..said)
+    -- In a fight, on our turn, the cursor follows the game's selector, and the path is said
+    -- once, when the stick rests, as when the keyboard's cursor settles.
+    local sel=fixture()
+    sel.route({reached=true,cost=4,straight=true})
+    local function fighter(selector)
+        sel.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector=selector,movement=9,yaw=0})
+    end
+    fighter({0,0,1}); sel.tick()
+    local before=#sel.spoken
+    for z=2,4 do fighter({0,0,z}); sel.tick(0.2) end
+    local paths=0
+    for i=before+1,#sel.spoken do if sel.spoken[i]:find("Path length",1,true) then paths=paths+1 end end
+    check(sel.nav.status().cursor[3]==4 and paths==0,"in a fight the cursor follows the selector, quiet while it moves")
+    sel.tick(0.2); sel.tick(0.3)
+    said=sel.spoken[#sel.spoken] or ""
+    check(said=="Path length, 4.0 metres, Remaining movement, 9.0 metres","the path is said when the selector rests: "..said)
+    sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
+    fighter(nil); sel.tick()
+    check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
     -- Back + Y: status, or the aiming details while an action is readied.
     local calls={}
     local combat={action=function(id) calls[#calls+1]=id; return true end}

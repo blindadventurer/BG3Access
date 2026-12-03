@@ -11,6 +11,8 @@ local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
 -- "помощь" and "проводник", the player's name for it, 2026-11-28).
 local QUEST_HELP={"off","hints","guide","lead"}
+-- How long the pad's cursor must stand still to count as settled (its readings are 0.2 s apart).
+local PAD_SETTLE=0.45
 local categories={
     {id="all",label="Everything",subs={"all"}},
     -- The game's own quest markers (what its map draws), at any distance.
@@ -989,13 +991,16 @@ function M.new(host,keys,audio,combat)
         -- way the camera does (controller plan 5a).
         local padMoved=false
         if actor.keyboard==false then
-            -- Not in a fight: the game swings the view onto whoever acts there.
-            local aim=not actor.combat and actor.aim or nil
+            -- Not the view in a fight: the game swings it onto whoever acts there. But on our
+            -- turn the game's selector is up, moved by the left stick, and A walks to it: the
+            -- cursor follows it, as W, A, S, D move the keyboard's (2026-12-03).
+            local aim=actor.combat and actor.selector or not actor.combat and actor.aim or nil
             local at=aim and (surface(aim,3) or aim) or actor.position
             if not same(n.cursor,at) then
                 padMoved=aim~=nil and distance(n.cursor,at)>=0.05
                 n.cursor=copy(at); n.audio.lastHeight=nil
             end
+            if padMoved then n.padMovedAt=now end
             if actor.yaw then n.facing=actor.yaw end
             -- The game's own target cycle (the d-pad): each new target is said as period and
             -- comma say a creature, with the combat preview after it, and nothing while it stays.
@@ -1059,7 +1064,11 @@ function M.new(host,keys,audio,combat)
             end
         end
         if n.enabled and not n.menu then
-            local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved
+            -- The pad's cursor is the camera's, read every 0.2 s: it counts as moving until it
+            -- has stood still a little longer, so what settling says comes once, when the stick
+            -- rests, and not after every reading (only once was heard, 2026-12-03).
+            local padGliding=n.padMovedAt~=nil and now-n.padMovedAt<PAD_SETTLE
+            local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved or padGliding
             local attempting=n.held.forward or n.held.backward or n.held.left or n.held.right
                 or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
             local outcome=attempting and (moved and "moving" or "blocked") or "idle"
