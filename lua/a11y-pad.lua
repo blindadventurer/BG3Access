@@ -75,6 +75,7 @@ M.raw = {}
 M.log = {}
 M.subs = {}
 M.lastPad = nil
+M.presses = {}          -- presses not yet taken by the world host
 M.navSerial, M.navButton = 0, nil -- the last d-pad press, counted (navPress)
 M.speakPad = false      -- learning mode: name every button as it is pressed
 M.unknown = {}
@@ -251,10 +252,18 @@ local function onPad(eventName)
         local name = buttonName(e) or "?"
         local down = pressed(e)
         M.lastPad = { event = eventName, button = name, pressed = down, t = now() }
-        -- A d-pad press, counted for the readers that follow the game (a11y-graph-nav): one the
-        -- game answers without moving its focus is said again.
-        if eventName == "ControllerButtonInput" and down == true and name:find("^DPad") then
-            M.navSerial, M.navButton = M.navSerial + 1, name
+        -- Every press, for the world host to tell a press of the game's target cycle while an
+        -- action is readied (a11y-world-host); it takes them each tick. Past 64 untaken the
+        -- oldest go, and that is said.
+        if eventName == "ControllerButtonInput" and down == true then
+            -- A d-pad press, counted for the readers that follow the game (a11y-graph-nav and
+            -- a11y-world): one the game answers without moving its focus is said again.
+            if name:find("^DPad") then M.navSerial, M.navButton = M.navSerial + 1, name end
+            M.presses[#M.presses + 1] = name
+            if #M.presses > 64 then
+                table.remove(M.presses, 1)
+                if not M.pressesFull then M.pressesFull = true; _P("[pad] press list full: the oldest presses are dropped") end
+            end
         end
         if eventName == "ControllerAxisInput" then
             soft(function() onAxis(e) end)

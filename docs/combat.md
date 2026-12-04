@@ -72,7 +72,12 @@ Why an action cannot be used comes from the game (the preview's reason, the curs
 
 On the pad the game's own target cycle is the list. Each d-pad step to a new target is said by
 the world layer exactly as period says it, preview included; a target that stays is not said
-again. The game's cursor text is not read on the pad: the game rewrites it by itself when a
+again unless a press asked for it. The cycle holds only what the readied action may target in
+reach (the spell's `CycleConditions`; Mage Armour: allies without armour within 1.5 m), so it
+can hold one target or none. Previous or next target (d-pad left, right) that leaves the
+game's target in place says it again, the one the game hovers when it keeps no selection, or
+"No target": the pad's general rule for a press that moves nothing (`docs/graph-kernel.md`,
+follow mode). The game's cursor text is not read on the pad: the game rewrites it by itself when a
 turn begins and after every action ("Main hand attack, 75%"), and reading it cut the combat log
 short (heard 2026-12-03).
 

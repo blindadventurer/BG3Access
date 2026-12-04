@@ -1054,10 +1054,32 @@ function M.new(host,keys,audio,combat)
             -- at the start of a turn and after every action, which cut the combat log off
             -- (2026-12-03), where the keyboard speaks only what the player moved to.
             local key=actor.target~=nil and tostring(actor.target) or nil
-            if key~=n.padTargetKey then
+            local moved=key~=n.padTargetKey
+            if moved then
                 n.padTargetKey=key
                 if actor.target~=nil and not n.describeEntity(actor.target) then
                     speak(host.entityName and host.entityName(actor.target) or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target"))
+                end
+            end
+            -- The pad's general rule (a11y-graph-nav does the same on screens): previous or next
+            -- target (d-pad left, right) that leaves the game's target in place, in a cycle of
+            -- one or none, says it again on the frame after the press; it still clicks. Out of a
+            -- fight that one target may be only hovered, with no Selection (Mage Armour by Gale).
+            local serial,button
+            if host.padNavPress then serial,button=host.padNavPress() end
+            if serial and serial~=n.padPressSeen then
+                local fresh=n.padPressSeen~=nil
+                n.padPressSeen=serial
+                n.cycleFrom=fresh and actor.armed and not moved and (button=="DPadLeft" or button=="DPadRight")
+                    and (key or "none") or nil
+            elseif n.cycleFrom then
+                local from=n.cycleFrom
+                n.cycleFrom=nil
+                if not moved and from==(key or "none") then
+                    local current=actor.target or actor.hovered
+                    if current==nil or not n.describeEntity(current) then
+                        speak(current~=nil and host.entityName and host.entityName(current) or T("CombatNoTarget", "No target"))
+                    end
                 end
             end
         else
