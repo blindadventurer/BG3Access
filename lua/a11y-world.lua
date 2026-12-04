@@ -1063,25 +1063,23 @@ function M.new(host,keys,audio,combat)
                     speak(host.entityName and host.entityName(actor.target) or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target"))
                 end
             end
-            -- The pad's general rule (a11y-graph-nav does the same on screens): previous or next
-            -- target (d-pad left, right) that leaves the game's target in place, in a cycle of
-            -- one or none, says it again on the frame after the press; it still clicks. Out of a
-            -- fight that one target may be only hovered, with no Selection (Mage Armour by Gale).
+            -- A press of previous or next target (d-pad left, right) is said by the target change
+            -- above, and only there, whenever the game's cycle holds more than one: the game
+            -- moves its target a few frames after the press, and reading on the press said the
+            -- old target first (heard 2026-12-04: every name twice). A cycle that cannot change
+            -- is said on the press itself, by the game's own count of what it holds: none is
+            -- "no target", and one already held is said again (the pad's general rule, as
+            -- a11y-graph-nav on screens). Out of a fight that one target may be only hovered,
+            -- with no Selection (Mage Armour by Gale).
             local serial,button
             if host.padNavPress then serial,button=host.padNavPress() end
             if serial and serial~=n.padPressSeen then
                 local fresh=n.padPressSeen~=nil
                 n.padPressSeen=serial
-                n.cycleFrom=fresh and actor.armed and not moved and (button=="DPadLeft" or button=="DPadRight")
-                    and (key or "none") or nil
-            elseif n.cycleFrom then
-                local from=n.cycleFrom
-                n.cycleFrom=nil
-                if not moved and from==(key or "none") then
-                    local current=actor.target or actor.hovered
-                    if current==nil or not n.describeEntity(current) then
-                        speak(current~=nil and host.entityName and host.entityName(current) or T("CombatNoTarget", "No target"))
-                    end
+                local current=actor.target or actor.hovered
+                if fresh and actor.armed and not moved and (button=="DPadLeft" or button=="DPadRight") then
+                    if actor.selectable==0 then speak(T("CombatNoTarget", "No target"))
+                    elseif actor.selectable==1 and current~=nil then n.describeEntity(current) end
                 end
             end
         else

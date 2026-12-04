@@ -316,8 +316,9 @@ do
     check(t.spoken[#t.spoken]=="Name of nobody","a target the scanner does not hold is named by the game")
     target(nil); t.tick(); target("nobody"); t.tick()
     check(t.spoken[#t.spoken]=="Name of nobody" and #t.spoken==count+3,"the same target after none is said again")
-    -- Previous or next target that leaves the game's target in place (a cycle of one, 2026-12-04:
-    -- Mage Armour by Gale, only hovered) is said again on the frame after the press.
+    -- Previous or next target (d-pad left, right) is said once: by the game's target change
+    -- when its cycle holds more than one, on the press itself when it cannot change (2026-12-04:
+    -- every name was heard twice, the old one on the press, the new one a few frames later).
     local c=fixture(); c.host.entityName=function(e) return "Name of "..tostring(e) end
     local serial,button=0,nil
     c.host.padNavPress=function() return serial,button end
@@ -327,16 +328,20 @@ do
         c.actor(a)
     end
     local function press(b) serial,button=serial+1,b end
-    pad({hovered="upper"}); c.tick(); local said=#c.spoken
+    -- A cycle of one (Mage Armour by Gale, only hovered) says its one target on the press.
+    pad({hovered="upper",selectable=1}); c.tick(); local said=#c.spoken
     press("DPadRight"); c.tick()
-    check(#c.spoken==said,"not on the press's own frame: the game may still move its target")
-    c.tick()
-    check(#c.spoken==said+1 and c.spoken[#c.spoken]==keyboardLine,"a cycle of one says its one target again: "..tostring(c.spoken[#c.spoken]))
-    pad({}); press("DPadLeft"); c.tick(); c.tick()
+    check(#c.spoken==said+1 and c.spoken[#c.spoken]==keyboardLine,"a cycle of one says its one target on the press: "..tostring(c.spoken[#c.spoken]))
+    c.tick(); c.tick()
+    check(#c.spoken==said+1,"and only once")
+    pad({selectable=0}); press("DPadLeft"); c.tick()
     check(c.spoken[#c.spoken]=="No target","an empty cycle says so: "..tostring(c.spoken[#c.spoken]))
-    said=#c.spoken
-    press("DPadRight"); c.tick(); pad({target="upper"}); c.tick(); c.tick()
-    check(#c.spoken==said+1,"a press the game answers with a new target a frame late is said once")
+    -- A cycle of several: nothing on the press, the new target when the game moves to it.
+    pad({target="upper",selectable=6}); c.tick(); said=#c.spoken
+    press("DPadRight"); c.tick(); c.tick()
+    check(#c.spoken==said,"in a cycle of several the press says nothing while the game's target stays")
+    pad({target="nobody",selectable=6}); c.tick(); c.tick()
+    check(#c.spoken==said+1 and c.spoken[#c.spoken]=="Name of nobody","the game's new target is said once: "..tostring(c.spoken[#c.spoken]))
     said=#c.spoken
     press("DPadDown"); c.tick(); c.tick()
     check(#c.spoken==said,"d-pad down (the game's examine) is no step of the cycle")
