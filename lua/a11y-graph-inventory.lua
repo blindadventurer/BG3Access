@@ -385,9 +385,9 @@ function M.new(host)
         for _, party in ipairs(parties) do
             if not person and party.title and id(party.character) == id(character) then person = party.title end
         end
-        if not person and not nameGapNoted and host.gap then
+        if not person and not nameGapNoted and host.recordGap then
             nameGapNoted = true
-            host.gap("character name unread: CharacterPanel_c SelectedCharacter.Name", tostring(read(character, "Name")))
+            host.recordGap("character name unread: CharacterPanel_c SelectedCharacter.Name", tostring(read(character, "Name")))
         end
         local context = table.concat({ widget.name, id(root), id(model), id(character), tostring(tab) }, ":")
         local equipment = read(character, "Equipment")
