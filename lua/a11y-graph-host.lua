@@ -228,7 +228,12 @@ claimant = function(widget)
         if adapter and adapter.CONTROLLER and H.twinClaim(adapter.CONTROLLER, widget.object) then return global end
     end
 end
-local function followedTwin(widget) return followedBy(widget) ~= nil end
+-- The world object's menu is the game's on the pad, which moves along its rows; on the
+-- keyboard the game gives it no keys, so it is read as a keyboard screen there.
+local function followedTwin(widget)
+    if widget.name == "WorldContextMenu" and api().IsKeyboardMode() then return false end
+    return followedBy(widget) ~= nil
+end
 -- CharacterFullRespec_c keeps a ContextName of its own, which the keyboard page's generic
 -- panel answers to; on the pad it is built from creation's parts and read as creation is.
 local function characterTwin(widget)

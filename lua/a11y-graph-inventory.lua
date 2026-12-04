@@ -518,12 +518,16 @@ function M.new(host)
     -- A context menu the game opened and drives (the pad's X): on the widget's focused element
     -- or under it, or the world's. Nil while none is open, and the screen is read as it is.
     local loggedMenu
+    -- The open menu of WorldContextMenu.xaml's WorldContextEntity, the world object's menu.
+    local function worldMenu(root)
+        local entity = find(root, function(object) return read(object, "Name") == "WorldContextEntity" end, 200)
+        local menu = entity and read(entity, "ContextMenu")
+        if menu and read(menu, "IsOpen") == true then return menu end
+    end
     function S.followMenu(widget)
         local root, menu, source = widget.object, nil, nil
         if read(root, "Name") == "WorldContextMenu" then
-            local entity = find(root, function(object) return read(object, "Name") == "WorldContextEntity" end, 200)
-            menu = entity and read(entity, "ContextMenu")
-            if menu and read(menu, "IsOpen") ~= true then menu = nil end
+            menu = worldMenu(root)
             source = "WorldContextEntity"
         else
             local focused = read(root, "FocusedElement")
@@ -568,10 +572,17 @@ function M.new(host)
     end
 
     function S.inspect(widget)
+        -- The world object's menu reaches here on the keyboard (the host follows it only on the
+        -- pad): the game gives that menu no keys (heard 2026-12-04, Shift+I: said, and the
+        -- arrows did nothing), so the graph drives it as it drives Backspace's menu.
         if read(widget.object, "Name") == "WorldContextMenu" then
-            local snapshot, bindings = S.followMenu(widget)
+            local menu = worldMenu(widget.object)
+            if not menu then return nil, "world context menu closed" end
+            local choices = 0
+            for _, row in ipairs(menuRows(menu)) do if not row.heading then choices = choices + 1 end end
+            local snapshot, bindings = menuSnapshot(widget, menu, host.format("ContextMenuOpen", "Actions, %s", choices), "world")
             if snapshot then return snapshot, bindings end
-            return nil, bindings or "world context menu closed"
+            return nil, "context menu opening"
         end
         local screen = M.CONTROLLER[tostring(read(widget.object, "Name") or "")]
         if screen then

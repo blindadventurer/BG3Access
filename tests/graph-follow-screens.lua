@@ -292,6 +292,20 @@ menu.props.IsOpen = false
 tick()
 check(quiet(), "the menu took no key and drove nothing")
 Nav.stop()
+-- On the keyboard (Shift+I) the game gives the world menu no keys (heard 2026-12-04): the graph
+-- drives it as it drives Backspace's menu, Enter clicking the row and Escape closing it.
+keyboardMode = true
+canvas.children = { world }
+menu.props.IsOpen, menu.props.FocusElement = true, nil
+snapshot = assert(Host.snapshot())
+check(not snapshot.follow and snapshot.key == "InventoryMenu" and snapshot.title == "Actions, 3"
+    and snapshot.back == "menu/close", "the world menu is a keyboard screen on the keyboard: " .. tostring(snapshot.key))
+fresh()
+check(Host.perform(snapshot.context, "menu/3", "activate") and driven[#driven].name == "ClickControl"
+    and driven[#driven].object == examine, "Enter on a row clicks it")
+check(Host.perform(snapshot.context, "menu/close", "activate") and driven[#driven].name == "SetControlValue"
+    and driven[#driven].object == menu, "Escape closes the menu")
+keyboardMode = false
 -- A menu the pad opens on a focused cell of a followed screen is read over that screen.
 local cellMenu = node("ls.ContextMenu", { IsOpen = true, FocusElement = nil }, { menuItem("Use", { IsHighlighted = true }),
     menuItem("Drop") })
