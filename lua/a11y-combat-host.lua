@@ -257,18 +257,42 @@ function M.new()
         return best
     end
 
+    -- What the stick points at on the pad's radial (a11y-graph-combat), and the radial's action
+    -- the game holds in slot -1 (see h.armed). The radial is read every 100 ms while open, so a
+    -- pick is as old as the radial's closing: A readies it at once, while B closes the radial and
+    -- the game fills slot -1 only once the selector reaches a creature.
+    local RADIAL_PICK = 0.5
+    local radialPick, radialArmed
+    function h.radialPointed(spell, name)
+        if type(spell) ~= "string" or spell == "" then return end
+        radialPick = { spell = spell, name = name, at = h.time() }
+    end
+
     -- The readied action: { key, name } (the slot and its level), or nil. from: the
     -- CurrentPlayer of another HUD widget (the controller HUD has no HotBar).
     function h.armed(from)
         local player = from or currentPlayer()
-        local slot = prop(prop(player, "UIData"), "ActiveSlot")
-        if not slot then return nil end
-        -- Hovering a creature or a body makes the game preview its default attack in a slot that
-        -- is not on any bar (SlotIndex -1, live 2026-11-20). Only a slot the player readied counts.
-        if tonumber(prop(slot, "SlotIndex")) == -1 then return nil end
+        local ui = prop(player, "UIData")
+        local slot = prop(ui, "ActiveSlot")
+        if not slot then
+            if ui then radialArmed = nil end
+            return nil
+        end
         local content = prop(slot, "Content")
         local name = text(prop(content, "Name")) or h.translate("CombatAction", "action")
         local id = tostring(prop(content, "PrototypeID") or name)
+        -- Hovering a creature or a body makes the game preview its default attack in a slot that
+        -- is not on any bar (SlotIndex -1, live 2026-11-20). Only a slot the player readied counts.
+        -- The pad's radial readies the main-hand and ranged attacks into that same slot (live
+        -- 2026-12-04: aiming was never said and A went to the scanner). So slot -1 counts when it
+        -- holds what the radial pointed at a moment ago, and for as long as the game keeps it.
+        if tonumber(prop(slot, "SlotIndex")) == -1 then
+            local pick = radialPick
+            local picked = pick and h.time() - pick.at <= RADIAL_PICK and (pick.spell == id or pick.name == name)
+            if radialArmed ~= id and not picked then radialArmed = nil; return nil end
+            radialArmed = id
+            if picked then radialPick = nil end
+        else radialArmed = nil end
         return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name, spell = id,
             targeting = tostring(prop(content, "TargetingType") or "") }
     end

@@ -298,7 +298,11 @@ Tried and failed, live 2026-11-20: an SDL `SDL_MOUSEBUTTONDOWN`/`UP` pair pushed
 
 Hovering a creature or a body makes the game preview its default attack in `ActiveSlot` with
 `SlotIndex` -1; a slot readied from a bar has its real index (0 and up). Only the latter is
-"aiming". Lae'zel's ranged attack used by I on 2026-11-20 hit (5 piercing) and killed; two
+"aiming". The pad's radial, though, readies the main-hand and ranged attacks into slot -1 as
+well (2026-12-04: nothing was said, the HUD counted as plain, and A went to the scanner, so the
+attack never reached the target while Charge, chosen the same way, did). The radial tells the
+combat host which action the stick is on; slot -1 holding that action within two seconds is
+readied, and stays so while the game keeps it. Lae'zel's ranged attack used by I on 2026-11-20 hit (5 piercing) and killed; two
 earlier attacks (Hamstring Shot, Fire Bolt) logged only their "uses" line, cause unknown.
 
 Fight state, turns and the roster come from the character's components

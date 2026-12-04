@@ -722,6 +722,28 @@ _G.WorldUI={combatHost=module("a11y-combat-host").new()}
 check(padHost.context().plain==true,"the plain world HUD, read from the Minimap's player")
 uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Attack"})})
 check(padHost.context().plain==true,"the game's hover preview (slot -1) is not a readied action")
+-- The pad's radial readies the main-hand attack into slot -1 too (live 2026-12-04).
+local combatHost=_G.WorldUI.combatHost
+uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Main Hand Attack",PrototypeID="Target_MainHandAttack"})})
+combatHost.radialPointed("Target_MainHandAttack","Main Hand Attack")
+check(padHost.context().plain==false and padHost.status().hud.armed=="Main Hand Attack","slot -1 holding what the radial pointed at is readied")
+local hudPlayer=minimap.props.DataContext:GetProperty("CurrentPlayer")
+now=now+5000; local kept=combatHost.armed(hudPlayer); now=now-5000
+check(kept and kept.name=="Main Hand Attack","and stays readied while the game keeps it, long after the radial")
+uiData.ActiveSlot=nil; check(padHost.context().plain==true,"gone once the game drops it")
+uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Main Hand Attack",PrototypeID="Target_MainHandAttack"})})
+now=now+5000; local later=combatHost.armed(hudPlayer); now=now-5000
+check(later==nil,"the same attack later in slot -1, with no radial pick, is the hover preview again")
+combatHost.radialPointed("Target_RangedAttack","Ranged Attack")
+check(padHost.context().plain==true,"a radial pick of another action does not ready the hovered attack")
+uiData.ActiveSlot=nil; padHost.context()
+-- Pointed at on the radial, then the radial shut with B: the game's hover preview a second later
+-- on a creature is not the attack readied.
+combatHost.radialPointed("Target_MainHandAttack","Main Hand Attack"); now=now+1000
+uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Main Hand Attack",PrototypeID="Target_MainHandAttack"})})
+local unpicked=combatHost.armed(hudPlayer); now=now-1000
+check(unpicked==nil,"a radial closed without a choice readies nothing")
+uiData.ActiveSlot=nil
 uiData.ActiveSlot=vm({SlotIndex=2,Content=vm({Name="Fire Bolt",PrototypeID="Projectile_FireBolt"})})
 local aiming=padHost.context()
 check(aiming.plain==false and padHost.status().hud.reason=="action readied" and padHost.status().hud.armed=="Fire Bolt","a readied action: not plain")
