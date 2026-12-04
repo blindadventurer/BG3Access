@@ -973,7 +973,10 @@ function M.new(host,keys,audio,combat)
                     n.audio.cue(fog==false and "fog_enter" or "fog_exit",n.cursor,n.cursor,n.facing,n.config.volume)
                 end
                 if fog~=nil then n.inFog=fog==false end
-                local under=cursorItem(); local id=under and under.id
+                -- The party stands round the cursor wherever it starts: passing over it is as
+                -- quiet as its sonar (a11y-world-audio), unless the scanner is on Characters.
+                local under=cursorItem(); if under and under.party and not n.partyAudible then under=nil end
+                local id=under and under.id
                 if id~=n.underId then
                     n.audio.cue(id and "object_enter" or "object_exit",n.cursor,under and under.position or n.cursor,n.facing,n.config.volume)
                     n.underId=id

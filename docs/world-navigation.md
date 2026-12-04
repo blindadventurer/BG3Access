@@ -76,6 +76,7 @@ player already knows by name, and they walk with the cursor. A party member is
 said by name alone, without "allies"; an allied stranger keeps the word. The
 sonar leaves the party out unless the scanner is on Characters, all or allies,
 and never pings the controlled character itself, which stands at the cursor.
+The cursor's enter and leave sounds pass over the party in the same way.
 No entry repeats the kind its list is made of: inside the enemies subcategory,
 or on comma's review of allies, the kind word is left out.
 

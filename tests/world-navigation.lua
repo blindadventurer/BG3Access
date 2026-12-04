@@ -291,6 +291,16 @@ local function allyPings(seconds)
     return count
 end
 check(allyPings(3)==0,"the sonar leaves the party out outside Characters")
+-- Gliding the cursor (keys or the pad's stick) over the party is as quiet as the sonar
+-- (heard 2026-12-04): no enter sound for the player or a companion outside Characters.
+local function enterCues(key)
+    local from=#party.cues
+    party.hold(key); for _=1,20 do party.tick(0.04) end; party.unhold()
+    local count=0
+    for i=from+1,#party.cues do if party.cues[i].name=="object_enter" then count=count+1 end end
+    return count
+end
+check(enterCues("D")==0,"the cursor passes over the party without a sound outside Characters")
 party.key("PAGEDOWN",2)
 check(party.spoken[#party.spoken]:find("^Characters, ")~=nil,"the scanner is on Characters: "..tostring(party.spoken[#party.spoken]))
 local heard={}; for _=1,3 do party.key("PAGEDOWN"); heard[#heard+1]=party.spoken[#party.spoken] end
@@ -298,6 +308,7 @@ local all=table.concat(heard," / ")
 check(all:find("Gale, ",1,true)~=nil and all:find("allies",1,true)==nil,"a party member is said without allies: "..all)
 check(all:find("Upper, enemies",1,true)~=nil,"others keep their kind in Characters, all: "..all)
 check(allyPings(3)>0,"on Characters the sonar plays the party")
+check(enterCues("A")>0,"on Characters the cursor sounds over a companion again")
 party.items[#party.items]=nil; party.tick(0.5)
 check(allyPings(3)==0,"the player's own character never pings")
 party.key("PAGEDOWN",1)
