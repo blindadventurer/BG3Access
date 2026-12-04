@@ -131,7 +131,7 @@ function M.new(ui)
         local controller = (claim == true and rootName:match("_c$") ~= nil)
             or (type(claim) == "string" and landmarks[claim] ~= nil)
         local bookTitle = book and ui.text(read(read(model, "SourceItem"), "Name"))
-        local title = book and (bookTitle and ui.translate("Book41f9695f", "Book: ") .. bookTitle
+        local title = book and (bookTitle and ui.format("BookTitle", "Book: %s", bookTitle)
                 or ui.translate("h44594f10g00bdg4c81g930cgf3789dcbf57d", "Note"))
             or history and ui.translate("he9e4a39fg8a5dg4ac5gacffgaea214260c69", "Dialogue History")
             or roll and ui.translate("DialogueSkillCheck", "Skill check")

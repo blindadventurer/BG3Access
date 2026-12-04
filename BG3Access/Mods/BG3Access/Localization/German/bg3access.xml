@@ -1021,4 +1021,7 @@
   <content contentuid="BG3AccessInsertItem" version="1">Gegenstand einsetzen</content>
   <content contentuid="BG3AccessExamineSurfaces" version="1">Oberflächen</content>
   <content contentuid="BG3AccessPinnedTooltip" version="1">Angehefteter Tooltip</content>
+  <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], Attributspunkte verfügbar, [2]</content>
+  <content contentuid="BG3AccessPercentValue" version="1">[1] Prozent</content>
+  <content contentuid="BG3AccessBookTitle" version="1">Buch: [1]</content>
 </contentList>

@@ -226,7 +226,7 @@ function M.new(host)
             -- The total is not on the row; a change says the score and what is left to spend.
             local used, total = tonumber(read(ctx.model, "UsedAbilityPoints")), tonumber(read(ctx.model, "TotalAbilityPoints"))
             if score and used and total then
-                score = score .. ", " .. host.translate("AbilityPointsAvailable", "Ability points available, ") .. (total - used)
+                score = host.format("AbilityScorePointsLeft", "%s, ability points available, %s", score, total - used)
             end
             return { key = "ability/" .. tostring(ability), label = (ability and ctx.abilityName(ability)) or all[1],
                 value = score, group = list(base, ctx), model = dc }
