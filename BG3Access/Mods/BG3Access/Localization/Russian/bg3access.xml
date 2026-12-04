@@ -743,8 +743,8 @@
   <content contentuid="BG3AccessPadHold" version="1">удерживать [1]</content>
   <content contentuid="BG3AccessTextField" version="1">текстовое поле</content>
   <content contentuid="BG3AccessPadCameraBack" version="1">. Нажатие левого стика или левый курок возвращает камеру</content>
-  <content contentuid="BG3AccessPadLeftStickPress" version="1">нажатие левого стика</content>
-  <content contentuid="BG3AccessPadRightStickPress" version="1">нажатие правого стика</content>
+  <content contentuid="BG3AccessPadLeftStickPress" version="1">Нажатие левого стика</content>
+  <content contentuid="BG3AccessPadRightStickPress" version="1">Нажатие правого стика</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
   <content contentuid="BG3AccessPadView" version="1">Кнопка просмотра</content>
   <content contentuid="BG3AccessPadMenu" version="1">Кнопка меню</content>
