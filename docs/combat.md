@@ -166,7 +166,11 @@ pad says, from the same code. Checked live on 2026-12-03 unless said otherwise.
 - The fight is read from whichever HUD widget is up (the pad's HUD has no `HotBar`). Turns
   ("Your turn: Shadowheart. Shadowheart: action, bonus action, reaction, 9 m movement";
   "Intellect devourer's turn, enemy"), the combat log and an end-turn request are said as on
-  the keyboard.
+  the keyboard. Turns have one source, the game's turn state read here: the game's own turn and
+  fight-start banners (notification types `CombatTurn`, `CombatStarted`) are left out of the
+  notices reader, which said each of our turns a second time ("Your turn. Lae'zel"). One of
+  ours acting before the HUD lists the party in turn is not said until the list fills; it had
+  been said as another's turn ("Lae'zel's turn") and never corrected (2026-12-04).
 - Actions come from the game's own radial, not from the Tab screen: the graph follows the slot
   under the stick, the spell variants fly-out and the quick menu on the view button, with the
   tooltip in the reader on Back (`docs/graph-kernel.md`). Choosing a slot is announced as a

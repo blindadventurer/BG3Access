@@ -70,6 +70,23 @@ table.remove(f.queued, 3); f.state.partyTurn = nil
 f.state.acting = { "Imp" }; f.state.myTurn = false; f.state.actingEnemy = true
 f.tick()
 check(f.queued[3] == "Imp's turn, enemy", "another combatant's turn: " .. tostring(f.queued[3]))
+-- One of ours acts before the HUD lists the party in turn (2026-12-04): nothing until it does,
+-- then our turn, said once, as ours.
+do
+    local p = fixture(); p.tick()
+    p.state.inCombat = true; p.state.acting = { "Imp" }; p.state.actingEnemy = true; p.tick()
+    local said = #p.queued
+    p.state.acting = { "Lae'zel" }; p.state.actingEnemy = nil; p.state.partyPending = true; p.tick()
+    check(#p.queued == said, "one of ours acting before the party's list fills is not said yet: " .. tostring(p.queued[#p.queued]))
+    p.state.partyPending = nil; p.state.myTurn = true; p.state.actor.name = "Lae'zel"; p.tick()
+    check(#p.queued == said + 1 and p.queued[#p.queued]:find("^Your turn, Lae'zel"), "then it is said as our turn: " .. tostring(p.queued[#p.queued]))
+    -- A list that never fills is waited for a second, no longer.
+    p.state.acting = { "Imp" }; p.state.myTurn = false; p.state.actingEnemy = true; p.tick()
+    said = #p.queued
+    p.state.acting = { "Minthara" }; p.state.actingEnemy = nil; p.state.partyPending = true; p.tick()
+    p.clock = p.clock + 1.5; p.tick()
+    check(#p.queued == said + 1 and p.queued[#p.queued]:find("Minthara", 1, true), "a party turn the list never shows is said after a second: " .. tostring(p.queued[#p.queued]))
+end
 
 -- The combat log: the first read is a baseline; new lines queue in order.
 f.tick()

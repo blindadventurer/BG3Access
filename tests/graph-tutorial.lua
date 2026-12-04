@@ -148,6 +148,22 @@ banner.props.Visibility = "Collapsed"
 count = #spoken
 pass()
 check(#spoken == count, "a collapsed banner is silent")
+-- The turn and fight-start banners are the combat module's to say (2026-12-04: each turn twice).
+banner.props.Visibility = nil
+local function shown(kind, ...)
+    return node("Control", { DataContext = node("ls.VMNotification", { Type = kind }) }, { ... })
+end
+banner.children = { shown("ls::NotificationType::CombatTurn", text("Your turn"), text("Lae'zel")) }
+pass()
+check(#spoken == count, "the turn banner is left to the combat module: " .. last())
+banner.children = { shown("CombatStarted", text("Fight!")) }
+pass()
+check(#spoken == count, "so is the fight's start")
+banner.children = { shown("JournalUpdate", text("Quest updated")) }
+pass()
+check(last() == "Quest updated" and #spoken == count + 1, "other banners are still read: " .. last())
+banner.children = {}
+pass()
 
 -- Ambient subtitles and overhead texts: only what is visible on screen.
 banner.props.Visibility = nil
