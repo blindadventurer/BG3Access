@@ -941,6 +941,18 @@ function M.new(host)
             if action ~= "activate" or binding.enabled == false then return false end
             local item = binding.menuItem
             if class(item):find("Button", 1, true) then return api.Activate(item) end
+            -- A row with a Command runs it, as the row's own click would (MenuItem is an
+            -- ICommandSource). A raised mouse click alone did nothing on the world object's
+            -- menu (2026-12-04): Noesis clicks a MenuItem only under a real pointer.
+            local command = read(item, "Command")
+            if command then
+                local parameter = read(item, "CommandParameter")
+                local ok, can = pcall(function() return command:CanExecute(parameter) end)
+                if host.log then host.log("menu row pressed by its command, can execute=" .. tostring(ok and can)) end
+                if ok and can == false then return false end
+                return (pcall(function() command:Execute(parameter) end))
+            end
+            if host.log then host.log("menu row pressed by a raised click: it has no command") end
             return api.ClickControl(item)
         end
         if action == "focus" then
