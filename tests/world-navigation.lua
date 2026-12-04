@@ -303,7 +303,21 @@ do
     check(p.nav.describeEntity("upper")==true and p.spoken[#p.spoken]==keyboardLine and #p.spoken==before+1,
         "the pad's target is said as period says it, with its kind: "..tostring(p.spoken[#p.spoken]).." / "..tostring(keyboardLine))
     check(p.nav.selected=="upper","the pad's target becomes the scanner's selection")
-    check(p.nav.describeEntity("nobody")==false,"a target the scanner does not hold is left to the caller")
+    check(p.nav.describeEntity("nobody")==false,"a target the host cannot read at all is left to the caller")
+    -- One the scanner does not hold (another of the party sees it, 2026-12-04: far enemies by
+    -- name alone) is said whole from the creature, with its kind, and aimed for the one preview.
+    local reviewed={}
+    local far=fixture({review=function(item) reviewed[#reviewed+1]=item.id end,action=function() return false end})
+    far.host.targetItem=function(e)
+        if e~="far" then return nil end
+        return {id="far",entity="far",name="Barton",kind="enemies",position={0,0,20},visible=true,health="13 of 18"}
+    end
+    local farBefore=#far.spoken
+    check(far.nav.describeEntity("far")==true and #far.spoken==farBefore+1,"a target outside the scanner is said once")
+    local farLine=far.spoken[#far.spoken] or ""
+    check(farLine:find("^Barton, enemies, ")~=nil and farLine:find("20.0 metres",1,true)~=nil and farLine:find("13 of 18",1,true)~=nil
+        and farLine:find("health 13 of 18$")~=nil,"with kind, place and health, and no place in a list: "..farLine)
+    check(#reviewed==1 and reviewed[1]=="far","and handed to the fight once, for its preview")
     -- The world layer itself follows the game's target on the pad (actor.target), once per target.
     local t=fixture(); t.host.entityName=function(e) return "Name of "..tostring(e) end
     local function target(id) t.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,target=id}) end

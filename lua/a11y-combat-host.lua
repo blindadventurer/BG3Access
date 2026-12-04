@@ -170,6 +170,15 @@ function M.new()
     end
     local function active(e) return soft(function() return e.TurnBased.IsActiveCombatTurn end) == true end
     local function isEnemy(e, mine) return not isPartyEntity(e) and team(e) ~= mine end
+    -- Which side a creature is on, in the scanner's kinds, for one the world scanner does not hold
+    -- (a11y-world-host targetItem): ours, an enemy in this fight, or neither.
+    function h.relation(e)
+        if isPartyEntity(e) then return "allies" end
+        local _, _, me = selected()
+        local mine = me and team(me)
+        if mine and team(e) and isEnemy(e, mine) then return "enemies" end
+        return "neutrals"
+    end
     local function entityName(e) return _G.Nav.nameOf(e) or h.translate("CombatSomeone", "someone") end
 
     -- nil while the HUD is hidden (game menu, map): a fight does not end because a menu opened.

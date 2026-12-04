@@ -566,6 +566,19 @@ check(h.resolve("chest",actor)==remembered,"a remembered object resolves for wal
 local noMemory=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
 check(noMemory,"with the setting off nothing out of sight is remembered")
+-- The game's own target that the acting character does not see (another of the party does,
+-- 2026-12-04: far enemies said by name alone): read from the creature, its side from the fight.
+do
+    local far=entity("far",{0,0,20},{["ecl::Character"]=true})
+    _G.WorldUI={combatHost={relation=function(e) return e==far and "enemies" or "neutrals" end}}
+    local row=h.targetItem(far)
+    check(row and row.id=="far" and row.kind=="enemies" and row.position[3]==20,"a target outside sight is an enemy item: "..tostring(row and row.kind))
+    _G.WorldUI=nil
+    row=h.targetItem(far)
+    check(row and row.kind=="neutrals","without the fight's side it is a stranger")
+    check(h.targetItem(nil)==nil,"no entity, no item")
+    entities.far=nil
+end
 -- A body seen before is still a body once out of sight, and one searched and emptied stays
 -- done with (live 2026-12-03: the looted fisher came back as an unsearched container).
 do

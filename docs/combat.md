@@ -72,7 +72,12 @@ Why an action cannot be used comes from the game (the preview's reason, the curs
 
 On the pad the game's own target cycle is the list. Each d-pad step to a new target is said by
 the world layer exactly as period says it, preview included; a target that stays is not said
-again unless a press asked for it. The cycle holds only what the readied action may target in
+again unless a press asked for it. The cycle offers what the party sees, as a sighted player
+sees it, while the scanner lists what the acting character sees; a target the scanner does not
+hold is read from the creature itself (`targetItem` in the world host, its side from the combat
+host), with place, health and the one preview, but no place in a list. Before, those were said
+by name alone (2026-12-04: Barton named bare 43 times in one fight); they are logged as
+`target-outside-scanner`. The cycle holds only what the readied action may target in
 reach (the spell's `CycleConditions`; Mage Armour: allies without armour within 1.5 m), so it
 can hold one target or none. A press of previous or next target (d-pad left, right) is said in
 one place only. While the cycle holds more than one, that is the game's target change: the game

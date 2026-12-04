@@ -748,6 +748,23 @@ function M.new()
                 and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,
             health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
     end
+    -- The game's own target (the pad's d-pad cycle), made a scanner item when the scanner does
+    -- not hold it. The scanner lists what the acting character sees; the game offers whatever
+    -- the party sees, as a sighted player sees it, so far enemies were said by name alone, with
+    -- no place, health or preview (2026-12-04). Its side comes from the fight (a11y-combat-host).
+    function h.targetItem(entity)
+        local id=entity and uuid(entity)
+        if not id then return nil end
+        local kind=h.visible[id]
+        if not kind then
+            local seen=record(entity,id,"visible")
+            if not seen then return nil end
+            local combat=_G.WorldUI and _G.WorldUI.combatHost
+            kind=seen.kind=="neutrals" and combat and combat.relation and soft(function() return combat.relation(entity) end) or seen.kind
+            if kind==seen.kind then return seen end
+        end
+        return record(entity,id,kind)
+    end
     function h.resolve(id,actor)
         local marker=h.markers[id]
         -- A quest marker is where the game's map points; it needs no sight or ground under it.
