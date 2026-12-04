@@ -196,6 +196,10 @@ M.AXIS_QUIET_MS = 1000
 M.axisNames = {}
 M.lastAxis = nil
 M.stopSent = nil
+-- Whether each axis of the left stick is pushed past the dead zone right now (a11y-world: the
+-- pad's cursor speaks for a move the stick made, not for the camera moving by itself).
+M.leftStick = {}
+function M.leftStickPushed() return M.leftStick.LeftX == true or M.leftStick.LeftY == true end
 
 local function axisName(e)
     local a = soft(function() return e.Axis end)
@@ -218,6 +222,8 @@ local function onAxis(e)
     -- brought back, so the dead zone means the same thing either way.
     local v = tonumber(soft(function() return e.Value end)) or 0
     if math.abs(v) > 1.5 then v = v / 32767 end
+    -- A stick let go comes back through the dead zone, so its axis reads as released.
+    if name == "LeftX" or name == "LeftY" then M.leftStick[name] = math.abs(v) >= M.AXIS_DEAD end
     if math.abs(v) < M.AXIS_DEAD then return end
     M.lastAxis = { name = name, value = v, t = now() }
 
