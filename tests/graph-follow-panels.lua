@@ -319,7 +319,11 @@ local function member(name, hp, max, extra)
     for k, v in pairs(extra or {}) do props[k] = v end
     return node("ls.Character", props)
 end
-local gale = member("Gale", 14, 14)
+-- The origin companions' Name is a ResStr_ reference (2026-12-04); the entity names them.
+local gale = member("ResStr_2395164499", 14, 14, { EntityUUID = "gale-uuid" })
+local savedNav = _G.Nav
+_G.Nav = { nameOf = function(entity) return entity and entity.name end }
+Ext.Entity = { Get = function(uuid) return uuid == "gale-uuid" and { name = "Gale" } or nil end }
 local lae = member("Lae'zel", 0, 15, { DownedInfo = node("ls.Downed", { Active = true }) })
 local cat = member("Summoned Cat", 2, 2, { CharacterType = "Summon" })
 local wyll = member("Wyll", 9, 12, { ConcentrationSpell = node("ls.Spell", { Name = "Hex" }) })
@@ -366,4 +370,5 @@ canvas.children = { hotbar, resting }
 none = Host.snapshot()
 check(none == nil, "closed, the party line leaves nothing to read")
 Pad.HUD_WIDGETS.PartyLine_c = nil
+_G.Nav, Ext.Entity = savedNav, nil
 print("graph-follow-panels: " .. checks .. " checks passed")

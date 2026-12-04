@@ -144,6 +144,20 @@ local function text(value)
     end
     return value
 end
+-- A character's name from its interface model (ls:Character). The origin companions' Name is
+-- a ResStr_ reference that no lookup translates (heard 2026-12-04: the party line said "14/14"
+-- for Gale, while the summoned cat, plainly named, was read); the entity behind EntityUUID is
+-- named the way the world scanner names it.
+local function characterName(model)
+    local name = model and text(read(model, "Name"))
+    if name then return name end
+    local uuid = model and read(model, "EntityUUID")
+    local nav = _G.Nav
+    if not uuid or not (nav and nav.nameOf and Ext.Entity and Ext.Entity.Get) then return nil end
+    local ok, entity = pcall(Ext.Entity.Get, tostring(uuid))
+    local found, named = pcall(nav.nameOf, ok and entity or nil)
+    return found and text(named) or nil
+end
 local function visible(object)
     if read(object, "IsVisible") == false then return false end
     if read(object, "Opacity") == 0 then return false end
@@ -518,7 +532,7 @@ local panelsAdapter
 panelFor = function(name, widget)
     if not _G.PanelsGraph then return nil end
     if not panelsAdapter then
-        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class,
+        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class, characterName = characterName,
             renderedText = renderedText, documentLines = documentLines, api = api, label = label,
             buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             translate = function(key, fallback) return H.translate(key, fallback) end,

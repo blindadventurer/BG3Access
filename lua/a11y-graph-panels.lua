@@ -699,7 +699,7 @@ function M.new(ui)
         return focus ~= nil and read(focus, "Name") == "CharacterCore"
     end }
     local function memberLabel(who)
-        local parts = { text(read(who, "Name")) }
+        local parts = { ui.characterName(who) }
         if not parts[1] then return nil end
         local stats = read(who, "Stats")
         local health = stats and read(stats, "Health")
