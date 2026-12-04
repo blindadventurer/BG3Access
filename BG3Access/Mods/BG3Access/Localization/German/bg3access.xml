@@ -16,7 +16,7 @@
   <content contentuid="BG3AccessAllies" version="1">Verbündete</content>
   <content contentuid="BG3AccessAnd" version="1"> und </content>
   <content contentuid="BG3AccessAndDMore" version="1"> und [1] weitere</content>
-  <content contentuid="BG3AccessAnnounceCharacterPosition" version="1">Position der Figur ansagen</content>
+  <content contentuid="BG3AccessAnnounceCharacterPosition" version="1">Position des Charakters ansagen</content>
   <content contentuid="BG3AccessAnnounceCursorPosition" version="1">Cursorposition ansagen</content>
   <content contentuid="BG3AccessAnotherPlayerHasTakenThisOrigin" version="1">Ein anderer Spieler hat diese Herkunft gewählt</content>
   <content contentuid="BG3AccessArea" version="1">Gebiet</content>
@@ -55,7 +55,7 @@
   <content contentuid="BG3AccessCaptured" version="1">Erfasst, </content>
   <content contentuid="BG3AccessChannelDivinity" version="1">Göttliche Macht fokussieren</content>
   <content contentuid="BG3AccessChannelOath" version="1">Schwur fokussieren</content>
-  <content contentuid="BG3AccessCharacterNotFound" version="1">Figur nicht gefunden</content>
+  <content contentuid="BG3AccessCharacterNotFound" version="1">Charakter nicht gefunden</content>
   <content contentuid="BG3AccessCharismaSavingThrow" version="1">Charisma-Rettungswurf</content>
   <content contentuid="BG3AccessCheckbox" version="1">Kontrollkästchen</content>
   <content contentuid="BG3AccessChest" version="1">Truhe</content>
@@ -132,7 +132,7 @@
   <content contentuid="BG3AccessCreatures" version="1">Kreaturen</content>
   <content contentuid="BG3AccessCrossing" version="1">Übergang</content>
   <content contentuid="BG3AccessCursor" version="1">Cursor</content>
-  <content contentuid="BG3AccessCursorAtCharacter" version="1">Cursor bei der Figur</content>
+  <content contentuid="BG3AccessCursorAtCharacter" version="1">Cursor beim Charakter</content>
   <content contentuid="BG3AccessCursorOn" version="1">Cursor auf </content>
   <content contentuid="BG3AccessCursorOnTarget" version="1">Cursor auf [1]</content>
   <content contentuid="BG3AccessCursorSpeed" version="1">Cursorgeschwindigkeit</content>
@@ -355,7 +355,7 @@
   <content contentuid="BG3AccessNortheast" version="1">Nordosten</content>
   <content contentuid="BG3AccessNorthwest" version="1">Nordwesten</content>
   <content contentuid="BG3AccessNotEnoughForALongRest" version="1">nicht genug für eine Lange Rast</content>
-  <content contentuid="BG3AccessNotGettingCloser" version="1">Kommen nicht näher: </content>
+  <content contentuid="BG3AccessNotGettingCloser" version="1">Keine Annäherung: </content>
   <content contentuid="BG3AccessNotGoingAnywhere" version="1">Kein Ziel unterwegs</content>
   <content contentuid="BG3AccessNotHoldingTheController" version="1">Controller nicht übernommen</content>
   <content contentuid="BG3AccessNotInCombat" version="1">Nicht im Kampf</content>
@@ -408,7 +408,7 @@
   <content contentuid="BG3AccessPlayTime" version="1">Spielzeit </content>
   <content contentuid="BG3AccessPlayWallTonesWhileHeld" version="1">Wandtöne abspielen, solange gedrückt</content>
   <content contentuid="BG3AccessPlaythrough" version="1">Durchlauf</content>
-  <content contentuid="BG3AccessPointsOfInterest" version="1">Sehenswürdigkeiten</content>
+  <content contentuid="BG3AccessPointsOfInterest" version="1">Interessante Orte</content>
   <content contentuid="BG3AccessPositionOf" version="1">[1] von [2]</content>
   <content contentuid="BG3AccessPositionUnknown" version="1">Position unbekannt</content>
   <content contentuid="BG3AccessPressAgainToWalk" version="1">erneut drücken zum Gehen</content>
@@ -450,15 +450,15 @@
   <content contentuid="BG3AccessReviewExits" version="1">Nächster Ausgang</content>
   <content contentuid="BG3AccessReviewInteractables" version="1">Nächstes Objekt zum Interagieren</content>
   <content contentuid="BG3AccessReviewNeutralCharacters" version="1">Nächster neutraler Charakter</content>
-  <content contentuid="BG3AccessReviewPointsOfInterest" version="1">Nächste Sehenswürdigkeit</content>
+  <content contentuid="BG3AccessReviewPointsOfInterest" version="1">Nächster interessanter Ort</content>
   <content contentuid="BG3AccessReviewPreviousAlly" version="1">Vorheriger Verbündeter</content>
   <content contentuid="BG3AccessReviewPreviousEnemy" version="1">Vorheriger Gegner</content>
   <content contentuid="BG3AccessReviewPreviousExit" version="1">Vorheriger Ausgang</content>
   <content contentuid="BG3AccessReviewPreviousInteractable" version="1">Vorheriges Objekt zum Interagieren</content>
   <content contentuid="BG3AccessReviewPreviousNeutralCharacter" version="1">Vorheriger neutraler Charakter</content>
-  <content contentuid="BG3AccessReviewPreviousPointOfInterest" version="1">Vorherige Sehenswürdigkeit</content>
-  <content contentuid="BG3AccessReviewPreviousUnexploredOpening" version="1">Vorherige unerkundete Öffnung</content>
-  <content contentuid="BG3AccessReviewUnexploredOpenings" version="1">Nächste unerkundete Öffnung</content>
+  <content contentuid="BG3AccessReviewPreviousPointOfInterest" version="1">Vorheriger interessanter Ort</content>
+  <content contentuid="BG3AccessReviewPreviousUnexploredOpening" version="1">Vorherige unerforschte Öffnung</content>
+  <content contentuid="BG3AccessReviewUnexploredOpenings" version="1">Nächste unerforschte Öffnung</content>
   <content contentuid="BG3AccessReviewWithPageUpAndPageDown" version="1">Mit Bild auf und Bild ab durchgehen</content>
   <content contentuid="BG3AccessRight" version="1">rechts</content>
   <content contentuid="BG3AccessRightBumper" version="1">rechte Schultertaste</content>
@@ -496,7 +496,7 @@
   <content contentuid="BG3AccessSouthwest" version="1">Südwesten</content>
   <content contentuid="BG3AccessSpellPreparation" version="1">Zaubervorbereitung</content>
   <content contentuid="BG3AccessSpellReplacement" version="1">Zauberaustausch</content>
-  <content contentuid="BG3AccessStandingStill" version="1">Stehe still</content>
+  <content contentuid="BG3AccessStandingStill" version="1">Steht still</content>
   <content contentuid="BG3AccessStart" version="1">Start</content>
   <content contentuid="BG3AccessStepCursorBackward" version="1">Cursor einen Schritt zurück</content>
   <content contentuid="BG3AccessStepCursorForward" version="1">Cursor einen Schritt vor</content>
@@ -655,16 +655,16 @@
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unerforscht</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interaktive Objekte</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Durchsuchte leere Behälter und Leichen ausblenden</content>
-  <content contentuid="BG3AccessWorldSettingprimary" version="1">Hauptmodus des Cursors</content>
+  <content contentuid="BG3AccessWorldSettingprimary" version="1">Haupt-Cursormodus</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner-Reichweite</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Navigationsstandards wiederherstellen</content>
-  <content contentuid="BG3AccessWorldSettingslope" version="1">Gefälleton</content>
+  <content contentuid="BG3AccessWorldSettingslope" version="1">Neigungston</content>
   <content contentuid="BG3AccessWorldSettingsonar" version="1">Sonar</content>
   <content contentuid="BG3AccessWorldSettingsonarRange" version="1">Sonar-Reichweite</content>
   <content contentuid="BG3AccessWorldSettingspeed" version="1">Cursorgeschwindigkeit</content>
-  <content contentuid="BG3AccessWorldSettingstep" version="1">Schrittweite des Cursors</content>
+  <content contentuid="BG3AccessWorldSettingstep" version="1">Cursor-Schrittweite</content>
   <content contentuid="BG3AccessWorldSettingunits" version="1">Entfernungseinheit</content>
-  <content contentuid="BG3AccessWorldSettingvolume" version="1">Lautstärke der Navigationstöne</content>
+  <content contentuid="BG3AccessWorldSettingvolume" version="1">Lautstärke der Navigationsklänge</content>
   <content contentuid="BG3AccessWorldSettingwallRange" version="1">Reichweite der Wandtöne</content>
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">An Wänden entlanggleiten</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wandtöne</content>
