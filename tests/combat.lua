@@ -125,10 +125,17 @@ check(f.combat.action("interactReview", { item = imp }) and #f.used == 0 and f.l
 f.state.myTurn = true; f.state.actingEnemy = false; f.state.acting = { "Tav" }
 check(f.combat.action("interactReview", { item = imp }) and #f.used == 0 and f.last() == "Out of range",
     "I with a refused preview says the game's reason and does not click: " .. f.last())
+-- The pad's A on the game's own target says the game's reason; a target it takes says nothing.
+local before = #f.spoken
+f.combat.padConfirm()
+check(#f.spoken == before + 1 and f.last() == "Out of range", "the pad's A on a refused target gives the game's reason: " .. f.last())
 local refused = f.preview -- restored for the attack checks below
 f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {} }
 check(f.combat.action("interactReview", { item = imp }) and f.used[1] == "IMP",
     "I uses the readied action on the aimed creature")
+before = #f.spoken
+f.combat.padConfirm()
+check(#f.spoken == before, "the pad's A on a target the game takes adds nothing")
 check(f.last() == "Main Hand Attack on Imp", "use is confirmed: " .. f.last())
 check(f.aimed[#f.aimed] == "IMP" and f.combat.status().aim == "Imp", "the aim stays for another attack")
 local imp2 = { id = "imp2", entity = "IMP2", name = "Imp 2", kind = "enemies" }
