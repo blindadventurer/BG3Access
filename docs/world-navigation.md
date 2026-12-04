@@ -208,6 +208,9 @@ and lower-floor routes still require live confirmation.
 command, controller and cursor records, including path completion and endpoint
 checks, terrain rejection reasons and audio state. These distinguish input
 delivery and query results from actions actually completed in the game.
+A record with a field the extender cannot write is kept with its detail alone, marked `cut`,
+and a `[world-nav] ... record cut to its detail` warning names the reason once per kind. Before
+that, one such field lost every command record in silence (2026-12-04, afternoon on).
 
 ## Fog, rooms and exits, aligned with WrathAccess and WH40KRTAccess (2026-11-20)
 

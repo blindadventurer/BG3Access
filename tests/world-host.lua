@@ -634,6 +634,21 @@ check(h.act(actor,{0,0,2},item,false) and #actions==1,"action uses native contro
 local actionReport=h.diagnostics[#h.diagnostics]
 check(actionReport.kind=="controller-action" and actionReport.data.accepted and actionReport.data.target=="item"
     and reports["A11y/world-diagnostics.json"],"controller outcomes are saved with the freshly resolved target")
+-- A record the extender cannot write is kept with its detail, and the reason said once per kind
+-- (2026-12-04: every "command" record was lost in silence).
+do
+    local stringify,warn=Ext.Json.Stringify,Ext.Utils.PrintWarning
+    local warnings={}
+    Ext.Utils.PrintWarning=function(text) warnings[#warnings+1]=text end
+    Ext.Json.Stringify=function(t) if type(t.data)=="table" and t.data.state then error("unsupported value") end; return t end
+    h.diagnostic("command",{detail={action="move"},state={bad=true},actor={name="Player"}})
+    h.diagnostic("command",{detail={action="next"},state={bad=true}})
+    local kept=h.diagnostics[#h.diagnostics]
+    check(kept.kind=="command" and kept.cut and kept.data.detail.action=="next" and kept.data.state==nil,
+        "an unwritable record is kept with its detail")
+    check(#warnings==1 and warnings[1]:find("unsupported value",1,true),"and the reason is said once per kind: "..tostring(warnings[1]))
+    Ext.Json.Stringify,Ext.Utils.PrintWarning=stringify,warn
+end
 item.ClientItem={Template={Description={Handle={Handle="description"}}}}
 check(h.description({id="item"})=="Localized description","description uses game template localization")
 check(h.place({0,0,0})=="Localized place","place adapter returns localized text, not the authored row")

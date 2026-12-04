@@ -39,12 +39,27 @@ function M.new()
         -- Keep user commands and their query results after the console closes.
         -- No per-tile writes: the cursor records a changed outcome or a heartbeat.
         local row={kind=kind,at=h.time(),data=data}
+        -- A field the extender cannot write lost the whole record, in silence: every "command"
+        -- record since the afternoon of 2026-12-04, so a live log could not tell which key was
+        -- pressed. Such a record is kept with its detail alone, and the reason is said once
+        -- per kind.
+        local ok,json=pcall(Ext.Json.Stringify,row)
+        if not ok then
+            h.diagnosticFaults=h.diagnosticFaults or {}
+            if not h.diagnosticFaults[kind] then
+                h.diagnosticFaults[kind]=true
+                soft(function() Ext.Utils.PrintWarning("[world-nav] "..kind.." record cut to its detail, the rest cannot be written: "..tostring(json)) end)
+            end
+            local short=type(data)=="table" and {detail=data.detail,actor=data.actor} or nil
+            row={kind=kind,at=row.at,data=short,cut=true}
+            ok,json=pcall(Ext.Json.Stringify,row)
+            if not ok then row={kind=kind,at=row.at,cut=true,fault=tostring(json)}; ok,json=pcall(Ext.Json.Stringify,row) end
+        end
         h.diagnostics=h.diagnostics or {}
         h.diagnostics[#h.diagnostics+1]=row
         while #h.diagnostics>100 do table.remove(h.diagnostics,1) end
         soft(function()
-            local json=Ext.Json.Stringify(row)
-            if Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end
+            if ok and Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end
             Ext.IO.SaveFile("A11y/world-diagnostics.json",Ext.Json.Stringify({rows=h.diagnostics}))
         end)
     end
