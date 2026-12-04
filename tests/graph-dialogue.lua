@@ -226,7 +226,52 @@ rollModel.props.RollState = "Finished"; tick(nav)
 check(#spoken == beforeFinished, "Finished does not repeat an already announced result")
 canvas.children = { widget, roll, node("ls.UIWidget", { Name = "LoadingScreen" }) }; tick(nav)
 check(not nav.active and not published, "loading cancels dialogue and dice input")
-canvas.children = { widget }
+-- The bonus area's three kinds of row, and a bonus added from the keyboard: the cursor stays on
+-- it as it moves from the available row to the added one, and says so.
+local guidanceModel = node("ls.BoostModifier", { Owner = node("ls.Character", { Name = "Shadowheart" }) })
+local function bonusRow(model, name, value)
+    return node("ls.LSListBoxItem", { DataContext = model }, { node("Grid", {}, { text(name), text(value) }) })
+end
+local offered = bonusRow(guidanceModel, "Guidance", "+1d4")
+local blessRow = bonusRow(node("ls.BoostModifier"), "Bless", "+1d4")
+local addedList = node("ls.LSListBox", { Name = "selectedboostmodlist" })
+offered.children[1].action = function()
+    offered.props.Visibility = "Collapsed"
+    addedList.children = { bonusRow(guidanceModel, "Guidance", "+1d4") }
+end
+local roll2Model = node("ls.DCActiveRoll", { RollState = "WaitForStart", TargetNumber = 12, CanRespondToCommands = true })
+local roll2 = node("ls.UIWidget", { Name = "ActiveRoll", DataContext = roll2Model }, {
+    node("StackPanel", { Name = "headerSection" }, { text("Insight"), text("Ability Check") }),
+    node("Grid", { Name = "DieHolder" }),
+    node("ls.LSListBox", { Name = "modlist" }, { node("ls.LSListBoxItem", {}, { text("Wisdom"), text("+3") }) }),
+    addedList,
+    node("ItemsControl", { Name = "BoostListItemsControl" }, {
+        node("ContentPresenter", {}, { node("ls.LSListBox", { Name = "boostmodlist",
+            DataContext = node("ls.Character", { Name = "Astarion" }) }, { offered, blessRow }) }) }),
+})
+canvas.children = { widget, roll2 }; tick(nav)
+snapshot = assert(Host.snapshot())
+local function rowWith(s, word)
+    for _, row in ipairs(s.entries) do if contains(row.label, word) then return row end end
+end
+check(rowWith(snapshot, "Wisdom").stop == "modifiers" and not rowWith(snapshot, "Wisdom").activate,
+    "the roll's own modifier is its own group, only to read")
+check(rowWith(snapshot, "Guidance").stop == "available" and rowWith(snapshot, "Guidance").label == "Guidance. +1d4, from Shadowheart",
+    "an available bonus says who gives it: " .. tostring(rowWith(snapshot, "Guidance").label))
+check(contains(rowWith(snapshot, "Bless").label, "from Astarion"), "else the party member whose list it is in")
+check(snapshot.stopTitles.available == "Available bonuses" and snapshot.stopTitles.added == "Added bonuses"
+    and snapshot.stopTitles.modifiers == "Modifiers", "each group is named")
+key(nav, "TAB"); key(nav, "TAB")
+check(contains(spoken[#spoken].text, "Available bonuses") and contains(spoken[#spoken].text, "Guidance"),
+    "the keyboard reaches the available bonuses: " .. spoken[#spoken].text)
+key(nav, "RETURN"); tick(nav)
+snapshot = assert(Host.snapshot())
+check(rowWith(snapshot, "Guidance").stop == "added" and rowWith(snapshot, "Bless").stop == "available",
+    "the pressed bonus is now in the added group")
+check(contains(spoken[#spoken].text, "Added bonuses") and contains(spoken[#spoken].text, "Guidance"),
+    "the cursor stays on the added bonus and says its new group: " .. spoken[#spoken].text)
+-- Leaving a modal roll settles the conversation behind it first.
+canvas.children = { widget }; tick(nav); tick(nav); tick(nav); tick(nav)
 -- The game uses a different template for a single Continue/End answer.
 local continueRow, continueModel = reply(0, "End.")
 local continueList = node("ls.LSListBox", { Name = "continueList" }, { continueRow })

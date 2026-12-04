@@ -1306,11 +1306,25 @@ none of the three.
   Listening, Trade, Attack, history) are listed with the pad button that raises them where it
   is known. What the controller shows when tags are explained (`TooltipHolder`, cycled by left
   and right) is not read yet: what a tag object carries has to be read in the game first.
-- `ActiveRoll_c` is followed on the bonus row the widget's `FocusedElement` names. Rolling is
+- `ActiveRoll_c` is followed on the row the widget's `FocusedElement` names. Rolling is
   the game's Y (`rollTheDiceBtn`), never a click on the die. The prompts on show (roll, roll
   again, try again, continue, close) are said with the phase that brings them, "Roll Dice, Y"
-  after the difficulty class and "Continue, A" after the result, and are no part of the
-  phase's key, so nothing repeats. The result is still said only at `ResultReady`.
+  after the difficulty class and "Continue, A" after the result. The game shows Roll Dice a
+  moment after the difficulty class (heard 2026-12-03: it was then never said), so the phase's
+  speech is told in parts (`passiveSpeech.parts`) and a prompt that comes later is said alone.
+  The result is still said only at `ResultReady`.
+  The bonus area holds three kinds of row, and they are three groups on both devices:
+  "Modifiers" (`modlist` and the advantage list, the roll's own, only to read), "Added
+  bonuses" (`selectedboostmodlist`) and "Available bonuses" (each party member's
+  `boostmodlist`), each bonus as the game renders it with who gives it, "…, from Shadowheart". On the pad
+  the bonus list (`BoostList`) holds one `ListBoxItem` per party member around its bonuses; it
+  is no row of its own (heard as one more "bonus" in a list of nine), and the game's focus on
+  it stands for its first bonus. Opening the list, adding a bonus and a prompt coming up each
+  rebuild the screen; the roll sets `rebuildScope`, so the cursor is kept across a rebuild and
+  said where it stands somewhere new: the game's focus moved, or the bonus under the cursor went
+  from available to added. A bonus is keyed by its view-model, so the keyboard cursor follows
+  it into the added group. While the dice roll the game's focus is not followed
+  (`noGameFocus`); it parks on rows that are no choice.
 - `DialogueHistory_c` takes no focus; the right stick scrolls it. It opens on the line said
   last, with its place. The d-pad up and down there belong to the graph, which walks the lines
   with a cursor of its own (see the pad section below); the game's stick still scrolls.
