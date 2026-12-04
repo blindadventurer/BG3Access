@@ -24,17 +24,9 @@
 --                      several items are being picked (ls:MultiSelect.IsEnabled on a list).
 --   Pickpocket_c.xaml  x:Name Pickpocket_c, ContextName Pickpocket, DCPickpocket: a near copy,
 --                      with the victim's Container in place of the container list.
---
--- The other item screens, read here because they are grids of the same item view models:
---   RewardPanel.xaml, RewardPanel_c.xaml  ContextName RewardPanel, ls:DCRewardPanel: QuestName,
---                        QuestDescription, MandatoryTreasure over MandatoryItems.Slots (always
---                        received), OptionalTreasure over OptionalItems (choose up to
---                        MaxSelectedItems; the chosen ones are in SelectedItems). The keyboard
---                        page is the panels adapter's; on the pad the game chooses,
---                        SelectItemButton (A) and AcceptSelectionButton (UIEndTurn).
 local M = {}
 M.WIDGETS = { ContainerInventory = true, ContainerWidget = true }
-M.CONTROLLER = { Container_c = true, Pickpocket_c = true, RewardPanel_c = true }
+M.CONTROLLER = { Container_c = true, Pickpocket_c = true }
 local TAKE_ALL = "h1cc89290gfa2eg406cg9e5bg75a612b65633"
 
 function M.new(ui)
@@ -224,76 +216,11 @@ function M.new(ui)
         return snapshot, bindings, add
     end
 
-    -- The pad's reward chooser: what the quest gives, what to choose from, and the choice so
-    -- far. The game chooses and accepts; the keyboard page is the panels adapter's.
-    local function reward(widget, model)
-        local root = widget.object
-        local sides, texts, buttons = {}, {}, {}
-        local selected = {}
-        for _, item in ipairs(list(model, "SelectedItems")) do selected[id(item)] = true end
-        ui.walk(root, function(object, _, parent)
-            local name, kind = read(object, "Name"), ui.class(object)
-            local side = parent and sides[id(parent)]
-            if name == "MandatoryTreasure" or name == "OptionalTreasure" then
-                local entry = { side = name == "MandatoryTreasure" and "receive" or "choose", cells = {} }
-                sides[#sides + 1], sides[id(object)] = entry, entry
-                return
-            end
-            if side then
-                sides[id(object)] = side
-                local slot = read(object, "DataContext")
-                local item = slot and read(slot, "Object")
-                if item then
-                    side.cells[#side.cells + 1] = { container = object, item = item }
-                    return true
-                end
-                return
-            end
-            if name == "Title" or name == "QuestName" or name == "Description" or name == "YouReceive"
-                or name == "Choose" or name == "ReceiveText" or name == "ChooseText" or name == "CharacterName" then
-                texts[name] = rendered(object)
-                return true
-            end
-            if kind:find("Button", 1, true) then buttons[#buttons + 1] = object; return true end
-        end, 12000, 96)
-        local quest = ui.text(read(model, "QuestName"))
-        local about = ui.text(read(model, "QuestDescription"))
-        local title = sentences({ texts.Title, texts.QuestName or quest, texts.Description or about })
-            or ui.translate("RewardPanel", "Rewards")
-        local snapshot, bindings, add = screen("RewardPanel", title,
-            table.concat({ widget.name, id(root), id(model) }, ":"))
-        snapshot.stopTitles.receive = texts.YouReceive or texts.ReceiveText
-        snapshot.stopTitles.choose = texts.Choose or texts.ChooseText
-        for _, side in ipairs(sides) do
-            for i, cell in ipairs(side.cells) do
-                local key = "item/" .. side.side .. "/" .. tostring(read(cell.item, "EntityUUID") or i)
-                if bindings[key] then key = key .. "/" .. i end
-                local choose = side.side == "choose"
-                local row = { key = key, label = (itemLabel(cell.item)), stop = side.side,
-                    selected = choose and selected[id(cell.item)] == true or nil }
-                add(row, { passive = true, container = cell.container, model = cell.item,
-                    description = itemDetails(cell.item) })
-                snapshot.initialKey = snapshot.initialKey or key
-            end
-        end
-        if #snapshot.entries == 0 then return nil, "rewards opening" end
-        if texts.CharacterName then
-            add({ key = "receiver", label = texts.CharacterName, stop = "receiver", role = "Text" },
-                { passive = true, control = root })
-        end
-        for _, object in ipairs(buttons) do
-            local name = read(object, "Name")
-            prompt(add, bindings, object, name)
-        end
-        return snapshot, bindings
-    end
-
     function L.inspect(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         if not model then return nil, "loot model unavailable" end
         local rootName = tostring(read(root, "Name") or "")
-        if rootName == "RewardPanel_c" then return reward(widget, model) end
         if M.CONTROLLER[rootName] then return follow(widget, model) end
         local containers = list(read(model, "CurrentPlayer"), "ContainerInventoryList")
         if #containers == 0 then return nil, "loot window opening" end

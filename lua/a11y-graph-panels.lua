@@ -11,7 +11,7 @@
 -- keep one x:Name (ModBrowserSplashScreen, ModioSignIn). The trade, camp, reward, pickpocket,
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
-M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
+M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
@@ -576,28 +576,56 @@ function M.new(ui)
     --   OptionalItems (choose one: a Border per item whose click runs
     --   ToggleOptionalItemCommand(Object)); ReceiverCharacter.Name;
     --   CloseButton runs GetRewardsAndClose.ActionCommand (take and close).
-    local reward = { WIDGETS = { RewardPanel = true }, present = keyboardPage("RewardPanel"), rank = 6 }
+    -- RewardPanel_c, the pad's twin (the same model), is followed by this reader too: the game's
+    -- cursor walks the cells of MandatoryTreasure and OptionalTreasure (a cell's DataContext is
+    -- the slot, VMInventorySlot), A chooses (SelectItemButton) and Y accepts
+    -- (AcceptSelectionButton, UIEndTurn). The quest heads the screen, the receiver the items given,
+    -- and the game's own captions (YouReceive, Choose "0 of 1") head their groups.
+    local reward = { WIDGETS = { RewardPanel = true },
+        present = function(widget) return read(widget.object, "Name") == "RewardPanel" or twin(widget.object) end, rank = 6 }
     function reward.inspect(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         if not model then return nil, "reward model unavailable" end
+        local follow = twin(root)
         local snapshot, add, finish = builder("RewardPanel", text(read(model, "QuestName")) or ui.translate("Reward", "Reward"))
         snapshot.stopTitles = { quest = ui.translate("RewardQuest", "Quest"), given = ui.translate("RewardGiven", "You receive"),
             choose = ui.translate("RewardChoose", "Choose one"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
         local description = text(read(model, "QuestDescription"))
-        if description then add({ key = "quest", label = description, stop = "quest", role = "Text" }, { passive = true, control = root }) end
         local receiver = read(model, "ReceiverCharacter")
         receiver = receiver and text(read(receiver, "Name"))
-        if receiver then
-            add({ key = "receiver", label = ui.format("RewardReceiver", "For %s", receiver), stop = "quest", role = "Text" },
-                { passive = true, control = root })
+        local cells, captions = {}, {}
+        if follow then
+            walk(root, function(o)
+                local name = read(o, "Name")
+                if name == "YouReceive" or name == "Choose" or name == "CharacterName" then
+                    captions[name] = ui.renderedText and ui.renderedText(o) or text(read(o, "Text"))
+                    return true
+                end
+                local item = read(read(o, "DataContext"), "Object")
+                if item and not cells[tostring(item)] then cells[tostring(item)] = o; return true end
+            end, 12000, 96)
+            receiver = receiver or captions.CharacterName
+            if description then snapshot.title = snapshot.title .. ". " .. description end
+            snapshot.stopTitles.given = captions.YouReceive or snapshot.stopTitles.given
+            snapshot.stopTitles.choose = captions.Choose or snapshot.stopTitles.choose
+            if receiver then
+                snapshot.stopTitles.given = snapshot.stopTitles.given .. ", " .. ui.format("RewardReceiver", "For %s", receiver)
+            end
+        else
+            if description then add({ key = "quest", label = description, stop = "quest", role = "Text" }, { passive = true, control = root }) end
+            if receiver then
+                add({ key = "receiver", label = ui.format("RewardReceiver", "For %s", receiver), stop = "quest", role = "Text" },
+                    { passive = true, control = root })
+            end
         end
         for s, slot in ipairs(list(read(model, "MandatoryItems"), "Slots")) do
             local item = read(slot, "Object")
             if item then
                 local label, _, details = itemRow(item)
                 add({ key = "given/" .. tostring(read(item, "EntityUUID") or s), label = label, stop = "given", role = "Text" },
-                    { passive = true, control = root, description = details })
+                    follow and { passive = true, container = cells[tostring(item)], model = item, description = details }
+                    or { passive = true, control = root, description = details })
             end
         end
         -- The chosen ones are the model's SelectedItems (CollectionContainsItemBehavior over
@@ -619,11 +647,27 @@ function M.new(ui)
             local selected = picked[tostring(item)] == true
             local key = "choose/" .. tostring(read(item, "EntityUUID") or s)
             local button = optionButtons[tostring(option)]
+            if follow then
+                add({ key = key, label = label, stop = "choose", selected = selected or nil, role = "TickBox" },
+                    { passive = true, container = cells[tostring(item)], model = item, description = details })
+            else
             add({ key = key, label = label, stop = "choose", activate = true, selected = selected or nil, role = "TickBox" },
                 button and { control = button, description = details, findTooltip = tipFinder(button) }
                 or { run = run(model, "ToggleOptionalItemCommand", item), description = details })
+            end
             if selected then chosen = key end
             snapshot.initialKey = snapshot.initialKey or key
+        end
+        if follow then
+            if #snapshot.entries == 0 then return nil, "rewards opening" end
+            walk(root, function(o)
+                if not class(o):find("Button", 1, true) then return end
+                if read(o, "BoundEvent") ~= nil then
+                    prompt(add, o, "button/" .. tostring(read(o, "Name") or read(o, "BoundEvent")), "actions")
+                end
+                return true
+            end, 12000, 96)
+            return finish(tostring(model) .. tostring(snapshot.title))
         end
         local found = named(root, { CloseButton = true })
         local accept = found.CloseButton and words(found.CloseButton)[1] or ui.translate("RewardAccept", "Take the reward")

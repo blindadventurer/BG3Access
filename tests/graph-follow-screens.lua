@@ -132,6 +132,8 @@ end
 local ringCell, ringContainer = rewardCell(ring)
 local swordCell, swordContainer = rewardCell(sword, true)
 local shieldCell = rewardCell(shield, true)
+rewardModel.props.MandatoryItems = node("ls.VMInventory", { Slots = { ringCell.props.DataContext } })
+rewardModel.props.OptionalItems = { swordCell.props.DataContext, shieldCell.props.DataContext }
 local rewardPad = node("ls.UIWidget", { Name = "RewardPanel_c", ContextName = "RewardPanel", DataContext = rewardModel }, {
     node("Grid", { Name = "root" }, {
         node("StackPanel", { Name = "QuestInfo" }, { text("Rewards", "Title"), text("Save the Refugees", "QuestName"),
@@ -146,12 +148,13 @@ local rewardPad = node("ls.UIWidget", { Name = "RewardPanel_c", ContextName = "R
 rewardPad.props.FocusedElement = ringContainer
 canvas.children = { hotbar, rewardPad }
 snapshot = assert(Host.snapshot())
-check(snapshot.follow and snapshot.key == "RewardPanel" and snapshot.focusKey == "item/receive/ring",
-    "the controller rewards are followed on the focused item")
-check(snapshot.title == "Rewards. Save the Refugees. The grove is safe.", "the title is the quest: " .. snapshot.title)
+check(snapshot.follow and snapshot.key == "RewardPanel" and snapshot.focusKey == "given/ring",
+    "the controller rewards are followed on the focused item, by the keyboard's reward reader")
+check(snapshot.title == "Save the Refugees. The grove is safe.", "the title is the quest: " .. snapshot.title)
+check(snapshot.stopTitles.given == "You receive, For Shadowheart", "the items given are headed with who receives them")
 check(snapshot.stopTitles.choose == "Choose 0 of 1" and entry(snapshot, "button/AcceptSelectionButton").value == "Y",
     "the choice is its own group and Accept is the game's Y")
-check(not entry(snapshot, "item/choose/sword").activate, "choosing is the game's")
+check(not entry(snapshot, "choose/sword").activate and not entry(snapshot, "accept"), "choosing and accepting are the game's")
 fresh(); Nav.start(); tick()
 check(has(last(), "Save the Refugees") and has(last(), "Ring"), "opening says the quest and the item under the cursor")
 rewardPad.props.FocusedElement = swordContainer
