@@ -668,7 +668,7 @@ do
                 layers[modifier]=(layers[modifier] or 0)+1
             end
         end
-        check(layers[Keys.padButtons.BACK]==8,layout..": eight information chords")
+        check(layers[Keys.padButtons.BACK]==9,layout..": nine information chords (markers among them)")
         if layout=="chords" then
             check(next(bare)==nil and layers[Keys.padButtons.B]==21,"chords only: thirteen navigation chords, eight flicks and no bare button")
         else
@@ -874,6 +874,32 @@ do
     st.host.contextMenu=function() return true end
     st.nav.action("menuReview")
     check(hover[#hover]==false,"the object's menu drops the stepped cell's aim")
+    -- B + L3 is the keyboard's Home: the cursor to the scanner item. In a fight the game's hover
+    -- goes a metre short of it, so the game's own A walks there (A on an ally does nothing);
+    -- out of a fight the cursor only jumps, as Home does, and nothing walks.
+    local wk=fixture(); local wkHover={}
+    wk.host.aimPoint=function(p) wkHover[#wkHover+1]=p or false end
+    for i=#wk.items,1,-1 do wk.items[i]=nil end
+    wk.items[1]={id="ally",entity="ally",name="Ally",kind="allies",position={0,0,5},visible=true}
+    wk.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+        selector={0,0,0},movement=9,yaw=0})
+    wk.tick(); wk.tick(0.5); wk.nav.action("next")
+    wk.button("LEFTSTICK","B"); wk.tick(0.1)
+    local aimed=wkHover[#wkHover]
+    check(aimed and near(aimed[3],4) and near(wk.nav.status().cursor[3],4),"B + L3 in a fight puts the game's hover a metre short of the item")
+    check(table.concat(wk.spoken," / "):find("Cursor on Ally",1,true),"and says the cursor is on it")
+    wk.tick(0.5)
+    check(near(wk.nav.status().cursor[3],4) and wkHover[#wkHover]==aimed,"the cursor stays while the game's spot stays put")
+    wk.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+        selector={2,0,0},movement=9,yaw=0}); wk.tick()
+    check(wkHover[#wkHover]==false,"moving the stick gives the hover back to the game")
+    local hoverCount=#wkHover
+    wk.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0}); wk.tick()
+    wk.button("LEFTSTICK","B"); wk.tick(0.1)
+    check(near(wk.nav.status().cursor[3],5) and #wkHover==hoverCount and #wk.acted==0,"out of a fight the cursor only jumps onto the item")
+    local markersChord
+    for _,entry in ipairs(Keys.padFor("dpad")) do if entry.id=="markers" then markersChord=entry.chord end end
+    check(markersChord==Keys.padChord("LEFTSTICK","BACK"),"markers moved to Back + L3")
     -- Back + Y: status, or the aiming details while an action is readied.
     local calls={}
     local combat={action=function(id) calls[#calls+1]=id; return true end}

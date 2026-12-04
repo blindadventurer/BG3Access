@@ -257,7 +257,11 @@ does.
 Hold B:
 - A: act on the review target (I). X: the game's menu for it (Shift+I). Y: describe.
 - RB / LB: next / previous subcategory.
-- R3: exits (V). Back: objects (M). L3: markers. Start: navigation settings.
+- R3: exits (V). Back: objects (M). Start: navigation settings.
+- L3: the cursor to the review target (Home). In a fight the game's hover goes there too, a
+  metre short of it on the character's side, so the game's own A walks there as Backspace does
+  (A on the target itself is its action, and there is none on an ally). Out of a fight the
+  cursor only jumps; nothing walks. A move of the stick or the camera gives it back to the game.
 - A flick of the left stick: one cell of the cursor in that direction, as Shift with a movement
   key, given when the stick comes back to the middle; held out, it repeats as a held key does.
   While B holds the stick, the game is shown it centred.
@@ -265,7 +269,7 @@ Hold B:
 Hold Back:
 - A: where am I. B: position. Y: status, or while aiming the hit chance and damage. X: turn
   order. Start: fight summary. LB / RB: combat log older / newer. R3: ping the review target's
-  route.
+  route. L3: markers.
 
 On followed screens Back means something else: Back alone opens the tooltip reader, Back + X
 says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md`).

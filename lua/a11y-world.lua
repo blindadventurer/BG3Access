@@ -13,6 +13,9 @@ local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
 local QUEST_HELP={"off","hints","guide","lead"}
 -- How long the pad's cursor must stand still to count as settled (its readings are 0.2 s apart).
 local PAD_SETTLE=0.45
+-- How far short of a scanner item the pad's cursor stands in a fight (B + L3), so the game's A
+-- walks there instead of acting on the item.
+local PAD_SHORT=1
 local categories={
     {id="all",label="Everything",subs={"all"}},
     -- The game's own quest markers (what its map draws), at any distance.
@@ -797,6 +800,28 @@ function M.new(host,keys,audio,combat)
                 end
                 n.cursor=spot or groundNear(item.position) or copy(item.position); n.audio.lastHeight=nil
                 n.lastScan=-math.huge
+                -- On the pad the cursor is the layer's own until the stick or the camera moves,
+                -- as after a flick (padStep). In a fight the game's hover goes there too, so the
+                -- game's own A walks to it, as Backspace does: a metre short of the item, on the
+                -- character's side, since A on the item itself is its action (none on an ally).
+                local actor=n.actor
+                if actor and actor.keyboard==false then
+                    if actor.combat and actor.selector and host.aimPoint then
+                        local from=actor.position
+                        local dx,dz=from[1]-n.cursor[1],from[3]-n.cursor[3]
+                        local d=math.sqrt(dx*dx+dz*dz)
+                        if d>0.05 then
+                            local short=math.min(PAD_SHORT,d)
+                            local near={n.cursor[1]+dx/d*short,n.cursor[2],n.cursor[3]+dz/d*short}
+                            n.cursor=surface(near,1.5) or near
+                        end
+                    end
+                    n.padOwn={at=copy(n.padAt or actor.position),target=actor.target,from=copy(actor.position)}
+                    if actor.combat and actor.selector and host.aimPoint then
+                        n.padOwn.aim=copy(n.cursor); host.aimPoint(n.padOwn.aim)
+                    end
+                    diagnose("pad-cursor-to-target",{item=item.name,cursor=copy(n.cursor),aim=n.padOwn.aim~=nil})
+                end
                 local text=F("CursorOnTarget", "Cursor on %s", item.name)
                 if gap and gap>1 then text=text..", "..F("NearestReachable", "nearest reachable point, %s from it", length(gap))
                 elseif not spot and item.questMarker then text=text..", "..T("NoRoute", "no route") end
