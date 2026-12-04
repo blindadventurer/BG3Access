@@ -1161,10 +1161,14 @@ local function setTooltipProperty(tip, property, value)
 end
 -- Each step that can keep a card from opening says so in the log, with the owner's x:Name:
 -- "No tooltip" alone left the level-up's spells (2026-12-03, on the pad) without a cause.
+-- The reader retries for up to a second, so the same refusal is logged once, not every frame.
+local lastRefusal
 local function openNativeTooltip(object, tip)
     local function refused(why)
-        H.trace("tooltip not opened owner=" .. tostring(read(object, "Name")) .. " " .. class(object)
-            .. " tip=" .. class(tip) .. ": " .. why)
+        local line = "tooltip not opened owner=" .. tostring(read(object, "Name")) .. " " .. class(object)
+            .. " tip=" .. class(tip) .. ": " .. why
+        if line ~= lastRefusal then H.trace(line) end
+        lastRefusal = line
         return false
     end
     local inline = class(object):find("Run", 1, true) or class(object):find("Span", 1, true)
@@ -1190,6 +1194,7 @@ local function openNativeTooltip(object, tip)
         return refused(property .. " reads " .. tostring(read(read(tip, property), "Name")) .. " after setting")
     end
     if not api().SetControlValue(tip, "IsOpen", true) then return refused("IsOpen refused") end
+    lastRefusal = nil
     return true
 end
 local function tooltipOrigin(binding, kind, preview)
