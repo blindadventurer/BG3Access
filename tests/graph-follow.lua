@@ -20,8 +20,7 @@ local function text(s, name) return node("TextBlock", { Text = s, Name = name })
 local now, published, queue, spoken, traces = 0, nil, {}, {}, {}
 local keyboardMode, driven = false, {}
 Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return "tr:" .. handle end } }
-Pad = { HUD_WIDGETS = { HotBar = true },
-    PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y" } }
+Pad = { HUD_WIDGETS = { HotBar = true } }
 local canvas = node("Canvas")
 function Ext.Graph.GetRoot() return canvas end
 function Ext.Graph.Read(o, name)
@@ -296,7 +295,6 @@ local box = node("ls.UIWidget", { Name = "MessageBox_c", ContextName = "MessageB
     node("ItemsControl", { Name = "ActionsList" }, {
         node("ls.LSButton", { Name = "Btn", Tag = "Yes", BoundEvent = "UIMessageBoxA" }),
         node("ls.LSButton", { Name = "Btn", Tag = "No", BoundEvent = "UIMessageBoxB" }) }) })
-Pad.PROMPT_BUTTON.UIMessageBoxA, Pad.PROMPT_BUTTON.UIMessageBoxB = "A", "B"
 canvas.children = { mainMenu, loadPad, box }
 keyboardMode = false
 driven = {}

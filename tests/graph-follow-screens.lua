@@ -26,8 +26,7 @@ local keyboardMode, driven = false, {}
 Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return handle end } }
 Lang = { t = function(key, fallback) return fallback or key end,
     f = function(_, fallback, ...) return string.format(fallback, ...) end }
-Pad = { HUD_WIDGETS = { HotBar = true, WorldContextMenu = true },
-    PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y" } }
+Pad = { HUD_WIDGETS = { HotBar = true, WorldContextMenu = true } }
 local canvas = node("Canvas")
 function Ext.Graph.GetRoot() return canvas end
 function Ext.Graph.Read(o, name)

@@ -224,11 +224,12 @@ local function followRank(widget)
     local value = global and global ~= "host" and _G[global].CONTROLLER[read(widget.object, "Name")]
     return type(value) == "number" and value or nil
 end
--- Which pad button raises the interface events the prompts carry beyond the face buttons the
--- legacy reader's table knows, from the game's default controller bindings
--- (Engine.pak PlayerProfiles/Eoc/controller_1.json). Face buttons by their letter; the rest by
--- the controller-options names above.
+-- Which pad button raises the interface events the prompts carry, from the game's default
+-- controller bindings (Engine.pak PlayerProfiles/Eoc/controller_1.json). Face buttons by their
+-- letter; the rest by the controller-options names above.
 local EVENT_BUTTON = {
+    UIAccept = "A", UICancel = "B", UIMessageBoxA = "A", UIMessageBoxB = "B",
+    UIMessageBoxX = "X", UIMessageBoxY = "Y", UIDelete = "Y",
     ContextMenu = "X", UIAddClass = "X", UIAddPoints = "X", UICallAllies = "X", UICreate = "X", UIEditTextBox = "X",
     UIRefresh = "X", UIMapAddCustomMarker = "X", UIMapRemoveCustomMarker = "X",
     UICreateLobby = "Y", UIEndTurn = "Y", UIInvite = "Y", UIMapToggleWaypoints = "Y",
@@ -250,10 +251,7 @@ local STICK_PRESS = {
 -- The pad button that raises a controller prompt's input event.
 local function padButton(event)
     if event == nil then return nil end
-    event = tostring(event)
-    local letter = _G.Pad and _G.Pad.PROMPT_BUTTON and _G.Pad.PROMPT_BUTTON[event]
-    if letter then return letter end
-    local button = EVENT_BUTTON[event]
+    local button = EVENT_BUTTON[tostring(event)]
     if not button then return nil end
     local named = PAD_BINDINGS[button] or STICK_PRESS[button]
     if not named then return button end
@@ -1472,10 +1470,7 @@ function H.padRelease() if Ext.Graph and Ext.Graph.ResetPad then api().ResetPad(
 -- A value one of the prompts carries: a name padButton gives, held or not.
 function H.isPadButton(value)
     if type(value) ~= "string" then return false end
-    local events = {}
-    for event in pairs(_G.Pad and _G.Pad.PROMPT_BUTTON or {}) do events[#events + 1] = event end
-    for event in pairs(EVENT_BUTTON) do events[#events + 1] = event end
-    for _, event in ipairs(events) do
+    for event in pairs(EVENT_BUTTON) do
         local name = padButton(event)
         if value == name or value == H.format("PadHold", "hold %s", name) then return true end
     end
