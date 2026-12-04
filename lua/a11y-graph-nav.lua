@@ -271,7 +271,10 @@ function M.new(host, K, T, P)
         groupStops(snapshot)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
         local fresh = changed and not n.states[snapshot.key]
-        local reset = changed and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context
+        -- The same screen rebuilt in place (one roll with a bonus added): the cursor is kept.
+        local rebuilt = changed and n.snapshot ~= nil and snapshot.rebuildScope ~= nil
+            and n.snapshot.rebuildScope == snapshot.rebuildScope
+        local reset = changed and not rebuilt and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context
         local oldKey = n.lastKey
         local oldEntry = n.snapshot and oldKey and entryFor(oldKey)
         -- The other twin of the screen that was just up is the same screen in the other mode:
@@ -323,8 +326,20 @@ function M.new(host, K, T, P)
             -- overlays do not make an unchanged conversation repeat on return.
             local previous = n.passiveSpeech[snapshot.key]
             if speech and (not previous or previous.scope ~= snapshot.passiveScope or previous.key ~= speech.key) then
-                host.speak(speech.text, false)
-                n.passiveSpeech[snapshot.key] = { scope = snapshot.passiveScope, key = speech.key }
+                local line = speech.text
+                -- A line told in parts (the roll's line, then its prompts) that kept its first part
+                -- says only the parts it gained: a prompt the game shows a moment later.
+                local said = previous and previous.scope == snapshot.passiveScope and previous.parts
+                if speech.parts and said and said[1] == speech.parts[1] then
+                    local known, gained = {}, {}
+                    for _, part in ipairs(said) do known[part] = true end
+                    for _, part in ipairs(speech.parts) do
+                        if not known[part] then gained[#gained + 1] = part end
+                    end
+                    line = #gained > 0 and table.concat(gained, ". ") or nil
+                end
+                if line then host.speak(line, false) end
+                n.passiveSpeech[snapshot.key] = { scope = snapshot.passiveScope, key = speech.key, parts = speech.parts }
             elseif not speech then n.passiveSpeech[snapshot.key] = nil end
         end
         local key = n.state.curKey.key
@@ -351,6 +366,17 @@ function M.new(host, K, T, P)
                     -- The keyboard twin is built fresh: put the game's hover back on the cursor.
                     if not snapshot.follow then host.perform(snapshot.context, key, "focus") end
                 end
+            elseif rebuilt then
+                -- Said only where the cursor now stands somewhere new: on the pad the game moved
+                -- it (the bonus list opened or closed); on either device a bonus it rests on went
+                -- from available to added. A row that vanished under the keyboard cursor (Roll
+                -- Dice, once pressed) leaves the graph's guess unsaid.
+                local now, was = entryFor(key), oldEntry and oldEntry.key
+                local moved = snapshot.follow and snapshot.focusKey ~= nil and key ~= was
+                local regrouped = key == was and now
+                    and (oldEntry.stop ~= now.stop or oldEntry.label ~= now.label)
+                if moved or regrouped then announce(nil, nil, oldEntry and oldEntry.stop)
+                else n.lastKey, n.lastText = key, currentText end
             elseif snapshot.quietAttach then
                 n.lastKey, n.lastText = key, currentText
                 n.pendingBrowse = true

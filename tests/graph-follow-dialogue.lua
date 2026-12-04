@@ -237,14 +237,23 @@ keyboardMode = false
 canvas.children = { hotbar, dialogue }
 
 -- ActiveRoll_c: the keyboard's x:Name and ContextName, told apart by MainRollPanel. The game's
--- FocusedElement is the bonus row in focus.
+-- FocusedElement is the row in focus. The bonus area as ActiveRoll_c.xaml builds it: modlist
+-- (the roll's own modifiers), selectedboostmodlist (bonuses added) and BoostList, hidden until
+-- the list opens, one ListBoxItem per nearby party member holding that member's boostmodlist.
 local rollModel = node("ls.DCActiveRoll", { RollState = "WaitForStart", TargetNumber = 15,
     FinalResult = 20, Success = true, CanRespondToCommands = true })
-local function bonus(name, value)
-    return node("ListBoxItem", { DataContext = node("ls.BoostModifier") }, {
+local function bonus(name, value, model)
+    return node("ListBoxItem", { DataContext = model or node("ls.BoostModifier") }, {
         node("Grid", {}, { text(value, "BonusTxt"), text(name, "label") }) })
 end
-local guidance, bless = bonus("Guidance", "+1d4"), bonus("Bless", "+1d4")
+local shadowheart = node("ls.Character", { Name = "Shadowheart" })
+local guidanceModel = node("ls.BoostModifier", { Owner = shadowheart })
+local guidance, bless = bonus("Guidance", "+1d4", guidanceModel), bonus("Bless", "+1d4")
+local wisdom = node("ListBoxItem", {}, { node("Grid", {}, { text("+3", "BonusTxt"), text("Wisdom", "label") }) })
+local portrait = node("ListBoxItem", { DataContext = shadowheart }, { node("Grid", { Name = "PortraitRoot" }, {
+    node("ListBox", { Name = "boostmodlist", DataContext = shadowheart }, { guidance, bless }) }) })
+local boostList = node("ListBox", { Name = "BoostList", Visibility = "Hidden" }, { portrait })
+local addedList = node("ListBox", { Name = "selectedboostmodlist" })
 local rollButton = prompt("rollTheDiceBtn", nil, "UIMessageBoxY")
 local successButtons = node("Grid", { Name = "SuccessButtons", Visibility = "Collapsed" }, {
     node("ls.LSButton", { Name = "ContinueButton", BoundEvent = "UIAccept" }, { text("Continue") }) })
@@ -256,29 +265,63 @@ local roll = node("ls.UIWidget", { Name = "ActiveRoll", ContextName = "ActiveRol
             node("Grid", { Name = "buttonGroup" }, { successButtons }),
             node("StackPanel", { Name = "ControllerHints" }, { prompt("CloseUIBtn", "Cancel", "UICancel") }) }),
         node("Grid", { Name = "BonusModifiers" }, {
-            node("ListBox", { Name = "boostmodlist" }, { guidance, bless }) }) }) })
-roll.props.FocusedElement = guidance
+            node("StackPanel", { Name = "TopNavigationList" }, { node("ListBox", { Name = "modlist" }, { wisdom }), addedList }),
+            node("ls.LSNineSliceImage", { Name = "BoostListHolder" }, { boostList }) }) }) })
+local function rowWith(s, word)
+    for _, row in ipairs(s.entries) do if has(row.label, word) then return row end end
+end
+roll.props.FocusedElement = wisdom
 canvas.children = { hotbar, dialogue, roll }
 snapshot = assert(Host.snapshot())
-check(snapshot.follow and snapshot.key == "ActiveRoll" and snapshot.focusKey == "bonus/1"
-    and snapshot.focusSource == "FocusedElement", "the controller roll is followed on the focused bonus")
+check(snapshot.follow and snapshot.key == "ActiveRoll" and snapshot.focusKey == "modifier/1"
+    and snapshot.focusSource == "FocusedElement", "the controller roll is followed on the focused modifier")
+check(entry(snapshot, "modifier/1").stop == "modifiers" and not rowWith(snapshot, "Guidance"),
+    "the roll's own modifiers are a group of their own, and the closed bonus list lists nothing")
 check(not entry(snapshot, "roll") and entry(snapshot, "action/rollTheDiceBtn").value == "Y"
     and entry(snapshot, "action/rollTheDiceBtn").label == "Roll Dice", "rolling is the game's Y, not a click on the die")
-check(not entry(snapshot, "bonus/1").activate, "a bonus is the game's to add")
 check(entry(snapshot, "action/CloseUIBtn").value == "B" and not entry(snapshot, "action/ContinueButton"),
     "only the prompts on show are listed")
+-- The game shows Roll Dice a moment after the difficulty class (heard 2026-12-03: never said).
+rollButton.props.Visibility = "Collapsed"
 count = #spoken
 tick()
-check(has(last(), "Persuasion") and has(last(), "Difficulty class 15") and has(last(), "Roll Dice, Y")
-    and not has(last(), "20") and spoken[#spoken].interrupt == false,
-    "the roll is announced with its live prompt and without the precomputed outcome: " .. last())
+check(has(last(), "Persuasion") and has(last(), "Difficulty class 15") and not has(last(), "Roll Dice")
+    and not has(last(), "Wisdom") and not has(last(), "20") and spoken[#spoken].interrupt == false,
+    "the roll opens with its line and difficulty, without the precomputed outcome: " .. last())
+rollButton.props.Visibility = nil
+tick()
+check(last() == "Roll Dice, Y" and spoken[#spoken].interrupt == false,
+    "the prompt coming up later is said alone, after the line: " .. last())
+-- Opening the bonus list: the game moves its focus onto the first party member.
+boostList.props.Visibility = nil
+roll.props.FocusedElement = portrait
+tick()
+snapshot = assert(Host.snapshot())
+local available = 0
+for _, row in ipairs(snapshot.entries) do if row.stop == "available" then available = available + 1 end end
+check(available == 2 and not rowWith(snapshot, "Guidance").activate, "the party member is no row of its own; a bonus is the game's to add")
+check(has(last(), "Available bonuses") and has(last(), "Guidance") and has(last(), "from Shadowheart")
+    and spoken[#spoken].interrupt == true, "the opened list says its group and the bonus under the cursor: " .. last())
 roll.props.FocusedElement = bless
 tick()
-check(has(last(), "Bless") and spoken[#spoken].interrupt == true, "the game moving its focus says the next bonus")
+check(has(last(), "Bless") and has(last(), "from Shadowheart") and spoken[#spoken].interrupt == true,
+    "the game moving its focus says the next bonus")
+-- A bonus added: the list closes and the game's focus lands on it in the added row.
+guidance.props.Visibility = "Collapsed"
+local added = bonus("Guidance", "+1d4", guidanceModel)
+addedList.children = { added }
+boostList.props.Visibility = "Hidden"
+roll.props.FocusedElement = added
+tick()
+check(has(last(), "Added bonuses") and has(last(), "Guidance") and has(last(), "from Shadowheart"),
+    "the added bonus is said in its new group: " .. last())
 rollModel.props.RollState = "StartRoll"
 rollButton.props.IsEnabled = false
+-- While the dice roll the game parks its focus on a row that is no choice.
+roll.props.FocusedElement = node("ListBoxItem", { Name = "BlinkHl" }, { text("12") })
+count = #spoken
 tick()
-check(not has(last(), "Success"), "no result while the dice are rolling")
+check(#spoken == count, "nothing is said while the dice are rolling: " .. last())
 rollModel.props.RollState = "ResultReady"
 successButtons.props.Visibility = "Visible"
 tick()

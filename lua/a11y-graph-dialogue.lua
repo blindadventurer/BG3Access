@@ -7,7 +7,8 @@ local M = {}
 --                        the highlighted reply is ActiveDialogue.LocalHighlightedAnswer, bound to
 --                        answerList.SelectedItem, so the row with IsSelected is the cursor.
 --   ActiveRoll_c.xaml    the keyboard's x:Name and ContextName; told apart by MainRollPanel, its
---                        MoveFocus scope. The widget's FocusedElement is the bonus row in focus.
+--                        MoveFocus scope. The widget's FocusedElement is the row in focus: a
+--                        modifier, an added bonus, or a party member's bonus in BoostList.
 --   DialogueHistory_c    the keyboard's x:Name and no ContextName; told apart by bgFade. Nothing
 --                        in it takes focus (the right stick scrolls), so it is read from its
 --                        most recent line when it opens, and the d-pad walks the lines.
@@ -144,7 +145,9 @@ function M.new(ui)
             quietUpdates = not reading and not controller, modal = reading or roll, repeatNavigation = true,
             stopTitles = { line = title, replies = ui.translate("DialogueReplies", "Replies"),
                 actions = ui.translate("DialogueActions", "Dialogue actions"),
-                bonuses = ui.translate("DialogueBonuses", "Bonuses"), history = title, book = title } }
+                modifiers = ui.translate("DialogueModifiers", "Modifiers"),
+                added = ui.translate("DialogueBonusesAdded", "Added bonuses"),
+                available = ui.translate("DialogueBonusesAvailable", "Available bonuses"), history = title, book = title } }
         local bindings, signature = {}, { token(widget.name), token(root), token(model) }
         local inputEnabled = read(root, "HasInputEnabled") ~= false and read(root, "IsEnabled") ~= false
             and (not roll or read(model, "CanRespondToCommands") ~= false)
@@ -323,41 +326,86 @@ function M.new(ui)
                 end
             end
             snapshot.passiveScope = "roll/" .. token(root) .. token(model)
+            -- Adding a bonus, opening the bonus list, a prompt coming up: each rebuilds this one
+            -- roll. The cursor stays where it was and is said where it moved (graph-nav attach).
+            snapshot.rebuildScope = snapshot.passiveScope
             snapshot.passiveSpeech = result and { key = token(result), text = result }
                 or header and { key = "setup", text = target and (header .. ". " .. ui.format("DialogueTarget", "Difficulty class %s", target)) or header }
-            if landmarks.DieHolder and not controller and (state == "WaitForStart" or state == "WaitForReRoll") then
+            local waiting = state == "WaitForStart" or state == "WaitForReRoll"
+            -- While the dice roll the game parks its focus on rows that are no choice (heard
+            -- 2026-12-03 as an unlisted BlinkHl item); only the result is said then.
+            if controller and not waiting then snapshot.noGameFocus = true end
+            if landmarks.DieHolder and not controller and waiting then
                 button("roll", landmarks.DieHolder, ui.translate("h7bb9bbfbg5fc0g4728g9947g9a9e6c862e93", "Roll Dice"), "actions",
                     { mouseClick = true, hoverOnly = true })
             end
-            -- Modifier rows contain localized names and actual displayed dice
-            -- values. The available/selected boost templates use MouseDown.
-            local bonusIndex = 0
+            -- The bonus area holds three kinds of row (ActiveRoll.xaml, ActiveRoll_c.xaml):
+            --   modlist and the unnamed advantage list: the roll's own modifiers, which only inform;
+            --   selectedboostmodlist: the bonuses added, which a press takes off again;
+            --   boostmodlist, one per nearby party member: the bonuses that can be added.
+            -- On the pad each party member is a ListBoxItem of BoostList holding its boostmodlist;
+            -- the member is no row of its own (it was heard as one more "bonus"), and the game's
+            -- focus on it stands for its first bonus. A bonus is keyed by its view-model, not its
+            -- place, so the cursor stays on it when it moves from the available row to the added.
+            local groups = { boostmodlist = "available", selectedboostmodlist = "added" }
+            local portraitOf = {}
+            if controller and landmarks.BoostList then
+                walk(landmarks.BoostList, function(portrait)
+                    if not class(portrait):match("ListBoxItem$") then return end
+                    local first
+                    walk(portrait, function(object)
+                        if first then return true end
+                        if object ~= portrait and class(object):match("ListBoxItem$") then first = object; return true end
+                    end, 4000, 32)
+                    if first then portraitOf[tostring(first)] = portrait end
+                    return true
+                end, 10000, 64)
+            end
+            -- Whose bonus it is: the bonus's Owner, else the party member its list belongs to.
+            local function giver(object, list)
+                local member = read(list, "DataContext")
+                return ui.text(read(read(read(object, "DataContext"), "Owner"), "Name"))
+                    or ui.text(read(read(member, "Owner"), "Name")) or ui.text(read(member, "Name"))
+            end
+            local modifierIndex, bonusIndex, keys = 0, 0, {}
             for _, list in ipairs(lists) do
-                if read(list, "Name") ~= "DiceStyleList" then
+                local name = read(list, "Name")
+                if name ~= "DiceStyleList" and name ~= "BoostList" then
+                    local group = groups[name] or "modifiers"
                     walk(list, function(object)
                         if not class(object):match("ListBoxItem$") then return end
-                        bonusIndex = bonusIndex + 1
                         local content = texts(object)
-                        local available = read(list, "Name") == "boostmodlist"
-                        local selected = read(list, "Name") == "selectedboostmodlist"
+                        if group == "modifiers" then
+                            modifierIndex = modifierIndex + 1
+                            passive("modifier/" .. modifierIndex, content, "modifiers", object)
+                            return true
+                        end
+                        bonusIndex = bonusIndex + 1
+                        local owner = content and giver(object, list)
+                        if owner and not content:find(owner, 1, true) then
+                            content = ui.format("DialogueBonusFrom", "%s, from %s", content, owner)
+                        end
+                        local dataContext = read(object, "DataContext")
+                        local key = "bonus/" .. (dataContext and token(dataContext) or bonusIndex)
+                        if keys[key] then key = key .. "/" .. bonusIndex end
+                        keys[key] = true
+                        -- Both templates put the action on their first Grid.
                         local press
-                        if available or selected then
-                            -- Both templates put the action on their first Grid.
-                            for _, child in ipairs(ui.children(object)) do
-                                if class(child):match("Grid$") then press = child; break end
-                            end
+                        for _, child in ipairs(ui.children(object)) do
+                            if class(child):match("Grid$") then press = child; break end
                         end
                         if press and not ready then
                             -- On the pad the game's FocusedElement is the row itself.
-                            local row = button("bonus/" .. bonusIndex, press, content, "bonuses",
+                            local row = button(key, press, content, group,
                                 { mousePress = true, hoverOnly = true, tooltipControl = press,
-                                  container = controller and object or nil })
+                                  container = controller and object or nil,
+                                  hover = controller and portraitOf[tostring(object)] or nil })
                             if row and (read(object, "IsEnabled") == false
-                                or read(read(object, "DataContext"), "IsDisabled") == true) then
+                                or read(dataContext, "IsDisabled") == true) then
                                 row.enabled, bindings[row.key].enabled = false, false
                                 signature[#signature + 1] = token(row.key) .. "disabled"
                             end
-                        else passive("bonus/" .. bonusIndex, content, "bonuses", object) end
+                        else passive(key, content, group, object) end
                         return true
                     end, 10000, 64)
                 end
@@ -401,10 +449,16 @@ function M.new(ui)
                         local row = button(key, object, clean(ui.label(object)) or ui.translate(prompt[1], prompt[2]), "actions")
                         if row then row.value = ui.promptValue(object) end
                         -- Nobody arrows to a prompt the game shows: say the live ones with the
-                        -- phase they belong to (never part of its key, so nothing repeats).
-                        if row and row.enabled and row.value and snapshot.passiveSpeech then
-                            snapshot.passiveSpeech.text = snapshot.passiveSpeech.text .. ". "
-                                .. ui.promptLine(row.label, row.value)
+                        -- phase they belong to. The game shows Roll Dice a moment after the
+                        -- difficulty class, so the speech is told in parts and a later prompt
+                        -- is said alone (graph-nav attach).
+                        local speech = snapshot.passiveSpeech
+                        if row and row.enabled and row.value and speech then
+                            local line = ui.promptLine(row.label, row.value)
+                            speech.parts = speech.parts or { speech.text }
+                            speech.parts[#speech.parts + 1] = line
+                            speech.text = speech.text .. ". " .. line
+                            speech.key = speech.key .. token(line)
                         end
                     end
                 end
@@ -414,7 +468,7 @@ function M.new(ui)
         if #snapshot.entries == 0 then return nil, "empty dialogue screen" end
         -- A graph stop is one contiguous group. Dice actions are discovered
         -- before and after the modifiers, so group them before building.
-        local rank = { line = 1, replies = 2, bonuses = 3, history = 1, book = 1, actions = 4 }
+        local rank = { line = 1, replies = 2, modifiers = 3, added = 4, available = 5, history = 1, book = 1, actions = 6 }
         for i, row in ipairs(snapshot.entries) do row.order = i end
         table.sort(snapshot.entries, function(a, b)
             if a.stop ~= b.stop then return rank[a.stop] < rank[b.stop] end

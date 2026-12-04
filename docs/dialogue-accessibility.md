@@ -26,7 +26,9 @@ retains the existing game controls and legacy dialogue reader.
 
 The dice screen exposes the check, difficulty class, rendered modifiers,
 available/selected boosts, Roll Dice, bonus flyout, reroll, continue, and cancel
-controls when their templates display them. Boost modifier rows invoke their
+controls when their templates display them. Modifiers, added bonuses and
+available bonuses are separate groups, and a bonus names who gives it. Adding
+or removing a bonus keeps the cursor on it and says its new group. Boost modifier rows invoke their
 authored `MouseDown` handlers through `Ext.Graph.PressControl`; flyout buttons
 invoke their authored `Click` handlers. Roll Dice invokes the
 die's `MouseLeftButtonDown` handler. Results are read only in `ResultReady` or

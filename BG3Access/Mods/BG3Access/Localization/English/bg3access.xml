@@ -715,7 +715,10 @@
   <content contentuid="BG3AccessDialogue" version="1">Dialogue</content>
   <content contentuid="BG3AccessDialogueReplies" version="1">Replies</content>
   <content contentuid="BG3AccessDialogueActions" version="1">Dialogue actions</content>
-  <content contentuid="BG3AccessDialogueBonuses" version="1">Bonuses</content>
+  <content contentuid="BG3AccessDialogueModifiers" version="1">Modifiers</content>
+  <content contentuid="BG3AccessDialogueBonusesAdded" version="1">Added bonuses</content>
+  <content contentuid="BG3AccessDialogueBonusesAvailable" version="1">Available bonuses</content>
+  <content contentuid="BG3AccessDialogueBonusFrom" version="1">[1], from [2]</content>
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Skill check</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Difficulty class [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Rolled [2]</content>

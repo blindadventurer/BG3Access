@@ -718,7 +718,10 @@
   <content contentuid="BG3AccessDialogue" version="1">Dialog</content>
   <content contentuid="BG3AccessDialogueReplies" version="1">Antworten</content>
   <content contentuid="BG3AccessDialogueActions" version="1">Dialogaktionen</content>
-  <content contentuid="BG3AccessDialogueBonuses" version="1">Boni</content>
+  <content contentuid="BG3AccessDialogueModifiers" version="1">Modifikatoren</content>
+  <content contentuid="BG3AccessDialogueBonusesAdded" version="1">Hinzugefügte Boni</content>
+  <content contentuid="BG3AccessDialogueBonusesAvailable" version="1">Verfügbare Boni</content>
+  <content contentuid="BG3AccessDialogueBonusFrom" version="1">[1], von [2]</content>
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Fertigkeitswurf</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Schwierigkeitsgrad [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Gewürfelt: [2]</content>
