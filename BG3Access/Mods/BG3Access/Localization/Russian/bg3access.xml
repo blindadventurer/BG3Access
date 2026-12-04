@@ -1022,4 +1022,9 @@
   <content contentuid="BG3AccessPercentValue" version="1">[1] процентов</content>
   <content contentuid="BG3AccessBookTitle" version="1">Книга: [1]</content>
   <content contentuid="BG3AccessPickpocketDifficulty" version="1">Сложность: [1]</content>
+  <content contentuid="BG3AccessPartyDead" version="1">мёртв</content>
+  <content contentuid="BG3AccessPartySummon" version="1">призванное существо</content>
+  <content contentuid="BG3AccessPartyFollower" version="1">спутник</content>
+  <content contentuid="BG3AccessPartyChosenForGrouping" version="1">выбран для группы</content>
+  <content contentuid="BG3AccessPartyGroup" version="1">связанная группа [1]</content>
 </contentList>

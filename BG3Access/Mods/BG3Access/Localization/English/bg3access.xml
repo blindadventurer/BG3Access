@@ -1022,4 +1022,9 @@
   <content contentuid="BG3AccessPercentValue" version="1">[1] percent</content>
   <content contentuid="BG3AccessBookTitle" version="1">Book: [1]</content>
   <content contentuid="BG3AccessPickpocketDifficulty" version="1">Difficulty: [1]</content>
+  <content contentuid="BG3AccessPartyDead" version="1">dead</content>
+  <content contentuid="BG3AccessPartySummon" version="1">summon</content>
+  <content contentuid="BG3AccessPartyFollower" version="1">follower</content>
+  <content contentuid="BG3AccessPartyChosenForGrouping" version="1">chosen for grouping</content>
+  <content contentuid="BG3AccessPartyGroup" version="1">linked group [1]</content>
 </contentList>

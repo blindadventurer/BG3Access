@@ -666,6 +666,17 @@ local unknown=node("ls.UIWidget",{Name="UnrelatedMenu",IsVisible=true})
 canvas.children={table.unpack(hud)}; canvas.children[#canvas.children+1]=unknown
 check(not h.context(),"unrecognized screen still blocks navigation behind the HUD")
 unknown.props.IsVisible=false; check(h.context(),"hidden unsupported screen does not block the HUD")
+-- The pad's party line: at rest (PartyLine_c) it is the HUD and the world stays; opened with LT
+-- (PartyLineActive_c) it is a page the graph reads, and the world stands aside until it closes.
+local restingLine=node("ls.UIWidget",{Name="PartyLine_c",IsVisible=true})
+local activeLine=node("ls.UIWidget",{Name="PartyLineActive_c",IsVisible=true})
+canvas.children={table.unpack(hud)}; canvas.children[#canvas.children+1]=restingLine
+check(h.context() and _G.Pad.readerScope(_G.Pad.findWidgets())=="world","the resting party line is the world HUD")
+canvas.children[#canvas.children+1]=activeLine
+check(not h.context() and h.status().reason=="screen is not world HUD"
+    and _G.Pad.readerScope(_G.Pad.findWidgets())~="world","the open party line stops the world and its reader")
+table.remove(canvas.children)
+check(h.context(),"closing the party line gives the world back")
 canvas.children=hud
 player.ClientCharacter.Flags="InDialog"; check(not h.context(),"dialog flag yields even with HUD widgets")
 player.ClientCharacter.Flags="Active"; keyboard=false; check(not h.context(),"controller and background mode yield input")

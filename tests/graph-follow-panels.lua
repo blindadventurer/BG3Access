@@ -310,4 +310,60 @@ canvas.children = { hotbar, pickpocket }
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "Loot" and snapshot.focusKey == "item/container/purse",
     "pickpocketing on the pad stays with the loot adapter")
+-- The pad's party line (PlayerPortraitsActive_c.xaml): LT opens it, the d-pad walks the portraits
+-- (CharacterCore, DataContext the character), A takes one. Its resting twin is the HUD.
+Pad.HUD_WIDGETS.PartyLine_c = true
+local function member(name, hp, max, extra)
+    local props = { Name = name, Stats = node("ls.Stats", { IsAlive = true, Health = node("ls.Health", { Value = hp, Max = max }),
+        Level = node("ls.Level", { LevelUpAvailable = false }) }), PlayerCharacterProperties = node("ls.PCP", {}) }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.Character", props)
+end
+local gale = member("Gale", 14, 14)
+local lae = member("Lae'zel", 0, 15, { DownedInfo = node("ls.Downed", { Active = true }) })
+local cat = member("Summoned Cat", 2, 2, { CharacterType = "Summon" })
+local wyll = member("Wyll", 9, 12, { ConcentrationSpell = node("ls.Spell", { Name = "Hex" }) })
+local function core(who) return node("ls.LSEntityObject", { Name = "CharacterCore", DataContext = who }) end
+local galeCore, laeCore, catCore, wyllCore = core(gale), core(lae), core(cat), core(wyll)
+local lineModel = node("ls.DCPartyLine", { CurrentPlayer = node("ls.Player", { SelectedCharacter = gale }),
+    Data = node("ls.Data", { Players = { node("ls.Owner", { PartyGroups = {
+        node("ls.VMCharacterGroup", { Characters = { gale, lae } }), node("ls.VMCharacterGroup", { Characters = { wyll } }) } }) } }) })
+local resting = node("ls.UIWidget", { Name = "PartyLine_c", ContextName = "PartyLine", DataContext = lineModel },
+    { node("ls.LSEntityObject", { Name = "CharacterCore", DataContext = gale }) })
+local activeLine = node("ls.UIWidget", { Name = "PartyLineActive_c", ContextName = "PartyLine", DataContext = lineModel }, {
+    node("ScrollViewer", { Name = "PartyLineHolder" }, { galeCore, laeCore, catCore, wyllCore }),
+    node("ls.LSWrapPanel", { Name = "ButtonHintsLeft" }, { prompt("ButtonSelect", "Select", "UIAccept"),
+        prompt("GroupingButton", "Group", "GroupingSelect"),
+        prompt("ButtonListen", "Listen", "UIAccept", nil, { Visibility = "Collapsed" }),
+        prompt("ButtonCancel", "Back", "UICancel") }) })
+canvas.children = { hotbar, resting }
+none, reason = Host.snapshot()
+check(none == nil, "the resting party line on the HUD is never read: " .. tostring(reason))
+canvas.children = { hotbar, resting, activeLine }
+none, reason = Host.snapshot()
+check(none == nil, "an open party line with no portrait under the cursor is not claimed: " .. tostring(reason))
+activeLine.props.FocusedElement = galeCore
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "PartyLine" and snapshot.title == "Party", "the open party line is followed")
+check(snapshot.focusKey == find(snapshot, "Gale, 14 of 14 health").key and find(snapshot, "Gale, 14 of 14 health").selected,
+    "the cursor is the portrait the game focuses, and the one in control is selected")
+check(find(snapshot, "Lae'zel, down") and find(snapshot, "Summoned Cat, 2 of 2 health, summon")
+    and find(snapshot, "Wyll, 9 of 12 health, concentration, Hex"), "each portrait says its state")
+check(find(snapshot, "Summoned Cat, 2 of 2 health, summon").stop == find(snapshot, "Lae'zel, down").stop
+    and find(snapshot, "Wyll, 9 of 12 health, concentration, Hex").stop ~= find(snapshot, "Gale, 14 of 14 health").stop,
+    "a summon goes with the group before it; another linked group is a stop of its own")
+check(find(snapshot, "Select").value == "A" and find(snapshot, "Back").value == "B" and find(snapshot, "Group")
+    and not find(snapshot, "Listen"), "the prompts the game shows are listed with their buttons, hidden ones are not")
+fresh(); Nav.start(); tick()
+check(has(last(), "Party") and has(last(), "Gale, 14 of 14 health"), "opening says the line and the portrait: " .. last())
+activeLine.props.FocusedElement = laeCore; tick()
+check(has(last(), "Lae'zel, down") and not has(last(), "Party."), "moving says the next portrait only: " .. last())
+activeLine.props.FocusedElement = wyllCore; tick()
+check(has(last(), "linked group 2") and has(last(), "Wyll"), "entering another linked group names it: " .. last())
+check(quiet(), "the party line takes no key and drives nothing")
+Nav.stop()
+canvas.children = { hotbar, resting }
+none = Host.snapshot()
+check(none == nil, "closed, the party line leaves nothing to read")
+Pad.HUD_WIDGETS.PartyLine_c = nil
 print("graph-follow-panels: " .. checks .. " checks passed")
