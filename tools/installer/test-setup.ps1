@@ -136,5 +136,24 @@ $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 Check ((Get-FileHash "$G\bin\DWrite.dll").Hash -eq '69352751162BF7E2ADCD6F8BA2EED38AB4A150A605926D2CC44EB650E188EC31') 'the loader that was there stays'
 Check (-not (Test-Path "$G\bin\ScriptExtenderUpdaterConfig.json")) 'config we made is gone'
 
+Check (-not (Test-Path "$T\desktop")) 'a Steam copy gets no desktop shortcut'
+
+Write-Host 'a copy outside Steam (GOG): a shortcut without the launcher:'
+$gog = Join-Path $T 'gog\Baldurs Gate 3'
+New-Item -ItemType Directory -Force "$gog\bin", "$gog\Data", "$gog\Launcher", "$T\desktop" | Out-Null
+Copy-Item -LiteralPath "$G\bin\bg3_dx11.exe" "$gog\bin\"
+Copy-Item -LiteralPath "$G\Data\Engine.pak" "$gog\Data\"
+Set-Content -LiteralPath "$gog\Launcher\LariLauncher.exe" -Value '' -Encoding ASCII
+$gogArgs = @("/game:$gog", "/appdata:$app", "/steam:$steam", "/desktop:$T\desktop")
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $gogArgs)
+$lnk = "$T\desktop\Baldur's Gate 3 (BG3 Access).lnk"
+$sc = if (Test-Path -LiteralPath $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk) } else { $null }
+Check ($sc -and $sc.TargetPath -eq "$gog\Launcher\LariLauncher.exe" -and $sc.Arguments -eq '--skip-launcher' -and $sc.WorkingDirectory -eq "$gog\Launcher") 'the shortcut runs the launcher with --skip-launcher'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'shortcut=.*BG3 Access\)\.lnk') 'record holds the shortcut'
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $gogArgs)
+Check ((Test-Path -LiteralPath $lnk) -and ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'shortcut=')) 'an update keeps the shortcut and its record'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $gogArgs)
+Check (-not (Test-Path -LiteralPath $lnk)) 'removal takes the shortcut away'
+
 if ($failures) { throw "$failures check(s) failed" }
 Write-Host 'all checks passed'

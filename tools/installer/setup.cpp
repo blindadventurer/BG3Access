@@ -23,7 +23,8 @@
 // bin\ScriptExtenderUpdaterConfig.json and DeveloperMode in ScriptExtenderSettings.json;
 // switches the mod on in modsettings.lsx; moves the game actions whose keys the mod takes
 // onto Ctrl+key in inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when
-// the player has no such file); offers --skip-launcher in Steam's launch options. All of it
+// the player has no such file); offers --skip-launcher in Steam's launch options, or for a
+// copy outside Steam a desktop shortcut that starts the game without the launcher. All of it
 // is written to Script Extender\A11y\install.txt so removal puts back exactly what changed.
 //
 // Only standard Windows dialogs (message boxes and task dialogs with named buttons), which
@@ -34,6 +35,7 @@
 // %LOCALAPPDATA%\Larian Studios\Baldur's Gate 3; /source:<zip or folder> installs a local
 // release instead of GitHub; /repo:<owner/name> reads releases of another repository;
 // /steam:<Steam folder> uses that folder's userdata and never closes or starts Steam;
+// /desktop:<folder> puts the shortcut of a copy outside Steam there instead of the desktop;
 // /check only finds, downloads and unpacks the newest release; /find only logs the game
 // folders found.
 // Log: %TEMP%\BG3Access-setup.log (and Script Extender\A11y\setup.log).
@@ -58,7 +60,7 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.0";
+static const wchar_t kSetupVersion[] = L"1.1";
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
@@ -66,7 +68,7 @@ static const char kSkipLauncher[] = "--skip-launcher";
 static const wchar_t kBackupSuffix[] = L".before-bg3access";
 
 static bool g_ru = true, g_auto = false, g_uninstall = false;
-static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_repo = kDefaultRepo;
+static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_repo = kDefaultRepo;
 static std::vector<std::wstring> g_log;
 
 static void Log(const std::wstring& s) { g_log.push_back(s); }
@@ -1030,12 +1032,13 @@ static Paths MakePaths(const std::wstring& game) {
 //   key=<action>               a game action moved to Ctrl (kept across updates)
 //   keysfile=created           inputconfig_p1.json was made by this installer
 //   steamlaunch=<Steam account id>|<launch options before>       (kept across updates)
+//   shortcut=<path>            the desktop shortcut without the launcher (kept across updates)
 struct Record {
     bool ok = false, keysCreated = false;
     std::wstring version;
     struct BinFile { std::wstring path; std::string sha; bool keep = false; };
     std::vector<BinFile> binFiles;
-    std::vector<std::wstring> appFiles, steamLaunch;
+    std::vector<std::wstring> appFiles, steamLaunch, shortcuts;
     std::vector<std::string> json, keys;
 };
 
@@ -1063,6 +1066,7 @@ static Record ReadRecord(const Paths& p) {
         else if (StartsWith(line, "key=")) r.keys.push_back(line.substr(4));
         else if (line == "keysfile=created") r.keysCreated = true;
         else if (StartsWith(line, "steamlaunch=")) r.steamLaunch.push_back(Widen(line.substr(12)));
+        else if (StartsWith(line, "shortcut=")) r.shortcuts.push_back(Widen(line.substr(9)));
     }
     return r;
 }
@@ -1432,6 +1436,91 @@ static void SteamLaunchOption(const Paths& p, const Record& old, std::string& re
     finish();
 }
 
+// ---------------------------------------------------------------- a shortcut without the launcher
+
+// A copy outside Steam (GOG and others) has no launch options to change, and its own
+// shortcuts open Larian's launcher, whose window screen readers cannot read. The installer
+// offers a desktop shortcut that runs Launcher\LariLauncher.exe --skip-launcher: the same
+// command Steam runs with that launch option, so the launcher starts the game at once.
+static const wchar_t kShortcutName[] = L"Baldur's Gate 3 (BG3 Access).lnk";
+
+static std::wstring DesktopFolder() {
+    if (!g_desktopArg.empty()) return g_desktopArg;
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &path))) out = path;
+    CoTaskMemFree(path);
+    return out;
+}
+
+static bool MakeShortcut(const std::wstring& link, const std::wstring& target, const std::wstring& args,
+                         const std::wstring& dir, const std::wstring& icon, std::wstring& err) {
+    IShellLinkW* sl = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&sl);
+    if (FAILED(hr)) { err = L"ShellLink " + std::to_wstring((unsigned)hr); return false; }
+    sl->SetPath(target.c_str());
+    sl->SetArguments(args.c_str());
+    sl->SetWorkingDirectory(dir.c_str());
+    if (!icon.empty()) sl->SetIconLocation(icon.c_str(), 0);
+    sl->SetDescription(L"Baldur's Gate 3 without Larian's launcher (BG3 Access)");
+    IPersistFile* pf = nullptr;
+    hr = sl->QueryInterface(IID_IPersistFile, (void**)&pf);
+    if (SUCCEEDED(hr)) {
+        hr = pf->Save(link.c_str(), TRUE);
+        pf->Release();
+    }
+    sl->Release();
+    if (FAILED(hr)) { err = L"save " + std::to_wstring((unsigned)hr); return false; }
+    return true;
+}
+
+static void LauncherShortcut(const Paths& p, const Record& old, std::string& record, std::wstring& report) {
+    std::vector<std::wstring> made = old.shortcuts;
+    auto finish = [&]() {
+        for (const std::wstring& l : made) record += "shortcut=" + Narrow(l) + "\r\n";
+    };
+    std::wstring launcher = p.game + L"\\Launcher\\LariLauncher.exe";
+    if (SteamCopy(p) || !FileExists(launcher)) {
+        Log(SteamCopy(p) ? L"launcher shortcut: a Steam copy" : L"launcher shortcut: no launcher in " + launcher);
+        return finish();
+    }
+    std::wstring desktop = DesktopFolder(), link = desktop + L"\\" + kShortcutName;
+    if (desktop.empty()) {
+        Log(L"launcher shortcut: no desktop folder");
+        return finish();
+    }
+    bool ours = false;
+    for (const std::wstring& l : made) ours = ours || Lower(l) == Lower(link);
+    if (ours && FileExists(link)) {
+        report += T(L"\n- на рабочем столе есть ярлык «Baldur's Gate 3 (BG3 Access)»: он запускает игру сразу, без лаунчера Larian",
+                    L"\n- the desktop shortcut \"Baldur's Gate 3 (BG3 Access)\" starts the game directly, without Larian's launcher");
+        return finish();
+    }
+    int r = Ask(T(L"Создать на рабочем столе ярлык, который запускает игру сразу, без лаунчера Larian?\n\nЛаунчер Larian не читается программами экранного доступа, и в нём нужно найти кнопку «Играть». Ярлык «Baldur's Gate 3 (BG3 Access)» запустит лаунчер с параметром ",
+                  L"Make a desktop shortcut that starts the game directly, without Larian's launcher?\n\nScreen readers cannot read Larian's launcher, where you have to find the Play button. The shortcut \"Baldur's Gate 3 (BG3 Access)\" runs the launcher with ") +
+                    std::wstring(L"--skip-launcher") +
+                    T(L", и он сразу откроет саму игру. Запускайте игру этим ярлыком.",
+                      L", which opens the game itself at once. Start the game with this shortcut."),
+                MB_YESNO | MB_ICONQUESTION, IDYES);
+    if (r != IDYES) {
+        report += T(L"\n- ярлык без лаунчера не создан: игра запускается через лаунчер Larian",
+                    L"\n- no shortcut without the launcher: the game starts through Larian's launcher");
+        return finish();
+    }
+    std::wstring err;
+    std::wstring icon = FileExists(p.bin + L"\\bg3.exe") ? p.bin + L"\\bg3.exe" : p.bin + L"\\bg3_dx11.exe";
+    if (MakeShortcut(link, launcher, L"--skip-launcher", p.game + L"\\Launcher", icon, err)) {
+        Log(L"launcher shortcut made: " + link);
+        if (!ours) made.push_back(link);
+        report += T(L"\n- на рабочем столе создан ярлык «Baldur's Gate 3 (BG3 Access)»: он запускает игру сразу, без лаунчера Larian",
+                    L"\n- the desktop shortcut \"Baldur's Gate 3 (BG3 Access)\" was made: it starts the game directly, without Larian's launcher");
+    } else {
+        Log(L"launcher shortcut FAILED: " + err);
+        report += T(L"\n- не удалось создать ярлык без лаунчера: ", L"\n- could not make the shortcut without the launcher: ") + err;
+    }
+    finish();
+}
+
 // ---------------------------------------------------------------- what the old installer left
 
 // Releases 0.1-0.6 (removed 2026-12-02) installed the mod as a graft into the game's
@@ -1692,6 +1781,7 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
     if (created) record += "keysfile=created\r\n";
 
     SteamLaunchOption(p, old, record, report);
+    LauncherShortcut(p, old, record, report);
     MakeDirs(p.loose);
     WriteText(p.record, record, err);
     report += T(L"\nЗапустите игру как обычно. В главном меню мод начнёт читать пункты меню через вашу программу экранного доступа.",
@@ -1779,6 +1869,11 @@ static std::wstring Uninstall(const Paths& p) {
                 report += T(L"\n- действия игры вернулись на свои клавиши", L"\n- the game's actions are back on their keys");
             }
         }
+    }
+    for (const std::wstring& l : rec.shortcuts) {
+        if (!FileExists(l)) continue;
+        Log((DeleteFileW(l.c_str()) ? L"deleted " : L"delete FAILED ") + l);
+        report += T(L"\n- ярлык «Baldur's Gate 3 (BG3 Access)» убран с рабочего стола", L"\n- the shortcut \"Baldur's Gate 3 (BG3 Access)\" was removed from the desktop");
     }
     std::wstring steam = SteamFolder();
     std::vector<std::pair<std::wstring, std::string>> steamBack;
@@ -1918,6 +2013,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         else if (_wcsnicmp(a.c_str(), L"/source:", 8) == 0) g_source = a.substr(8);
         else if (_wcsnicmp(a.c_str(), L"/repo:", 6) == 0) g_repo = a.substr(6);
         else if (_wcsnicmp(a.c_str(), L"/steam:", 7) == 0) g_steamArg = a.substr(7);
+        else if (_wcsnicmp(a.c_str(), L"/desktop:", 9) == 0) g_desktopArg = a.substr(9);
     }
     LocalFree(argv);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
