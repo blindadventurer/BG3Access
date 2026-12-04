@@ -1036,19 +1036,29 @@ function M.new(host,keys,audio,combat)
             elseif own and own.aim and host.aimPoint then host.aimPoint(own.aim) end
             n.padAt=copy(at)
             -- Aiming, the game jumps its selector onto the target it picks; the keyboard's cursor
-            -- stays where it was while period and comma choose, so the pad's does too. Where the
-            -- following starts again in a fight (an action done, a new turn), the cursor goes to
-            -- the selector without a word: the game put it there, not the stick (heard
-            -- 2026-12-03: the target said again, "no path to cursor" over the preview).
+            -- stays where it was while period and comma choose, so the pad's does too.
             local aiming=actor.combat and combat and combat.armed~=nil
-            local following=not aiming and aim~=nil
-            local silent=actor.combat and following~=(n.padFollowing==true)
-            n.padFollowing=following
+            -- The cursor follows the camera's spot always, but speaks only for a move the left
+            -- stick made: from the push until it has rested after the stick is let go. The game
+            -- moves that spot by itself too, onto whoever acts, back to the character when our
+            -- turn begins, onto the target after an action; each of those was said over the
+            -- turn and the combat log, with "No path to cursor" (heard 2026-12-03 and 12-04).
+            if actor.stick then n.padSteering=true end
             if not n.padOwn and not aiming and not same(n.cursor,at) then
-                padMoved=aim~=nil and not silent and distance(n.cursor,at)>=0.05
+                padMoved=aim~=nil and n.padSteering==true and distance(n.cursor,at)>=0.05
+                -- Each glide the game made on its own is logged once, where it began.
+                if not padMoved and aim~=nil and distance(n.cursor,at)>=0.05 then
+                    if now-(n.padQuietAt or -math.huge)>=PAD_SETTLE then
+                        diagnose("pad-follow-quiet",{from=copy(n.cursor),to=copy(at),combat=actor.combat==true})
+                    end
+                    n.padQuietAt=now
+                end
                 n.cursor=copy(at); n.audio.lastHeight=nil
             end
-            if padMoved then n.padMovedAt=now; n.lastMoveStepped=false end
+            if padMoved then n.padMovedAt=now; n.lastMoveStepped=false
+            elseif n.padSteering and not actor.stick and (n.padMovedAt==nil or now-n.padMovedAt>=PAD_SETTLE) then
+                n.padSteering=nil
+            end
             if actor.yaw then n.facing=actor.yaw end
             -- The game's own target cycle (the d-pad): each new target is said as period and
             -- comma say a creature, with the combat preview after it, and nothing while it stays.

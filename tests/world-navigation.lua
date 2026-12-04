@@ -742,21 +742,24 @@ do
     pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,aim={6,0,0},yaw=180})
     pan.tick()
     check(pan.nav.status().cursor[1]==0 and pan.nav.status().facing==180,"in a fight the view swings on its own: the cursor stays the character")
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,2},stick=true})
+    pan.tick()
     pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,2}})
-    pan.tick(); pan.tick(0.5)
+    pan.tick(0.5)
     local said=pan.spoken[#pan.spoken] or ""
     check(said:find("Door",1,true),"panning onto an object names it when the view settles: "..said)
     -- In a fight, on our turn, the cursor follows the game's selector, and the path is said
     -- once, when the stick rests, as when the keyboard's cursor settles.
     local sel=fixture()
     sel.route({reached=true,cost=4,straight=true})
-    local function fighter(selector)
+    local function fighter(selector,stick)
         sel.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
-            selector=selector,movement=9,yaw=0})
+            selector=selector,stick=stick,movement=9,yaw=0})
     end
     fighter({0,0,1}); sel.tick()
     local before=#sel.spoken
-    for z=2,4 do fighter({0,0,z}); sel.tick(0.2) end
+    for z=2,4 do fighter({0,0,z},true); sel.tick(0.2) end
+    fighter({0,0,4})
     local paths=0
     for i=before+1,#sel.spoken do if sel.spoken[i]:find("Path length",1,true) then paths=paths+1 end end
     check(sel.nav.status().cursor[3]==4 and paths==0,"in a fight the cursor follows the selector, quiet while it moves")
@@ -786,11 +789,11 @@ do
     local aimCombat={action=function() return false end}
     local am=fixture(aimCombat)
     am.route({reached=true,cost=3,straight=true})
-    local function selectorAt(z)
+    local function selectorAt(z,stick)
         am.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
-            selector={0,0,z},movement=9,yaw=0})
+            selector={0,0,z},stick=stick,movement=9,yaw=0})
     end
-    selectorAt(0); am.tick(); selectorAt(3); am.tick(); am.tick(0.5)
+    selectorAt(0); am.tick(); selectorAt(3,true); am.tick(); selectorAt(3); am.tick(0.5)
     local heard=#am.spoken
     aimCombat.armed={name="Sacred Flame"}
     selectorAt(8); am.tick(); am.tick(0.5)
@@ -798,8 +801,17 @@ do
     aimCombat.armed=nil
     am.tick(); am.tick(0.5)
     check(am.nav.status().cursor[3]==8 and #am.spoken==heard,"the action done, the cursor joins the selector without a word")
-    selectorAt(10); am.tick(); am.tick(0.5)
+    selectorAt(10,true); am.tick(); selectorAt(10); am.tick(0.5)
     check((am.spoken[#am.spoken] or ""):find("^Path length"),"and the stick is followed and heard again")
+    -- The game moves its spot by itself: onto whoever acts, back to the character when our turn
+    -- begins. The cursor goes along without a word (heard 2026-12-04: the character and "No
+    -- path to cursor" over the turn and the combat log).
+    heard=#am.spoken
+    for z=9,1,-2 do selectorAt(z); am.tick(0.2) end
+    am.tick(0.5)
+    check(am.nav.status().cursor[3]==1 and #am.spoken==heard,"a move the stick did not make is followed without a word")
+    selectorAt(4,true); am.tick(); selectorAt(4); am.tick(0.5)
+    check(#am.spoken==heard+1 and (am.spoken[#am.spoken] or ""):find("^Path length"),"the stick's next move is said again")
     -- B and a flick of the left stick: one step of Shift+W, A, S, D, said the same way.
     local kb,fl=fixture(),fixture()
     fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0})

@@ -196,8 +196,16 @@ once, "Path length, Remaining movement", in place of the game's cursor text; res
 character itself asks for no path, as there is nowhere to walk (the game finds no route to the
 ground it stands on, which was said as "No path to cursor", 2026-12-04). Readying an action
 or picking a target makes the game jump its selector onto the creature; as the keyboard's cursor
-stays put while period and comma choose, the pad's does not follow while an action is readied,
-and where following starts again the cursor joins the selector without a word.
+stays put while period and comma choose, the pad's does not follow while an action is readied.
+
+The game moves that spot by itself as well: onto whoever acts, back to the character when our
+turn begins, onto the target after an action. Each of those was said as if the stick had moved
+it, the character and "No path to cursor" over the turn and the combat log (heard 2026-12-03
+and 12-04). So the cursor follows the spot always but speaks only for a move the left stick
+made, from the push until it has rested after the stick is let go (`Pad.leftStickPushed`, past
+the walk-cancelling dead zone). A move the game made alone is logged once as
+`pad-follow-quiet`. Out of a fight the pan mode keeps the same rule. The keyboard's cursor never
+follows the camera and is moved only by its keys, so it had nothing to change.
 
 B and a flick of the left stick step the cursor one cell, the keyboard's Shift+W, A, S, D, with
 the same readout (`docs/world-navigation.md`, "On the pad"). A stepped cursor stays where it was
