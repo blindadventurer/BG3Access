@@ -11,7 +11,7 @@
 -- keep one x:Name (ModBrowserSplashScreen, ModioSignIn). The trade, camp, reward, pickpocket,
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
-M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
+M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, SplitItem_c = 9, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
@@ -711,7 +711,7 @@ function M.new(ui)
     --   ModBrowserHome_c, ModBrowserInstalled_c, ModBrowser_c, AccountManagement_c, and the
     --                         splash and mod.io pages, which keep the keyboard's x:Name
     local GENERIC = {
-        { name = "SplitItem", title = { "SplitStack", "Split stack" }, rank = 7 },
+        { name = "SplitItem", title = { "SplitStack", "Split stack" }, rank = 7, pad = "SplitItem_c" },
         { name = "LearnSpells", context = "LearnSpellsContext", title = { "LearnSpells", "Learn spells from scrolls" }, rank = 5,
             pad = "LearnSpells_c", rows = { Container = "NineSlice" } },
         { name = "Pickpocket", title = { "Pickpocket", "Pickpocket" }, rank = 5 },
@@ -749,6 +749,8 @@ function M.new(ui)
             if name == nil then return widget.name == (spec.context or spec.name) end
             return name == spec.name or (spec.pad ~= nil and name == spec.pad)
         end }
+        -- A pad page with no ContextName (SplitItem_c) is named by its x:Name.
+        if spec.pad then panel.WIDGETS[spec.pad] = true end
         -- Sibling widgets whose controls this page lends (by x:Name, or its pad twin's), read
         -- before the page.
         local function siblings()
@@ -773,7 +775,7 @@ function M.new(ui)
             snapshot.stopTitles = { content = ui.translate("Description", "Description"),
                 rows = ui.translate("Choices", "Choices"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
             local follow = twin(root)
-            local lastText, closeKey, n, chosenKey = nil, nil, 0, nil
+            local lastText, closeKey, n, chosenKey, sliderKey = nil, nil, 0, nil, nil
             -- A row that is a tooltip (spec.documents) is a deep card. Its text is under the
             -- card's tooltipContent presenter (DefaultTheme_c.Styles.xaml), deeper than the
             -- reader looks from the row, so the card is read from there, line by line as the
@@ -911,12 +913,14 @@ function M.new(ui)
                 end
                 if kind:match("Slider$") then
                     n = n + 1
-                    -- A calibration slider is named by its page (gamma) or by the line above it.
-                    local sliderLabel = spec.slider and ui.translate(spec.slider, spec.title[2])
-                        or (spec.sliderFromText and lastText) or ui.translate("Amount", "Amount")
-                    add({ key = "slider/" .. (id ~= "" and id or n), label = sliderLabel,
-                        value = sliderNumber(read(o, "Value"), read(o, "SmallChange")), stop = "rows", adjust = true, role = "Slider" },
-                        { control = o, slider = true })
+                    -- On the pad "5 of 20", where the slider has a maximum (SplitItem_c's TargetCount of
+                    -- ItemCount); the keyboard page shows its own "/20" beside the slider.
+                    local value, maximum = number(read(o, "Value")), number(read(o, "Maximum"))
+                    if follow and value and maximum then value = ui.format("PositionOf", "%s of %s", value, maximum) end
+                    local row = add({ key = "slider/" .. (id ~= "" and id or n), label = ui.translate("Amount", "Amount"),
+                        value = value, stop = "rows", adjust = not follow, role = "Slider" },
+                        follow and { passive = true, control = o } or { control = o, slider = true })
+                    sliderKey = sliderKey or row.key
                     return true
                 end
                 if kind == "TextBlock" then
@@ -948,6 +952,28 @@ function M.new(ui)
                 if row.role == "Text" and row.stop ~= "content" then region[row.stop] = row.key end
                 row.region = region[row.stop]
             end
+            if follow then
+                -- The game's cursor never lands on a line of text. A line heading controls is said
+                -- as the cursor moves into them, and the lines before the first control join the
+                -- screen's title (SplitItem_c: the item over its slider).
+                snapshot.regionTitles = snapshot.regionTitles or {}
+                local kept, lead, control = {}, {}, false
+                for _, row in ipairs(entries) do
+                    if row.role == "Text" and row.stop ~= "content" then
+                        snapshot.regionTitles[row.key] = row.label
+                        -- A caption repeating the title (Combine_c's "Combine") is not said twice.
+                        local said = snapshot.title:lower():find(row.label:lower(), 1, true)
+                        if not control and not said then lead[#lead + 1] = row.label end
+                    else
+                        if row.role ~= "Text" then control = true end
+                        kept[#kept + 1] = row
+                    end
+                end
+                if #kept > 0 then
+                    snapshot.entries, entries = kept, kept
+                    if #lead > 0 then snapshot.title = snapshot.title .. ". " .. table.concat(lead, ". ") end
+                end
+            end
             snapshot.back = closeKey
             snapshot.modal = spec.modal
             for _, row in ipairs(snapshot.entries) do
@@ -959,6 +985,10 @@ function M.new(ui)
             if not follow then return finish(tostring(root)) end
             -- The sort list moves its selection, not the focus: with no focus, the selection.
             if chosenKey and read(root, "FocusedElement") == nil then snapshot.focusKey = chosenKey end
+            -- A page whose one control is a slider the stick moves (SplitItem_c) holds no focus: the slider.
+            if not snapshot.focusKey and sliderKey and read(root, "FocusedElement") == nil then
+                snapshot.focusKey, snapshot.focusSource = sliderKey, "Slider"
+            end
             -- A pinned card has no cursor in it: the d-pad walks the graph's, from its first line.
             if firstLine then snapshot.focusKey, snapshot.padBrowse = firstLine, "card" end
             local _, bindings = finish(tostring(root))

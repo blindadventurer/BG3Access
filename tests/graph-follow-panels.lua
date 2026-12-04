@@ -157,7 +157,7 @@ local sort = node("ls.UIWidget", { Name = "Sort_c", ContextName = "SortInventory
 local panel = node("ls.UIWidget", { Name = "CharacterPanel_c", ContextName = "Alchemy" })
 canvas.children = { hotbar, sort, panel }
 snapshot = assert(Host.snapshot())
-check(snapshot.follow and snapshot.key == "SortInventory" and snapshot.title == "Sort",
+check(snapshot.follow and snapshot.key == "SortInventory" and snapshot.title == "Sort. Sort by",
     "sorting is followed over the bag it opened from")
 check(snapshot.focusKey == find(snapshot, "Weight").key, "with no focus the selection is the cursor")
 check(not find(snapshot, "Weight").selected, "the cursor is not also said as selected")
@@ -168,10 +168,10 @@ local surfaces = node("ls.UIWidget", { Name = "ExamineSurfaces_c" }, {
         prompt(nil, "Close", "UICancel") }) })
 canvas.children = { hotbar, surfaces }
 snapshot = assert(Host.snapshot())
-check(snapshot.follow and snapshot.title == "Surfaces" and find(snapshot, "Fire") and find(snapshot, "Close").value == "B",
-    "the surfaces are read with Close on B")
+check(snapshot.follow and snapshot.title == "Surfaces. Fire. Burning: 1d4 fire damage per turn."
+    and find(snapshot, "Close").value == "B", "the surfaces are said with the screen, Close on B: " .. snapshot.title)
 fresh(); Nav.start(); tick()
-check(has(last(), "Surfaces"), "opening says the screen: " .. last())
+check(has(last(), "Surfaces. Fire. Burning"), "opening says the screen and what lies there: " .. last())
 check(quiet(), "the surfaces take no key")
 Nav.stop()
 
