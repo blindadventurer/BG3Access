@@ -82,14 +82,15 @@ check(calls.step == 1, "world review command reaches navigation helper")
 check(not key("RETURN") and not key("A"), "ordinary keyboard keys are not suppressed to force controller UI")
 local container = node("ls.UIWidget", { Name = "Container_c", ContextName = "Container", IsVisible = true })
 canvas.children = { hud, container }
-local walked = calls.walk
+local walked, said = calls.walk, #spoken
 tick(30)
-check(calls.walk == walked and Pad.screenUp, "an open container suspends world navigation")
+check(calls.walk == walked and #spoken == said and not Pad.readerInput,
+    "an open container suspends world navigation, and the old reader leaves it to the graph")
 local dialogueWidget = node("ls.UIWidget", { Name = "Dialogue_c", IsVisible = true })
 canvas.children = { hud, dialogueWidget }; dialogue = true
 local dialogueCalls = calls.dialogue
 tick(15)
-check(calls.dialogue > dialogueCalls, "dedicated dialogue reader remains active")
+check(calls.dialogue == dialogueCalls and not Pad.readerInput, "the old reader reads no conversation: the graph does")
 graphOwns = true
 tick()
 check(not Pad.readerInput and not key("PAGEDOWN"), "graph ownership releases legacy shortcuts")
