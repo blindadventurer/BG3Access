@@ -399,9 +399,38 @@ function M.new()
     end
     h.trace = trace
     local function inject(pressed, input)
+        if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox, "combat-click", { pressed = pressed == true, input = input }) end
         local ok, err = pcall(Ext.Input.InjectRawInput, input or "left2", pressed, 1)
         if not ok then Ext.Utils.PrintError("[combat] click: " .. tostring(err)) end
         return ok
+    end
+    -- A mouse button press the game is sure to see. A mouse movement goes in first, as a hand
+    -- moves before it clicks: after the pad the game takes no injected click until something
+    -- wakes the mouse. The release goes in only once the game's input update has taken the press
+    -- out of its injection queue (InputManager.InputInjects); sent on the next tick regardless,
+    -- both could land in one update and the game see no click at all. after(frames) gets how many
+    -- frames the press waited. Past PRESS_WAIT frames the button is let go anyway, so it is never
+    -- left held, and that is said.
+    local PRESS_WAIT = 30
+    local function pressAndRelease(input, after)
+        inject(true, "motion"); inject(false, "motion")
+        if not inject(true, input) then return false end
+        local frames = 0
+        local function release()
+            local queued = soft(function() return #Ext.Input.GetInputManager().InputInjects end)
+            if queued and queued > 0 and frames < PRESS_WAIT then
+                frames = frames + 1
+                Ext.OnNextTick(release)
+                return
+            end
+            if frames >= PRESS_WAIT then
+                Ext.Utils.PrintError("[combat] click: the game took no press in " .. PRESS_WAIT .. " frames; released anyway")
+            end
+            inject(false, input)
+            if after then after(frames) end
+        end
+        Ext.OnNextTick(release)
+        return true
     end
     local function click(target, isPoint)
         if padMode() then return false, h.translate("CombatPadUsesA", "On the pad, A uses the readied action") end
@@ -415,25 +444,40 @@ function M.new()
         elseif aimUntil then aimUntil = h.time() + CLICK_HOLD end
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
-                if inject(true) then Ext.OnNextTick(function() inject(false) end) end
+                pressAndRelease("left2", function(frames) trace("click released after " .. frames .. " frames queued") end)
             end)
         end)
         return true
     end
     -- The game's own menu for an entity (Examine, Talk, Pick up...): the aim override names it,
-    -- as for a click, and the game's own menu input opens it: the right button on the keyboard,
-    -- X on the pad (handed to the game as a tap, so the pad stays the pad).
+    -- as for a click, and the game's own menu input opens it: its ContextMenu event on the
+    -- keyboard (below), X on the pad (handed to the game as a tap, so the pad stays the pad).
     function h.contextMenu(entity)
         if not entity then return false end
         local pad = padMode()
         if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
-        if not pad and not (Ext.Input and Ext.Input.InjectRawInput) then return false, "no click injection in this extender build" end
+        if not pad and not (Ext.Input and Ext.Input.FireInputEvent) then return false, "no input event in this extender build" end
         trace("menu " .. entityName(entity) .. " pad=" .. tostring(pad))
         setAim(entity, false, h.time() + CLICK_HOLD)
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
                 if pad then soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons.X) end)
-                elseif inject(true, "right2") then Ext.OnNextTick(function() inject(false, "right2") end) end
+                else
+                    -- The game's ContextMenu event itself, from the mouse as a right click is, fired
+                    -- through the game's own dispatch: an injected right click or key is dropped
+                    -- while the keyboard and mouse belong to no player, as after the pad (read in
+                    -- the game's input code 2026-12-04: 5 of 6 clicks before the pad, 0 of 25
+                    -- after, Shift+I 0 of 8). The release follows a frame later, as a key's would.
+                    -- An event that cannot be dispatched (no mapping, no such event) says why.
+                    local function fire(pressed)
+                        local ok, sent, detail = pcall(Ext.Input.FireInputEvent, "ContextMenu", pressed)
+                        if not (ok and sent) then
+                            Ext.Utils.PrintError("[combat] menu event not dispatched: " .. tostring(ok and detail or sent))
+                        end
+                    end
+                    fire(true)
+                    Ext.OnNextTick(function() fire(false) end)
+                end
             end)
         end)
         return true
