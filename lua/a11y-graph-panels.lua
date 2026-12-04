@@ -599,7 +599,9 @@ function M.new(ui)
             pad = "ModBrowser_c" },
         { name = "ModBrowserHome", title = { "ModManager", "Mod manager" }, rank = 5, pad = "ModBrowserHome_c" },
         { name = "ModBrowserSplashScreen", context = "ModBrowserHome", title = { "ModManager", "Mod manager" }, rank = 7 },
-        { name = "ModVerification", title = { "ModVerification", "Mods needed by this save" }, rank = 7 },
+        -- Before a save loads, over the load list (rank 8): a confirmation, Escape is Cancel.
+        { name = "ModVerification", title = { "ModVerification", "Mods needed by this save" }, rank = 10,
+            modal = true, back = "CancelButton" },
         { name = "ModioSignIn", title = { "ModioSignIn", "Sign in to mod.io" }, rank = 7 },
         { name = "AccountManagement", title = { "AccountManagement", "Accounts" }, rank = 7, pad = "AccountManagement_c" },
     }
@@ -766,7 +768,7 @@ function M.new(ui)
                             row.value = read(o, "IsChecked") == true; row.role = "TickBox"
                         end
                         row = add(row, { control = o, tooltipControl = o, passive = follow or nil })
-                        if id and id:find("Close", 1, true) then closeKey = row.key end
+                        if id and (id:find("Close", 1, true) or id == spec.back) then closeKey = row.key end
                     end
                     return true
                 end
@@ -810,6 +812,7 @@ function M.new(ui)
                 row.region = region[row.stop]
             end
             snapshot.back = closeKey
+            snapshot.modal = spec.modal
             for _, row in ipairs(snapshot.entries) do
                 if row.stop == "rows" and row.role ~= "Text" then snapshot.initialKey = row.key break end
             end

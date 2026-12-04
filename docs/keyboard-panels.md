@@ -19,7 +19,7 @@ A controller page and its keyboard page share the ContextName (`Trade` and `Trad
 | JournalMap | `map` | journal tabs, region, waypoints by region, fast travel through the waypoint's button, why travel is refused |
 | RewardPanel | `reward` | quest, receiver, given items, optional items (ToggleOptionalItemCommand), take the reward |
 | SplitItem, LearnSpells, Pickpocket, Examine, Combine, TadpolePowersTree, CharacterFullRespec | generic reader | text, buttons, list rows (selected as a click selects), sliders |
-| ModBrowserHome, ModBrowserInstalled, ModBrowser (Download), ModBrowserSplashScreen, ModVerification, ModioSignIn, AccountManagement | generic reader | the installed list's enable switches named by their row, Home's tabs lent to the page beside it, the policy and verification buttons |
+| ModBrowserHome, ModBrowserInstalled, ModBrowser (Download), ModBrowserSplashScreen, ModVerification, ModioSignIn, AccountManagement | generic reader | the installed list's enable switches named by their row, Home's tabs lent to the page beside it, the policy and verification buttons; the mod check a modal over the load list, Escape its Cancel |
 
 Still not read: the map picture itself (the scanner and the place list stand in for it), the
 alchemy page of the character panel, the mod browser's search box (text entry).

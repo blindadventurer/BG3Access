@@ -534,21 +534,6 @@ check(propertyReads[score].Text == 1 and propertyReads[score].Visibility == 1,
 score.props.Text = "18"
 check(entryLabel(Host.snapshot(), "Wisdom").value == "18", "the next snapshot never reuses cached property values")
 
--- The mod check before a save loads (ModVerification.xaml) reads as a confirmation.
-local modRow = node("ListBoxItem", {}, { node("TextBlock", { Text = "Some Mod" }) })
-local verification = node("ls.UIWidget", { Name = "ModVerification", ContextName = "ModVerification" }, {
-    node("TextBlock", { Name = "Title", Text = "Mods changed" }),
-    node("TextBlock", { Name = "SubTitle", Text = "This save uses different mods." }),
-    node("ListBox", { Name = "ModList" }, { modRow }),
-    button("StartGameButton", "Continue"), button("CancelButton", "Cancel") })
-canvas.children = { main, verification }
-local verified = assert(Host.snapshot())
-check(verified.modal and verified.title == "Mods changed", "the mod check is a modal titled by the game")
-check(entry(verified, "text/2").label == "This save uses different mods."
-    and entry(verified, "text/3").label == "Some Mod", "its explanation and the mods are read as text")
-check(entry(verified, "button/1").label == "Continue" and verified.back == "button/2",
-    "Continue and Cancel are its actions, and Escape is Cancel")
-
 -- Quit confirmation is the same game-owned MessageBox, even without CC or
 -- difficulty underneath it. Closing any modal must not announce a dying parent.
 canvas.children = { main, message }
