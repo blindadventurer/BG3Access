@@ -38,15 +38,9 @@
 --                        MaxSelectedItems; the chosen ones are in SelectedItems). The keyboard
 --                        page is the panels adapter's; on the pad the game chooses,
 --                        SelectItemButton (A) and AcceptSelectionButton (UIEndTurn).
---   Trade_c.xaml         x:Name Trade_c, ContextName Trade. A carousel of Trade and Barter
---                        (TradingModeCarouselList); cells are SlotRoot Grids whose DataContext is
---                        the item (TradePrice), under TraderInventoryContainer, PanelsContainer
---                        (the party), PlayerOffer and TraderOffer. The gold: TradePartyGold,
---                        TraderInventoryGold, CharacterOfferGold, TraderOfferGold.
 local M = {}
 M.WIDGETS = { ContainerInventory = true, ContainerWidget = true }
-M.CONTROLLER = { Container_c = true, Pickpocket_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true,
-    Trade_c = true }
+M.CONTROLLER = { Container_c = true, Pickpocket_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true }
 local TAKE_ALL = "h1cc89290gfa2eg406cg9e5bg75a612b65633"
 
 function M.new(ui)
@@ -350,77 +344,6 @@ function M.new(ui)
         return snapshot, bindings
     end
 
-    -- Trade_c: the game's cursor walks the trader's wares, the party's bags and the two offers.
-    -- The gold on both sides is the screen's title: a sale says it again with the cell.
-    local TRADE_SIDES = { TraderInventoryContainer = "trader", PanelsContainer = "party",
-        PlayerOffer = "offer", TraderOffer = "traderOffer" }
-    local TRADE_HELD = { BalanceOfferHolder = "ContextMenu" }
-    local function trade(widget, model)
-        local root = widget.object
-        local sides, buttons, mode = {}, {}, nil
-        ui.walk(root, function(object, _, parent)
-            local name, kind = read(object, "Name"), ui.class(object)
-            local side = parent and sides[id(parent)]
-            if TRADE_SIDES[name] then
-                local entry = sides[TRADE_SIDES[name]] or { side = TRADE_SIDES[name], cells = {} }
-                if not sides[entry.side] then sides[#sides + 1], sides[entry.side] = entry, entry end
-                sides[id(object)] = entry
-                return
-            end
-            if side then
-                sides[id(object)] = side
-                if name == "SlotRoot" then side.cells[#side.cells + 1] = object; return true end
-                return
-            end
-            if name == "TradingModeCarouselList" then
-                pcall(ui.walk, object, function(child)
-                    if ui.class(child):find("ListBoxItem", 1, true) then
-                        if read(child, "IsSelected") == true then mode = ui.text(read(child, "Content")) or ui.label(child) end
-                        return true
-                    end
-                end, 200, 16)
-                return true
-            end
-            if kind:find("Button", 1, true) then buttons[#buttons + 1] = object; return true end
-        end, 20000, 128)
-        local gold = {}
-        for _, field in ipairs({ "TradePartyGold", "TraderInventoryGold", "CharacterOfferGold", "TraderOfferGold" }) do
-            gold[field] = number(read(model, field)) or "0"
-        end
-        local trader = read(model, "Trader")
-        local traderName = trader and ui.text(read(trader, "Name"))
-        local offers = (gold.CharacterOfferGold ~= "0" or gold.TraderOfferGold ~= "0")
-            and ui.format("TradeOffers", "you offer %s gold, the trader offers %s gold", gold.CharacterOfferGold, gold.TraderOfferGold)
-            or nil
-        local title = sentences({ mode or ui.translate("h4d74c17cg64c1g4bbdgb6dag29a88b29bed2", "Trade"),
-            ui.format("TradeGold", "your gold %s, the trader's gold %s", gold.TradePartyGold, gold.TraderInventoryGold), offers })
-        local snapshot, bindings, add = screen("Trade", title, table.concat({ widget.name, id(root), id(model), tostring(mode),
-            gold.TradePartyGold, gold.TraderInventoryGold, gold.CharacterOfferGold, gold.TraderOfferGold }, ":"))
-        snapshot.stopTitles.trader = traderName or ui.translate("TradeTrader", "Trader")
-        snapshot.stopTitles.party = ui.translate("h283ce3cbg6733g4d4fgb15ag88eaac9d99fa", "Inventory")
-        snapshot.stopTitles.offer = ui.translate("TradeYourOffer", "Your offer")
-        snapshot.stopTitles.traderOffer = ui.translate("TradeTraderOffer", "The trader's offer")
-        for _, side in ipairs(sides) do
-            for i, cell in ipairs(side.cells) do
-                local item = read(cell, "DataContext")
-                if item then
-                    local key = "item/" .. side.side .. "/" .. tostring(read(item, "EntityUUID") or i)
-                    if bindings[key] then key = key .. "/" .. i end
-                    local price = number(read(item, "TradePrice"))
-                    add({ key = key, label = (itemLabel(item)), stop = side.side,
-                        value = price and ui.format("TradePrice", "%s gold", price) or nil },
-                        { passive = true, container = cell, model = item, description = itemDetails(item) })
-                end
-            end
-        end
-        for _, object in ipairs(buttons) do
-            local name = read(object, "Name")
-            if read(object, "BoundEvent") ~= nil or TRADE_HELD[name] then prompt(add, bindings, object, name, TRADE_HELD[name]) end
-        end
-        if #snapshot.entries == 0 then return nil, "trade opening" end
-        return snapshot, bindings
-    end
-
     function L.inspect(widget)
         local root = widget.object
         local model = read(root, "DataContext")
@@ -428,7 +351,6 @@ function M.new(ui)
         local rootName = tostring(read(root, "Name") or "")
         if rootName == "MakeCamp" then return camp(widget, model) end
         if rootName == "RewardPanel_c" then return reward(widget, model) end
-        if rootName == "Trade_c" then return trade(widget, model) end
         if M.CONTROLLER[rootName] then return follow(widget, model) end
         local containers = list(read(model, "CurrentPlayer"), "ContainerInventoryList")
         if #containers == 0 then return nil, "loot window opening" end

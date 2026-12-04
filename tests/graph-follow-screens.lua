@@ -8,6 +8,7 @@ local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 LootGraph = assert(loadfile(root .. "/lua/a11y-graph-loot.lua"))()
+PanelsGraph = assert(loadfile(root .. "/lua/a11y-graph-panels.lua"))()
 InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
 NewGameGraph = assert(loadfile(root .. "/lua/a11y-graph-new-game.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
@@ -159,10 +160,17 @@ check(last() == "selected", "choosing the item is said as its state")
 check(quiet(), "the rewards take no key and drive nothing")
 Nav.stop()
 
--- Trade_c: both sides, the price of each item, and the gold.
-local tradeModel = node("ls.DCTrade", { TradePartyGold = 100, TraderInventoryGold = 500, CharacterOfferGold = 0,
-    TraderOfferGold = 0, Trader = node("ls.Character", { Name = "Arron" }) })
+-- Trade_c: read by the keyboard's trade reader, following the game. Both sides, each item's price,
+-- and the gold heading the screen and each side's group.
 local potion, dagger = item("Potion", { TradePrice = 25 }), item("Dagger", { TradePrice = 5 })
+local function stock(items)
+    local out = {}
+    for i, it in ipairs(items) do out[i] = node("ls.VMInventorySlot", { Index = i - 1, Object = it }) end
+    return node("ls.VMInventory", { Slots = out })
+end
+local tradeModel = node("ls.DCTrade", { Mode = "Trade", TradePartyGold = 100, TraderInventoryGold = 500, CharacterOfferGold = 0,
+    TraderOfferGold = 0, Trader = node("ls.Character", { Name = "Arron" }), TraderInventory = stock({ potion }),
+    PartyCharacterInventories = { node("ls.VMPartyInventory", { Name = "Tav", Inventory = stock({ dagger }) }) } })
 local potionSlot = node("Grid", { Name = "SlotRoot", DataContext = potion })
 local daggerSlot = node("Grid", { Name = "SlotRoot", DataContext = dagger })
 local trade = node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade", DataContext = tradeModel }, {
@@ -179,20 +187,23 @@ local trade = node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade", Dat
 trade.props.FocusedElement = potionSlot
 canvas.children = { hotbar, trade }
 snapshot = assert(Host.snapshot())
-check(snapshot.follow and snapshot.key == "Trade" and snapshot.focusKey == "item/trader/potion", "trade is followed on the focused ware")
-check(snapshot.title == "Trade. your gold 100, the trader's gold 500", "its title is the mode and the gold: " .. snapshot.title)
-check(entry(snapshot, "item/trader/potion").value == "25 gold" and snapshot.stopTitles.trader == "Arron",
-    "a ware says its price, under the trader's name")
+check(snapshot.follow and snapshot.key == "Trade" and snapshot.focusKey == "trader/potion", "trade is followed on the focused ware")
+check(snapshot.title == "Trade mode. Party gold: 100. Trader's gold: 500", "its title is the mode and the gold: " .. snapshot.title)
+check(entry(snapshot, "trader/potion").label == "Potion, 25 gold" and snapshot.stopTitles.trader == "Arron, Trader's gold: 500",
+    "a ware says its price, under the trader's name and gold")
+check(snapshot.stopTitles["party/1"] == "Tav, Party gold: 100" and not entry(snapshot, "mode"),
+    "each bag is headed by its owner and the party's gold; nothing the game's cursor cannot reach is a row")
 check(entry(snapshot, "button/BalanceOfferHolder").value == "hold X" and entry(snapshot, "button/ActionButton").value == "A",
     "balancing is held X, buying is A")
 fresh(); Nav.start(); tick()
-check(has(last(), "your gold 100") and has(last(), "Potion, 25 gold"), "opening says the gold and the ware: " .. last())
+check(has(last(), "Party gold: 100") and has(last(), "Potion, 25 gold"), "opening says the gold and the ware: " .. last())
 trade.props.FocusedElement = daggerSlot
 tick()
-check(has(last(), "Inventory") and has(last(), "Dagger, 5 gold") and not has(last(), "your gold"), "moving to the party's bag says it")
+check(has(last(), "Tav, Party gold: 100") and has(last(), "Dagger, 5 gold"), "moving to a bag says whose it is and the gold: " .. last())
 tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 105, 495
 tick()
-check(has(last(), "your gold 105, the trader's gold 495") and has(last(), "Dagger"), "a sale says the new gold with the cell")
+check(has(last(), "Party gold: 105") and has(last(), "Trader's gold: 495") and has(last(), "Dagger"),
+    "a sale says the new gold with the cell: " .. last())
 check(quiet(), "trade takes no key and drives nothing")
 Nav.stop()
 

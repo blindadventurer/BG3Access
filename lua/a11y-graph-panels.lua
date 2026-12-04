@@ -11,7 +11,7 @@
 -- keep one x:Name (ModBrowserSplashScreen, ModioSignIn). The trade, camp, reward, pickpocket,
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
-M.CONTROLLER = { JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
+M.CONTROLLER = { Trade_c = true, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
@@ -177,11 +177,11 @@ function M.new(ui)
     -- The controller twin of a page (M.CONTROLLER): the game drives it and the graph follows.
     local function twin(root) return ui.twinClaim(M.CONTROLLER, root) ~= nil end
     -- A twin's prompt is pressed on the pad, never by the graph: its caption and the button.
-    local function prompt(add, object, key, stop)
+    local function prompt(add, object, key, stop, held)
         local label = (ui.label and ui.label(object)) or words(object)[1]
         if not label then return end
         local row = { key = key, label = label, stop = stop or "actions", enabled = read(object, "IsEnabled") ~= false,
-            value = ui.promptValue(object) }
+            value = ui.promptValue(object, held) }
         if class(object):find("Toggle", 1, true) then row.selected = read(object, "IsChecked") == true or nil end
         return add(row, { passive = true, control = object })
     end
@@ -220,31 +220,63 @@ function M.new(ui)
     local function keyboardPage(name)
         return function(widget) return read(widget.object, "Name") == name end
     end
-    local trade = { WIDGETS = { Trade = true }, present = keyboardPage("Trade") }
+    -- Trade_c, the pad's twin, is read here too: the same rows from the same model. The game's
+    -- cursor walks SlotRoot cells whose DataContext is the item, so on the pad a row is bound to
+    -- its cell and pressed by the game; the gold the keyboard lists as rows, a cursor the game
+    -- drives never reaches, so there it heads the screen and each group it belongs to.
+    -- Prompts: the buttons with a BoundEvent, and BalanceOfferHolder, held X (ContextMenu).
+    local TRADE_HELD = { BalanceOfferHolder = "ContextMenu" }
+    local trade = { WIDGETS = { Trade = true },
+        present = function(widget) return read(widget.object, "Name") == "Trade" or twin(widget.object) end }
     function trade.inspect(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         if not model then return nil, "trade model unavailable" end
+        local follow = twin(root)
         local barter = tostring(read(model, "Mode")) == "Barter"
         local snapshot, add, finish = builder("Trade", ui.translate("Trade", "Trade"))
-        snapshot.stopTitles = { summary = ui.translate("TradeSummary", "Gold"), trader = ui.translate("TradeTrader", "Trader's goods"),
+        local trader = read(model, "Trader")
+        snapshot.stopTitles = { summary = ui.translate("TradeSummary", "Gold"),
+            trader = text(trader and read(trader, "Name")) or ui.translate("TradeTrader", "Trader's goods"),
             offer = ui.translate("TradeYourOffer", "Your offer"), traderOffer = ui.translate("TradeTheirOffer", "Trader's offer"),
             actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
+        local cells = {}
+        if follow then
+            walk(root, function(o)
+                if read(o, "Name") == "SlotRoot" then
+                    local dc = read(o, "DataContext")
+                    if dc then cells[tostring(dc)] = o end
+                    return true
+                end
+            end, 20000, 128)
+        end
         local function money(key, fmtKey, fallback, value)
             value = number(value)
+            if follow then return value and ui.format(fmtKey, fallback, value) or nil end
             if value then
                 add({ key = key, label = ui.format(fmtKey, fallback, value), stop = "summary", role = "Text" },
                     { passive = true, control = root })
             end
         end
-        add({ key = "mode", label = barter and ui.translate("TradeModeBarter", "Barter mode") or ui.translate("TradeModeTrade", "Trade mode"),
-            stop = "summary", role = "Text" }, { passive = true, control = root })
-        money("gold/party", "TradePartyGold", "Party gold: %s", read(model, "TradePartyGold"))
-        money("gold/trader", "TradeTraderGold", "Trader's gold: %s", read(model, "TraderInventoryGold"))
+        local modeLabel = barter and ui.translate("TradeModeBarter", "Barter mode") or ui.translate("TradeModeTrade", "Trade mode")
         local modifier = number(read(model, "PriceModifierPercentage"))
-        if modifier then
-            add({ key = "prices", label = ui.format("TradePriceModifier", "Prices: %s%%", modifier), stop = "summary", role = "Text" },
-                { passive = true, control = root })
+        local prices = modifier and ui.format("TradePriceModifier", "Prices: %s%%", modifier) or nil
+        local partyGold = money("gold/party", "TradePartyGold", "Party gold: %s", read(model, "TradePartyGold"))
+        local traderGold = money("gold/trader", "TradeTraderGold", "Trader's gold: %s", read(model, "TraderInventoryGold"))
+        local function heading(stop, line)
+            if line then snapshot.stopTitles[stop] = snapshot.stopTitles[stop] .. ", " .. line end
+        end
+        if follow then
+            local parts = { modeLabel, partyGold, traderGold, prices }
+            local title = {}
+            for _, part in ipairs(parts) do if part then title[#title + 1] = part end end
+            snapshot.title = table.concat(title, ". ")
+            heading("trader", traderGold)
+        else
+            add({ key = "mode", label = modeLabel, stop = "summary", role = "Text" }, { passive = true, control = root })
+            if prices then
+                add({ key = "prices", label = prices, stop = "summary", role = "Text" }, { passive = true, control = root })
+            end
         end
         local function slots(collection, stop, prefix, fallbackTitle)
             local n = 0
@@ -253,12 +285,19 @@ function M.new(ui)
                 if item then
                     n = n + 1
                     local label, value, description = itemRow(item)
+                    -- The price the trade asks (TradePrice, with the trader's modifier) where the game gives it.
+                    value = number(read(item, "TradePrice")) or value
                     if value then label = ui.format("TradeItemPrice", "%s, %s gold", label, value) end
                     local bag = #list(item, "Inventories") > 0
                     local command = bag and "UseGameObject" or (barter and "MoveTradeItem" or "TradeItemCommand")
                     local key = prefix .. "/" .. tostring(read(item, "EntityUUID") or read(slot, "Index") or s)
-                    add({ key = key, label = label, stop = stop, activate = true },
-                        { run = run(model, command, item), description = description, findTooltip = modelTipFinder(root, slot) })
+                    if follow then
+                        add({ key = key, label = label, stop = stop },
+                            { passive = true, container = cells[tostring(item)], model = item, description = description })
+                    else
+                        add({ key = key, label = label, stop = stop, activate = true },
+                            { run = run(model, command, item), description = description, findTooltip = modelTipFinder(root, slot) })
+                    end
                 end
             end
             if n == 0 then
@@ -268,8 +307,8 @@ function M.new(ui)
             return n
         end
         if barter then
-            money("gold/offer", "TradeOfferGold", "Your gold offered: %s", read(model, "CharacterOfferGold"))
-            money("gold/traderOffer", "TradeTraderOfferGold", "Trader's gold offered: %s", read(model, "TraderOfferGold"))
+            heading("offer", money("gold/offer", "TradeOfferGold", "Your gold offered: %s", read(model, "CharacterOfferGold")))
+            heading("traderOffer", money("gold/traderOffer", "TradeTraderOfferGold", "Trader's gold offered: %s", read(model, "TraderOfferGold")))
             slots(read(model, "CharacterOffer"), "offer", "offer")
             slots(read(model, "TraderOffer"), "traderOffer", "traderOffer")
         end
@@ -278,8 +317,24 @@ function M.new(ui)
             local name = text(read(character, "Name")) or ui.translate("Party", "Party")
             local stop = "party/" .. c
             snapshot.stopTitles[stop] = name
+            if follow then heading(stop, partyGold) end
             local inventory = read(character, "Inventory") or character
             slots(inventory, stop, "party/" .. c)
+        end
+        if follow then
+            walk(root, function(o)
+                if not class(o):find("Button", 1, true) then return end
+                local id = read(o, "Name")
+                if read(o, "BoundEvent") ~= nil or TRADE_HELD[id] then
+                    prompt(add, o, "button/" .. tostring(id or read(o, "BoundEvent")), "actions", TRADE_HELD[id])
+                end
+                return true
+            end, 20000, 128)
+            snapshot.initialKey = nil
+            for _, row in ipairs(snapshot.entries) do
+                if row.stop == "trader" then snapshot.initialKey = row.key break end
+            end
+            return finish(tostring(model) .. tostring(barter) .. tostring(snapshot.title))
         end
         local found = named(root, TRADE_BUTTONS)
         for _, id in ipairs({ "TradeBarterToggleBtn", "BalanceBtn", "BarterBtn", "TradeButton", "WaresButton", "TradeCloseBtn" }) do
