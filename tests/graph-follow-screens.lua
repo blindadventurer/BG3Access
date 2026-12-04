@@ -302,7 +302,14 @@ check(not snapshot.follow and snapshot.key == "InventoryMenu" and snapshot.title
     and snapshot.back == "menu/close", "the world menu is a keyboard screen on the keyboard: " .. tostring(snapshot.key))
 fresh()
 check(Host.perform(snapshot.context, "menu/3", "activate") and driven[#driven].name == "ClickControl"
-    and driven[#driven].object == examine, "Enter on a row clicks it")
+    and driven[#driven].object == examine, "Enter on a row with no command clicks it")
+-- The game's generated rows carry ContextActionPressed with their ActionId: the fork runs it
+-- with the row's own boxed parameter (a parameter read into Lua came back unboxed and refused).
+function Ext.Graph.RunCommand(o) driven[#driven + 1] = { name = "RunCommand", object = o }; return true end
+examine.props.Command = node("ls.Command")
+check(Host.perform(snapshot.context, "menu/3", "activate") and driven[#driven].name == "RunCommand"
+    and driven[#driven].object == examine, "Enter on a row with a command runs it natively")
+examine.props.Command, Ext.Graph.RunCommand = nil, nil
 check(Host.perform(snapshot.context, "menu/close", "activate") and driven[#driven].name == "SetControlValue"
     and driven[#driven].object == menu, "Escape closes the menu")
 keyboardMode = false
