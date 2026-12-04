@@ -459,9 +459,6 @@ local function current()
         -- The controller HUD is listed by x:Name (PartyLine_c); its ContextName is the keyboard's.
         local hud = overHud
             and (overHud[widget.name] or overHud[tostring(read(widget.object, "Name") or "")])
-        if hud and widget ~= candidate and widget.name == "WorldContextMenu" and worldMenuOpen(widget) then
-            return nil, "world context menu open"
-        end
         if widget ~= candidate and weights[widget] == 0 and not PASSIVE[widget.name] and not hud then
             local interactive = false
             walk(widget.object, function(object)
@@ -1002,9 +999,14 @@ local function inspectUncached(widget)
     return snapshot, bindings
 end
 
-local function inspect(widget)
+-- finish(snapshot, bindings), when given, runs on a found screen with the same read cache.
+local function inspect(widget, finish)
     inspectionCache = { properties = {}, children = {} }
-    local ok, snapshot, bindings = pcall(inspectUncached, widget)
+    local ok, snapshot, bindings = pcall(function()
+        local found, details = inspectUncached(widget)
+        if found and finish then finish(found, details) end
+        return found, details
+    end)
     inspectionCache = nil
     if not ok then error(snapshot) end
     return snapshot, bindings
@@ -1111,21 +1113,15 @@ function H.snapshot()
         -- The game owns input here; the graph only needs a focused window to be heard in.
         -- IsWindowFocused is a later fork function; an older fork reads regardless.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
-        inspectionCache = { properties = {}, children = {} }
-        local ok, snapshot, details = pcall(function()
-            local found, bindings = inspectUncached(widget)
+        local snapshot, details = inspect(widget, function(found, bindings)
             -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
-            if found and not found.focusKey and not found.noGameFocus then
-                found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
-                if found.focusKey then unlistedNoted = nil
-                elseif found.focusSource then
-                    found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, found.focusSource)
-                end
+            if found.focusKey or found.noGameFocus then return end
+            found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
+            if found.focusKey then unlistedNoted = nil
+            elseif found.focusSource then
+                found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, found.focusSource)
             end
-            return found, bindings
         end)
-        inspectionCache = nil
-        if not ok then error(snapshot) end
         if not snapshot then return nil, details end
         snapshot.follow = true
         return snapshot
@@ -1365,10 +1361,10 @@ end
 function H.perform(context, key, action, direction, large)
     local widget = current()
     if not widget then return false end
-    local snapshot, bindings = inspect(widget)
-    if not snapshot or snapshot.context ~= context then return false end
     -- The game performs every press on a screen it drives.
     if followedTwin(widget) then return false end
+    local snapshot, bindings = inspect(widget)
+    if not snapshot or snapshot.context ~= context then return false end
     local binding = bindings[key]
     if not binding then return false end
     H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = type(direction) ~= "table" and direction or nil })
@@ -1510,13 +1506,19 @@ function H.padPoll() return api().PollPad() end
 function H.padTap(button) local graph = api(); return graph.TapPad and graph.TapPad(button) or false end
 function H.padRelease() if Ext.Graph and Ext.Graph.ResetPad then api().ResetPad() end end
 -- A value one of the prompts carries: a name padButton gives, held or not.
+-- The names are built once per language: one hold line translated tells whether it changed.
+local padNames, padNamesFor
 function H.isPadButton(value)
     if type(value) ~= "string" then return false end
-    for event in pairs(EVENT_BUTTON) do
-        local name = padButton(event)
-        if value == name or value == H.format("PadHold", "hold %s", name) then return true end
+    local language = H.format("PadHold", "hold %s", "")
+    if padNamesFor ~= language then
+        padNames, padNamesFor = {}, language
+        for event in pairs(EVENT_BUTTON) do
+            local name = padButton(event)
+            padNames[name], padNames[H.format("PadHold", "hold %s", name)] = true, true
+        end
     end
-    return false
+    return padNames[value] == true
 end
 function H.subscribe(fn) return Ext.Events.Tick:Subscribe(fn) end
 function H.unsubscribe(id) Ext.Events.Tick:Unsubscribe(id) end
