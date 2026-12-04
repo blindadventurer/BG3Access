@@ -16,8 +16,10 @@ local function check(ok, message) checks = checks + 1; assert(ok, message) end
 local function node(kind, props, children)
     serial = serial + 1
     local id = serial
-    return setmetatable({ Type = kind, props = props or {}, children = children or {} },
+    local object = setmetatable({ Type = kind, props = props or {}, children = children or {} },
         { __tostring = function() return kind .. ":" .. id end })
+    for _, child in ipairs(object.children) do child.parent = object end
+    return object
 end
 local function text(s, name) return node("TextBlock", { Text = s, Name = name }) end
 local now, published, spoken = 0, nil, {}
@@ -31,6 +33,7 @@ function Ext.Graph.Read(o, name)
     return o.props[name] ~= nil, o.props[name]
 end
 function Ext.Graph.Children(o) return o.children end
+function Ext.Graph.Parent(o) return o.parent end
 function Ext.Graph.IsAvailable() return true end
 function Ext.Graph.IsKeyboardMode() return keyboardMode end
 function Ext.Graph.CanOwnInput() return keyboardMode end
@@ -437,6 +440,16 @@ check(entry(snapshot, snapshot.focusKey).label == "Armour Class, 14", "a stat ro
 examinePad.props.FocusedElement = strengthRow.children[1]
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, snapshot.focusKey).label == "STR, 10", "an ability inside a list is found by the row that holds it")
+-- Examine_c's FeaturesListItemTemplate: the ManagedTooltip is on the ContentControl inside the item.
+local feature = node("ContentControl", { ToolTip = "Attack a creature that leaves your reach." }, { text("Opportunity Attack") })
+viewer.children[#viewer.children + 1] = node("ItemsControl", { Name = "FeaturesHolder", DataContext = target },
+    { node("ContentPresenter", { DataContext = node("ls.VMPassive") }, { feature }) })
+examinePad.props.FocusedElement = feature
+snapshot = assert(Host.snapshot())
+local featureTip = Host.tooltip(snapshot.context, snapshot.focusKey)
+check(entry(snapshot, snapshot.focusKey).label == "Opportunity Attack" and featureTip
+    and featureTip.lines[1].text == "Attack a creature that leaves your reach.",
+    "a feature row reads the tooltip on the element inside it (2026-12-04, pad: \"No tooltip\")")
 local card = node("ContentControl", { Name = "ItemTooltip" }, { text("Longsword"), text("1d8 Slashing") })
 examinePad.children[1] = node("Grid", { Name = "ItemViewer" }, { card })
 examinePad.props.FocusedElement = card
@@ -511,9 +524,17 @@ do
     Ext.Entity = { Get = function(uuid) return uuid == "gale-uuid" and { name = "Gale" } or nil end }
     canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine", DataContext = kmodel }, {
         node("ls.LSButton", { Name = "rotateRightBtn" }, { text("Rotate") }),
-        node("Grid", { Name = "ItemInfoPanel" }, { kac }), node("ls.LSButton", { Name = "CloseExamine" }) }) }
+        node("Grid", { Name = "ItemInfoPanel" }, { kac,
+            -- FeaturesListItemTemplate (CharacterSheetTemplates_k.xaml): the tooltip is the row's.
+            node("Border", { Name = "root", ToolTip = "You can see in the dark up to 12 m." },
+                { node("Grid", {}, { text("Darkvision", "NameLabel") }) }) }),
+        node("ls.LSButton", { Name = "CloseExamine" }) }) }
     local k = assert(Host.snapshot())
     local function line(label) for _, e in ipairs(k.entries) do if e.label == label then return e end end end
+    local darkvision = Host.tooltip(k.context, line("Darkvision").key)
+    check(darkvision and darkvision.lines[1].text == "You can see in the dark up to 12 m.",
+        "Space on a feature's name reads the tooltip of the row it sits in (2026-12-04: \"No tooltip\")")
+    check(Host.tooltip(k.context, line("Armour Class").key) == nil, "a line with no tooltip above it still has none")
     check(line("Armour Class").stop == "content" and line("14").stop == "content",
         "the sheet's lines are content, not headings of Close")
     check(k.initialKey == line("Armour Class").key, "the page opens on its sheet, not on Close or the rotate button")

@@ -178,6 +178,14 @@ card through its reflected Inline/PlacementTarget and IsOpen properties, waiting
 for the native layout before reading. Pinned gameplay tooltips remain unsupported.
 Native tooltip materialization still needs live validation.
 
+A row without a tooltip of its own reads the nearest one above it, as the pointer does.
+The game often draws a line as a TextBlock inside the Border or StackPanel that carries the
+tooltip (the character sheet's features and abilities), and the reader once said "No tooltip"
+there. `Ext.Graph.Parent` gives one step up the visual tree for this; on an extender without
+it the reader looks only down, as before. The climb stops below the screen's root. Where a
+row is bound to an item's ContentPresenter, the tooltip is looked for inside it instead
+(Examine_c's features).
+
 Glossary terms (`<LSTag Tooltip="Advantage">`) are read without the popup.
 `tools/build-glossary-index.ps1` turns the `TagTooltip` triggers of
 `Public/Game/GUI/Library/Tooltips.xaml` into `a11y-glossarydata.lua`: 63 terms, each a

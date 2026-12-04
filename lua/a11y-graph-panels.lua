@@ -914,7 +914,10 @@ function M.new(ui)
             local firstLine
             local function rowBinding(o)
                 if spec.documents then return { passive = true, control = o, documentControl = card(o), document = true } end
-                return { passive = true, control = o, tooltipControl = o }
+                -- The tooltip may hang below the row: Examine_c's feature items are a
+                -- ContentPresenter whose ContentControl carries the ManagedTooltip (2026-12-04,
+                -- Darkvision on the pad said "No tooltip").
+                return { passive = true, control = o, findTooltip = tipFinder(o) }
             end
             local function visit(o)
                 if n >= 400 then return true end
