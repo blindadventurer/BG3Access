@@ -399,7 +399,7 @@ function M.new()
         setAim(entity, false, h.time() + CLICK_HOLD)
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
-                if pad then soft(function() return Ext.Graph.TapPad(2) end)
+                if pad then soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons.X) end)
                 elseif inject(true, "right2") then Ext.OnNextTick(function() inject(false, "right2") end) end
             end)
         end)
