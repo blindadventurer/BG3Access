@@ -78,7 +78,8 @@ local breadCell = node("ListBoxItem", { DataContext = node("ls.VMInventorySlot",
 local appleCell = node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = apple }) })
 local emptyCell = node("ListBoxItem", { DataContext = node("ls.VMInventorySlot") })
 local campModel = node("ls.DCMakeCamp", { SelectedSuppliesAmount = 40,
-    CurrentPlayer = node("ls.Player", { RequiredPartySupplies = 80 }) })
+    CurrentPlayer = node("ls.Player", { RequiredPartySupplies = 80 }),
+    PartyCampSupplies = node("ls.VMInventory", { Slots = { breadCell.props.DataContext, appleCell.props.DataContext } }) })
 local camp = node("ls.UIWidget", { Name = "MakeCamp", ContextName = "MakeCamp", DataContext = campModel }, {
     node("Grid", { Name = "root" }, { node("Grid", { Name = "PanelHolder" }, {
         text("Camp supplies"),
@@ -93,21 +94,23 @@ local camp = node("ls.UIWidget", { Name = "MakeCamp", ContextName = "MakeCamp", 
 camp.props.FocusedElement = breadCell
 canvas.children = { hotbar, camp }
 local snapshot = assert(Host.snapshot())
-check(snapshot.follow and snapshot.key == "Camp" and snapshot.focusKey == "item/supplies/bread",
-    "the controller camp is followed on the focused supply")
-check(snapshot.title == "Camp supplies. supplies 40 of 80, not enough for a long rest",
-    "its title is the panel, the total and what it buys: " .. snapshot.title)
+check(snapshot.follow and snapshot.key == "MakeCamp" and snapshot.focusKey == "supply/bread",
+    "the controller camp is followed on the focused supply, by the keyboard's camp reader")
+check(snapshot.title == "Long rest. Supplies chosen: 40 of 80, not enough for a long rest",
+    "its title is the rest, the total and what it buys: " .. snapshot.title)
+check(snapshot.stopTitles.supplies:find("Supplies chosen: 40 of 80", 1, true) and not entry(snapshot, "supplies"),
+    "the total heads the supplies, and is no row the game's cursor cannot reach")
 check(entry(snapshot, "button/CancelButton").value == "B" and entry(snapshot, "button/StartRestBtn").value == "Y"
     and entry(snapshot, "button/ContextMenu").value == "X", "the prompts are listed with their pad buttons")
 fresh(); Nav.start(); tick()
-check(has(last(), "Camp supplies. supplies 40 of 80") and has(last(), "Bread, quantity 3") and has(last(), "1 of 3"),
+check(has(last(), "Supplies chosen: 40 of 80") and has(last(), "Bread, quantity 3") and has(last(), "1 of 3"),
     "opening says the total and the supply under the cursor: " .. last())
 camp.props.FocusedElement = appleCell
 tick()
-check(has(last(), "Apple") and has(last(), "2 of 3") and not has(last(), "supplies 40"), "moving says the next supply only")
+check(has(last(), "Apple") and has(last(), "2 of 3") and not has(last(), "Supplies chosen"), "moving says the next supply only")
 appleCell.props.IsSelected, campModel.props.SelectedSuppliesAmount = true, 80
 tick()
-check(has(last(), "supplies 80 of 80, enough for a long rest") and has(last(), "Apple") and has(last(), "selected"),
+check(has(last(), "Supplies chosen: 80 of 80, enough for a long rest") and has(last(), "Apple") and has(last(), "selected"),
     "a pick that changes the total says it with the supply: " .. last())
 check(quiet(), "the camp takes no key and drives nothing")
 Nav.stop()

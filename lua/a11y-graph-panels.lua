@@ -11,7 +11,7 @@
 -- keep one x:Name (ModBrowserSplashScreen, ModioSignIn). The trade, camp, reward, pickpocket,
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
-M.CONTROLLER = { Trade_c = true, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
+M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
@@ -370,11 +370,15 @@ function M.new(ui)
     --   PanelHolder         CancelCampCommand on ToggleInGameMenu (Escape)
     -- Choosing a supply is the list's own selection, toggled on the realized item.
     local LONG_REST, AUTO_SELECT = "h54a9edbag9cf2g4f2egb188g1431d56c3159", "h520e6ffag14aag4d3aga15dg1ed8d9a0b852"
+    -- MakeCamp_c, the pad's twin, keeps the x:Name MakeCamp and is told apart by MakeCampHolder
+    -- (M.CONTROLLER). The same reader follows it: the game's cursor walks the SuppliesView items
+    -- and A toggles one; the total heads the screen and the supplies, and the buttons are prompts.
     local camp = { WIDGETS = { MakeCamp = true }, present = keyboardPage("MakeCamp") }
     function camp.inspect(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         if not model then return nil, "camp model unavailable" end
+        local follow = twin(root)
         local snapshot, add, finish = builder("MakeCamp", text(LONG_REST) or ui.translate("LongRest", "Long rest"))
         snapshot.stopTitles = { summary = text("h3cef439fg92cdg4b5bgb3fdg5fd5db63d33a") or ui.translate("CampSupplies", "Supplies"),
             supplies = ui.translate("CampSupplyItems", "Supplies to use"),
@@ -382,15 +386,26 @@ function M.new(ui)
         local chosen = number(read(model, "SelectedSuppliesAmount")) or "0"
         local player = read(model, "CurrentPlayer")
         local needed = number(player and read(player, "RequiredPartySupplies"))
-        add({ key = "supplies", label = needed and ui.format("CampSuppliesChosen", "Supplies chosen: %s of %s", chosen, needed)
-            or ui.format("CampSuppliesChosenOnly", "Supplies chosen: %s", chosen), stop = "summary", role = "Text" },
-            { passive = true, control = root })
+        local total = needed and ui.format("CampSuppliesChosen", "Supplies chosen: %s of %s", chosen, needed)
+            or ui.format("CampSuppliesChosenOnly", "Supplies chosen: %s", chosen)
+        if needed then
+            total = total .. ", " .. (tonumber(chosen) >= tonumber(needed)
+                and ui.translate("EnoughForALongRest", "enough for a long rest")
+                or ui.translate("NotEnoughForALongRest", "not enough for a long rest"))
+        end
+        if follow then
+            snapshot.title = snapshot.title .. ". " .. total
+            snapshot.stopTitles.supplies = snapshot.stopTitles.supplies .. ", " .. total
+        else
+            add({ key = "supplies", label = total, stop = "summary", role = "Text" }, { passive = true, control = root })
+        end
         local found = named(root, { SuppliesView = true, AutoSelectBtn = true, StartRestBtn = true })
-        local realized = {}
+        local realized, cells = {}, {}
         if found.SuppliesView then
             walk(found.SuppliesView, function(o)
                 if class(o):find("ListBoxItem", 1, true) then
                     realized[tostring(read(o, "DataContext"))] = o
+                    cells[#cells + 1] = o
                     return true
                 end
             end, 4000, 40)
@@ -408,13 +423,36 @@ function M.new(ui)
                     label = ui.format("CampSupplyUsing", "%s, using %s", label, amount)
                 end
                 local key = "supply/" .. tostring(read(item, "EntityUUID") or s)
+                if follow then
+                    add({ key = key, label = label, stop = "supplies", selected = selected or nil, role = "TickBox" },
+                        { passive = true, container = container, model = item })
+                else
                 add({ key = key, label = label, stop = "supplies", activate = true, selected = selected or nil,
                     role = "TickBox", enabled = container ~= nil },
                     { run = function()
                         if not container or not ui.api then return false end
                         return ui.api().SetControlValue(container, "IsSelected", not (read(container, "IsSelected") == true))
                     end, control = container, findTooltip = container and tipFinder(container) or nil })
+                end
             end
+        end
+        if follow then
+            -- An empty cell is a place the game's cursor can stand on.
+            for i, cell in ipairs(cells) do
+                if not read(read(cell, "DataContext"), "Object") then
+                    n = n + 1
+                    add({ key = "supply/empty/" .. i, label = ui.translate("LootEmpty", "Empty"), stop = "supplies", role = "Text" },
+                        { passive = true, container = cell })
+                end
+            end
+            if n == 0 then return nil, "camp opening" end
+            walk(root, function(o)
+                if not class(o):find("Button", 1, true) then return end
+                local id = read(o, "Name")
+                prompt(add, o, "button/" .. tostring(id or read(o, "BoundEvent")), "actions")
+                return true
+            end, 12000, 96)
+            return finish(tostring(model) .. total)
         end
         if n == 0 then
             add({ key = "supplies/empty", label = ui.translate("LootEmpty", "Empty"), stop = "supplies", role = "Text" },

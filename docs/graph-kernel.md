@@ -1391,10 +1391,11 @@ not drive; it now follows it, and `tests/graph-new-game.lua` says so.
 
 The item screens are read by the loot adapter, which already knew the item view models:
 
-- **Camp.** The game's cursor walks `SuppliesView`; A picks a supply (`IsSelected`). The total
-  (`SelectedSuppliesAmount` of `RequiredPartySupplies`) and whether it buys a long rest are the
-  screen's title, so a pick that changes the total says the total again before the supply, and
-  a plain move says only the supply. The keyboard camp stays with the gamepad reader.
+- **Camp.** Read by the keyboard's camp reader (`a11y-graph-panels.lua`, `camp`), following the
+  game: the game's cursor walks `SuppliesView`; A picks a supply (`IsSelected`). The total
+  (`SelectedSuppliesAmount` of `RequiredPartySupplies`) and whether it buys a long rest, a row on
+  the keyboard, head the screen and the supplies on the pad, so a pick that changes the total
+  says it again with the supply, and a plain move says only the supply.
 - **Rewards**, in both layouts: they had no reader in either. The quest's name and description
   are the title; what is received and what can be chosen are two groups, named by the game's own
   captions ("You receive", "Choose 0 of 1"); a chosen item is "selected". On the keyboard Enter
