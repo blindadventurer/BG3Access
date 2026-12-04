@@ -30,7 +30,7 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   build, nothing FAILED) accepted the EULA but "had problems with gamma and so on"; no details,
   no A11y logs yet. Found offline: the gamma slider steps 0.01 (0.5-1.5) and the panel value
   was said to one decimal, so five presses in a row said "1.0". Now said to the slider's own
-  step (sliderNumber in a11y-graph-panels). Not released; installed here only. The gamma page
+  step (sliderNumber in a11y-graph-panels). Released in v0.7.2. The gamma page
   opens itself from the main menu's Loaded (TryOpenGammaCalibrationCommand) only while the
   profile has not calibrated, so it cannot be opened here at will.
 - Same day, "the mod does not speak at all": the tester's Script Extender\A11y holds only the
@@ -63,7 +63,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   the game instead. Proven: `just test-setup` (entry at 0, entry absent, file absent; checked
   with Divine) and live - this machine's real config.lsf with the entry removed, run through
   the installer, the game started from Steam loaded the mod (boot.json running, MainMenu read)
-  and kept the entry on exit; the original file restored byte for byte. Not released yet.
+  and kept the entry on exit; the original file restored byte for byte. Released as v0.7.2 on the
+  player's word 2026-12-04 (main = 4b7bdfb, assets: zip, Setup.exe 1.2, BG3Access-diagnostic.bat);
+  `Setup.exe /check` found and unpacked it from GitHub. The gamma fix ships in it too.
 
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
