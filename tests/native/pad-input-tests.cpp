@@ -230,13 +230,27 @@ int main() {
         Check(flicked() == Input::Chord(FlickUp, B) && flicked() == -1, "a quick flick is still one step");
         Check(release(B) == Action::Consume && replays() == 0, "B after a flick is not replayed");
         Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "B up: the stick is the game's again");
+        Check(!input.TakeStick(), "a stick taken and given back in the middle needs no correction");
         // A walk the modifier interrupts: the stick must come back to the middle first.
         stick(0, -30000); press(B);
+        auto centred = input.TakeStick();
+        Check(centred && centred->X == 0 && centred->Y == 0 && centred->Which == 7 && !input.TakeStick(),
+            "B down mid-walk: the game is shown the stick centred at once, not at its next movement");
         Check(stick(0, -30000) && flicked() == -1, "pushed before B: the game sees it centred, no flick yet");
         stick(0, 0); Check(flicked() == -1, "coming back from that walk is no flick");
         stick(0, -30000); stick(0, 0); Check(flicked() == Input::Chord(FlickUp, B), "the next push is");
-        stick(30000, 0); release(B); stick(0, 0);
+        stick(30000, 0); release(B);
+        auto given = input.TakeStick();
+        Check(given && given->X == 30000 && given->Y == 0 && !input.TakeStick(),
+            "B up with the stick out: the game is shown where it is at once");
+        stick(0, 0);
         Check(flicked() == -1 && replays() == 0, "B let go before the stick came back: no flick, and no B for the game");
+        // A hold the lease outlives gives the stick back too.
+        stick(0, -30000); press(B); input.TakeStick();
+        time += Input::Lease; input.Poll(time);
+        auto expired = input.TakeStick();
+        Check(expired && expired->Y == -30000, "an expired hold gives the walking stick back");
+        release(B); stick(0, 0); input.Publish("world/flick", flicks, time);
         // Back has no flick bound: with Back held the stick stays the game's.
         press(Back);
         Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "a modifier with no flick bound leaves the stick to the game");
