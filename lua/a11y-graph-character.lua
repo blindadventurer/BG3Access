@@ -510,7 +510,7 @@ function M.new(host)
             return completion.pad(root, model, page, pageName, kit)
         end
         local rows = padRowList()
-        local ctx = { model = model, readers = { abilities.padRow }, abilityName = function(ability)
+        local ctx = { model = model, readers = { abilities.padRow }, texts = padTexts, abilityName = function(ability)
             return text(ABILITY_NAMES[tostring(ability)]) end }
         if pageName == "Guardian" or pageName == "Appearance" then
             local title
