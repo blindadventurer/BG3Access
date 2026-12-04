@@ -689,6 +689,14 @@ do
     d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false}); d.tick()
     check(not published(d,"DPAD_LEFT") and not published(d,"DPAD_UP") and not published(d,"RIGHTSTICK") and published(d,"DPAD_UP","B"),
         "readied action or unknown HUD: the bare d-pad and R3 are the game's, the chords stay")
+    -- With an action readied, bare up and down stay the scanner's, so the game's own (Jump, and
+    -- Examine on a held down) stays under B (2026-12-04: Examine opened unasked); left and right
+    -- are the game's target cycle. On the radial all are the game's.
+    d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour"}); d.tick()
+    check(published(d,"DPAD_UP") and published(d,"DPAD_DOWN") and not published(d,"DPAD_LEFT") and not published(d,"RIGHTSTICK")
+        and published(d,"DPAD_UP","B"),"aiming: bare up and down are the scanner's, left and right the game's")
+    d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour",radials=true}); d.tick()
+    check(not published(d,"DPAD_UP") and not published(d,"DPAD_DOWN"),"on the radial the bare d-pad is the game's")
     -- Chords only.
     local keyed,padded=fixture(),fixture()
     padded.nav.config.padLayout="chords"; padded.tick()

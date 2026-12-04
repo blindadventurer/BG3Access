@@ -273,7 +273,9 @@ says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md
 Two layouts, the "Pad layout" setting:
 - dpad (default): the scanner on the bare d-pad (left / right the previous / next object, up /
   down the category), describe on bare R3, the subcategory on B + d-pad left / right; the game's
-  Jump and Sneak move to B + d-pad up / down. Bare buttons are taken only on the plain world HUD.
+  Jump and Sneak move to B + d-pad up / down. Bare buttons are taken only on the plain world HUD,
+  except up and down, which stay the scanner's while an action is readied (not on the radial):
+  left and right are then the game's target cycle, and the game's own up and down stay under B.
 - chords: every scanner step under B with the d-pad, and the bare d-pad stays the game's.
 
 "Pad chords" in the settings turns all of it off; the pad is then the game's alone.

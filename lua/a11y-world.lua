@@ -974,9 +974,11 @@ function M.new(host,keys,audio,combat)
                 n.padLayout,n.padmap=n.config.padLayout,{}
                 for _,entry in ipairs(keys.padFor(n.padLayout)) do n.padmap[entry.chord]=entry end
             end
-            -- Bare buttons only on the plain world HUD: aiming, the d-pad is the game's target cycle.
+            -- Bare buttons only on the plain world HUD: aiming, d-pad left and right are the game's
+            -- target cycle. Up and down stay ours while an action is readied (not on the radial).
+            local aiming=n.actor.armed and not n.actor.radials
             for chord,entry in pairs(n.padmap) do
-                if not entry.plain or n.actor.plain then pads[#pads+1]=chord end
+                if not entry.plain or n.actor.plain or (entry.aiming and aiming) then pads[#pads+1]=chord end
             end
         end
         n.padContext="pad/"..n.context
