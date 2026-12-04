@@ -1149,6 +1149,7 @@ end
 -- row's preview. Model descriptions are the exact bindings in OptionTemplates;
 -- unresolved LocaString parameters must wait for the matching rendered panel.
 local openedTooltips = {}
+local lastFollowTooltip
 local function setTooltipProperty(tip, property, value)
     if api().SetControlValue(tip, property, value) then return true end
     -- Larian's Inline can be a reflected property rather than a DP.
@@ -1259,8 +1260,24 @@ function H.tooltip(context, key, target)
         return pages.page(title, { { text = binding.description } })
     end
     local origin, originKind
+    -- On a followed pad screen the game is meant to open the focused card itself. Whether it
+    -- did, or the reader had to open or move one, is logged once per request and outcome, so the
+    -- screens where waiting alone would be enough can be told from the rest.
+    local follow = followedTwin(widget)
+    local took
+    local function openTooltip(object, tip)
+        if follow and not took then
+            local owner = read(tip, "PlacementTarget")
+            took = "reader opened owner=" .. tostring(read(object, "Name")) .. " " .. class(object)
+                .. " card open=" .. tostring(read(tip, "IsOpen") == true)
+                .. " on row=" .. tostring(owner ~= nil and tostring(owner) == tostring(object))
+                .. (owner ~= nil and tostring(owner) ~= tostring(object)
+                    and (" held by " .. tostring(read(owner, "Name"))) or "")
+        end
+        return openNativeTooltip(object, tip)
+    end
     local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
-        label = binding.tooltipLabel, openTooltip = openNativeTooltip, glossary = glossaryTerm,
+        label = binding.tooltipLabel, openTooltip = openTooltip, glossary = glossaryTerm,
         opened = function(path, tip)
             for i = #openedTooltips, 1, -1 do
                 if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end
@@ -1353,6 +1370,11 @@ function H.tooltip(context, key, target)
         end
         for _, line in ipairs(page.lines) do stamp(line.refs) end
         stamp(page.refs)
+    end
+    if follow then
+        local outcome = took or (page and "game card read") or ("no card" .. (reason and (": " .. reason) or ""))
+        local line = "tooltip follow screen=" .. tostring(widget.name) .. " key=" .. tostring(key) .. " " .. outcome
+        if line ~= lastFollowTooltip then lastFollowTooltip = line; H.trace(line) end
     end
     return page, reason
 end
