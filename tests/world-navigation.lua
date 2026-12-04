@@ -766,6 +766,21 @@ do
     sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
     fighter(nil); sel.tick()
     check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
+    -- Resting on the character itself asks for no path: the game has no route to the ground it
+    -- stands on, and that was said as "No path to cursor" (heard 2026-12-04).
+    local me=fixture()
+    me.items[#me.items+1]={id="me",entity="player",name="Player",kind="allies",party=true,position={0,0,0},visible=true}
+    me.route({reached=false})
+    local function rest(z)
+        me.actor({context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector={0,0,z},stick=true,movement=9,yaw=0})
+    end
+    rest(3); me.tick(); me.tick(0.5); local mark=#me.spoken
+    rest(0); me.tick(); me.tick(0.5)
+    local onSelf={}
+    for i=mark+1,#me.spoken do onSelf[#onSelf+1]=me.spoken[i] end
+    check(#onSelf>0 and not table.concat(onSelf," / "):find("No path",1,true),
+        "resting on the character says no path: "..table.concat(onSelf," / "))
     -- Aiming, the game jumps its selector onto the target it picks: the cursor stays where it
     -- was, as the keyboard's does while period chooses, and nothing is said for the jump.
     local aimCombat={action=function() return false end}
