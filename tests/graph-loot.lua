@@ -123,4 +123,23 @@ check(not spoken[#spoken]:find("Dagger", 1, true), "focus moves off a taken item
 
 opened[1] = nil
 check(not Host.snapshot(), "a closed loot list releases input")
+-- The keyboard pickpocket page (Pickpocket.xaml): the victim's items, each taken with its slot as
+-- a double click does, the difficulty, Steal and Close.
+local ring = item("Ring", { EntityUUID = "r-1" })
+local ringSlot = node("ls.VMInventorySlot", { Index = 0, Object = ring })
+local pickModel = node("ls.DCPickpocket", { DifficultyCheck = 15, TakeItemCommand = command("steal"),
+    Container = node("ls.Character", { Name = "Mattis", Inventory = node("Inv", { Slots = { ringSlot } }) }) })
+local steal = node("ls.LSButton", { Name = "StealBtn", IsEnabled = true }, { node("TextBlock", { Text = "Steal" }) })
+local close = node("ls.LSButton", { Name = "CloseBtn" })
+local pickPage = node("ls.UIWidget", { Name = "Pickpocket", ContextName = "Pickpocket", DataContext = pickModel },
+    { node("ListBox", { Name = "inventoryListBox" }), steal, close })
+canvas.children = { hotbar, pickPage }
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "Pickpocket" and snapshot.title == "Mattis" and entry(snapshot, "item/r-1").label == "Ring",
+    "the keyboard pickpocket page is the container reader's, titled by the victim")
+check(entry(snapshot, "difficulty").label == "Difficulty: 15" and snapshot.back == "button/CloseBtn",
+    "it says the difficulty, and Escape closes it")
+local before = #executed
+check(Host.perform(snapshot.context, "item/r-1", "activate") and executed[before + 1].name == "steal"
+    and executed[before + 1].parameter == ringSlot, "Enter takes the item, the slot passed as a double click passes it")
 print("graph-loot: " .. checks .. " checks passed")

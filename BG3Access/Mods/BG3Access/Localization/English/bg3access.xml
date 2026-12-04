@@ -1021,4 +1021,5 @@
   <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], ability points available, [2]</content>
   <content contentuid="BG3AccessPercentValue" version="1">[1] percent</content>
   <content contentuid="BG3AccessBookTitle" version="1">Book: [1]</content>
+  <content contentuid="BG3AccessPickpocketDifficulty" version="1">Difficulty: [1]</content>
 </contentList>
