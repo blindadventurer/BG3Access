@@ -35,9 +35,7 @@ function M.new(host)
         -- Controller custom rows are display-only controls driven by their
         -- parent input bindings. Do not claim them through the keyboard recipe.
         local rootName = tostring(read(root, "Name") or "")
-        local claim = M.CONTROLLER[rootName]
-        local controller = claim == true
-            or (type(claim) == "string" and host.hasNamed ~= nil and host.hasNamed(root, claim))
+        local controller = host.twinClaim(M.CONTROLLER, root) ~= nil
         if rootName:match("_c$") and not controller then
             return nil, "new game controller template"
         end

@@ -175,10 +175,7 @@ function M.new(ui)
         return add(row, { control = object, tooltipControl = object })
     end
     -- The controller twin of a page (M.CONTROLLER): the game drives it and the graph follows.
-    local function twin(root)
-        local claim = M.CONTROLLER[tostring(read(root, "Name") or "")]
-        return claim == true or (type(claim) == "string" and ui.hasNamed ~= nil and ui.hasNamed(root, claim) == true)
-    end
+    local function twin(root) return ui.twinClaim(M.CONTROLLER, root) ~= nil end
     -- A twin's prompt is pressed on the pad, never by the graph: its caption and the button.
     local function prompt(add, object, key, stop)
         local label = (ui.label and ui.label(object)) or words(object)[1]

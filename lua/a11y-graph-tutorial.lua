@@ -227,9 +227,9 @@ function M.new(ui)
     function T.inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
         local rootName = tostring(read(root, "Name") or "")
-        local claim = M.CONTROLLER[rootName]
+        local claim = ui.twinClaim(M.CONTROLLER, root)
         if claim == true and rootName:match("_c$") then return modalController(widget, model) end
-        if type(claim) == "string" and ui.hasNamed and ui.hasNamed(root, claim) then return popupController(widget, model) end
+        if type(claim) == "string" then return popupController(widget, model) end
         local found = gather(root)
         if #found.texts == 0 then return nil, "tutorial hidden" end
         local modal = widget.name == "Tutorial" or widget.name == "ModalTutorial"
