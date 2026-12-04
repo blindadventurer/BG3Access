@@ -213,10 +213,7 @@ claimant = function(widget)
     if HOST_CONTROLLER[name] then return "host" end
     for _, global in ipairs(FOLLOWERS) do
         local adapter = _G[global]
-        local claim = adapter and adapter.CONTROLLER and adapter.CONTROLLER[name]
-        -- A twin that keeps the keyboard's x:Name (ActiveRoll, DialogueHistory, TutorialPopup)
-        -- names an element only its controller layout has.
-        if (claim == true and twin) or (type(claim) == "string" and H.hasNamed(widget.object, claim)) then return global end
+        if adapter and adapter.CONTROLLER and H.twinClaim(adapter.CONTROLLER, widget.object) then return global end
     end
 end
 local function followedTwin(widget) return followedBy(widget) ~= nil end
@@ -332,6 +329,16 @@ function H.hasNamed(root, name)
         return false
     end
     return find(root, 0)
+end
+-- An adapter's claim on a screen root, from its CONTROLLER declaration, or nil. true or a rank
+-- number: the x:Name is the controller layout's own (a _c twin, or a controller-only screen such
+-- as ActiveSearch). A string: the twin keeps the keyboard's x:Name (ActiveRoll, DialogueHistory,
+-- TutorialPopup) and names an element only its controller layout has.
+function H.twinClaim(controller, root)
+    local claim = controller[tostring(read(root, "Name") or "")]
+    if claim == true or type(claim) == "number" then return claim end
+    if type(claim) == "string" and H.hasNamed(root, claim) then return claim end
+    return nil
 end
 local function walk(root, visit, cap, maxDepth)
     local seen, count = {}, 0
@@ -504,7 +511,7 @@ panelFor = function(name, widget)
     if not panelsAdapter then
         panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class,
             renderedText = renderedText, documentLines = documentLines, api = api, label = label,
-            buttonName = padButton, hasNamed = H.hasNamed,
+            buttonName = padButton, twinClaim = H.twinClaim,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -562,7 +569,7 @@ local function tutorialAdapterFor()
     if not tutorialAdapter then
         tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, sentences = H.sentences, read = read, walk = walk, class = class, label = label,
             renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end,
-            format = function(key, fallback, ...) return H.format(key, fallback, ...) end, hasNamed = H.hasNamed })
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end, twinClaim = H.twinClaim })
     end
     return tutorialAdapter
 end
@@ -619,7 +626,7 @@ local function inspectUncached(widget)
         if not newGameAdapter then
             if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
             newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, label = label, buttonName = padButton, hasNamed = H.hasNamed,
+                class = class, label = label, buttonName = padButton, twinClaim = H.twinClaim,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
