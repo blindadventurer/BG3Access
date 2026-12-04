@@ -361,6 +361,19 @@ do
     check(#c.spoken==said,"d-pad down (the game's examine) is no step of the cycle")
     pad({target="upper",armed=false}); c.tick(); said=#c.spoken; press("DPadRight"); c.tick(); c.tick()
     check(#c.spoken==said,"with nothing readied the d-pad is not the target cycle")
+    -- The game's A with an action readied asks the fight for the game's refusal, but not the A
+    -- that picked the action on the radial (it aims at the character itself).
+    local confirms=0
+    local p=fixture({action=function() return false end,padConfirm=function() confirms=confirms+1 end})
+    local function padA(fields)
+        local a={context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,armed="Charge"}
+        for k,v in pairs(fields) do a[k]=v end
+        p.actor(a); p.tick()
+    end
+    padA({radials=true,confirm=true}); padA({confirm=true})
+    check(confirms==0,"the A that picks the action on the radial asks nothing")
+    padA({}); padA({confirm=true})
+    check(confirms==1,"the A on a target with the action readied asks for the game's refusal")
     local kb2=fixture(); local n2=#kb2.spoken
     kb2.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,target="upper"}); kb2.tick()
     check(#kb2.spoken==n2,"on the keyboard the game's target is not followed")

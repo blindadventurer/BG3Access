@@ -323,6 +323,11 @@ function M.new()
         if graph and graph.padNavPress then return graph.padNavPress() end
     end
     function h.context()
+        -- An A counts only if it came while the world was read: one pressed on a screen or in
+        -- dialogue is taken here, before any of them returns.
+        local confirmSerial=_G.Pad and _G.Pad.confirmSerial
+        local pressedA=confirmSerial~=nil and h.confirmSeen~=nil and confirmSerial~=h.confirmSeen
+        h.confirmSeen=confirmSerial
         local function blocked(reason)
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
             h.reason=reason; return nil
@@ -400,7 +405,7 @@ function M.new()
         -- On the pad, the creature or object the game's own target cycle (the d-pad) has
         -- selected: GetPickingHelper(1).Selection.field_0_Entity, its place in the cycle in
         -- field_8_TurnOrder (read live by the old reader since 2026-08).
-        local target,hovered,selectable
+        local target,hovered,selectable,confirm
         if not keyboard then
             local pick=soft(function()
                 local ph=Ext.ClientUI.GetPickingHelper(1)
@@ -420,13 +425,11 @@ function M.new()
             -- there, with no Selection (Mage Armour by Gale, 2026-12-04); a11y-world says it.
             hovered=pick.hovered
             selectable=pick.selectable
-            local presses=_G.Pad and _G.Pad.presses
-            if presses and #presses>0 then
-                for i=#presses,1,-1 do presses[i]=nil end
-            end
+            -- The game's A with an action readied, for a11y-world to say a refusal.
+            confirm=pressedA and hud.armed and true or nil
         end
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).

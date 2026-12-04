@@ -747,6 +747,13 @@ uiData.ActiveSlot=nil
 uiData.ActiveSlot=vm({SlotIndex=2,Content=vm({Name="Fire Bolt",PrototypeID="Projectile_FireBolt"})})
 local aiming=padHost.context()
 check(aiming.plain==false and padHost.status().hud.reason=="action readied" and padHost.status().hud.armed=="Fire Bolt","a readied action: not plain")
+-- The game's A with an action readied: counted once, and only when pressed while the world is read.
+_G.Pad.confirmSerial=_G.Pad.confirmSerial or 0; padHost.context()
+_G.Pad.confirmSerial=_G.Pad.confirmSerial+1
+check(padHost.context().confirm==true,"an A with an action readied is the game's A")
+check(padHost.context().confirm==nil,"and is taken once")
+_G.Pad.editing=true; _G.Pad.confirmSerial=_G.Pad.confirmSerial+1; padHost.context(); _G.Pad.editing=nil
+check(padHost.context().confirm==nil,"an A pressed while something else had the pad is not taken later")
 uiData.ActiveSlot=nil; uiData.AreRadialsOpen=true
 check(padHost.context().plain==false and padHost.status().hud.reason=="radial open","the radial open: not plain")
 uiData.AreRadialsOpen=false; check(padHost.context().plain==true,"closing the radial makes it plain again")

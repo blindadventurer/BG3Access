@@ -605,6 +605,12 @@ function M.new(host)
         if type(spell) ~= "string" or spell == "" then return end
         c.chosen = { spell = spell, name = name or spell, at = host.time() }
     end
+    -- The pad's A on the game's own target (a11y-world): the game's reason when it will not.
+    function c.padConfirm()
+        if not c.armed or notMyTurn() then return end
+        local p = host.preview()
+        if p and p.canExecute == false then say(previewText(p, false)) end
+    end
     function c.stop() clearAim(); c.armed = nil; c.chosen = nil; c.plan = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,

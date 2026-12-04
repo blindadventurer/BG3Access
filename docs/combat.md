@@ -185,7 +185,11 @@ pad says, from the same code. Checked live on 2026-12-03 unless said otherwise.
   empty slot says nothing: the game plays its own sounds for both, and the words came before
   every slot of a fight, 115 times, and 36 empty slots as "empty" (2026-12-05).
 - Targets are the game's own d-pad cycle, each said as period says it, preview included (see
-  Targeting). A is the game's own confirm, where Enter and I are on the keyboard.
+  Targeting). A is the game's own confirm, where Enter and I are on the keyboard. A target the
+  game will not take, it refuses in silence, so the A says the game's reason, as I does ("Path
+  is interrupted!", "Can't reach destination"). Heard missing on 2026-12-04: Charge, Sneak
+  Attack and Sleep pressed again and again with nothing said. The A that picks the action on
+  the radial does not count; it aims at the character itself.
 - The reaction prompt is followed in the graph.
 - The keys that answer sit under a held Back: Back + Y status (R; the aim breakdown, O, while
   aiming), Back + X turn order (Shift+R), Back + Start the summary (U), Back + LB / RB the log

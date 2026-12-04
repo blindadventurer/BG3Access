@@ -1111,6 +1111,13 @@ function M.new(host,keys,audio,combat)
             -- "no target", and one already held is said again (the pad's general rule, as
             -- a11y-graph-nav on screens). Out of a fight that one target may be only hovered,
             -- with no Selection (Mage Armour by Gale).
+            -- The game's A on its target with an action readied: a target the game will not take
+            -- is refused in silence (2026-12-04: Charge, Sneak Attack and Sleep pressed again and
+            -- again, nothing said), so the game's reason is said, as I says it on the keyboard.
+            -- Only once the action has stood readied with the radial shut a tick: the A that
+            -- picks it on the radial aims at the character itself.
+            if actor.confirm and n.padReadied==actor.armed and combat and combat.padConfirm then combat.padConfirm() end
+            n.padReadied=not actor.radials and actor.armed or nil
             local serial,button
             if host.padNavPress then serial,button=host.padNavPress() end
             if serial and serial~=n.padPressSeen then
