@@ -140,9 +140,7 @@ function M.new(host)
                     local title = checkbox and display(read(dc, "CheckBoxLabelProperty")) or host.label(object)
                     -- A controller prompt is pressed on the pad, never by the graph: name the button.
                     local held = controller and type(PAD_PROMPTS[id]) == "string" and PAD_PROMPTS[id] or nil
-                    local pad = controller and not checkbox and host.buttonName
-                        and host.buttonName(held or read(object, "BoundEvent")) or nil
-                    if pad and held then pad = host.format("PadHold", "hold %s", pad) end
+                    local pad = controller and not checkbox and host.promptValue(object, held) or nil
                     local value
                     if checkbox then value = read(dc, "CheckBoxValueProperty")
                     elseif toggle and id == "CrossplayBtn" then value = read(model, "Crossplay")

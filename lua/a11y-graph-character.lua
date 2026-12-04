@@ -380,9 +380,7 @@ function M.new(host)
             if caption and caption ~= "" then
                 local id = read(o, "Name") or read(parent, "Name") or caption
                 local hold = PAD_HOLD[tostring(screen) .. "/" .. id] or PAD_HOLD[id]
-                local event = hold or read(o, "BoundEvent") or PAD_EVENTS[id]
-                local pad = host.buttonName and host.buttonName(event)
-                if pad and hold then pad = host.format("PadHold", "hold %s", pad) end
+                local pad = host.promptValue(o, hold, PAD_EVENTS[id])
                 rows.add("actions", "prompt/" .. id, { label = caption, value = pad,
                     enabled = read(o, "IsEnabled") ~= false, speechPosition = false }, { passive = true, control = o })
             end

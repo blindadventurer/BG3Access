@@ -352,7 +352,7 @@ function M.new(host)
         for _, prompt in ipairs(prompts) do
             local label = host.label(prompt.object)
             if label and label:match("%S") then
-                local pad = host.buttonName and host.buttonName(read(prompt.object, "BoundEvent"))
+                local pad = host.promptValue(prompt.object)
                 local key = add({ key = "button/" .. CONTROLLER_PROMPTS[prompt.name], label = label, value = pad,
                     stop = "actions", activate = false }, { passive = true, control = prompt.object })
                 if prompt.name == "CloseBtn" then snapshot.back = key end

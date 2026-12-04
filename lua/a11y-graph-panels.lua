@@ -181,7 +181,7 @@ function M.new(ui)
         local label = (ui.label and ui.label(object)) or words(object)[1]
         if not label then return end
         local row = { key = key, label = label, stop = stop or "actions", enabled = read(object, "IsEnabled") ~= false,
-            value = ui.buttonName and ui.buttonName(read(object, "BoundEvent")) or nil }
+            value = ui.promptValue(object) }
         if class(object):find("Toggle", 1, true) then row.selected = read(object, "IsChecked") == true or nil end
         return add(row, { passive = true, control = object })
     end

@@ -263,6 +263,15 @@ local function padButton(event)
     if not named then return button end
     return H.translate(named.key, named.fallback)
 end
+-- What a prompt the pad presses reads as: the button its event raises, "hold" first for a held
+-- prompt. held: the held prompt's event, true when it holds its own BoundEvent, nil for a tap.
+-- fallback: the event of a prompt that carries none.
+function H.promptValue(object, held, fallback)
+    local event = type(held) == "string" and held or read(object, "BoundEvent") or fallback
+    local pad = padButton(event)
+    if pad and held then pad = H.format("PadHold", "hold %s", pad) end
+    return pad
+end
 -- The controller journal shares the ContextName: the keyboard page, or a twin the journal follows.
 journalWidget = function(widget)
     return _G.JournalGraph ~= nil and (_G.JournalGraph.keyboard(widget, read) or followedBy(widget) == "JournalGraph")
@@ -499,7 +508,7 @@ local inventoryAdapter, combatAdapter, reactionAdapter
 local function reactionAdapterFor()
     if not reactionAdapter then
         reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, class = class,
-            renderedText = renderedText, buttonName = padButton,
+            renderedText = renderedText, buttonName = padButton, promptValue = H.promptValue,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -511,7 +520,7 @@ panelFor = function(name, widget)
     if not panelsAdapter then
         panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class,
             renderedText = renderedText, documentLines = documentLines, api = api, label = label,
-            buttonName = padButton, twinClaim = H.twinClaim,
+            buttonName = padButton, promptValue = H.promptValue, twinClaim = H.twinClaim,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -525,7 +534,7 @@ end
 reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
 local function combatAdapterFor()
     if not combatAdapter then
-        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, read = read, text = text, walk = walk,
+        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, promptValue = H.promptValue, read = read, text = text, walk = walk,
             time = function() return H.time() end, trace = function(line) H.trace(line) end,
             -- A real click on a game button (its Click triggers run), as the mod manager's rows.
             press = function(control) return api().Activate(control) == true end,
@@ -537,7 +546,7 @@ local function combatAdapterFor()
 end
 local function inventoryAdapterFor()
     if not inventoryAdapter then
-        inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, read = read, text = text, walk = walk, class = class, label = label,
+        inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, promptValue = H.promptValue, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api, time = function() return H.time() end,
             gap = function(what, example) pcall(H.recordGap, what, example) end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
@@ -548,7 +557,7 @@ local function inventoryAdapterFor()
 end
 local function journalAdapterFor()
     if not journalAdapter then
-        journalAdapter = _G.JournalGraph.new({ buttonName = padButton, read = read, text = text, walk = walk, class = class, label = label,
+        journalAdapter = _G.JournalGraph.new({ buttonName = padButton, promptValue = H.promptValue, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
@@ -559,7 +568,7 @@ end
 local function savesAdapterFor()
     if not savesAdapter then
         savesAdapter = _G.SaveGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
-            renderedText = renderedText, api = api, buttonName = padButton,
+            renderedText = renderedText, api = api, buttonName = padButton, promptValue = H.promptValue,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -567,7 +576,7 @@ local function savesAdapterFor()
 end
 local function tutorialAdapterFor()
     if not tutorialAdapter then
-        tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, sentences = H.sentences, read = read, walk = walk, class = class, label = label,
+        tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, promptValue = H.promptValue, sentences = H.sentences, read = read, walk = walk, class = class, label = label,
             renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end, twinClaim = H.twinClaim })
     end
@@ -577,7 +586,7 @@ tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) e
 local function characterAdapterFor()
     if not characterAdapter then
         if not _G.CharacterGraph then return nil end
-        characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, read = read, text = text, renderedText = renderedText, walk = walk,
+        characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, promptValue = H.promptValue, read = read, text = text, renderedText = renderedText, walk = walk,
             class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -600,7 +609,7 @@ local function inspectUncached(widget)
     if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
     if lootWidget(widget) then
         if not lootAdapter then
-            lootAdapter = _G.LootGraph.new({ buttonName = padButton, sentences = H.sentences, read = read, text = text, walk = walk, class = class,
+            lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, sentences = H.sentences, read = read, text = text, walk = walk, class = class,
                 label = label, renderedText = renderedText,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
@@ -610,7 +619,7 @@ local function inspectUncached(widget)
     if DIALOGUE[widget.name] then
         if not dialogueAdapter then
             if not _G.DialogueGraph then return nil, "dialogue adapter unavailable" end
-            dialogueAdapter = _G.DialogueGraph.new({ buttonName = padButton, sentences = H.sentences, read = read, text = text, renderedText = renderedText,
+            dialogueAdapter = _G.DialogueGraph.new({ buttonName = padButton, promptValue = H.promptValue, sentences = H.sentences, read = read, text = text, renderedText = renderedText,
                 walk = walk, class = class, children = children, label = label,
                 paragraphs = function(value) return _G.A11y and _G.A11y.paragraphs and _G.A11y.paragraphs(value) end,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
@@ -626,7 +635,7 @@ local function inspectUncached(widget)
         if not newGameAdapter then
             if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
             newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, label = label, buttonName = padButton, twinClaim = H.twinClaim,
+                class = class, label = label, buttonName = padButton, promptValue = H.promptValue, twinClaim = H.twinClaim,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
