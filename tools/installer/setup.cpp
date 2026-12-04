@@ -21,8 +21,9 @@
 // graft, the speech companion); copies the files, backing up any foreign file in bin as
 // <name>.before-bg3access; sets DebugLoadSE and DisableUpdates in
 // bin\ScriptExtenderUpdaterConfig.json and DeveloperMode in ScriptExtenderSettings.json;
-// switches the mod on in modsettings.lsx; moves the game actions whose keys the mod takes
-// onto Ctrl+key in inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when
+// switches the mod on in modsettings.lsx; asks to accept Larian's mod policy in
+// PlayerProfiles\Public\config.lsf (the game loads no mod without it); moves the game
+// actions whose keys the mod takes onto Ctrl+key in inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when
 // the player has no such file); offers --skip-launcher in Steam's launch options, or for a
 // copy outside Steam a desktop shortcut that starts the game without the launcher. All of it
 // is written to Script Extender\A11y\install.txt so removal puts back exactly what changed.
@@ -54,13 +55,14 @@
 #include <vector>
 #include <utility>
 #include <cstring>
+#include <cstdint>
 
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' " \
                         "version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.1";
+static const wchar_t kSetupVersion[] = L"1.2";
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
@@ -1033,8 +1035,10 @@ static Paths MakePaths(const std::wstring& game) {
 //   keysfile=created           inputconfig_p1.json was made by this installer
 //   steamlaunch=<Steam account id>|<launch options before>       (kept across updates)
 //   shortcut=<path>            the desktop shortcut without the launcher (kept across updates)
+//   modpolicy=accepted         Larian's mod policy accepted in config.lsf on the player's word
+//                              (kept across updates; removal leaves it: other mods need it too)
 struct Record {
-    bool ok = false, keysCreated = false;
+    bool ok = false, keysCreated = false, modPolicy = false;
     std::wstring version;
     struct BinFile { std::wstring path; std::string sha; bool keep = false; };
     std::vector<BinFile> binFiles;
@@ -1065,6 +1069,7 @@ static Record ReadRecord(const Paths& p) {
         else if (StartsWith(line, "json=")) r.json.push_back(line.substr(5));
         else if (StartsWith(line, "key=")) r.keys.push_back(line.substr(4));
         else if (line == "keysfile=created") r.keysCreated = true;
+        else if (line == "modpolicy=accepted") r.modPolicy = true;
         else if (StartsWith(line, "steamlaunch=")) r.steamLaunch.push_back(Widen(line.substr(12)));
         else if (StartsWith(line, "shortcut=")) r.shortcuts.push_back(Widen(line.substr(9)));
     }
@@ -1574,6 +1579,196 @@ static void CleanOldInstall(const Paths& p, std::wstring& report) {
                     L"\n- the old speech companion of earlier versions is switched off; if the mod speaks twice, restart the computer");
 }
 
+// ---------------------------------------------------------------- Larian's mod policy
+//
+// The game loads no mod at all until the profile has accepted Larian's modding terms and
+// privacy policy (proven 2026-12-04: with the flag at 0 our Script Extender was in the process
+// and no mod's code ran). The game asks only in its own Mod Manager (ModBrowserSplashScreen),
+// and the mod cannot read that page because it is not loaded yet. The flag lives in
+// PlayerProfiles\Public\config.lsf: region Config, a ConfigEntry per setting (MapKey
+// FixedString, Type int32, Value int32), entry WasLarianModPolicyAccepted.
+//
+// LSF version 6/7 as the game writes it (uncompressed): "LSOF", uint32 version, uint64 engine
+// version, then uint32 pairs (uncompressed, on disk) for strings, keys, nodes, attributes and
+// values, a compression byte, 3 bytes, uint32 sibling data; the sections follow in the order
+// strings, nodes, attributes, values, keys. Strings: uint32 bucket count, per bucket uint16
+// count, per string uint16 length and the bytes; a name is (bucket << 16) | index. Nodes (16
+// bytes): name, parent, next sibling, first attribute. Attributes (16 bytes): name, type |
+// length << 6, next attribute, value offset. Keys (8 bytes): node, key name. The game reads
+// any bucket placement (LSLib's random one loaded fine).
+
+static const char kPolicyKey[] = "WasLarianModPolicyAccepted";
+
+static uint32_t U32(const std::string& s, size_t at) { uint32_t v; memcpy(&v, s.data() + at, 4); return v; }
+static void PutU32(std::string& s, size_t at, uint32_t v) { memcpy(&s[at], &v, 4); }
+static void AddU32(std::string& s, uint32_t v) { s.append((const char*)&v, 4); }
+
+// -1: the file is not understood; 0: not accepted; 1: accepted. With accept, the file is
+// changed to accepted (the entry's value set to 1, or the entry added).
+static int ModPolicy(std::string& file, bool accept, std::wstring& err) {
+    if (file.size() < 64 || file.compare(0, 4, "LSOF") != 0) { err = L"not LSOF"; return -1; }
+    uint32_t version = U32(file, 4);
+    if (version < 6 || version > 7) { err = L"LSF version " + std::to_wstring(version); return -1; }
+    // Metadata from offset 16: strings, keys, nodes, attributes, values (uncompressed, on disk).
+    uint32_t size[5], disk[5];
+    for (int i = 0; i < 5; ++i) { size[i] = U32(file, 16 + i * 8); disk[i] = U32(file, 20 + i * 8); }
+    if (disk[0] || disk[1] || disk[2] || disk[3] || disk[4] || (unsigned char)file[56] != 0) { err = L"compressed"; return -1; }
+    if (U32(file, 60) != 1) { err = L"no sibling data"; return -1; }
+    // File order: strings, nodes, attributes, values, keys.
+    const int order[5] = {0, 2, 3, 4, 1};
+    std::string sec[5];
+    size_t pos = 64;
+    for (int k : order) {
+        if (pos + size[k] > file.size()) { err = L"truncated"; return -1; }
+        sec[k] = file.substr(pos, size[k]);
+        pos += size[k];
+    }
+    std::string& strings = sec[0];
+    std::string& keys = sec[1];
+    std::string& nodes = sec[2];
+    std::string& attrs = sec[3];
+    std::string& values = sec[4];
+    if (nodes.size() % 16 || attrs.size() % 16 || keys.size() % 8 || strings.size() < 4) { err = L"bad sections"; return -1; }
+
+    // Names.
+    std::vector<std::pair<uint32_t, std::string>> names;
+    size_t at = 4;
+    uint32_t buckets = U32(strings, 0);
+    for (uint32_t b = 0; b < buckets; ++b) {
+        if (at + 2 > strings.size()) { err = L"bad strings"; return -1; }
+        unsigned count = (unsigned char)strings[at] | ((unsigned char)strings[at + 1] << 8);
+        at += 2;
+        for (unsigned i = 0; i < count; ++i) {
+            if (at + 2 > strings.size()) { err = L"bad strings"; return -1; }
+            unsigned len = (unsigned char)strings[at] | ((unsigned char)strings[at + 1] << 8);
+            at += 2;
+            if (at + len > strings.size()) { err = L"bad strings"; return -1; }
+            names.push_back({(b << 16) | i, strings.substr(at, len)});
+            at += len;
+        }
+    }
+    auto nameId = [&](const char* s, uint32_t& id) {
+        for (const auto& n : names) if (n.second == s) { id = n.first; return true; }
+        return false;
+    };
+    uint32_t nConfig, nEntry, nMapKey, nType, nValue;
+    if (!nameId("Config", nConfig)) { err = L"no Config"; return -1; }
+
+    size_t nodeCount = nodes.size() / 16, attrCount = attrs.size() / 16;
+    int config = -1;
+    for (size_t i = 0; i < nodeCount && config < 0; ++i)
+        if (U32(nodes, i * 16) == nConfig && (int32_t)U32(nodes, i * 16 + 4) == -1) config = (int)i;
+    if (config < 0) { err = L"no Config node"; return -1; }
+
+    bool haveEntry = nameId("ConfigEntry", nEntry), haveMapKey = nameId("MapKey", nMapKey),
+         haveType = nameId("Type", nType), haveValue = nameId("Value", nValue);
+    int last = -1;
+    if (haveEntry && haveMapKey && haveValue) {
+        for (size_t i = 0; i < nodeCount; ++i) {
+            if (U32(nodes, i * 16) != nEntry || (int32_t)U32(nodes, i * 16 + 4) != config) continue;
+            if ((int32_t)U32(nodes, i * 16 + 8) == -1) last = (int)i;
+            std::string key;
+            int valueAttr = -1;
+            int a = (int32_t)U32(nodes, i * 16 + 12);
+            for (size_t guard = 0; a >= 0 && (size_t)a < attrCount && guard < attrCount; ++guard) {
+                uint32_t name = U32(attrs, a * 16), tl = U32(attrs, a * 16 + 4), off = U32(attrs, a * 16 + 12);
+                uint32_t type = tl & 63, len = tl >> 6;
+                if (off + (size_t)len > values.size()) { err = L"bad value offset"; return -1; }
+                if (name == nMapKey && (type == 20 || type == 22 || type == 23)) {
+                    key = values.substr(off, len);
+                    while (!key.empty() && key.back() == '\0') key.pop_back();
+                }
+                if (name == nValue && type == 4 && len == 4) valueAttr = a;
+                a = (int32_t)U32(attrs, a * 16 + 8);
+            }
+            if (key != kPolicyKey) continue;
+            if (valueAttr < 0) { err = L"policy value not int32"; return -1; }
+            uint32_t off = U32(attrs, valueAttr * 16 + 12);
+            if (U32(values, off) != 0) return 1;
+            if (!accept) return 0;
+            PutU32(values, off, 1);
+            PutU32(file, 64 + strings.size() + nodes.size() + attrs.size() + off, 1);
+            return 1;
+        }
+    }
+    if (!accept) return 0;
+    // No entry yet: append one after the last ConfigEntry, as the game itself would hold it.
+    if (!haveEntry || !haveMapKey || !haveType || !haveValue) { err = L"no ConfigEntry names to add with"; return -1; }
+    uint32_t node = (uint32_t)nodeCount, attr = (uint32_t)attrCount, voff = (uint32_t)values.size();
+    if (last >= 0) PutU32(nodes, last * 16 + 8, node);
+    AddU32(nodes, nEntry); AddU32(nodes, (uint32_t)config); AddU32(nodes, 0xFFFFFFFF); AddU32(nodes, attr);
+    uint32_t keyLen = (uint32_t)strlen(kPolicyKey) + 1;
+    AddU32(attrs, nMapKey); AddU32(attrs, 22 | (keyLen << 6)); AddU32(attrs, attr + 1); AddU32(attrs, voff);
+    AddU32(attrs, nType); AddU32(attrs, 4 | (4 << 6)); AddU32(attrs, attr + 2); AddU32(attrs, voff + keyLen);
+    AddU32(attrs, nValue); AddU32(attrs, 4 | (4 << 6)); AddU32(attrs, 0xFFFFFFFF); AddU32(attrs, voff + keyLen + 4);
+    values.append(kPolicyKey, keyLen);
+    AddU32(values, 0);  // Type: an integer setting
+    AddU32(values, 1);  // Value: accepted
+    if (size[1] > 0 || !keys.empty()) { AddU32(keys, node); AddU32(keys, nMapKey); }
+    std::string out = file.substr(0, 64);
+    PutU32(out, 16 + 1 * 8, (uint32_t)keys.size());
+    PutU32(out, 16 + 2 * 8, (uint32_t)nodes.size());
+    PutU32(out, 16 + 3 * 8, (uint32_t)attrs.size());
+    PutU32(out, 16 + 4 * 8, (uint32_t)values.size());
+    out += strings + nodes + attrs + values + keys;
+    file = out;
+    return 1;
+}
+
+// Asks before accepting on the player's behalf, the same two documents the game's page shows.
+static void LarianModPolicy(const Paths& p, const Record& old, std::string& record, std::wstring& report) {
+    std::wstring path = p.profile + L"\\config.lsf", err;
+    std::wstring inGame = T(L" Примите их в игре: главное меню, «Моды», отметьте оба флажка и нажмите «Принять», затем перезапустите игру.",
+                            L" Accept them in the game: main menu, Mods, tick both boxes and press Accept, then restart the game.");
+    std::string file;
+    if (!ReadAll(path, file)) {
+        Log(L"mod policy: no " + path);
+        report += T(L"\n- игра ещё не записала свои настройки, поэтому установщик не может проверить, приняты ли правила модов Larian. Без них игра не загружает моды.",
+                    L"\n- the game has not written its settings yet, so the installer cannot check Larian's mod policy. Without it the game loads no mods.") + inGame;
+        return;
+    }
+    std::string probe = file;
+    int state = ModPolicy(probe, false, err);
+    if (state == 1) {
+        Log(L"mod policy: already accepted");
+        if (old.modPolicy) record += "modpolicy=accepted\r\n";
+        return;
+    }
+    if (state < 0) {
+        Log(L"mod policy: config.lsf not understood: " + err);
+        report += T(L"\n- не удалось проверить, приняты ли правила модов Larian. Без них игра не загружает моды.",
+                    L"\n- could not check Larian's mod policy. Without it the game loads no mods.") + inGame;
+        return;
+    }
+    int r = Ask(T(L"Принять правила модов Larian?\n\nBaldur's Gate 3 не загружает ни одного мода, пока вы не приняли правила модов Larian:\n"
+                  L"- Политику конфиденциальности моддинга: https://baldursgate3.game/modding-privacy/\n"
+                  L"- Условия использования моддинга: https://baldursgate3.game/modding-terms/\n\n"
+                  L"Игра спрашивает об этом только в своём меню «Моды», а мод не может прочитать это окно: до принятия правил он ещё не загружен.\n\n"
+                  L"«Да»: установщик отметит в настройках игры, что вы приняли оба документа, так же, как это делает кнопка «Принять» в игре. "
+                  L"«Нет»: мод заговорит только после того, как вы примете их в игре и перезапустите её.",
+                  L"Accept Larian's mod policy?\n\nBaldur's Gate 3 loads no mod at all until you accept Larian's modding policies:\n"
+                  L"- Modding Privacy Policy: https://baldursgate3.game/modding-privacy/\n"
+                  L"- Modding Terms of Use: https://baldursgate3.game/modding-terms/\n\n"
+                  L"The game asks only in its own Mods menu, and the mod cannot read that window: it is not loaded until they are accepted.\n\n"
+                  L"Yes: the installer marks both as accepted in the game's settings, as the game's own Accept button does. "
+                  L"No: the mod speaks only after you accept them in the game and restart it."),
+                MB_YESNO | MB_ICONQUESTION, IDYES);
+    if (r != IDYES) {
+        Log(L"mod policy: declined");
+        report += T(L"\n- правила модов Larian не приняты: игра не загрузит мод.", L"\n- Larian's mod policy not accepted: the game will not load the mod.") + inGame;
+        return;
+    }
+    std::string changed = file;
+    if (ModPolicy(changed, true, err) != 1 || !Backup(path, path + kBackupSuffix) || !WriteText(path, changed, err)) {
+        Log(L"mod policy: FAILED " + err);
+        report += T(L"\n- не удалось отметить правила модов Larian как принятые: ", L"\n- could not mark Larian's mod policy accepted: ") + err + L"." + inGame;
+        return;
+    }
+    Log(L"mod policy: accepted in " + path);
+    record += "modpolicy=accepted\r\n";
+    report += T(L"\n- правила модов Larian приняты: игра будет загружать моды", L"\n- Larian's mod policy accepted: the game loads mods");
+}
+
 // ---------------------------------------------------------------- install / remove
 
 static std::wstring BinDest(const Paths& p, const std::wstring& rel) { return p.bin + L"\\" + rel; }
@@ -1740,6 +1935,9 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
         report += T(L"\n- мод включён в списке модов игры", L"\n- the mod is switched on in the game's mod list");
     }
 
+    // Larian's mod policy: without it the game loads no mod.
+    LarianModPolicy(p, old, record, report);
+
     // Keys: the game's own actions on the mod's letters move to Ctrl.
     std::vector<std::string> moved = old.keys;
     bool created = old.keysCreated;
@@ -1853,6 +2051,12 @@ static std::wstring Uninstall(const Paths& p) {
     }
     RemoveEmptyDirs(p.loose + L"\\audio");
     CleanOldInstall(p, report);
+    // Larian's mod policy stays accepted: the player accepted it, and every other mod needs it.
+    if (rec.modPolicy) {
+        DeleteFileW((p.profile + L"\\config.lsf" + kBackupSuffix).c_str());
+        report += T(L"\n- правила модов Larian остаются принятыми: без них игра не загружает и другие моды",
+                    L"\n- Larian's mod policy stays accepted: the game needs it for any other mod too");
+    }
 
     // Keys and Steam launch options: only what this installer changed and is still as it left it.
     if (!rec.keys.empty()) {

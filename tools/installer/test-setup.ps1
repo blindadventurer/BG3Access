@@ -72,6 +72,38 @@ $settings = @'
 </save>
 '@
 [IO.File]::WriteAllText("$profile\modsettings.lsx", $settings.Replace("`r`n", "`n"))
+
+# The game's config.lsf (Larian's mod policy), made with LSLib from LSX: one with the entry at
+# 0, as a profile that never accepted holds it, and one without the entry at all.
+$divine = if ($env:BG3ACCESS_DIVINE) { $env:BG3ACCESS_DIVINE } else { Join-Path $env:USERPROFILE '.local\bin\lslib\Tools\Divine.exe' }
+if (-not (Test-Path -LiteralPath $divine)) { throw "Divine.exe not found (BG3ACCESS_DIVINE): $divine" }
+function ConfigLsx([bool]$withPolicy) {
+    $entry = { param($key, $type, $vtype, $value) "<node id=`"ConfigEntry`" key=`"MapKey`"><attribute id=`"MapKey`" type=`"FixedString`" value=`"$key`" /><attribute id=`"Type`" type=`"int32`" value=`"$type`" /><attribute id=`"Value`" type=`"$vtype`" value=`"$value`" /></node>" }
+    $entries = @()
+    if ($withPolicy) { $entries += & $entry 'WasLarianModPolicyAccepted' 0 'int32' 0 }
+    $entries += & $entry 'MusicVolume' 2 'float' 50
+    $entries += & $entry 'ShowFirstTimeSetup' 0 'int32' 0
+    '<?xml version="1.0" encoding="utf-8"?><save><version major="4" minor="8" revision="0" build="700" lslib_meta="v1,bswap_guids,lsf_keys_adjacency" />' +
+    '<region id="Config"><node id="Config"><attribute id="Version64" type="int64" value="36169534507319298" /><children>' +
+    ($entries -join '') + '</children></node></region></save>'
+}
+function Write-Config([bool]$withPolicy) {
+    $lsx = Join-Path $base 'config-fixture.lsx'
+    [IO.File]::WriteAllText($lsx, (ConfigLsx $withPolicy))
+    & $divine -g bg3 -a convert-resource -s $lsx -d "$profile\config.lsf" | Out-Null
+}
+function Read-Config {
+    $lsx = Join-Path $base 'config-read.lsx'
+    if (Test-Path -LiteralPath $lsx) { Remove-Item -LiteralPath $lsx }
+    & $divine -g bg3 -a convert-resource -s "$profile\config.lsf" -d $lsx | Out-Null
+    if (Test-Path -LiteralPath $lsx) { [xml](Get-Content -LiteralPath $lsx -Raw -Encoding UTF8) } else { $null }
+}
+function Config-Value([xml]$doc, [string]$key) {
+    if (-not $doc) { return $null }
+    $node = $doc.SelectSingleNode("//node[@id='ConfigEntry'][attribute[@id='MapKey'][@value='$key']]/attribute[@id='Value']")
+    if ($node) { $node.value } else { $null }
+}
+Write-Config $true
 $vdf = "`"UserLocalConfigStore`"`n{`n`t`"Software`"`n`t{`n`t`t`"Valve`"`n`t`t{`n`t`t`t`"Steam`"`n`t`t`t{`n`t`t`t`t`"apps`"`n`t`t`t`t{`n`t`t`t`t`t`"1086940`"`n`t`t`t`t`t{`n`t`t`t`t`t`t`"LastPlayed`"`t`t`"1`"`n`t`t`t`t`t}`n`t`t`t`t}`n`t`t`t}`n`t`t}`n`t}`n}`n"
 [IO.File]::WriteAllText("$steam\userdata\123\config\localconfig.vdf", $vdf)
 $common = @("/game:$G", "/appdata:$app", "/steam:$steam")
@@ -101,6 +133,9 @@ Check ($keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $keys -match '"UICop
 Check ($null -ne ($keys | ConvertFrom-Json)) 'inputconfig_p1.json parses'
 Check ((Read-Text "$steam\userdata\123\config\localconfig.vdf") -match '"LaunchOptions"\s+"--skip-launcher"') 'Steam launch option --skip-launcher'
 Check ($record -match 'steamlaunch=123\|' -and $record -match 'keysfile=created' -and $record -match 'json=ScriptExtenderUpdaterConfig.json\|DebugLoadSE\|false') 'record holds what to undo'
+$doc = Read-Config
+Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and (Config-Value $doc 'ShowFirstTimeSetup') -eq '0') "Larian's mod policy accepted in place, other settings kept"
+Check ((Test-Path "$profile\config.lsf.before-bg3access") -and $record -match 'modpolicy=accepted') 'config.lsf backed up, the record says so'
 
 Write-Host 'update (reinstall):'
 [IO.File]::WriteAllText("$app\Script Extender\A11y\seen.json", '{}')
@@ -109,6 +144,7 @@ Check (($log | Select-String '^answer: 201').Count -eq 1) 'offers update or rein
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'still one entry'
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DebugLoadSE\|false') 'remembers the original value'
 Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'backup not overwritten'
+Check (($log | Select-String '^mod policy: already accepted').Count -eq 1 -and (Read-Text "$app\Script Extender\A11y\install.txt") -match 'modpolicy=accepted') 'the accepted policy is not asked again and stays recorded'
 
 Write-Host 'remove:'
 $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
@@ -123,6 +159,19 @@ Check (-not (Test-Path "$app\Mods\BG3Access.pak") -and -not (Test-Path "$app\Scr
 Check (Test-Path "$app\Script Extender\A11y\seen.json") 'the mod notes kept'
 $keys = Read-Text "$profile\inputconfig_p1.json"
 Check ($keys -match '"ToggleMap": \[ "key:m" \]' -and $keys -match '"UICopy": \[ "ctrl\+key:c" \]') 'keys back'
+Check ((Config-Value (Read-Config) 'WasLarianModPolicyAccepted') -eq '1' -and -not (Test-Path "$profile\config.lsf.before-bg3access")) "Larian's mod policy stays accepted, its backup is gone"
+
+Write-Host 'a config without the policy entry:'
+Write-Config $false
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+$doc = Read-Config
+Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and @($doc.SelectNodes("//node[@id='ConfigEntry']")).Count -eq 3) 'the entry is added, the file still reads'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+Remove-Item "$profile\config.lsf"
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+Check (($log | Select-String '^mod policy: no ').Count -eq 1) 'no config.lsf: says so and goes on'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+Write-Config $true
 
 Write-Host 'same loader already there, a key the player moved:'
 Copy-Item -LiteralPath (Join-Path $GameDir 'bin\DWrite.dll') "$G\bin\DWrite.dll" -Force
