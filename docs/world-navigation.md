@@ -235,8 +235,14 @@ The game's own menu for the scanner's object (Examine, Talk, Pick up...) opens w
 Shift+I on the keyboard and B + X on the pad, beside I and B + A for its default
 action, as the game itself pairs A and X with its own selection. It reuses the
 combat host's aim override, which names the object to the hover as for a click; the
-game's menu input then opens it: the right button on the keyboard, X tapped through
-on the pad.
+game's menu input then opens it: on the keyboard the game's `ContextMenu` event itself,
+fired through the game's own dispatch by `Ext.Input.FireInputEvent`, X tapped through on
+the pad. An injected right button, and later an injected Shift+I, opened the menu only
+now and then, and not at all after the pad (2026-12-04): the game drops an injected key or
+click before any binding while the keyboard and mouse belong to no player, which after the
+pad they do not. On the pad the game moves along the menu and the graph follows it; on the
+keyboard the game gives the menu no keys, so the graph drives it as it does the
+inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
 
 `Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
 command, controller and cursor records, including path completion and endpoint

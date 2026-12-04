@@ -388,6 +388,34 @@ do
     h.aim(me); postUpdate()
     check(hovers[3] and hovers[3].e == nil and hovers[3].p[1] == 4, "on the pad an entity aim leaves the stepped point in place")
     keyboardMode = true
+    -- A click's release goes in only after the game's input update took the press out of its
+    -- injection queue (2026-12-04: Shift+I's menu opened only now and then).
+    local nextTicks, injected, queue = {}, {}, {}
+    Ext.OnNextTick = function(fn) nextTicks[#nextTicks + 1] = fn end
+    local function frame() local run = nextTicks; nextTicks = {}; for _, fn in ipairs(run) do fn() end end
+    Ext.Input = { InjectRawInput = function(input, pressed, device) injected[#injected + 1] = { input = input, pressed = pressed, device = device }
+        if pressed then queue[#queue + 1] = input end; return true end,
+        GetInputManager = function() return { InputInjects = queue } end }
+    Ext.Utils.Print, Ext.Utils.MonotonicTime = function() end, function() return 1000 end
+    Ext.IO = { SaveFile = function() end }
+    check(h.useOn(me), "the keyboard clicks")
+    frame(); frame(); frame()
+    check(#injected == 3 and injected[1].input == "motion" and injected[2].input == "motion"
+        and injected[3].input == "left2" and injected[3].pressed == true, "a mouse movement, then the press, aimed")
+    frame(); frame()
+    check(#injected == 3, "no release while the game has not yet taken the press")
+    for i = #queue, 1, -1 do queue[i] = nil end; frame()
+    check(#injected == 4 and injected[4].pressed == false and injected[4].input == "left2",
+        "the release goes in on the frame after the game took the press")
+    -- The menu: the game's ContextMenu event itself, pressed and a frame later released, and
+    -- no key or click injected (they die while the keyboard and mouse belong to no player).
+    for i = #injected, 1, -1 do injected[i] = nil end
+    local fired = {}
+    Ext.Input.FireInputEvent = function(name, pressed) fired[#fired + 1] = name .. (pressed and "+" or "-"); return true end
+    check(h.contextMenu(me), "the keyboard asks for the menu")
+    frame(); frame(); frame()
+    check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-" and #injected == 0,
+        "ContextMenu is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.

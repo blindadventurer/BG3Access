@@ -290,8 +290,13 @@ Installing the client Spell task does not attack: `ActAt` on the aimed imp chose
 imps' attacks. The task takes its target from the click. So use is the player's own click: the
 aim override keeps the hover on the target (or on the cursor point for Enter), and
 `Ext.Input.InjectRawInput("left2", pressed, 1)` (added to our SE build, `ClientInput.inl`)
-puts the left button press and, a frame later, its release into the game's own raw input
-injection queue (`InputManager.InputInjects`). `left2` is bound to the game event `Action1`
+puts the left button press into the game's own raw input injection queue
+(`InputManager.InputInjects`), and its release once the game's input update has taken the
+press out of that queue: sent on the next tick regardless, both could land in one update and
+the click be lost (Shift+I's right click opened its menu only now and then, 2026-12-04). A raw
+mouse `motion` goes in before every press, as a hand moves before it clicks: after the pad
+the game took no injected right click (5 of 6 menus before the radial, 0 of 25 after, with
+camera, target and the keyboard screens unchanged), while the pad's own B + X always worked. `left2` is bound to the game event `Action1`
 ("Interact"), and also to `UILeftMouse` / `WidgetMouseLeft` (probe-keys raw dump). The OS
 cursor does not move. No AI or Osiris casting. With nothing readied, I on an enemy is the
 same click with a temporary hover (one second), the game's default attack; the game readying
