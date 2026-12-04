@@ -550,7 +550,7 @@ local function inventoryAdapterFor()
     if not inventoryAdapter then
         inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api, time = function() return H.time() end,
-            gap = function(what, example) pcall(H.recordGap, what, example) end,
+            recordGap = function(what, example) pcall(H.recordGap, what, example) end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             log = function(message) H.log(message) end })
@@ -1575,12 +1575,12 @@ function H.recordIssue(reason)
     tally("graph-issues.json", reason)
     Ext.Utils.PrintError("[graph] screen not readable: " .. tostring(reason))
 end
--- What the graph does not know yet on the pad (graph-gaps.json): a focus target no adapter
--- lists, a stop an adapter splits in two, a screen the old pad reader had to take. The screen
--- is still read; the record says which adapter to teach.
+-- What the graph does not know yet on the pad (graph-gaps.json), kept as recordIssue keeps its
+-- screens: a focus target no adapter lists, a stop an adapter splits in two. The screen is
+-- still read, so this is a note for whoever teaches the adapter, not an error.
 function H.recordGap(what, example)
     tally("graph-gaps.json", what, example)
-    Ext.Utils.PrintError("[graph] gap: " .. tostring(what) .. (example and (" (" .. tostring(example) .. ")") or ""))
+    H.trace("gap: " .. tostring(what) .. (example and (" (" .. tostring(example) .. ")") or ""))
 end
 function H.log(message)
     Ext.Utils.PrintError("[graph] " .. tostring(message))
