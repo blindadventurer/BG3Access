@@ -26,6 +26,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Home or slash | Move exploration cursor to the review target |
 | K or keypad 5 / Shift+K | Read cursor / character position |
 | I / Enter / Backspace | Act on review target / act at cursor / move to cursor |
+| Shift+I | Open the game's own menu for the review target |
 | C | Recenter cursor on the controlled character |
 | Z / X / Shift+X | Current location / review description / cursor location |
 | Period / comma / N | Review enemies / allies / neutral characters |
@@ -204,10 +205,11 @@ September 21 build (Steam build 25605617); the project's addresses do not match
 the running game. Item use and dialogue with the corrected layout, examination,
 and lower-floor routes still require live confirmation.
 
-The December 2 test with a pad held the other way round: dialogue, loot and pickup
-installed and ran, yet all six walks to a point were refused before any candidate
-was logged, on open ground 47 to 56 m away. The controller's flags read 27 on the
-pad and 26 on the keyboard; the difference is `ControllerMode`. In the installed
+On the pad, MoveTo refuses unless the game's pad cursor is out, so a walk to a point is
+evaluated as the pointer path evaluates it. Found in a test on 2026-12-02, where dialogue,
+loot and pickup ran from the pad but every walk to a point was refused before any candidate.
+The controller's flags read 27 on the pad and 26 on the keyboard; the difference is
+`ControllerMode`. In the installed
 executable (the build whose `SetRunningTask` thunk is still RVA 0x4245940),
 MoveTo's `GetPriority` (slot 9, RVA 0x4263090) tests that bit and, when it is set,
 returns -1 unless a gate (RVA 0x1b41980) accepts. The gate accepts while the
@@ -219,9 +221,8 @@ the same MoveTo, allowed only in that cursor mode. Nothing else in MoveTo, its
 `Enter`, or `SetRunningTask` reads the bit. On the pad a movement command evaluates
 MoveTo with `ControllerMode` cleared for the priority calls alone, the way the
 pointer path evaluates it, and puts the bit back before the task is installed.
-The log names the refusal (`candidate ... previewPriority=-1 controllerFlags=27`)
-and the second evaluation (`pad-pointer candidate`). Heard on December 3: walks to
-exits and unexplored openings started from the pad and arrived.
+The log names the second evaluation (`pad-pointer candidate`). Heard on 2026-12-03: walks
+to exits and unexplored openings started from the pad and arrived.
 
 The same test explains a character that would not walk with the stick: the camera
 read `TargetMode` 1 and `SelectMode` true, the cursor mode above, switched on by a
@@ -235,7 +236,7 @@ Shift+I on the keyboard and B + X on the pad, beside I and B + A for its default
 action, as the game itself pairs A and X with its own selection. It reuses the
 combat host's aim override, which names the object to the hover as for a click; the
 game's menu input then opens it: the right button on the keyboard, X tapped through
-on the pad. The exits chord moved from B + X to B + R3.
+on the pad.
 
 `Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
 command, controller and cursor records, including path completion and endpoint
@@ -245,6 +246,46 @@ most once a second; every record is in the extender log at once.
 A record with a field the extender cannot write is kept with its detail alone, marked `cut`,
 and a `[world-nav] ... record cut to its detail` warning names the reason once per kind. Before
 that, one such field lost every command record in silence (2026-12-04, afternoon on).
+
+## On the pad
+
+The navigation keys have pad chords, through the extender fork's pad input (`PadInput.h`): hold
+B for navigation, hold Back for information, and a lone tap of either goes back to the game. The
+action ids are the keyboard's (`a11y-world-keys.lua`, `M.pad`), so each chord does what its key
+does.
+
+Hold B:
+- A: act on the review target (I). X: the game's menu for it (Shift+I). Y: describe.
+- RB / LB: next / previous subcategory.
+- R3: exits (V). Back: objects (M). L3: markers. Start: navigation settings.
+- A flick of the left stick: one cell of the cursor in that direction, as Shift with a movement
+  key, given when the stick comes back to the middle; held out, it repeats as a held key does.
+  While B holds the stick, the game is shown it centred.
+
+Hold Back:
+- A: where am I. B: position. Y: status, or while aiming the hit chance and damage. X: turn
+  order. Start: fight summary. LB / RB: combat log older / newer. R3: ping the review target's
+  route.
+
+On followed screens Back means something else: Back alone opens the tooltip reader, Back + X
+says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md`).
+
+Two layouts, the "Pad layout" setting:
+- dpad (default): the scanner on the bare d-pad (left / right the previous / next object, up /
+  down the category), describe on bare R3, the subcategory on B + d-pad left / right; the game's
+  Jump and Sneak move to B + d-pad up / down. Bare buttons are taken only on the plain world HUD.
+- chords: every scanner step under B with the d-pad, and the bare d-pad stays the game's.
+
+"Pad chords" in the settings turns all of it off; the pad is then the game's alone.
+
+The pad steers the camera, not a cursor of ours, so the layer follows it. In the game's pan mode
+(a left stick click; the look-at point 3 m or more off the character), the exploration cursor
+starts from where the camera looks, and the camera distance warnings stay on while it pans,
+since they tell how far it has gone. The navigation listener faces the camera's way, read from
+its eye or, when that cannot be read, from its rotation. "Keep the camera facing north" (on by
+default, both devices) holds the camera north as Mazzle's Whispering Eye does, so the stick, the
+listener and the wall tones' four directions mean the compass; turned off, the camera gets back the
+turning speeds it had.
 
 ## Fog, rooms and exits, aligned with WrathAccess and WH40KRTAccess (2026-11-20)
 
