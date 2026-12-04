@@ -11,7 +11,7 @@
 -- keep one x:Name (ModBrowserSplashScreen, ModioSignIn). The trade, camp, reward, pickpocket,
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
-M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, SplitItem_c = 9, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
+M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, SplitItem_c = 9, Examine_c = 5, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
@@ -715,7 +715,15 @@ function M.new(ui)
         { name = "LearnSpells", context = "LearnSpellsContext", title = { "LearnSpells", "Learn spells from scrolls" }, rank = 5,
             pad = "LearnSpells_c", rows = { Container = "NineSlice" } },
         { name = "Pickpocket", title = { "Pickpocket", "Pickpocket" }, rank = 5 },
-        { name = "Examine", title = { "Examine", "Examine" }, rank = 5 },
+        -- Examine_c: the creature's stat rows (named, and the items of four lists, as the game's
+        -- focus lands on them, heard live 2026-12-02), or the item card read whole.
+        { name = "Examine", title = { "Examine", "Examine" }, rank = 5, pad = "Examine_c",
+            subject = { "CurrentPlayer", "UIData", "ExamineTarget", "Name" },
+            rows = { PortraitHP = true, ACInfo = true, RaceTypeInfo = true, NPCRaceInfo = true, PlayerRaceInfo = true,
+                InitiativeStat = true, MovementStat = true, DarkVisionStat = true, SizeStat = true, weightStat = true,
+                ResistanceRow = true, ConditionsListTemplate = true, ItemHealth = true },
+            lists = { AbilitiesRow = true, StatusHolder = true, FeaturesHolder = true, SavingThrowRow = true },
+            card = "ItemTooltip" },
         { name = "Combine", title = { "Combine", "Combine items" }, rank = 5, pad = "Combine_c" },
         { name = "TadpolePowersTree", title = { "TadpolePowers", "Illithid powers" }, rank = 5,
             pad = "TadpolePowersTree_c", rows = { Container = "Grid" } },
@@ -771,7 +779,11 @@ function M.new(ui)
         end
         function panel.inspect(widget)
             local root = widget.object
-            local snapshot, add, finish = builder(spec.name, ui.translate(spec.title[1], spec.title[2]))
+            -- A page about one thing (Examine: the creature or item) is titled by it, on both devices.
+            local subject = read(root, "DataContext")
+            for _, field in ipairs(spec.subject or {}) do subject = subject and read(subject, field) end
+            subject = spec.subject and text(subject) or nil
+            local snapshot, add, finish = builder(spec.name, subject or ui.translate(spec.title[1], spec.title[2]))
             snapshot.stopTitles = { content = ui.translate("Description", "Description"),
                 rows = ui.translate("Choices", "Choices"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
             local follow = twin(root)
@@ -803,9 +815,37 @@ function M.new(ui)
                 if n >= 400 then return true end
                 local id, kind = read(o, "Name"), class(o)
                 if spec.skip and id and spec.skip[id] then return true end
+                -- A twin's card the focus stays on (Examine_c's ItemTooltip): read whole, one row.
+                if follow and spec.card and id == spec.card then
+                    local parts = words(o, true, 2000)
+                    if #parts > 0 then
+                        n = n + 1
+                        add({ key = "card", label = table.concat(parts, ". "), stop = "rows", speechPosition = false },
+                            { passive = true, control = o, documentControl = o, document = true })
+                    end
+                    return true
+                end
+                -- A twin's named list whose items are focusable rows (Examine_c's AbilitiesRow): each
+                -- item, the first element below the list with a model of its own, is one row.
+                if follow and spec.lists and id and spec.lists[id] then
+                    local own = tostring(read(o, "DataContext"))
+                    pcall(walk, o, function(c)
+                        local dc = c ~= o and class(c) == "ContentPresenter" and read(c, "DataContext")
+                        if dc ~= nil and dc ~= false and tostring(dc) ~= own then
+                            local parts = words(c, true)
+                            if #parts > 0 then
+                                n = n + 1
+                                add({ key = "row/" .. n, label = table.concat(parts, ", "), stop = "rows" }, rowBinding(c))
+                            end
+                            return true
+                        end
+                    end, 4000, 32)
+                    return true
+                end
                 -- A twin's focusable row that is no list item: one row, where the game's focus lands.
+                -- true takes the named element whatever its class.
                 local rowClass = follow and spec.rows and id and spec.rows[id]
-                if rowClass and kind:find(rowClass, 1, true) then
+                if rowClass and (rowClass == true or kind:find(rowClass, 1, true)) then
                     local parts = words(o, true)
                     local label = #parts > 0 and table.concat(parts, ", ") or modelLabel(read(o, "DataContext"))
                     if label then

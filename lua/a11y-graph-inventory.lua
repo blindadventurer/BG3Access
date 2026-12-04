@@ -47,10 +47,6 @@
 --                         selector its EquipmentFilter): LSCheckBoxes, Tag Sort for the sort
 --                         options. The prompts are the LSButtons in Hints, captioned by their Tag;
 --                         CancelMultiSelectButton shows only while items are being picked.
---   Examine_c.xaml         ContextName Examine. CharacterViewer: focusable stat rows (named
---                         ContentControls, and the items of AbilitiesRow, StatusHolder,
---                         FeaturesHolder, SavingThrowRow). ItemViewer: the item card ItemTooltip,
---                         where the focus stays, read whole.
 --   ActiveSearch_c.xaml    x:Name ActiveSearch (controller only), held A in the world: the rows
 --                         FocusableContent of InteractableObjectsList, one per
 --                         CurrentPlayer.UIData.InteractableObjects entry (Name, Count,
@@ -67,7 +63,7 @@ M.WIDGETS = { Alchemy = true }
 M.NAME = "CharacterPanel"
 -- A number ranks the screen above the one it opens over (the split box over a bag).
 -- WorldContextMenu is followed only while its menu is open; the host ranks it then.
-M.CONTROLLER = { CharacterPanel_c = true, Examine_c = 5, ActiveSearch = true,
+M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true,
     WorldContextMenu = true }
 
 local PAGES = {
@@ -110,18 +106,10 @@ local TAB_NAMES = { Inventory = INVENTORY, Features = "hf47ecf7fg134ag450bgbd19g
     Extras = "h55184fdbg4839g4f6fg95cdgc458fa9603d9" }
 local FILTERS = "h8eb391adgf10dg4ff6g82e0gd51409b06d83"
 local SORTING = "h9414328dgbabeg4602g82c1g4c947c1c8e34"
-local SPLIT_TITLE = "hdc07bf7bg99f6g4026g9297g072f34044ade"
-local EXAMINE_TITLE = "h8b5b44cbga269g48b7g8525g7327bbf70376"
 local SEARCH_TITLE = "hd3ed8394g34a6g4e76g9a43gcaf52ddb2dd4"
 local STEAL = "h884b6c13g5338g497dga91bg582640938cf9"
 -- Prompts held rather than tapped (ControllerDelayedHoldButtonStyle).
 local HOLD = { ToggleInventoryLockButton = true, StartMultiSelectButton = true }
--- The rows the game's focus lands on (FocusedElement, heard live 2026-12-02): each resistance
--- and condition is its own row, not its container.
-local EXAMINE_ROWS = { PortraitHP = true, ACInfo = true, RaceTypeInfo = true, NPCRaceInfo = true, PlayerRaceInfo = true,
-    InitiativeStat = true, MovementStat = true, DarkVisionStat = true, SizeStat = true, weightStat = true,
-    ResistanceRow = true, ConditionsListTemplate = true, ItemHealth = true }
-local EXAMINE_LISTS = { AbilitiesRow = true, StatusHolder = true, FeaturesHolder = true, SavingThrowRow = true }
 -- The rows the game's focus lands on in the character sheet's tabs (PreloadedCharacterPanel_c.xaml,
 -- Patch 8 Hotfix 9, after the pad test of 2026-12-03 found them unlisted): the stat entries, each
 -- condition, resistance, feature and skill, the experience bar, the level-up button and the
@@ -495,52 +483,6 @@ function M.new(host)
         return snapshot, bindings
     end
 
-    -- Examine_c: the creature's stat rows, or the item card read whole.
-    local function examine(widget)
-        local root = widget.object
-        local model = read(root, "DataContext")
-        local player = model and read(model, "CurrentPlayer")
-        local data = player and read(player, "UIData")
-        local target = data and read(data, "ExamineTarget")
-        local rows, prompts, card, owner = {}, {}, nil, {}
-        walk(root, function(object, _, parent)
-            local name = read(object, "Name")
-            local list = parent and owner[id(parent)]
-            if list then
-                owner[id(object)] = list
-                -- An ItemsControl's item container: the first element with an item of its own.
-                if class(object) == "ContentPresenter" and read(object, "DataContext") ~= nil
-                    and id(read(object, "DataContext")) ~= list.model then
-                    rows[#rows + 1] = object; return true
-                end
-                return
-            end
-            if EXAMINE_LISTS[name] then owner[id(object)] = { model = id(read(object, "DataContext")) }; return end
-            if EXAMINE_ROWS[name] then rows[#rows + 1] = object; return true end
-            if name == "ItemTooltip" then card = object; return true end
-            local row = prompt(object, name)
-            if row then prompts[#prompts + 1] = row; return true end
-        end, 20000, 96)
-        local title = target and text(read(target, "Name")) or text(EXAMINE_TITLE) or "Examine"
-        local snapshot, bindings, add, addPrompts = followSnapshot("Examine", title,
-            table.concat({ widget.name, id(root), id(model), id(target), card and "item" or "creature" }, ":"))
-        if card then
-            local found = words(card, 2000)
-            if #found > 0 then
-                add({ key = "card", label = table.concat(found, ". "), stop = "sheet", speechPosition = false },
-                    { control = card, documentControl = card, document = true })
-            end
-        end
-        for i, row in ipairs(rows) do
-            local found = words(row, 200)
-            if #found > 0 then add({ key = "row/" .. tostring(read(row, "Name") or i), label = table.concat(found, ", "), stop = "sheet" },
-                { container = row, control = row }) end
-        end
-        addPrompts(prompts)
-        if #snapshot.entries == 0 then return nil, "examine opening" end
-        return snapshot, bindings
-    end
-
     -- ActiveSearch: what is in reach, in the game's order.
     local function search(widget)
         local root = widget.object
@@ -634,7 +576,6 @@ function M.new(host)
         local screen = M.CONTROLLER[tostring(read(widget.object, "Name") or "")]
         if screen then
             local name = read(widget.object, "Name")
-            if name == "Examine_c" then return examine(widget) end
             if name == "ActiveSearch" then return search(widget) end
             return panel(widget)
         end
