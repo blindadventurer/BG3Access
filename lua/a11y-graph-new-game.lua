@@ -199,12 +199,11 @@ function M.new(host)
                 for _, item in ipairs(prose) do whole[#whole + 1] = item.value end
                 if field then
                     local label = host.translate("TextField", "text field")
-                    whole[#whole + 1] = field.value and host.format("PadPrompt", "%s, %s", label, field.value) or label
+                    whole[#whole + 1] = host.promptLine(label, field.value)
                 end
                 for _, button in ipairs(buttons) do
                     local entry = button.entry
-                    whole[#whole + 1] = entry.value ~= nil and host.format("PadPrompt", "%s, %s", entry.label, tostring(entry.value))
-                        or entry.label
+                    whole[#whole + 1] = host.promptLine(entry.label, entry.value)
                 end
                 snapshot.title = table.concat(whole, ". ")
                 if rootName == "ModVerification_c" then
