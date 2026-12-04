@@ -8,9 +8,24 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 - 2026-12-02: harm out of a fight, trap and hazard warnings, the way back through a door
   (see the test log). Installed; waits for the player's live test.
 - 2026-12-03: the testers' installer is built and passes its sandbox test
-  (`tools/installer/`, `just release`, `just test-setup`; see Decisions). Release 0.7.0 is
-  packed in `dist/release/`, not published: publish after the player's live test, on the
-  player's word. Not yet run on a real machine with UAC, nor downloaded from GitHub.
+  (`tools/installer/`, `just release`, `just test-setup`; see Decisions). Release v0.7.0 was
+  published on the player's word 2026-12-03 (testers wanted it before the player's own live
+  test): https://github.com/blindadventurer/BG3Access/releases/tag/v0.7.0, main = 6473072.
+  Checked: the installer on the player's real game and profile (/auto, without UAC; it found
+  the mod, kept the identical files, changed nothing else) and `/check` downloads and unpacks
+  the release from GitHub. Not yet heard: the UAC prompt and the dialogs with NVDA.
+- 2026-12-04, a tester's two complaints. (1) Larian's launcher is unreadable: the installer
+  already put --skip-launcher into Steam's launch options (asks); now a copy outside Steam
+  (GOG and others; Launcher\LariLauncher.exe present) gets an offered desktop shortcut
+  "Baldur's Gate 3 (BG3 Access)" = LariLauncher.exe --skip-launcher (the command Steam runs),
+  recorded as shortcut= and removed with the mod. Installer 1.1; `just test-setup` passes
+  (with a GOG case). Not known which store the tester has. (2) The first start's pages were
+  silent: Eula, SensitiveSettings, GammaCalibration, HDRCalibration (Game.pak
+  Mods/MainUI/GUI/Pages) are now read: Eula and the calibrations as generic panels starting
+  on their own Accept button, SensitiveSettings as an options page with its explanation and
+  title. Offline tests and `just install` only; the pages show only on a profile that never
+  accepted, so nobody has heard them yet. Released as v0.7.1 on the player's word
+  2026-12-04 (installer 1.1).
 
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
@@ -84,6 +99,12 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   selected quest target even out of sight, on the game's route, to the target or to the walkable
   ground nearest it (WorldHost.reach). I stays the standard "act on what is selected and seen".
   Delete in the game is only a second camera-rotate key (Q stays) and UIDelete in its screens.
+
+- The first start (Eula.xaml, 2026-12-04): the body handle hb62d77f7... is only the title
+  "End User License Agreement"; the page is that line, "By accepting, you agree to these
+  terms and conditions.", ToSButton and PrivacyButton (open the browser) and AcceptBtn
+  (CustomEvent OpenSensitiveSettings). Then SensitiveSettings -> NextButton -> GammaCalibration
+  (or OpenHDR with HasHDR) -> AcceptButton OpenSplashScreen.
 
 ## Pitfalls
 
