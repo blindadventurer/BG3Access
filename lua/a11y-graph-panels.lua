@@ -1079,11 +1079,15 @@ function M.new(ui)
             -- switches): it joins their stop, and each heading starts a region there, so
             -- Ctrl+Up/Down jumps from one group to the next. Lines after the last control
             -- stay in the description.
+            -- The screen's Close is no group of controls: the lines before it stay content
+            -- (2026-12-04: the keyboard's Examine, its whole sheet ahead of Close, became Close's
+            -- headings and the cursor could stand on Close alone).
             local entries, nextStop = snapshot.entries, nil
             for i = #entries, 1, -1 do
                 local row = entries[i]
                 if row.stop == "content" then
                     if nextStop then row.stop = nextStop end
+                elseif row.key == closeKey then nextStop = nil
                 else nextStop = row.stop end
             end
             local region = {}

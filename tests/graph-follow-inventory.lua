@@ -499,6 +499,26 @@ canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Exami
 keyboardMode = true
 none = Host.snapshot()
 check(none == nil or not none.follow, "the keyboard examine panel is not read as its controller twin")
+-- The keyboard's Examine (Examine.xaml: the sheet's lines, then CloseExamine): the lines stay
+-- the page's content and the cursor walks them, not Close alone (2026-12-04).
+do
+    local kac = node("ContentControl", { Name = "ACInfo" }, { text("Armour Class"), text("14") })
+    local ktarget = node("ls.Character", { Name = "Goblin" })
+    local kmodel = node("ls.DCExamine", { CurrentPlayer = node("ls.VMPlayer", { UIData = node("UIData", { ExamineTarget = ktarget }) }) })
+    canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine", DataContext = kmodel }, {
+        node("Grid", { Name = "ItemInfoPanel" }, { kac }), node("ls.LSButton", { Name = "CloseExamine" }) }) }
+    local k = assert(Host.snapshot())
+    check(entry(k, "text/1").stop == "content" and entry(k, "text/2").stop == "content",
+        "the sheet's lines are content, not headings of Close")
+    local q, oldPoll = {}, Host.poll
+    Host.poll = function() local e = table.remove(q, 1); if e then return e.context, e.key end end
+    spoken, published = {}, nil
+    Nav.start(); tick()
+    check(has(last(), "Armour Class"), "the keyboard's Examine opens on the sheet: " .. last())
+    q[#q + 1] = { context = published.context, key = "DOWN" }; tick()
+    check(has(last(), "14"), "the arrows walk the sheet: " .. last())
+    Nav.stop(); Host.poll = oldPoll
+end
 -- An adapter that splits a stop (page, then equipment, then page again) no longer empties its
 -- screen: the stop is kept whole, and the split is recorded once as a gap.
 local realSnapshot, realGap, gaps = Host.snapshot, Host.recordGap, {}
