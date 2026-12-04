@@ -276,6 +276,33 @@ check(wall.loops[0].gain>0,"while-moving wall tones remain audible when a held m
 wall.unhold(); check(wall.loops[0].gain==0,"while-moving wall tones stop after movement input is released")
 wall.host.wallTrace=function() return nil end; wall.hold("W"); wall.tick(0.1)
 check(wall.loops[0].gain==0,"visibility boundaries do not masquerade as physical walls")
+-- The party walks with the player: the sonar leaves it out unless the scanner is on Characters,
+-- and leaves the player's own character out always. A party member is said by name alone, and
+-- no entry repeats the kind its list is made of.
+local party=fixture()
+party.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,id="me"})
+party.items[#party.items+1]={id="me",entity="player",name="Player",kind="allies",party=true,position={0,0,0},visible=true}
+party.items[#party.items+1]={id="gale",entity="gale",name="Gale",kind="allies",party=true,position={3,0,0},visible=true}
+local function allyPings(seconds)
+    local from=#party.cues
+    for _=1,math.floor(seconds/0.04) do party.tick(0.04) end
+    local count=0
+    for i=from+1,#party.cues do if party.cues[i].name=="units-ally" then count=count+1 end end
+    return count
+end
+check(allyPings(3)==0,"the sonar leaves the party out outside Characters")
+party.key("PAGEDOWN",2)
+check(party.spoken[#party.spoken]:find("^Characters, ")~=nil,"the scanner is on Characters: "..tostring(party.spoken[#party.spoken]))
+local heard={}; for _=1,3 do party.key("PAGEDOWN"); heard[#heard+1]=party.spoken[#party.spoken] end
+local all=table.concat(heard," / ")
+check(all:find("Gale, ",1,true)~=nil and all:find("allies",1,true)==nil,"a party member is said without allies: "..all)
+check(all:find("Upper, enemies",1,true)~=nil,"others keep their kind in Characters, all: "..all)
+check(allyPings(3)>0,"on Characters the sonar plays the party")
+party.items[#party.items]=nil; party.tick(0.5)
+check(allyPings(3)==0,"the player's own character never pings")
+party.key("PAGEDOWN",1)
+check(party.spoken[#party.spoken]:find("Upper",1,true)~=nil and party.spoken[#party.spoken]:find("Upper, enemies",1,true)==nil,
+    "the enemies subcategory does not repeat enemies: "..tostring(party.spoken[#party.spoken]))
 local Fixture=assert(loadfile(root.."/tests/localization-fixture.lua"))()
 local ru=Fixture.read(root,"Russian")
 for _,entry in ipairs(Keys.defaults) do check(type(ru["BG3AccessWorldBinding"..entry.id])=="string","Russian binding label: "..entry.label) end

@@ -508,6 +508,9 @@ function M.new()
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
             story=type(state)=="table" and state.story==true or nil,
             storyInside=type(state)=="table" and state.storyInside==true or nil,
+            -- One of the player's own party (the client's PartyMember, as partyHolds reads it),
+            -- not any ally: the player knows the party by name, an allied stranger they do not.
+            party=kind=="allies" and component(entity,"PartyMember")~=nil or nil,
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
             breakable=kind=="objects" and components.Health and components.CanBeTargeted
                 and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,

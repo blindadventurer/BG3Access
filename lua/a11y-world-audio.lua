@@ -66,7 +66,10 @@ function M.new(host)
         if sonar and now>=a.nextPing and #state.items>0 then
             a.index=a.index%#state.items+1
             local item=state.items[a.index]
-            if item.distance<=cfg.sonarRange then a.cue(sounds[item.kind] or "unknown",cursor,item.position,state.facing,cfg.volume) end
+            -- The party walks with the player, so its pings would never stop: heard only while
+            -- the scanner is on Characters (all or allies), and the player's own one never.
+            local quiet=item.party and (not state.partyAudible or state.actor and item.id==state.actor.id)
+            if item.distance<=cfg.sonarRange and not quiet then a.cue(sounds[item.kind] or "unknown",cursor,item.position,state.facing,cfg.volume) end
             a.nextPing=now+(a.index==#state.items and 0.8 or 0.12)
         end
     end

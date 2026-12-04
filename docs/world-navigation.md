@@ -71,6 +71,14 @@ corpses have their own subcategory under Characters and use the corpse sonar
 sound, and the neutral list holds only living characters. Corpses have no
 review shortcut yet; reach them with the category and subcategory keys.
 
+The player's own party (the client's `PartyMember` component) are allies the
+player already knows by name, and they walk with the cursor. A party member is
+said by name alone, without "allies"; an allied stranger keeps the word. The
+sonar leaves the party out unless the scanner is on Characters, all or allies,
+and never pings the controlled character itself, which stands at the cursor.
+No entry repeats the kind its list is made of: inside the enemies subcategory,
+or on comma's review of allies, the kind word is left out.
+
 The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
 through the game's `ServerSightAggregatedData` to visible entity handles. Network
 peer identities and their local player slots are checked against character
