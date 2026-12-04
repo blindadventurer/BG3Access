@@ -791,6 +791,14 @@ function M.new(host,keys,audio,combat)
                 -- (2026-11-28: on the captive's pod, 2.3 m above its floor, Backspace said "no
                 -- path"). The scanner then searches around where the party will stand.
                 local spot=not item.questMarker and groundNear(item.position)
+                -- In a fight the spot must be one the game can walk to: an enemy on a gallery
+                -- above the party had ground under it, out of reach, and the game's A said "Not
+                -- reachable" (2026-12-04, Torgga). The end of the game's own route is taken then.
+                local fight=n.actor and n.actor.combat
+                if spot and fight then
+                    local route=reach(n.actor.position,spot,n.actor.entity)
+                    if not (route and route.reached) then spot=nil end
+                end
                 local gap
                 if not spot and n.actor then
                     local route=reach(n.actor.position,item.position,n.actor.entity,item.entity,item.near or 3)
@@ -824,7 +832,7 @@ function M.new(host,keys,audio,combat)
                 end
                 local text=F("CursorOnTarget", "Cursor on %s", item.name)
                 if gap and gap>1 then text=text..", "..F("NearestReachable", "nearest reachable point, %s from it", length(gap))
-                elseif not spot and item.questMarker then text=text..", "..T("NoRoute", "no route") end
+                elseif not spot and (item.questMarker or fight) then text=text..", "..T("NoRoute", "no route") end
                 speak(text)
             else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()

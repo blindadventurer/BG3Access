@@ -262,6 +262,10 @@ Hold B:
   metre short of it on the character's side, so the game's own A walks there as Backspace does
   (A on the target itself is its action, and there is none on an ally). Out of a fight the
   cursor only jumps; nothing walks. A move of the stick or the camera gives it back to the game.
+  In a fight the ground at the target must be ground the game can walk to; when it is not (an
+  enemy on a gallery above the party, 2026-12-04: the game's A said "Not reachable" at Torgga),
+  the cursor takes the end of the game's own route, said as the nearest reachable point, or
+  "no route".
 - A flick of the left stick: one cell of the cursor in that direction, as Shift with a movement
   key, given when the stick comes back to the middle; held out, it repeats as a held key does.
   While B holds the stick, the game is shown it centred.

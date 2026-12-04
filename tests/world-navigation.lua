@@ -910,6 +910,26 @@ do
     wk.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0}); wk.tick()
     wk.button("LEFTSTICK","B"); wk.tick(0.1)
     check(near(wk.nav.status().cursor[3],5) and #wkHover==hoverCount and #wk.acted==0,"out of a fight the cursor only jumps onto the item")
+    -- In a fight, ground at the item the game cannot walk to (an enemy on a gallery above)
+    -- gives the end of the game's own route instead, said as the nearest reachable point.
+    local up=fixture(); local upHover={}
+    up.host.aimPoint=function(p) upHover[#upHover+1]=p or false end
+    up.host.reach=function(_,to,_,target)
+        if target=="archer" then return {reached=true,cost=6,destination={0,0,3}} end
+        return {reached=false}
+    end
+    for i=#up.items,1,-1 do up.items[i]=nil end
+    up.items[1]={id="archer",entity="archer",name="Archer",kind="enemies",position={0,0,7},visible=true}
+    up.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+        selector={0,0,0},movement=9,yaw=0})
+    up.tick(); up.tick(0.5); up.nav.action("next")
+    up.button("LEFTSTICK","B"); up.tick(0.1)
+    check(near(up.nav.status().cursor[3],2) and near(upHover[#upHover][3],2),
+        "B + L3 on an enemy out of reach aims at the end of the game's route, a metre short")
+    check(table.concat(up.spoken," / "):find("nearest reachable point",1,true),"and says it is the nearest reachable point")
+    up.host.reach=function() return {reached=false} end
+    up.button("LEFTSTICK","B"); up.tick(0.1)
+    check(table.concat(up.spoken," / "):find("Cursor on Archer, no route",1,true),"with no route at all it says so: "..up.spoken[#up.spoken])
     local markersChord
     for _,entry in ipairs(Keys.padFor("dpad")) do if entry.id=="markers" then markersChord=entry.chord end end
     check(markersChord==Keys.padChord("LEFTSTICK","BACK"),"markers moved to Back + L3")
