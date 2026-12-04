@@ -30,8 +30,7 @@ local LOCA = {
 Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return LOCA[handle] or handle end } }
 Lang = { t = function(key, fallback) return LOCA[key] or fallback or key end,
     f = function(_, fallback, ...) return string.format(fallback, ...) end }
-Pad = { HUD_WIDGETS = { HotBar = true },
-    PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIMessageBoxX = "X", UIMessageBoxY = "Y" } }
+Pad = { HUD_WIDGETS = { HotBar = true } }
 local canvas = node("Canvas")
 function Ext.Graph.GetRoot() return canvas end
 function Ext.Graph.Read(o, name)

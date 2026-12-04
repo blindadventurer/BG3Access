@@ -25,7 +25,7 @@ local function text(s, name) return node("TextBlock", { Text = s, Name = name })
 local now, published, spoken = 0, nil, {}
 local driven = {}
 Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return "tr:" .. handle end } }
-Pad = { HUD_WIDGETS = {}, PROMPT_BUTTON = { UIAccept = "A", UICancel = "B", UIDelete = "Y" } }
+Pad = { HUD_WIDGETS = {} }
 local canvas = node("Canvas")
 function Ext.Graph.GetRoot() return canvas end
 function Ext.Graph.Read(o, name)

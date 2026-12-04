@@ -219,7 +219,7 @@ check(pad.published == nil, "no pad keys, no pad context")
 
 -- The host: which values are pad buttons, and no pad on an extender without its chords.
 Ext = { Graph = {} }
-Pad = { PROMPT_BUTTON = { UIAccept = "A", UICancel = "B" } }
+Pad = {}
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 check(Host.isPadButton("A") and Host.isPadButton("hold B") and Host.isPadButton("Left bumper")
     and Host.isPadButton("Right stick press") and Host.isPadButton("Y"), "every button a prompt can carry is one")
