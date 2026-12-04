@@ -15,7 +15,8 @@ local M = {}
 -- prompt is the game's: StartGameButton (UIAccept), CancelButton (UICancel), MoreInfoButton
 -- (UIRefresh, Honour only), CrossplayBtn (UIDelete) and RestoreToDefaultButton, held, whose
 -- event (UIMessageBoxX) sits on its glyph only.
-M.CONTROLLER = { MessageBox_c = true, ModVerification_c = true, DMSettings = "StartGameButton",
+-- The mod check's twin ranks as its keyboard page does (a11y-graph-panels), over the load list.
+M.CONTROLLER = { MessageBox_c = true, ModVerification_c = 10, DMSettings = "StartGameButton",
     DMSettingsMoreInfo = "CancelButton" }
 local PAD_PROMPTS = { StartGameButton = true, CancelButton = true, MoreInfoButton = true, CrossplayBtn = true,
     RestoreToDefaultButton = "UIMessageBoxX" }

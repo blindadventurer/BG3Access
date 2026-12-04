@@ -15,9 +15,7 @@ local SETTINGS_PAGES = {
     FirstTimeSetup = { title = "ha1984b50g30d8g4260ga883g62741ba046fc", fallback = "Explicit Content" },
 }
 local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
--- ModVerification.xaml ("mods have changed", before a save loads or a game starts) is a
--- confirmation like MessageBox: title and warnings as text, Continue and Cancel.
-local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true, ModVerification = true }
+local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
 -- CharacterLevelUp: the keyboard level-up, built from the same CCLib_k parts.
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true, CharacterLevelUp = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
@@ -405,7 +403,7 @@ local function current()
         local declared = followRank(widget)
         if declared then return declared end
         if characterTwin(widget) then return 4 end
-        if widget.name == "MessageBox" or widget.name == "ModVerification" then return 10 end
+        if widget.name == "MessageBox" then return 10 end
         -- A reaction interrupts everything, the combat HUD and a dialogue included.
         if reactionWidget(widget.name) then return reactionPresent(widget) and 9 or 0 end
         if widget.name == "DMSettingsMoreInfo" then return 9 end
@@ -633,7 +631,8 @@ local function inspectUncached(widget)
         if not characterAdapterFor() then return nil, "character creation adapter unavailable" end
         return characterAdapter.inspect(widget)
     end
-    if NEW_GAME[widget.name] or widget.name == "MessageBox" then
+    -- The mod check's pad twin (ModVerification_c) is followed there as a controller dialog.
+    if NEW_GAME[widget.name] or widget.name == "MessageBox" or followedBy(widget) == "NewGameGraph" then
         if not newGameAdapter then
             if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
             newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
