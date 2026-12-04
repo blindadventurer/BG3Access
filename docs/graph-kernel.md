@@ -1213,17 +1213,20 @@ is titled by the tab alone, never "Inventory, Inventory". The `Hints` strip is l
 each with its pad button, "hold" for the inventory lock and the multi-select start; picked
 cells say "selected" while the game shows `CancelMultiSelectButton`.
 
-Two smaller pad screens belong here, and a third went back to its keyboard reader. The stack
+One smaller pad screen belongs here, and two went back to their keyboard readers. The stack
 splitter (`SplitItem_c`) is the keyboard's generic split panel following the game (`pad` in its
 spec, claimed at rank 9 so it is over the bag it opens on): the item heads the screen, the
 slider says "N of M" on the pad, so the stick says each new count alone, and with no focused
 element the slider is the cursor. Generally, on a generic pad twin a line of text is never a row
 the game's cursor would have to reach: a line heading controls is said as the cursor moves into
 them, the lines before the first control join the screen's title (unless the title already says
-them), as the keyboard's overview rows head the screen on trade, camp and rewards. Examine (`Examine_c`, ContextName `Examine`) follows a creature's stat
-rows (named rows such as `ACInfo`, and the items of `AbilitiesRow`, `StatusHolder`,
-`FeaturesHolder`, `SavingThrowRow`, each read as its label and value), and reads an item's
-card (`ItemTooltip`, where the focus stays) whole as one entry. Active Search
+them), as the keyboard's overview rows head the screen on trade, camp and rewards. Examine
+(`Examine_c`, ContextName `Examine`) is the keyboard's generic examine panel following the game,
+with three spec options the generic reader gained for it: `rows` (named rows such as `ACInfo`,
+`true` for any class), `lists` (the items of `AbilitiesRow`, `StatusHolder`, `FeaturesHolder`,
+`SavingThrowRow`, each read as its label and value) and `card` (`ItemTooltip`, where the focus
+stays, read whole as one entry); `subject` titles the page by the examined creature or item on
+both devices. Active Search
 (`ActiveSearch`, held A in the world) lists `InteractableObjectsList` in the game's order,
 each object with its count, "Empty" for an opened container with nothing left, and "Steal"
 where taking it is a crime, under the game's "Search Results". Whether it stays open after A

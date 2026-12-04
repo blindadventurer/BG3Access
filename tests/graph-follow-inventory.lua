@@ -431,8 +431,9 @@ local examinePad = node("ls.UIWidget", { Name = "Examine_c", ContextName = "Exam
 examinePad.props.FocusedElement = ac
 canvas.children = { hotbar, examinePad }
 snapshot = assert(Host.snapshot())
-check(snapshot.follow and snapshot.title == "Goblin" and snapshot.focusKey == "row/ACInfo", "examine follows the focused stat row")
-check(entry(snapshot, "row/ACInfo").label == "Armour Class, 14", "a stat row is its label and value")
+check(snapshot.follow and snapshot.key == "Examine" and snapshot.title == "Goblin" and snapshot.focusKey,
+    "examine follows the focused stat row, by the keyboard's generic examine panel")
+check(entry(snapshot, snapshot.focusKey).label == "Armour Class, 14", "a stat row is its label and value")
 examinePad.props.FocusedElement = strengthRow.children[1]
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, snapshot.focusKey).label == "STR, 10", "an ability inside a list is found by the row that holds it")
