@@ -736,7 +736,8 @@ tab collapses to nothing, so the bumpers never reach it and it is not offered. M
 all, every carousel commits its press: d-pad right on the race carousel is the next
 race on the model, not a hover. There is nothing to browse without choosing.
 
-So the adapter declares `CONTROLLER = { CharacterCreation_c = true }` and reads the
+So the adapter declares `CharacterCreation_c` in its `CONTROLLER` set (with the level-up,
+respec and appearance twins since) and reads the
 screen in follow mode, keeping its recipe beside the keyboard one rather than in a new
 module (whether level-up and respec should later share it is a question for the
 maintainer). The tab the bumpers turned is the page title, "Race, 2 of 6", with
@@ -913,12 +914,13 @@ holds for a container reopened before its cells are filled, which says its name 
 then the cell, even where the graph already sat. While it waits, neither the fallback's moves
 nor its state are said (a toggle under it turning "selected" once spoke for nothing the
 player was on). A container with nothing on its side says "empty" (the game's own word) after
-its name. The first version waited 0.6 s for the cursor, since a container being filled has no
-cells for a moment and looks empty; a probe then showed that the slots the list is bound to
-(`CurrentContainer.LootInventory.Slots`) are right from the window's first frame, empty or
-full, and change with the cells when an item is taken, so "empty" is read from them and said
-at once. The probe itself walked the window's tree, counted each cell thousands of times and
-stalled the game two seconds a frame: the window's tree is not walked per frame for this. While several items are being picked (the game shows `CancelMultiSelectButton`),
+its name. A container being filled has no cells for a moment and looks empty, but the slots
+the list is bound to (`CurrentContainer.LootInventory.Slots`) are right from the window's first
+frame, empty or full, and change with the cells when an item is taken, so "empty" is read from
+them and said at once. The window's tree is never walked per frame for this: walking it,
+counting each cell, stalled the game two seconds a frame.
+
+While several items are being picked (the game shows `CancelMultiSelectButton`),
 a picked cell says "selected". The visible prompts are listed as actions with their pad
 button. Nothing is taken by the graph. The old `Loot_c` name does not exist in Patch 8.
 
@@ -999,12 +1001,9 @@ container or hover, then by view-model, then by the container that holds it.
 When nothing matches, the focused element is read by its own text as one entry under a
 stop of its own, and the host records it (below); the game's empty navigation anchors
 (`WidgetNavigationPrimaryFakeElement` and its twin, where a bumper parks the focus) have
-no text and stay unsaid. Before the pad test of 2026-12-03 an unmatched focus was simply
-silent, and the character panel's own fallback for it reopened a stop it had already
-closed, which left the whole tab unbuilt ("empty graph") until the d-pad found a listed
-row. The navigator now keeps every stop whole, whatever order an adapter lists them in.
-Other controller screens fall through to the keyboard path unchanged, and so to the
-legacy gamepad reader.
+no text and stay unsaid. The navigator keeps every stop whole, whatever order an adapter
+lists them in, so a fallback entry never reopens a stop and leaves a page unbuilt ("empty
+graph"). A controller screen no adapter declares is not followed and is left to the game.
 
 What the graph does not know yet on the pad is kept in
 `Script Extender/A11y/graph-gaps.json`, counted, with the first and last time and one
@@ -1285,9 +1284,10 @@ Rule: speak only what a sighted player can see, so the game's own settings decid
 ## Dialogue, dice, tutorials and rest on the controller (2026-12-02)
 
 These controller screens are now read in follow mode, like the save screens: the game moves
-its own cursor and presses everything, and the graph speaks where the cursor is. Not one of
-them has been heard in the game yet; `tests/graph-follow-dialogue.lua` covers them against
-simulated trees with the names in the game's XAML.
+its own cursor and presses everything, and the graph speaks where the cursor is.
+Conversations, rolls and the reaction prompt were heard on the pad on 2026-12-03; the others
+wait for the next live test. `tests/graph-follow-dialogue.lua` covers them against simulated
+trees with the names in the game's XAML.
 
 Three of the twins keep the keyboard page's `x:Name`, so a name ending in `_c` cannot tell
 them apart: `ActiveRoll_c.xaml` is `ActiveRoll`, `DialogueHistory_c.xaml` is
@@ -1527,8 +1527,8 @@ now leaves a twin another follower claims to that follower.
 
 Not claimed here, and why: `ModVerification_c` is the new-game adapter's already;
 `CharacterFullRespec_c` has a keyboard panel but belongs with the character screens;
-`Henchmen_c` carries the ContextName `CharacterCreation` and so belongs to the character
-adapter; `SpellBook_c` and `Alchemy_c` (`AlchemyPanel_c.xaml`, ContextName `Alchemy`) are the
+`Henchmen_c` carries the ContextName `CharacterCreation` and so would belong to the character
+adapter, which does not claim it yet; `SpellBook_c` and `Alchemy_c` (`AlchemyPanel_c.xaml`, ContextName `Alchemy`) are the
 pad's pages of the character panel, whose keyboard reading is the inventory adapter's, and
 should be followed there rather than read generically beside it.
 
@@ -1559,6 +1559,18 @@ Tooltips, Skip all) are captioned by their Tag and carry their buttons (Confirm 
 `UITakeAll`). On the pad a choice or a prompt coming alive leaves the screen the same, so it is
 said as a state ("selected"), not as the prompt again.
 
+**The action radial.** The pad's actions come from the game's radial (`ActionRadials.xaml`,
+x:Name `ActionRadials`, ContextName `HotBar`), which the combat adapter follows: the game turns
+it with the stick and the bumpers, and the graph says the slot under the stick as the keyboard's
+action bar says a slot. `HotBarList.Tag` is the page the stick last moved on, its `ItemsSource`
+the twelve slots the wheel draws, and `ActionRadials.Tag` the slot under the stick, nil at rest.
+Between two slots the stick passes a moment with nothing under it; the radial is still open, so
+the last reading stands until the next slot instead of the screen closing and opening again, and
+it is the reading that stands, not the slot, which the game frees. The panel beside the wheel
+(`ActionButton`: name, description, why it cannot be used) is the radial's tooltip; Back pins it
+for the game (above). The radial is modal in the game's own state machine (`Controller.xaml`):
+the HUD around it stays visible, and none of it is taken for an overlay while it is open.
+
 **The quick menu and the variants fly-out.** The pad has two more wheels beside the action
 radial, and the combat adapter follows both the way it follows the radial. The quick menu
 (`ShortcutsMenu_c.xaml`) carries the main menu's ContextName, `GameMenu`, so only its x:Name
@@ -1583,6 +1595,8 @@ refuse such a box, and the old pad reader read it instead. It now reads the fiel
 on the keyboard it is typed into the way the save name popup's is (`nativeEdit`, the cursor
 starting there); on the pad the game types into it with its own keyboard, so the field is read
 with what it holds as part of the box said whole on arrival.
+
+`tests/graph-follow-popups.lua` covers the popups of this section against simulated trees.
 
 **What the old pad reader still reads.** The old reader (`a11y-pad.lua`, `readerTick`) speaks only
 where the graph does not, so every popup the graph follows on the pad made one of its passes
