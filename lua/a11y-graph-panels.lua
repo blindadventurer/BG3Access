@@ -684,8 +684,7 @@ function M.new(ui)
     --   SplitItem.xaml        Slider TargetCount of ItemCount, ConfirmSplitButton (ApplySplit)
     --   LearnSpells.xaml      ScrollList (multi-select LearnableScrolls: Name, SpellLevel,
     --                         LearnCost), TranscribeButton (TranscribeScrollsCommand), CloseButton
-    --   Pickpocket.xaml       inventoryListBox (Container.Inventory.Slots), DifficultyCheck,
-    --                         StealBtn (TakeItemCommand of the selected item), CloseTextBtn
+    --   (Pickpocket.xaml is the loot adapter's, with its pad twin: the same item model.)
     --   Examine.xaml          the examined character or item's sheet, CloseExamine
     --   Combine.xaml          the crafting slots and StartActionCommand
     --   TadpolePowersTree.xaml  the illithid powers and their buttons
@@ -714,7 +713,6 @@ function M.new(ui)
         { name = "SplitItem", title = { "SplitStack", "Split stack" }, rank = 7, pad = "SplitItem_c" },
         { name = "LearnSpells", context = "LearnSpellsContext", title = { "LearnSpells", "Learn spells from scrolls" }, rank = 5,
             pad = "LearnSpells_c", rows = { Container = "NineSlice" } },
-        { name = "Pickpocket", title = { "Pickpocket", "Pickpocket" }, rank = 5 },
         -- Examine_c: the creature's stat rows (named, and the items of four lists, as the game's
         -- focus lands on them, heard live 2026-12-02), or the item card read whole.
         { name = "Examine", title = { "Examine", "Examine" }, rank = 5, pad = "Examine_c",

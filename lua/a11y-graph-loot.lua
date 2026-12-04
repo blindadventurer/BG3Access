@@ -25,7 +25,11 @@
 --   Pickpocket_c.xaml  x:Name Pickpocket_c, ContextName Pickpocket, DCPickpocket: a near copy,
 --                      with the victim's Container in place of the container list.
 local M = {}
-M.WIDGETS = { ContainerInventory = true, ContainerWidget = true }
+-- Pickpocket.xaml, the keyboard page (x:Name Pickpocket, ContextName Pickpocket), is read here too,
+-- as Pickpocket_c is: the same DCPickpocket. The victim's Container.Inventory.Slots in
+-- inventoryListBox; a double click, and StealBtn with the list's selection, run
+-- TakeItemCommand with the slot (Pickpocket.xaml); DifficultyCheck; CloseBtn (CloseWidgetCommand).
+M.WIDGETS = { ContainerInventory = true, ContainerWidget = true, Pickpocket = true }
 M.CONTROLLER = { Container_c = true, Pickpocket_c = true }
 local TAKE_ALL = "h1cc89290gfa2eg406cg9e5bg75a612b65633"
 
@@ -216,12 +220,70 @@ function M.new(ui)
         return snapshot, bindings, add
     end
 
+    local function pickpocket(widget, model)
+        local root = widget.object
+        local victim = read(model, "Container")
+        local name = victim and ui.text(read(victim, "Name"))
+        local snapshot = { key = "Pickpocket", title = name or ui.translate("Pickpocket", "Pickpocket"), entries = {},
+            stopTitles = { items = name or ui.translate("Pickpocket", "Pickpocket"),
+                actions = ui.translate("LootActions", "Actions") }, repeatNavigation = true }
+        local bindings, signature = {}, { token(widget.name), token(root), token(model) }
+        local function add(row, binding)
+            row.role = row.role or "Button"
+            row.speechRole = false
+            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            binding.enabled = row.enabled ~= false
+            signature[#signature + 1] = token(row.key) .. token(row.label) .. token(row.enabled)
+        end
+        local difficulty = number(read(model, "DifficultyCheck"))
+        if difficulty then
+            add({ key = "difficulty", label = ui.format("PickpocketDifficulty", "Difficulty: %s", difficulty), stop = "summary",
+                role = "Text" }, { passive = true, control = root })
+        end
+        local items = 0
+        for s, slot in ipairs(list(read(victim, "Inventory"), "Slots")) do
+            local item = read(slot, "Object")
+            if item then
+                items = items + 1
+                local label, count = itemLabel(item)
+                local key = "item/" .. tostring(read(item, "EntityUUID") or read(slot, "Index") or s)
+                if bindings[key] then key = key .. "/" .. s end
+                add({ key = key, label = label, stop = "items", activate = true },
+                    { command = "TakeItemCommand", owner = model, parameter = slot, description = itemDetails(item) })
+                signature[#signature + 1] = token(item) .. token(count)
+                snapshot.initialKey = snapshot.initialKey or key
+            end
+        end
+        if items == 0 then
+            add({ key = "empty", label = ui.translate("LootEmpty", "Empty"), stop = "items", role = "Text" },
+                { passive = true, control = root })
+        end
+        local buttons = {}
+        ui.walk(root, function(o)
+            local id = read(o, "Name")
+            if id == "StealBtn" or id == "CloseBtn" then buttons[id] = o; return true end
+        end, 12000, 96)
+        if buttons.StealBtn then
+            add({ key = "button/StealBtn", label = ui.label(buttons.StealBtn) or ui.translate("h921e0841g7727g48b4g980eg3d45267ee8e0", "Steal"), stop = "actions",
+                activate = true, enabled = read(buttons.StealBtn, "IsEnabled") ~= false }, { control = buttons.StealBtn })
+        end
+        if buttons.CloseBtn then
+            add({ key = "button/CloseBtn", label = ui.label(buttons.CloseBtn) or ui.translate("h6fefa28bg2149g4cacga071gd95b236b2d0b", "Close"), stop = "actions",
+                activate = true }, { control = buttons.CloseBtn })
+            snapshot.back = "button/CloseBtn"
+        end
+        snapshot.initialKey = snapshot.initialKey or "empty"
+        snapshot.context = table.concat(signature)
+        return snapshot, bindings
+    end
+
     function L.inspect(widget)
         local root = widget.object
         local model = read(root, "DataContext")
         if not model then return nil, "loot model unavailable" end
         local rootName = tostring(read(root, "Name") or "")
         if M.CONTROLLER[rootName] then return follow(widget, model) end
+        if rootName == "Pickpocket" then return pickpocket(widget, model) end
         local containers = list(read(model, "CurrentPlayer"), "ContainerInventoryList")
         if #containers == 0 then return nil, "loot window opening" end
         local snapshot = { key = "Loot", entries = {}, stopTitles = {}, repeatNavigation = true }

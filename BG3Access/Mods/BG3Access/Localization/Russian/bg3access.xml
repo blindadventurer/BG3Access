@@ -1021,4 +1021,5 @@
   <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], доступно очков характеристик: [2]</content>
   <content contentuid="BG3AccessPercentValue" version="1">[1] процентов</content>
   <content contentuid="BG3AccessBookTitle" version="1">Книга: [1]</content>
+  <content contentuid="BG3AccessPickpocketDifficulty" version="1">Сложность: [1]</content>
 </contentList>
