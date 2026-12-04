@@ -505,19 +505,28 @@ do
     local kac = node("ContentControl", { Name = "ACInfo" }, { text("Armour Class"), text("14") })
     local ktarget = node("ls.Character", { Name = "Goblin" })
     local kmodel = node("ls.DCExamine", { CurrentPlayer = node("ls.VMPlayer", { UIData = node("UIData", { ExamineTarget = ktarget }) }) })
+    ktarget.props.Name, ktarget.props.EntityUUID = "ResStr_123", "gale-uuid"
+    local savedNav, savedEntity = _G.Nav, Ext.Entity
+    _G.Nav = { nameOf = function(e) return e and e.name end }
+    Ext.Entity = { Get = function(uuid) return uuid == "gale-uuid" and { name = "Gale" } or nil end }
     canvas.children = { node("ls.UIWidget", { Name = "Examine", ContextName = "Examine", DataContext = kmodel }, {
+        node("ls.LSButton", { Name = "rotateRightBtn" }, { text("Rotate") }),
         node("Grid", { Name = "ItemInfoPanel" }, { kac }), node("ls.LSButton", { Name = "CloseExamine" }) }) }
     local k = assert(Host.snapshot())
-    check(entry(k, "text/1").stop == "content" and entry(k, "text/2").stop == "content",
+    local function line(label) for _, e in ipairs(k.entries) do if e.label == label then return e end end end
+    check(line("Armour Class").stop == "content" and line("14").stop == "content",
         "the sheet's lines are content, not headings of Close")
+    check(k.initialKey == line("Armour Class").key, "the page opens on its sheet, not on Close or the rotate button")
     local q, oldPoll = {}, Host.poll
     Host.poll = function() local e = table.remove(q, 1); if e then return e.context, e.key end end
     spoken, published = {}, nil
     Nav.start(); tick()
-    check(has(last(), "Armour Class"), "the keyboard's Examine opens on the sheet: " .. last())
+    check(has(last(), "Gale") and has(last(), "Armour Class"),
+        "the keyboard's Examine opens on the sheet, titled by the companion's name: " .. last())
     q[#q + 1] = { context = published.context, key = "DOWN" }; tick()
     check(has(last(), "14"), "the arrows walk the sheet: " .. last())
     Nav.stop(); Host.poll = oldPoll
+    _G.Nav, Ext.Entity = savedNav, savedEntity
 end
 -- An adapter that splits a stop (page, then equipment, then page again) no longer empties its
 -- screen: the stop is kept whole, and the split is recorded once as a gap.

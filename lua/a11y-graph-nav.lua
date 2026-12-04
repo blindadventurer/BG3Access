@@ -361,7 +361,14 @@ function M.new(host, K, T, P)
         end
         if changed then
             if host.blackbox then host.blackbox("attach", { screen = snapshot.key, focus = key, entries = #snapshot.entries }) end
-            trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " entries=" .. #snapshot.entries
+            local stopCounts, stopOrder = {}, {}
+            for _, entry in ipairs(snapshot.entries) do
+                local stop = tostring(entry.stop)
+                if not stopCounts[stop] then stopCounts[stop] = 0; stopOrder[#stopOrder + 1] = stop end
+                stopCounts[stop] = stopCounts[stop] + 1
+            end
+            for i, stop in ipairs(stopOrder) do stopOrder[i] = stop .. "=" .. stopCounts[stop] end
+            trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " stops=" .. table.concat(stopOrder, ",") .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
             local title = snapshot.title or (snapshot.settings and host.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options") or host.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu"))
             if swap then

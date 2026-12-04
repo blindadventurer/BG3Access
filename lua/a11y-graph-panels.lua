@@ -817,7 +817,7 @@ function M.new(ui)
         -- Examine_c: the creature's stat rows (named, and the items of four lists, as the game's
         -- focus lands on them, heard live 2026-12-02), or the item card read whole.
         { name = "Examine", title = { "Examine", "Examine" }, rank = 5, pad = "Examine_c",
-            subject = { "CurrentPlayer", "UIData", "ExamineTarget", "Name" },
+            subject = { "CurrentPlayer", "UIData", "ExamineTarget", "Name" }, start = "content",
             rows = { PortraitHP = true, ACInfo = true, RaceTypeInfo = true, NPCRaceInfo = true, PlayerRaceInfo = true,
                 InitiativeStat = true, MovementStat = true, DarkVisionStat = true, SizeStat = true, weightStat = true,
                 ResistanceRow = true, ConditionsListTemplate = true, ItemHealth = true },
@@ -880,8 +880,14 @@ function M.new(ui)
             local root = widget.object
             -- A page about one thing (Examine: the creature or item) is titled by it, on both devices.
             local subject = read(root, "DataContext")
-            for _, field in ipairs(spec.subject or {}) do subject = subject and read(subject, field) end
-            subject = spec.subject and text(subject) or nil
+            -- Its last field is the name: a companion's is a reference only the entity names
+            -- (2026-12-04: Gale's Examine said "Examine"), so ui.characterName reads it.
+            local fields = spec.subject or {}
+            for i = 1, #fields - 1 do subject = subject and read(subject, fields[i]) end
+            if #fields > 0 then
+                local last = fields[#fields]
+                subject = subject and ((last == "Name" and ui.characterName and ui.characterName(subject)) or text(read(subject, last)))
+            else subject = nil end
             local snapshot, add, finish = builder(spec.name, subject or ui.translate(spec.title[1], spec.title[2]))
             snapshot.stopTitles = { content = ui.translate("Description", "Description"),
                 rows = ui.translate("Choices", "Choices"), actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") }
@@ -1124,6 +1130,20 @@ function M.new(ui)
             end
             for _, row in ipairs(snapshot.entries) do
                 if spec.initial and row.key == spec.initial then snapshot.initialKey = row.key break end
+            end
+            -- A page never opens on its Close when it holds anything else (2026-12-04: the
+            -- keyboard's Examine opened on Close, its sheet in another stop).
+            -- A page about one thing opens on what it says (spec.start: Examine's sheet, not the
+            -- paperdoll's rotate buttons ahead of it).
+            if not snapshot.initialKey and spec.start then
+                for _, row in ipairs(snapshot.entries) do
+                    if row.stop == spec.start then snapshot.initialKey = row.key break end
+                end
+            end
+            if not snapshot.initialKey then
+                for _, row in ipairs(snapshot.entries) do
+                    if row.key ~= closeKey then snapshot.initialKey = row.key break end
+                end
             end
             if not follow then return finish(tostring(root)) end
             -- The sort list moves its selection, not the focus: with no focus, the selection.
