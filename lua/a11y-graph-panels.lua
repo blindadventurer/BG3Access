@@ -497,6 +497,17 @@ function M.new(ui)
         { name = "ModVerification", title = { "ModVerification", "Mods needed by this save" }, rank = 7 },
         { name = "ModioSignIn", title = { "ModioSignIn", "Sign in to mod.io" }, rank = 7 },
         { name = "AccountManagement", title = { "AccountManagement", "Accounts" }, rank = 7 },
+        -- The first start (Mods/MainUI/GUI/Pages, Game.pak 2026-12-04): Eula (title, "By
+        -- accepting, you agree...", ToSButton and PrivacyButton open the browser, AcceptBtn
+        -- goes on to SensitiveSettings, read as an options page), then GammaCalibration (one
+        -- Slider bound to Gamma 0.5-1.5, AcceptButton; ResetButtonFirstTimeSetup) or, with an
+        -- HDR display, HDRCalibration (two phases of sliders, AcceptButton each). The title
+        -- is the page header's own handle; the page starts on the button that goes on.
+        { name = "Eula", title = { "hf21c0f1egd4a5g440fgb099gb721c5997f5a", "EULA" }, rank = 7, initial = "button/AcceptBtn" },
+        { name = "GammaCalibration", title = { "h9cf496a5gae80g41f4g9e8ag47703135a6a0", "Gamma correction" }, rank = 7,
+            slider = "h9cf496a5gae80g41f4g9e8ag47703135a6a0", initial = "button/AcceptButton" },
+        { name = "HDRCalibration", title = { "h9cf496a5gae80g41f4g9e8ag47703135a6a0", "Gamma correction" }, rank = 7,
+            sliderFromText = true, initial = "button/AcceptButton" },
     }
     local function genericPanel(spec)
         local panel = { WIDGETS = { [spec.context or spec.name] = true }, present = keyboardPage(spec.name), rank = spec.rank }
@@ -590,7 +601,10 @@ function M.new(ui)
                 end
                 if kind:match("Slider$") then
                     n = n + 1
-                    add({ key = "slider/" .. (id ~= "" and id or n), label = ui.translate("Amount", "Amount"),
+                    -- A calibration slider is named by its page (gamma) or by the line above it.
+                    local sliderLabel = spec.slider and ui.translate(spec.slider, spec.title[2])
+                        or (spec.sliderFromText and lastText) or ui.translate("Amount", "Amount")
+                    add({ key = "slider/" .. (id ~= "" and id or n), label = sliderLabel,
                         value = number(read(o, "Value")), stop = "rows", adjust = true, role = "Slider" },
                         { control = o, slider = true })
                     return true
@@ -627,6 +641,9 @@ function M.new(ui)
             snapshot.back = closeKey
             for _, row in ipairs(snapshot.entries) do
                 if row.stop == "rows" and row.role ~= "Text" then snapshot.initialKey = row.key break end
+            end
+            for _, row in ipairs(snapshot.entries) do
+                if spec.initial and row.key == spec.initial then snapshot.initialKey = row.key break end
             end
             return finish(tostring(root))
         end

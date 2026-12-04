@@ -5,6 +5,13 @@ local SETTINGS = {
     GameOptions = true, ControllerOptions = true, VideoOptions = true,
     AudioOptions = true, InterfaceOptions = true, AccessibilityOptions = true, KeybindingOptions = true,
     Options_c = true,
+    -- The first start's content choice (SensitiveSettings.xaml): an Options list in the
+    -- options pages' OptionStyle, its explanation above it and NextButton (Continue).
+    SensitiveSettings = true,
+}
+-- Options pages with their own header (the page's handle) and lines of text to read first.
+local SETTINGS_PAGES = {
+    SensitiveSettings = { title = "ha1984b50g30d8g4260ga883g62741ba046fc", fallback = "Explicit Content" },
 }
 local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
 local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
@@ -400,6 +407,9 @@ local function inspectUncached(widget)
     local byModel, optionsList, realized = {}, nil, 0
     local options = settings and read(model, "Options") or nil
     local controllerTemplate = tostring(read(root, "Name") or ""):match("_c$") ~= nil
+    local page = SETTINGS_PAGES[name]
+    local pageText = {}
+    if page then snapshot.title = H.translate(page.title, page.fallback) end
     local function addModel(dc, index)
         local itemType = read(dc, "ListItemType")
         if not itemType then return end
@@ -528,6 +538,15 @@ local function inspectUncached(widget)
                 return true
             end
         end
+        if page and kind == "TextBlock" then
+            local line = renderedText(object)
+            if line and line ~= "" and line ~= snapshot.title and not line:match("^[%s%p]+$") then
+                local key = "text/" .. (#pageText + 1)
+                pageText[#pageText + 1] = { key = key, label = line, role = "Text", stop = "options" }
+                bindings[key] = { passive = true, control = object }
+            end
+            return true
+        end
         local isRow = settings and kind:find("ListBoxItem", 1, true)
         local dc = isRow and read(object, "DataContext") or nil
         local itemType = dc and read(dc, "ListItemType") or nil
@@ -584,6 +603,7 @@ local function inspectUncached(widget)
     snapshot.realizedCount = realized
     local function add(entry) snapshot.entries[#snapshot.entries + 1] = entry end
     for _, button in ipairs(buttons) do if button.stop == "tabs" then add(button) end end
+    for _, entry in ipairs(pageText) do add(entry) end
     for _, key in ipairs(order) do
         local row, binding = rows[key], bindings[key]
         local control = binding.control

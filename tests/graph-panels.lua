@@ -320,5 +320,49 @@ check(heading and heading.label == "Type" and heading.stop == "actions" and tag 
 check(entry(s, "text/1").stop == "actions" and entry(s, "text/8").stop == "content", "a line before controls joins them, a line after stays the description")
 canvas.children = {}
 
+-- The first start (Mods/MainUI/GUI/Pages, Game.pak 2026-12-04): the licence page, the content
+-- choice and gamma, as their XAML lays them out. The mod said nothing on them (a tester, 2026-12-04).
+loca.hf21c0f1egd4a5g440fgb099gb721c5997f5a = "EULA"
+loca.ha1984b50g30d8g4260ga883g62741ba046fc = "Explicit Content"
+loca.h9cf496a5gae80g41f4g9e8ag47703135a6a0 = "Gamma Correction"
+local header = function(s) return node("Control", {}, { textBlock(s) }) end
+local eula = node("ls.UIWidget", { Name = "Eula" }, { header("EULA"),
+    node("ScrollViewer", { Name = "ContentScrollViewer" }, { textBlock("End User License Agreement", "Message") }),
+    node("StackPanel", { Name = "AcceptPart" }, { textBlock("By accepting, you agree to these terms and conditions.") }),
+    button("ToSButton", "Terms of Service"), button("PrivacyButton", "Privacy Policy"), button("AcceptBtn", "Accept") })
+canvas.children = { eula }
+s = assert(Host.snapshot())
+check(s.key == "Eula" and s.title == "EULA" and s.initialKey == "button/AcceptBtn", "the licence page is read and starts on Accept")
+check(labels(s) == "EULA|End User License Agreement|By accepting, you agree to these terms and conditions.|Terms of Service|Privacy Policy|Accept",
+    "the licence page reads its lines and its three buttons in order")
+check(Host.perform(s.context, "button/AcceptBtn", "activate") and clicks[#clicks] == "AcceptBtn", "Accept presses the game's own button")
+local explicitModel = node("ls.VMTickBoxSetting", { ListItemType = "TickBox", OptionType = "ExplicitContent",
+    Text = "Explicit Content", Value = true, Enabled = true })
+local explicitToggle = node("ls.LSToggleButton", { Name = "TickBoxButton", DataContext = explicitModel, IsChecked = true })
+local sensitive = node("ls.UIWidget", { Name = "SensitiveSettings", DataContext = node("ls.DCSensitiveSettings", { Options = { explicitModel } }) }, {
+    header("Explicit Content"), textBlock("This adventure contains mature and sensitive subject matter."),
+    node("ListBox", { Name = "Options" }, { node("ListBoxItem", { DataContext = explicitModel }, { explicitToggle }) }),
+    button("NextButton", "Continue", { CommandParameter = "OpenGammaCalibration" }) })
+canvas.children = { sensitive }
+s = assert(Host.snapshot())
+check(s.title == "Explicit Content" and labels(s) == "This adventure contains mature and sensitive subject matter.|Explicit Content|Continue",
+    "the content choice reads its explanation, its switch and Continue, the header once as the title")
+check(entry(s, "option/ExplicitContent").role == "TickBox" and entry(s, "option/ExplicitContent").value == true, "the switch says it is on")
+check(Host.perform(s.context, "option/ExplicitContent", "activate") and clicks[#clicks] == "TickBoxButton", "Enter flips the switch by its own button")
+check(Host.perform(s.context, "button/NextButton", "activate") and clicks[#clicks] == "NextButton", "Continue goes on")
+local gamma = node("Slider", { Value = 1, Minimum = 0.5, Maximum = 1.5, SmallChange = 0.01, LargeChange = 0.01 })
+local gammaPage = node("ls.UIWidget", { Name = "GammaCalibration" }, { header("Gamma Correction"),
+    textBlock("Barely visible"), textBlock("Visible"), textBlock("Clearly visible"),
+    textBlock("Set the slider so that the symbols' visibility matches their description."), gamma,
+    button("CancelButton", "Cancel", { Visibility = "Collapsed" }), button("AcceptButton", "Accept"),
+    button("ResetButtonFirstTimeSetup", "Reset Gamma") })
+canvas.children = { gammaPage }
+s = assert(Host.snapshot())
+local gammaRow
+for _, row in ipairs(s.entries) do if row.role == "Slider" then gammaRow = row end end
+check(s.initialKey == "button/AcceptButton" and gammaRow and gammaRow.label == "Gamma correction" and gammaRow.value == "1"
+    and not entry(s, "button/CancelButton"), "gamma starts on Accept, names its slider and hides the collapsed Cancel")
+canvas.children = {}
+
 -- @next-panel
 print(string.format("%d panel graph checks passed", checks))
