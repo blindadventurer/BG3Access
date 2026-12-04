@@ -311,7 +311,9 @@ function M.new(host,keys,audio,combat)
     end
     -- A creature the game itself has targeted (the pad's d-pad cycle), said with the very line
     -- and preview the keyboard's period and comma give it, its place counted in its own kind.
-    -- False when the scanner does not hold it, so the caller can say it another way.
+    -- One the scanner does not hold (another of the party sees it) is said the same way from
+    -- the creature itself, without a place in a list it is not in. False when even that fails,
+    -- so the caller can say it another way.
     function n.describeEntity(entity)
         if entity==nil or not n.actor then return false end
         refresh(host.time(),true)
@@ -319,11 +321,14 @@ function M.new(host,keys,audio,combat)
         for _,item in ipairs(n.items) do if item.entity~=nil and tostring(item.entity)==key then found=item; break end end
         if not found then
             -- A searched, empty one is out of the list but not out of reach: the pad's target
-            -- passing over it says it is empty, without a place in a list it is not in.
+            -- passing over it says it is empty.
             for _,item in ipairs(n.looted or {}) do
                 if item.entity~=nil and tostring(item.entity)==key then describe(item); return true end
             end
-            return false
+            local item=host.targetItem and host.targetItem(entity)
+            if not item then return false end
+            diagnose("target-outside-scanner",{id=item.id,name=item.name,kind=item.kind})
+            describe(item); return true
         end
         local list,index={},nil
         for _,item in ipairs(n.items) do
