@@ -239,17 +239,15 @@ function M.new(host)
         local snapshot = { key = "InventoryMenu", title = title, entries = {}, stopTitles = {}, resetFocus = true,
             context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) }
         local bindings = {}
-        do
-            for _, row in ipairs(menuRows(menu)) do
-                local item, label, heading, enabled = row.item, row.label, row.heading, row.enabled
-                local key = "menu/" .. row.index
-                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, stop = "menu",
-                    role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
-                    activate = not heading }
-                bindings[key] = heading and { inventory = true, passive = true, control = item }
-                    or { inventory = true, menuItem = item, enabled = enabled }
-                snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
-            end
+        for _, row in ipairs(menuRows(menu)) do
+            local item, label, heading, enabled = row.item, row.label, row.heading, row.enabled
+            local key = "menu/" .. row.index
+            snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, stop = "menu",
+                role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
+                activate = not heading }
+            bindings[key] = heading and { inventory = true, passive = true, control = item }
+                or { inventory = true, menuItem = item, enabled = enabled }
+            snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
         end
         if #snapshot.entries == 0 then return nil end
         snapshot.entries[#snapshot.entries + 1] = { key = "menu/close", label = text(CLOSE) or "Close",

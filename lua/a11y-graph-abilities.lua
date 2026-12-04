@@ -199,27 +199,12 @@ function M.new(host)
     -- CharacterCreation_c: one row where the game's focus lands, or nil for another kind.
     -- The ability tab's rows are carousels (CharacterCreation_c.xaml abilityBonuses and
     -- CCLib_c changeAbilityTemplate); the three skill tabs list selectableSkillTemplate rows.
-    local function texts(base)
-        local named, all = {}, {}
-        walk(base, function(o)
-            if class(o) == "TextBlock" then
-                local s = host.renderedText(o)
-                if s then
-                    local id = read(o, "Name")
-                    if id and not named[id] then named[id] = s end
-                    all[#all + 1] = s
-                end
-                return true
-            end
-        end, 1024, 32)
-        return named, all
-    end
     local function list(base, ctx)
         return ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end)
     end
     local function padRow(base, dc, ctx)
         local kind = dc and class(dc) or ""
-        local named, all = texts(base)
+        local named, all = ctx.texts(base)
         if kind == "ls.VMAbility" then
             local ability = identity(dc, "Ability")
             local score = named.value or identity(dc, "Value")
