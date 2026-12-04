@@ -25,6 +25,12 @@ M.REGIONS = { Notifications = true, SideTutorials = true }
 M.OVERHEADS = "Overheads"
 M.SUBTITLE = "InnerDialogSubtitle"
 M.WATCHED = { Notifications = true, Overheads = true, Dialogue = true }
+-- Banners of what the combat module already says from the game's own turn state, with more in
+-- it (a11y-combat: whose turn, actions and movement; the fight beginning). Read here as well,
+-- each turn was heard twice, "Your turn. Lae'zel" beside "Your turn, Lae'zel, action..."
+-- (2026-12-04). Known by the banner's type (NotificationLib.xaml, Notification.TemplateSwitcher),
+-- the same in every language.
+M.SAID_ELSEWHERE = { CombatTurn = true, CombatStarted = true }
 
 function M.new(host)
     local N = { shown = {}, lastScan = -math.huge }
@@ -41,8 +47,14 @@ function M.new(host)
         end
         return object
     end
-    local function textsIn(ui, object, out)
+    local function saidElsewhere(ui, object)
+        local data = ui.read(object, "DataContext")
+        local kind = data and ui.read(data, "Type")
+        return kind ~= nil and M.SAID_ELSEWHERE[tostring(kind):match("([%w_]+)$") or ""] == true
+    end
+    local function textsIn(ui, object, out, banners)
         ui.walk(object, function(child)
+            if banners and saidElsewhere(ui, child) then return true end
             if ui.class(child):match("TextBlock$") then
                 local value = clean(ui.renderedText(child))
                 if value then out[#out + 1] = value end
@@ -106,7 +118,7 @@ function M.new(host)
         if widget then
             ui.walk(widget, function(object)
                 if not M.REGIONS[ui.read(object, "Name")] then return end
-                textsIn(ui, object, texts)
+                textsIn(ui, object, texts, true)
                 return true
             end, 4000, 48)
         end

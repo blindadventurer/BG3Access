@@ -371,7 +371,14 @@ function M.new(host)
         return false
     end
 
-    local function announceTurn(s)
+    local PARTY_WAIT = 1
+    local function announceTurn(s, now)
+        -- Our turn is said from the party's own list, once the game has filled it; a list still
+        -- empty after a second (a party member the player does not steer) is not waited for.
+        if s.partyPending then
+            c.partyWaitFrom = c.partyWaitFrom or now
+            if now - c.partyWaitFrom < PARTY_WAIT then return end
+        else c.partyWaitFrom = nil end
         local key = s.inCombat and table.concat(s.acting or {}, "|") or nil
         if key == c.turnKey then return end
         c.turnKey = key
@@ -542,7 +549,7 @@ function M.new(host)
                     c.turnKey = nil; c.plan = nil; c.partial = nil; c.goal = nil
                     say(T("CombatEnds", "Combat over"), false)
                 end
-                announceTurn(s)
+                announceTurn(s, now)
                 -- What the end-turn button shows: requested (Y, Space), or taken back while the
                 -- turn is still ours. Its end is the next turn's announcement, not a cancel. The
                 -- button is the selected character's: picking another in a shared turn is no change.

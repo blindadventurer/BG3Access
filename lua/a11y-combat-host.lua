@@ -203,6 +203,10 @@ function M.new()
                 if active(e) then
                     s.acting[#s.acting + 1] = entityName(e)
                     if isEnemy(e, mine) then s.actingEnemy = true end
+                    -- One of ours acts, but the HUD's list of the party in turn is still empty: it
+                    -- fills a moment later (live 2026-12-04, "Lae'zel's turn" said as another's,
+                    -- then nothing once it was ours).
+                    if isPartyEntity(e) then s.partyPending = true end
                 end
             end
         end
