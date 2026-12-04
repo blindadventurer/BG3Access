@@ -1180,7 +1180,10 @@ function M.new(host,keys,audio,combat)
                 local item=cursorItem()
                 if item and item.id~=n.settledId then describe(item) end
                 n.settledId=item and item.id
-                if n.actor.combat then
+                -- Resting on the character itself is no place to walk to: the game finds no
+                -- route to the ground it stands on, which was said as "No path to cursor"
+                -- (heard 2026-12-04).
+                if n.actor.combat and not (item and item.id==n.actor.id) then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
                     -- After a step it follows the cell readout instead of cutting it off.
                     speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
