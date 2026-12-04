@@ -323,6 +323,20 @@ local function children(object)
     if inspectionCache then inspectionCache.children[object] = out end
     return out
 end
+-- The nearest element above `object`, below the screen's `root`, that `accept` takes, one step
+-- at a time up the visual tree (Graph.Parent). Nothing on an extender without Graph.Parent, and
+-- nothing from an object that is no visual (a Run inside a TextBlock).
+local function above(object, root, accept)
+    local parent = api().Parent
+    if not parent or not object then return nil end
+    local stop, current = tostring(root), object
+    for _ = 1, 16 do
+        local ok, up = pcall(parent, current)
+        if not ok or not up or tostring(up) == stop then return nil end
+        if accept(up) then return up end
+        current = up
+    end
+end
 -- A rendered card's lines, as the reader opens them (TooltipSource.capture): what a row says
 -- and what Back opens are then one text, never a second walk that splits it otherwise.
 local function documentLines(object)
@@ -1232,13 +1246,14 @@ function H.clearTooltips()
             local origin = tooltipOrigin(binding, item.kind)
             if not origin and item.kind == "control" and binding.findTooltip then origin = binding.findTooltip() end
             -- The tooltip may have been opened on an element found inside the row
-            -- (findTooltip, or H.tooltip's search): look for that element there.
+            -- (findTooltip, or H.tooltip's search), or above a line: look for that element there.
             if origin and item.kind == "control" and tostring(origin) ~= item.origin then
                 local inner
                 pcall(walk, origin, function(object)
                     if inner then return true end
                     if tostring(object) == item.origin then inner = object; return true end
                 end, 600, 32)
+                inner = inner or above(origin, widget.object, function(object) return tostring(object) == item.origin end)
                 origin = inner or origin
             end
             if item.kind == "preview" then
@@ -1378,6 +1393,20 @@ function H.tooltip(context, key, target)
                 origin, originKind = inner, "control"
                 page, reason = source.control(inner, title)
             end
+        end
+    end
+    -- A line of text often sits inside the element that carries its tooltip: a feature row's
+    -- Border, an ability's StackPanel (CharacterSheetTemplates_k.xaml; 2026-12-04, the keyboard's
+    -- Examine said "No tooltip" on Darkvision). The pointer shows the nearest tooltip above the
+    -- element under it, so the reader climbs the same way, never past the screen's root.
+    if not target and not page and not reason then
+        local owner = binding.tooltipControl or binding.control
+        local up = owner and not read(owner, "ToolTip")
+            and above(owner, widget.object, function(object) return read(object, "ToolTip") ~= nil end)
+        if up then
+            binding.tooltipControl = up
+            origin, originKind = up, "control"
+            page, reason = source.control(up, title)
         end
     end
     if page and origin then
