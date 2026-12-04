@@ -74,9 +74,13 @@ On the pad the game's own target cycle is the list. Each d-pad step to a new tar
 the world layer exactly as period says it, preview included; a target that stays is not said
 again unless a press asked for it. The cycle holds only what the readied action may target in
 reach (the spell's `CycleConditions`; Mage Armour: allies without armour within 1.5 m), so it
-can hold one target or none. Previous or next target (d-pad left, right) that leaves the
-game's target in place says it again, the one the game hovers when it keeps no selection, or
-"No target": the pad's general rule for a press that moves nothing (`docs/graph-kernel.md`,
+can hold one target or none. A press of previous or next target (d-pad left, right) is said in
+one place only. While the cycle holds more than one, that is the game's target change: the game
+moves its target a few frames after the press, and reading on the press said the old target
+before the new one (heard 2026-12-04, every name twice). A cycle that cannot change is said on
+the press itself, by the game's own count of what it holds (`SelectableObjects`): its one
+target again, the one the game hovers when it keeps no selection, or "No target" when it holds
+none. That is the pad's general rule for a press that moves nothing (`docs/graph-kernel.md`,
 follow mode). The game's cursor text is not read on the pad: the game rewrites it by itself when a
 turn begins and after every action ("Main hand attack, 75%"), and reading it cut the combat log
 short (heard 2026-12-03).
