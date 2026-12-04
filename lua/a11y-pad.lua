@@ -7275,8 +7275,11 @@ end
 --- reused, while the tick itself walks the widget list and one focus chain.
 local function readerTick()
     local ws = findWidgets()
-    -- Quiet wherever the graph speaks, including a controller screen it follows.
+    -- The world only. Every screen is the graph's, on both devices, so the reader is quiet on
+    -- any screen, and also while the graph waits to attach one: it used to read the screen in
+    -- that moment, and the graph then said it again.
     local scope = not (_G.GraphUI and (_G.GraphUI.speaks or _G.GraphUI.owns)()) and M.readerScope(ws) or nil
+    if scope ~= "world" then scope = nil end
     M.readerInput = scope ~= nil
     M.screenUp = scope == "screen"
     if not scope then
