@@ -1018,4 +1018,7 @@
   <content contentuid="BG3AccessInsertItem" version="1">Вставить предмет</content>
   <content contentuid="BG3AccessExamineSurfaces" version="1">Поверхности</content>
   <content contentuid="BG3AccessPinnedTooltip" version="1">Закреплённая подсказка</content>
+  <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], доступно очков характеристик: [2]</content>
+  <content contentuid="BG3AccessPercentValue" version="1">[1] процентов</content>
+  <content contentuid="BG3AccessBookTitle" version="1">Книга: [1]</content>
 </contentList>

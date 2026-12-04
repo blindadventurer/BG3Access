@@ -233,7 +233,7 @@ function M.new(host)
         if not value then return nil end
         local low, high = tonumber(read(dc, "Min")) or 0, tonumber(read(dc, "Max")) or 100
         local percent = high > low and (value - low) * 100 / (high - low) or value
-        return tostring(math.floor(percent + 0.5)) .. host.translate("Percent", " percent")
+        return host.format("PercentValue", "%s percent", math.floor(percent + 0.5))
     end
     local function padRow(base, ctx)
         local id, dc = read(base, "Name"), read(base, "DataContext")

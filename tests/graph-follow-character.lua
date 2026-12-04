@@ -305,11 +305,11 @@ check(last():find("Abilities, 4 of 6, 25/27, a choice is needed", 1, true) and l
     "the ability tab says points used and that a choice is needed, then the bonus row")
 cc.props.FocusedElement = strengthBase
 tick()
-check(last():find("tr:hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f, 10", 1, true) and last():find("10, Ability points available, 2", 1, true)
+check(last():find("tr:hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f, 10", 1, true) and last():find("10, ability points available, 2", 1, true)
     and last():find("1 of 2", 1, true), "a score row says the score and the points left")
 strength.props.Value, strengthValue.props.Text, model.props.UsedAbilityPoints = 11, "11", 26
 tick()
-check(last() == "11, Ability points available, 1", "raising a score says the new score and what is left")
+check(last() == "11, ability points available, 1", "raising a score says the new score and what is left")
 cc.props.FocusedElement = recommendBase
 tick()
 check(last():find("Use Recommended", 1, true), "the recommended row")
