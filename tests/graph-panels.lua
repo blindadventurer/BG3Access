@@ -179,7 +179,8 @@ local campWidget = node("ls.UIWidget", { Name = "MakeCamp", ContextName = "MakeC
 canvas.children = { hotbar, campWidget }
 s = assert(Host.snapshot())
 check(s.key == "MakeCamp" and s.title == "Long rest" and s.initialKey == "button/AutoSelectBtn", "the camp opens on Auto-select")
-check(entry(s, "supplies").label == "Supplies chosen: 12 of 40", "how much is chosen against the need")
+check(entry(s, "supplies").label == "Supplies chosen: 12 of 40, not enough for a long rest",
+    "how much is chosen against the need, and what it buys")
 check(entry(s, "supply/br").label == "Bread, quantity 3, using 3" and entry(s, "supply/br").selected, "a chosen supply says so")
 local appleTip = Host.tooltip(s.context, "supply/ap")
 check(appleTip and #appleTip.lines > 0, "Space on a supply reads the game's own item tooltip")
