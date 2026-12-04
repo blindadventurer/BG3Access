@@ -47,8 +47,6 @@
 --                         selector its EquipmentFilter): LSCheckBoxes, Tag Sort for the sort
 --                         options. The prompts are the LSButtons in Hints, captioned by their Tag;
 --                         CancelMultiSelectButton shows only while items are being picked.
---   SplitItem_c.xaml       the stack splitter: LSSlider Slider (Value TargetCount, Maximum
---                         ItemCount) over CurrentPlayer.UIData.SplitItemData.Item.
 --   Examine_c.xaml         ContextName Examine. CharacterViewer: focusable stat rows (named
 --                         ContentControls, and the items of AbilitiesRow, StatusHolder,
 --                         FeaturesHolder, SavingThrowRow). ItemViewer: the item card ItemTooltip,
@@ -69,7 +67,7 @@ M.WIDGETS = { Alchemy = true }
 M.NAME = "CharacterPanel"
 -- A number ranks the screen above the one it opens over (the split box over a bag).
 -- WorldContextMenu is followed only while its menu is open; the host ranks it then.
-M.CONTROLLER = { CharacterPanel_c = true, SplitItem_c = 9, Examine_c = 5, ActiveSearch = true,
+M.CONTROLLER = { CharacterPanel_c = true, Examine_c = 5, ActiveSearch = true,
     WorldContextMenu = true }
 
 local PAGES = {
@@ -497,33 +495,6 @@ function M.new(host)
         return snapshot, bindings
     end
 
-    -- SplitItem_c: one slider, said as "N of M".
-    local function split(widget)
-        local root = widget.object
-        local model = read(root, "DataContext")
-        local player = model and read(model, "CurrentPlayer")
-        local data = player and read(player, "UIData")
-        data = data and read(data, "SplitItemData")
-        local slider, prompts = nil, {}
-        walk(root, function(object)
-            local name = read(object, "Name")
-            if name == "Slider" then slider = object; return true end
-            local row = prompt(object, name)
-            if row then prompts[#prompts + 1] = row; return true end
-        end, 2000, 48)
-        local value = number(slider and read(slider, "Value") or data and read(data, "TargetCount"))
-        local maximum = number(slider and read(slider, "Maximum") or data and read(data, "ItemCount"))
-        if not value or not maximum then return nil, "split opening" end
-        local item = data and read(data, "Item")
-        local snapshot, bindings, add, addPrompts = followSnapshot("SplitItem", text(SPLIT_TITLE) or "Split",
-            table.concat({ widget.name, id(root), id(model), id(item) }, ":"))
-        snapshot.focusKey, snapshot.focusSource = add({ key = "split", label = item and itemName(item) or snapshot.title,
-            value = host.format("PositionOf", "%s of %s", value, maximum), role = "Slider", stop = "split" },
-            { control = slider or root }), "Slider"
-        addPrompts(prompts)
-        return snapshot, bindings
-    end
-
     -- Examine_c: the creature's stat rows, or the item card read whole.
     local function examine(widget)
         local root = widget.object
@@ -663,7 +634,6 @@ function M.new(host)
         local screen = M.CONTROLLER[tostring(read(widget.object, "Name") or "")]
         if screen then
             local name = read(widget.object, "Name")
-            if name == "SplitItem_c" then return split(widget) end
             if name == "Examine_c" then return examine(widget) end
             if name == "ActiveSearch" then return search(widget) end
             return panel(widget)
