@@ -316,6 +316,32 @@ do
     check(t.spoken[#t.spoken]=="Name of nobody","a target the scanner does not hold is named by the game")
     target(nil); t.tick(); target("nobody"); t.tick()
     check(t.spoken[#t.spoken]=="Name of nobody" and #t.spoken==count+3,"the same target after none is said again")
+    -- Previous or next target that leaves the game's target in place (a cycle of one, 2026-12-04:
+    -- Mage Armour by Gale, only hovered) is said again on the frame after the press.
+    local c=fixture(); c.host.entityName=function(e) return "Name of "..tostring(e) end
+    local serial,button=0,nil
+    c.host.padNavPress=function() return serial,button end
+    local function pad(fields)
+        local a={context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,armed="Mage Armour"}
+        for k,v in pairs(fields) do a[k]=v end
+        c.actor(a)
+    end
+    local function press(b) serial,button=serial+1,b end
+    pad({hovered="upper"}); c.tick(); local said=#c.spoken
+    press("DPadRight"); c.tick()
+    check(#c.spoken==said,"not on the press's own frame: the game may still move its target")
+    c.tick()
+    check(#c.spoken==said+1 and c.spoken[#c.spoken]==keyboardLine,"a cycle of one says its one target again: "..tostring(c.spoken[#c.spoken]))
+    pad({}); press("DPadLeft"); c.tick(); c.tick()
+    check(c.spoken[#c.spoken]=="No target","an empty cycle says so: "..tostring(c.spoken[#c.spoken]))
+    said=#c.spoken
+    press("DPadRight"); c.tick(); pad({target="upper"}); c.tick(); c.tick()
+    check(#c.spoken==said+1,"a press the game answers with a new target a frame late is said once")
+    said=#c.spoken
+    press("DPadDown"); c.tick(); c.tick()
+    check(#c.spoken==said,"d-pad down (the game's examine) is no step of the cycle")
+    pad({target="upper",armed=false}); c.tick(); said=#c.spoken; press("DPadRight"); c.tick(); c.tick()
+    check(#c.spoken==said,"with nothing readied the d-pad is not the target cycle")
     local kb2=fixture(); local n2=#kb2.spoken
     kb2.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,target="upper"}); kb2.tick()
     check(#kb2.spoken==n2,"on the keyboard the game's target is not followed")
