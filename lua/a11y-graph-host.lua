@@ -198,7 +198,16 @@ end
 local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true }
 local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
     "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph", "PanelsGraph", "ReactionGraph" }
+-- One answer per widget per scan: the rank, the overlay check and the adapters all ask, and a
+-- string claim walks part of the tree. widgets() starts a fresh cache with each scan.
+local followCache = setmetatable({}, { __mode = "k" })
+local claimant
 local function followedBy(widget)
+    local cached = followCache[widget]
+    if cached == nil then cached = claimant(widget) or false; followCache[widget] = cached end
+    return cached or nil
+end
+claimant = function(widget)
     local name = read(widget.object, "Name")
     if type(name) ~= "string" then return nil end
     if HOST_CONTROLLER[name] then return "host" end
@@ -340,6 +349,7 @@ local function walk(root, visit, cap, maxDepth)
 end
 
 local function widgets()
+    followCache = setmetatable({}, { __mode = "k" })
     local root = api().GetRoot()
     if not root then return {} end
     local result = {}
@@ -363,8 +373,10 @@ local function worldMenuOpen(widget)
     end, 256, 16)
     return opened
 end
+local scanned = {}
 local function current()
     local all = widgets()
+    scanned = all
     local candidate, priority = nil, 0
     local function rank(widget)
         -- An open world menu is in front of everything; the game drives it, the graph follows.
@@ -398,6 +410,7 @@ local function current()
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
         return 0
     end
+    local weights = {}
     for _, widget in ipairs(all) do
         -- These screens own their own native input path, including AnyKey on
         -- the splash. A still-visible menu underneath must not claim it.
@@ -405,6 +418,7 @@ local function current()
             return nil, "startup screen: " .. widget.name
         end
         local weight = rank(widget)
+        weights[widget] = weight
         if weight > 0 and weight >= priority then candidate, priority = widget, weight end
     end
     if not candidate then return nil, "no supported screen" end
@@ -417,16 +431,17 @@ local function current()
     -- HUD it opens over stays visible and full of buttons, and none of it is a modal over the box
     -- (heard 2026-12-03: the party fell on the pad, and the graph stood aside for the HUD).
     local box = candidate.name == "MessageBox" or candidate.name == "ModVerification"
+    local overHud = (box or DIALOGUE[candidate.name] or lootWidget(candidate) or tutorialWidget(candidate.name)
+        or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)
+        or reactionWidget(candidate.name) or panelFor(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS
     for _, widget in ipairs(all) do
-        local hud = (box or DIALOGUE[candidate.name] or lootWidget(candidate) or tutorialWidget(candidate.name)
-            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)
-            or reactionWidget(candidate.name) or panelFor(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS
-            -- The controller HUD is listed by x:Name (PartyLine_c); its ContextName is the keyboard's.
-            and (_G.Pad.HUD_WIDGETS[widget.name] or _G.Pad.HUD_WIDGETS[tostring(read(widget.object, "Name") or "")])
+        -- The controller HUD is listed by x:Name (PartyLine_c); its ContextName is the keyboard's.
+        local hud = overHud
+            and (overHud[widget.name] or overHud[tostring(read(widget.object, "Name") or "")])
         if hud and widget ~= candidate and widget.name == "WorldContextMenu" and worldMenuOpen(widget) then
             return nil, "world context menu open"
         end
-        if widget ~= candidate and rank(widget) == 0 and not PASSIVE[widget.name] and not hud then
+        if widget ~= candidate and weights[widget] == 0 and not PASSIVE[widget.name] and not hud then
             local interactive = false
             walk(widget.object, function(object)
                 if interactive then return true end
@@ -1058,8 +1073,9 @@ end
 -- no controller twin is left in the tree; the extender's flag turns only on a navigation key.
 -- padInterfaceSeen: the game has shown its controller interface since the flag last said keyboard.
 local padInterfaceSeen = false
+-- Asked of the scan current() just made.
 local function keyboardInterface()
-    for _, widget in ipairs(widgets()) do
+    for _, widget in ipairs(scanned) do
         local name = read(widget.object, "Name")
         if type(name) == "string" and name:sub(-2) == "_c" then return false end
     end
