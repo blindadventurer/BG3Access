@@ -5,3 +5,6 @@
 *.dll binary
 *.exe binary
 *.pak binary
+
+# cmd reads batch files line by line; keep them CRLF on every checkout.
+*.bat text eol=crlf
