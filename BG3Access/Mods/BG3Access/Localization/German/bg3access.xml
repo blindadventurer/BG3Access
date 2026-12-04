@@ -1025,4 +1025,9 @@
   <content contentuid="BG3AccessPercentValue" version="1">[1] Prozent</content>
   <content contentuid="BG3AccessBookTitle" version="1">Buch: [1]</content>
   <content contentuid="BG3AccessPickpocketDifficulty" version="1">Schwierigkeit: [1]</content>
+  <content contentuid="BG3AccessPartyDead" version="1">tot</content>
+  <content contentuid="BG3AccessPartySummon" version="1">Beschwörung</content>
+  <content contentuid="BG3AccessPartyFollower" version="1">Begleiter</content>
+  <content contentuid="BG3AccessPartyChosenForGrouping" version="1">zum Gruppieren gewählt</content>
+  <content contentuid="BG3AccessPartyGroup" version="1">verbundene Gruppe [1]</content>
 </contentList>

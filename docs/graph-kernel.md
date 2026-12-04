@@ -1513,6 +1513,24 @@ the game's XAML names, and asserts that no key is taken and nothing is pressed.
   check box with its own caption (the policy page) is a tick box on both layouts now. The legacy
   reader's mod manager pass (`MOD_SCREENS`, `modTick`, the card reader) went with it: the
   graph reads the page, and the old reader was quiet under it anyway.
+- **The party line** (`PartyLineActive_c`, ContextName `PartyLine`, from
+  `PlayerPortraitsActive_c.xaml`). LT opens it, the d-pad walks the portraits, A takes the one it
+  is on. A player who tried it on 2026-12-03 heard nothing at all, and the probes showed why: the
+  page was on the old reader's `HUD_WIDGETS`, put there so that the controller HUD would count as
+  the world, and so the open line was treated as part of the HUD the world speaks over. It
+  had never been read, on either device. The keyboard has no such page: its portraits are clicked
+  on the HUD. Each portrait is an `LSEntityObject` named `CharacterCore` whose model is the
+  character, and the game's focus is that element, so a row is bound to it and says the name,
+  health (or down, or dead), summon or follower, acting now, concentration with its spell, level
+  up, and chosen for grouping. The one in control is selected. The linked groups come from the
+  model's `Data.Players[].PartyGroups[].Characters[]`; with more than one, each is a stop and is
+  named when the cursor enters it. A summon or follower is not in those lists and goes with the
+  portrait before it. The page is claimed only while a portrait holds the focus, and its resting
+  twin `PartyLine_c` stays on the HUD list and is never read. `PartyLineActive_c` left the HUD
+  list, so while the line is open the old reader's scope is no longer the world and the world
+  layer stands aside, as it does for the radial. The line leaves the tree when it closes, and
+  the world comes back. Which pad buttons raise `GroupingSelect` and `GroupingSplit` is not in
+  the event table yet, so those two prompts are said without their button.
 
 On every followed panel the prompts (LSButtons with a `BoundEvent`) are listed with the pad
 button they raise, and the screen's context stays the same while it is up, so a row that changes

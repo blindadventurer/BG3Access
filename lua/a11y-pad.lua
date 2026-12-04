@@ -589,6 +589,11 @@ M.HUD_WIDGETS = {
     OverheadInfo = true, TurnModeInfo = true, TargetInfo = true, PassiveRoll = true,
     NotificationWidget = true, DragAndDropPreview = true, ScreenFade = true,
     CrossplayOverlay = true,
+    -- The controller HUD (x:Name of the _c pages); without them it never counts as the world.
+    -- PartyLineActive_c, the party line LT opens, is not: it is a page the graph follows
+    -- (a11y-graph-panels.lua), and while it is up the world stands aside as for the radial.
+    PartyLine_c = true, ActionResources_c = true, TargetInfo_c = true,
+    OverheadInfo_c = true, CharacterSelect_Condition_c = true,
 }
 function M.supportsScreen(name)
     for _, group in ipairs({ M.READER_SCREENS, M.MODAL_NAMES, M.PANEL_NAMES,

@@ -12,7 +12,7 @@
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
 M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, SplitItem_c = 9, Examine_c = 5, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
-    Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true,
+    Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true, PartyLineActive_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
 
@@ -678,6 +678,107 @@ function M.new(ui)
     end
     P.reward = reward
 
+    -- The pad's party line (PlayerPortraitsActive_c.xaml, x:Name PartyLineActive_c, ContextName
+    -- PartyLine; template PreloadedPlayerPortraitsActive_c): LT (PartyManagement) opens it, the
+    -- d-pad walks the portraits, A takes the one it is on, B closes. Only a pad page: the
+    -- keyboard's portraits are clicked on the HUD. Its resting twin, PartyLine_c, is the HUD and
+    -- never claimed. A portrait is an LSEntityObject CharacterCore whose DataContext is the
+    -- character (ls:Character): Name, Stats.Health.Value and Max, Stats.IsAlive, DownedInfo.Active,
+    -- IsCurrentTurn, ConcentrationSpell, Stats.Level.LevelUpAvailable, CharacterType (Summon,
+    -- Follower), PlayerCharacterProperties.IsSelectedForGrouping. The game's focus is that
+    -- CharacterCore (probe, 2026-12-03). The model (DCPartyLine) holds the linked groups in
+    -- Data.Players[].PartyGroups[].Characters[]; CurrentPlayer.SelectedCharacter is the one in
+    -- control. The prompts sit in ButtonHintsLeft, and the game shows which apply where (a
+    -- follower links instead of grouping, a camp member is shown instead of taken). The page is
+    -- claimed only while a portrait holds the focus: the line closes by leaving the tree, and a
+    -- page with no portrait under the cursor is nothing to read.
+    local PARTY_HELD = { GroupingPartyButton = true, GroupingAllSplitButton = true }
+    local party = { WIDGETS = { PartyLine = true }, rank = 5, present = function(widget)
+        if read(widget.object, "Name") ~= "PartyLineActive_c" then return false end
+        local focus = read(widget.object, "FocusedElement")
+        return focus ~= nil and read(focus, "Name") == "CharacterCore"
+    end }
+    local function memberLabel(who)
+        local parts = { text(read(who, "Name")) }
+        if not parts[1] then return nil end
+        local stats = read(who, "Stats")
+        local health = stats and read(stats, "Health")
+        local hp, max = tonumber(health and read(health, "Value")), tonumber(health and read(health, "Max"))
+        local downed = read(who, "DownedInfo")
+        if stats and read(stats, "IsAlive") == false then parts[#parts + 1] = ui.translate("PartyDead", "dead")
+        elseif (downed and read(downed, "Active") == true) or hp == 0 then parts[#parts + 1] = ui.translate("CombatDown", "down")
+        elseif hp and max then parts[#parts + 1] = ui.format("CombatHealth", "%s of %s health", number(hp), number(max)) end
+        local kind = tostring(read(who, "CharacterType") or "")
+        if kind:find("Summon", 1, true) then parts[#parts + 1] = ui.translate("PartySummon", "summon")
+        elseif kind:find("Follower", 1, true) then parts[#parts + 1] = ui.translate("PartyFollower", "follower") end
+        if read(who, "IsCurrentTurn") == true then parts[#parts + 1] = ui.translate("CombatActingNow", "acting now") end
+        local spell = read(who, "ConcentrationSpell")
+        if spell then
+            local name = text(read(spell, "Name"))
+            parts[#parts + 1] = ui.translate("CombatConcentration", "concentration") .. (name and ", " .. name or "")
+        end
+        local level = stats and read(stats, "Level")
+        if level and read(level, "LevelUpAvailable") == true then parts[#parts + 1] = ui.translate("LevelUp", "Level up") end
+        local properties = read(who, "PlayerCharacterProperties")
+        if properties and read(properties, "IsSelectedForGrouping") == true then
+            parts[#parts + 1] = ui.translate("PartyChosenForGrouping", "chosen for grouping")
+        end
+        return table.concat(parts, ", ")
+    end
+    function party.inspect(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local player = model and read(model, "CurrentPlayer")
+        local current = player and read(player, "SelectedCharacter")
+        local snapshot, add, finish = builder("PartyLine", ui.translate("Party", "Party"))
+        snapshot.stopTitles.actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions")
+        -- Which linked group each character is in; a follower or summon is not listed there and
+        -- goes with the portrait read before it.
+        local groupOf, groups = {}, 0
+        for _, owner in ipairs(list(model and read(model, "Data"), "Players")) do
+            for _, group in ipairs(list(owner, "PartyGroups")) do
+                groups = groups + 1
+                for _, who in ipairs(list(group, "Characters")) do groupOf[tostring(who)] = groups end
+            end
+        end
+        local lastGroup, seen = 1, {}
+        local ok, failure = pcall(walk, root, function(o)
+            local id = read(o, "Name")
+            if id == "CharacterCore" then
+                local who = read(o, "DataContext")
+                local label = who and not seen[tostring(who)] and memberLabel(who)
+                if label then
+                    seen[tostring(who)] = true
+                    lastGroup = groupOf[tostring(who)] or lastGroup
+                    local stop = "group/" .. lastGroup
+                    if groups > 1 then snapshot.stopTitles[stop] = ui.format("PartyGroup", "linked group %s", lastGroup) end
+                    add({ key = "member/" .. tostring(who), label = label, stop = stop,
+                        selected = current ~= nil and tostring(who) == tostring(current) or nil },
+                        { passive = true, control = o, model = who, tooltipControl = o })
+                end
+                return true
+            end
+            if id == "ButtonHintsLeft" then
+                pcall(walk, o, function(b)
+                    local name = read(b, "Name")
+                    if b ~= o and class(b):find("Button", 1, true) then
+                        prompt(add, b, "button/" .. tostring(name), "actions", PARTY_HELD[name])
+                        return true
+                    end
+                end, 400, 16)
+                return true
+            end
+        end, 20000, 128)
+        -- Past the walk's limit the portraits may be cut short: no screen rather than a part of one.
+        if not ok then return nil, "party line not readable: " .. tostring(failure) end
+        if #snapshot.entries == 0 then return nil, "party line opening" end
+        local _, bindings = finish(tostring(root))
+        -- One screen while it is up: a portrait that changes (health, grouping) is said as a row.
+        snapshot.context = token("PartyLine") .. token(root) .. token("follow")
+        return snapshot, bindings
+    end
+    P.party = party
+
     -- Smaller panels read generically, in the order the tree lays them out: their text, their
     -- buttons (the button's own Command), list rows (selected the way a click selects them)
     -- and sliders (moved by their own step). Authored names from each page (Game.pak 2026-11-28):
@@ -1038,7 +1139,7 @@ function M.new(ui)
     end
     for _, spec in ipairs(GENERIC) do P[spec.name] = genericPanel(spec) end
 
-    P.ALL = { trade, camp, map, reward }
+    P.ALL = { trade, camp, map, reward, party }
     for _, spec in ipairs(GENERIC) do P.ALL[#P.ALL + 1] = P[spec.name] end
     -- Several pages can share a ContextName (ModBrowserHome); with the widget at hand the one
     -- whose page it is wins.
