@@ -107,7 +107,9 @@ end
 -- plain: a bare button, taken only on the plain world HUD (no readied action, no radial).
 -- tap: the game's own button, handed back to it instead of an action.
 local function pad(id,modifier,button,armed) return {id=id,chord=M.padChord(button,modifier),armed=armed} end
-local function bare(id,button) return {id=id,chord=M.padChord(button),plain=true} end
+-- aiming: also taken while an action is readied (not on the radial), so the game's own button
+-- stays under B there too (2026-12-04: bare d-pad down, the game's Examine, opened unasked).
+local function bare(id,button,aiming) return {id=id,chord=M.padChord(button),plain=true,aiming=aiming} end
 local function tap(modifier,button,gameButton) return {tap=gameButton,chord=M.padChord(button,modifier)} end
 -- step: one cell of the keyboard's Shift+W, A, S, D (dx right, dz forward), from a stick flick.
 local function flick(button,dx,dz) return {step={dx,dz},chord=M.padChord(button,"B")} end
@@ -131,7 +133,7 @@ M.pad={
 M.padLayouts={
     dpad={
         bare("previous","DPAD_LEFT"), bare("next","DPAD_RIGHT"),
-        bare("categoryPrevious","DPAD_UP"), bare("categoryNext","DPAD_DOWN"),
+        bare("categoryPrevious","DPAD_UP",true), bare("categoryNext","DPAD_DOWN",true),
         bare("describe","RIGHTSTICK"),
         tap("B","DPAD_UP","DPAD_UP"), tap("B","DPAD_DOWN","DPAD_DOWN"),
         pad("subcategoryPrevious","B","DPAD_LEFT"), pad("subcategoryNext","B","DPAD_RIGHT"),
