@@ -2081,25 +2081,6 @@ function M.namedNodes(node, names, maxDepth, cap, visibleOnly)
     return found
 end
 
--- The camp panel ---------------------------------------------------------------------
---
--- The screen a player meets when they use the bedroll, and the one that stopped a tester dead:
--- "открыл окно, понятия не имею как тут выбирать". The layer read seven button captions off it
--- and not one number, so what the panel is *for* - putting food in a pot until there is enough
--- for the night - was invisible.
---
--- Measured on the live panel. The numbers are two text nodes, «Припасы» and «40/40», and that
--- pair is the whole state: supplies selected over supplies needed. Everything else in there is
--- an icon with a record behind it (`Index`, `Object`, `SelectedAmount`), one per stack of food -
--- a hundred and eighty of them, which is why this reads the summary and not the ring.
---
--- What the numbers mean, in the game's own terms: reaching the required amount buys a **long
--- rest**, which restores all health and spell slots and lets the night's scenes play; short of
--- it the game offers a **partial rest** instead, which does less and still spends the day.
---
--- Said on change rather than on a key, because the number is what the player is changing.
-M.campKey = nil
-
 local SAVE_KIND = { Autosave = T("habeee505g3007g49cag8398gca3ebc53911b", "Autosave"), QuickSave = T("h07880ddcgf66eg4c24g9fd5g6ad2c8cf67c3", "Quicksave") }
 
 --- "31/7/2026 02:19" as a date a voice can read.
@@ -2536,22 +2517,6 @@ M.dataOf = dataOf
 -- Shared speech cleanup; gameplay and graph readers use the same formatting.
 local unmarkup = A.unmarkup
 M.unmarkup = unmarkup
-
---- Is this the list itself under the focus, rather than something standing over it?
----
---- The three shapes the list ever focuses: the campaign header, the row container of a save
---- and the row itself. Anything else on a save screen - a confirmation box, the name field of
---- the save dialog - is not the list, and belongs to the ordinary reader.
-local SAVE_LIST_NAMES = { ExpanderButton = true, ControlRoot = true,
-                          PlaythroughSavegames = true, SavegamesList = true }
-
---- Say where the cursor is, when it has moved.
----
---- Two states and one key, because a header and a row are different places and the same
---- campaign is both. Arriving in a list says the campaign as well as the entry: that is the
---- one moment the player needs both, and afterwards the campaign would be noise on every step.
-M.saveKey = nil
-M.saveGroupKey = nil
 
 -- The journal: what the story wants, in words ---------------------------------------
 --
@@ -3179,16 +3144,6 @@ end
 -- not a set of tabs the player flips between. Which is why the step is named from the
 -- sub-panel's own record here, and the tab strip only used when the game has selected one.
 
--- The steps of levelling up, named by the Tag the markup keys every panel off. Used when the
--- strip has a selection; the sub-selectors name themselves.
-local LEVELUP_TABS = {
-    levelup = T("NewLevel", "New level"), class = T("h32d1c528g0dfbg4751ga413g275e6d7ba4c3", "Class"), subclass = T("h1e67bc9cg0f53g4218g8ce8geb6a6636f141", "Subclass"),
-    race = T("h4810b5bag5482g4b47ga5b7ge7c1156969d9", "Race"), deity = T("h4bca9368g8582g4454g8fc7g837caa56c3ea", "Deity"), draconic = T("DraconicAncestry", "Draconic ancestry"),
-    draconicDragonborn = T("DraconicAncestry", "Draconic ancestry"), skills = T("h03cd984dg2334g4bb7g86bfg0b9419b803cf", "Skills"),
-    expertise = T("Expertise", "Expertise"), spellreplace = T("SpellReplacement", "Spell replacement"),
-    feat = T("h86926dd9g4332g4ae2g9954g29f5fb4b7b26", "Feat"), featdetails = T("h86926dd9g4332g4ae2g9954g29f5fb4b7b26", "Feat"), spellprep = T("SpellPreparation", "Spell preparation"),
-}
-
 --- What each skill is actually for, as the game words it.
 ---
 --- Every skill has a real description and none of it is anywhere the layer could reach. The
@@ -3336,7 +3291,6 @@ local function spellByName()
     M.spellByName = by
     return by
 end
-M.spellsByName = spellByName
 
 --- The record behind a control that has none of its own children to give it away.
 ---
@@ -3524,7 +3478,6 @@ local function passiveByName()
     _P("[pad] passives indexed: " .. n)
     return by
 end
-M.passivesByName = passiveByName
 
 --- What one entry of `DescriptionParams` comes to, in words.
 ---
@@ -3930,64 +3883,6 @@ function M.levelUpStep(widgetNode)
     if #parts == 0 then return nil end
     return table.concat(parts, ", "), (title or "") .. "|" .. filled .. "/" .. slots
 end
-
-M.lvlStepKey = nil
-M.lvlStepWait = 0
-M.lvlDone = nil
-M.ccReady = nil
-
--- Every screen built on the character view model, all of which spend one budget or another.
-M.BUDGET_SCREENS = {
-    CharacterCreation_c = true, CharacterCreation = true,
-    CharacterLevelUp = true,
-}
-
--- What a carousel has chosen, asked of the list instead of the walk --------------------
---
--- Every appearance setting is a `ListBox` whose whole template is one focusable
--- `ContentControl base`, a title, and a row of dashes - one dash per option, drawn by an
--- `ItemContainerStyle` that renders no text at all. So the option *names* reach a text walk
--- only as the `ToString` labels of the containers, all of which are in the tree at once, and
--- which one a budgeted walk reaches first is luck. Reading them that way gave a different
--- voice every pass; pruning to the selected one gave, on some rows, no value at all.
---
--- Both of those are the same mistake: asking the drawing what the model already knows. The
--- list carries `SelectedIndex` and `SelectedItem`, and `base` is declared inside
--- `<ListBox.Template>`, so its `TemplatedParent` *is* that list. One property read reaches the
--- selection, and the answer cannot be unstable because nothing about it depends on traversal.
---
--- Returns nil where there is no list behind the node, which is most rows, and the walk that
--- has always read them carries on doing so.
-M.chosenSeen = {}
-
--- Pages that swap inside one widget -----------------------------------------------------
---
--- Character creation is not one screen. It is three, and they take turns inside a single
--- `CharacterCreation_c`: `gamePlayPage` for the tabs, `namingPage` for the name, `daisyPage`
--- for the companion. The screen flips their `Visibility` and nothing else changes - same
--- widget, same name, same node - so the reader's "the screen changed" branch never fires and
--- two of the three arrived in total silence. That is the whole of "the name character screen
--- does nothing yet": not an unreadable page, an unnoticed one.
---
--- The page is not worked out from the tree. The same triggers that flip the visibilities also
--- invoke `SetCharacterCreationStep`, and the result sits on the screen's own view model as
--- `CharacterCreationStep` - one property read, already made by `budgetTick` on the same pass,
--- and a symbol rather than a caption, so it reads the same in all fifteen languages.
---
---   Origin      pick a ready-made hero or your own
---   Class       the class column
---   Appearance  the appearance column
---   Naming      the box this was written for
---   Companion   the tressym, and the last page before the game starts
---   Finish
---
--- Two of those hold a Noesis focus and are read by the ordinary reader as the cursor moves.
--- The other two hold none at all - the naming page has one control on it and the player has
--- to press A to reach it - and a page with no cursor can only be read whole. Which is which
--- is a fact about the page, so it is written down as a page and not guessed from a count.
-M.CC_WHOLE_PAGE = { Naming = true, Companion = true, Finish = true }
-
-M.ccStep = nil
 
 --- The choice under the cursor at length: the facts, then the game's own prose about it.
 ---
@@ -5077,25 +4972,6 @@ local function radialInfo(widget)
 end
 M.radialInfo = radialInfo
 
-M.radialKey = nil
-
--- Widgets nobody has taught the layer about yet ------------------------------------
---
--- Two whole classes of thing turned out to be unread - the tutorial cards, and the dice rolls
--- with their results - and they share the shape that makes them hard to chase: each is up for a
--- moment, in the middle of play, and by the time anyone can ask what the thing was called it is
--- gone again. Asking the player to reproduce one on demand is asking them to fail a check on
--- purpose.
---
--- So every widget the game raises is written down the first time it is ever seen, with whatever
--- text it had, into a file that outlives the session. The next roll answers the question by
--- itself, with nobody watching at the moment it happens.
-
-M.WIDGET_FILE = "A11y/widgets.json"
-M.WIDGET_TRIES = 5          -- how many passes a name gets to produce its words
-
-M.widgetSeen = nil
-
 -- Lines nobody is saying to us -----------------------------------------------------
 --
 -- A companion remarks on something as you walk past it, a guard shouts across a room, somebody
@@ -5197,24 +5073,6 @@ local DIALOGUE_NOISE = {
     ["[ForceUpdate]"] = true, ["%"] = true, ["."] = true, [".."] = true,
     ["DIALOG:"] = true, ["CONTEXT:"] = true,
 }
-
--- Branches of the dialogue widget that are not the spoken line: the answers (read
--- separately), the buttons under the box, the trade notice that stays in the tree while
--- hidden, and the two debug captions.
-local DIALOGUE_SKIP = {
-    ButtonsContainer = true, TradeNotification = true, SkipDialoguePrompt = true,
-    TooltipHolder = true, DialogueFilename = true, DialogueContext = true,
-    StopListeningButton = true,
-    -- The echo of the answer just chosen ("Выбранный ответ: …"), which belongs to the
-    -- history rather than to what is being said now.
-    AnswerSelected = true,
-    -- Button captions ("Выбрать", "История диалогов", "Пропустить").
-    ContentString = true,
-}
-
--- This node's own ToString is the whole line, and its children are the same line split into
--- speaker and text - so taking both gives every line twice.
-local DIALOGUE_COMBINED = { TextBodyContainer = true }
 
 local function dialogueNoise(s)
     if DIALOGUE_NOISE[s] then return true end
@@ -5456,44 +5314,6 @@ local function formFields(widgetNode, screen)
     return names
 end
 M.formFields = formFields
-
-M.formSaidTyping = nil
-
--- What the box will accept, where the game has said so.
---
--- `Mask` is Larian's own restriction on a field and it is set on exactly the boxes where
--- getting it wrong wastes a whole attempt: the save name refuses the characters a filename
--- cannot hold, the sign-up address wants an address, the split-stack box wants a number.
--- Hearing that before typing is the difference between one attempt and three.
-local FIELD_MASK = {
-    Filename = T("FileName", "file name"), Email = T("EmailAddress", "email address"), Integer = T("Number", "number"),
-}
-
--- Hearing what you typed --------------------------------------------------------------
---
--- A field is the one control in this game whose value changes while the cursor stands still,
--- one character at a time, and the whole of using it is hearing each one land. The reader
--- polls at 5 Hz and follows the *focus*; neither is enough here, so typing gets its own pass.
---
--- **The echo is a diff, not a keystroke.** Reading the key that was pressed would be the
--- obvious route - `Ext.Events.KeyInput` is already subscribed - and it is wrong on this
--- machine and most others: the event carries an SDL scancode, and a scancode is a position on
--- the keyboard rather than a letter. On the German layout the player is testing with, the key
--- SDL calls `Z` types a y, `Y` types a z, and the whole right-hand side of the alphabet row
--- types characters SDL has no name for at all. What actually went in is what the box now says
--- it holds, so the echo compares the text against the text of the last pass and speaks the
--- difference. That is layout-proof, dead-key-proof and paste-proof, and it costs one property
--- read per pass.
---
--- The difference is taken from both ends. Comparing only the front handles typing and
--- backspacing at the end of a line, and says the whole name again for an edit in the middle -
--- which is what the first build did, and it makes fixing a typo unbearable. Trimming the
--- common head *and* the common tail names exactly the characters that changed, wherever in
--- the string they were, and does it without a caret - which is fortunate, because whether this
--- binding exposes one is not yet known (`probes/probe-input.lua` is the measurement).
-
-M.edit = nil                -- { key, text } for the field the cursor is in
-M.EDIT_EVERY = 3            -- ticks between echo passes: 20 Hz, well ahead of any typist
 
 -- Keeping the input scheme ---------------------------------------------------------
 --
@@ -5744,18 +5564,6 @@ local function focusText(o)
 end
 M.focusText = focusText
 
---- The landmarks of the screen on display, with screens that have none asked only once.
----
---- The walk is bounded but it is not free, and on a screen with no panel of prose - the save
---- list - paying for it on every focus change buys nothing. So the answer "there is nothing
---- of the sort here" is remembered per screen and the walk skipped. The options screen used
---- to be the example given here and is now the opposite one: it has a panel of prose, per
---- row, and skipping the walk on it was what kept the explanations silent.
-M.proseScreen = nil
-M.proseHere = nil
-M.proseWatch = 0
-M.lastProse = nil
-
 --- Rate-limit by measured cost, not by hope.
 ---
 --- The previous version ran two full walks at 10 Hz and took 50-58 ms per tick against a
@@ -5775,18 +5583,6 @@ local function throttle(cost)
     end
 end
 
--- Diagnosis carried by the reader itself.
---
--- The screen widgets are destroyed when the screen closes - Options_c is simply not in the
--- tree a moment later - so its structure can only be captured while the tester is standing
--- on it. Rather than ask for another button press, the reader takes one structural snapshot
--- per screen the first time it sees it. That is what the linear item list has to be built
--- from: which nodes are focusable, how the tabs are marked, and where the row boundaries are.
--- Off by default: it did its job (Options_c gave up the tab strip, the row container and the
--- alternation index that the linear readout is built on) and it is not cheap - one dump of
--- 1439 nodes cost 64 ms and tripped the reader's own throttle. Turn it on deliberately,
--- for a screen not yet understood.
-M.autoDump = false
 M.dumped = {}
 M.focusTrace = {}
 
@@ -5830,7 +5626,7 @@ local function readerTick()
         end
         M.queue, M.pending, M.lines = {}, {}, {}
         M.lastScreen, M.lastFocus, M.lastSaid, M.lastTip = nil, nil, nil, nil
-        M.tipWait, M.edit, M.altDown = nil, nil, false
+        M.tipWait, M.altDown = nil, false
         M.showInfo, M.editing = false, false
         -- The graph reads the keyboard journal, but the book is still kept: the
         -- world's quest commands answer from it after the journal closes.
