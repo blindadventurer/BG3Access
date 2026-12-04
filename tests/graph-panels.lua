@@ -362,6 +362,14 @@ local gammaRow
 for _, row in ipairs(s.entries) do if row.role == "Slider" then gammaRow = row end end
 check(s.initialKey == "button/AcceptButton" and gammaRow and gammaRow.label == "Gamma correction" and gammaRow.value == "1"
     and not entry(s, "button/CancelButton"), "gamma starts on Accept, names its slider and hides the collapsed Cancel")
+check(Host.perform(s.context, gammaRow.key, "adjust", 1) and math.abs(gamma.props.Value - 1.01) < 1e-9, "Right moves gamma by its own step")
+s = assert(Host.snapshot())
+for _, row in ipairs(s.entries) do if row.role == "Slider" then gammaRow = row end end
+check(gammaRow.value == "1.01", "every gamma step is heard, not rounded back to 1.0")
+gamma.props.Value = 0.5
+s = assert(Host.snapshot())
+for _, row in ipairs(s.entries) do if row.role == "Slider" then gammaRow = row end end
+check(gammaRow.value == "0.5", "a round gamma value drops its trailing zero")
 canvas.children = {}
 
 -- @next-panel

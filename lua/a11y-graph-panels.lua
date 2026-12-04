@@ -31,6 +31,19 @@ function M.new(ui)
         if value == math.floor(value) then return string.format("%d", value) end
         return string.format("%.1f", value)
     end
+    -- A slider's value to as many decimals as its own step, so every press is heard: the
+    -- gamma slider moves by 0.01, and one decimal said "1.0" for five presses in a row.
+    local function sliderNumber(value, step)
+        value, step = tonumber(value), tonumber(step)
+        if not value then return nil end
+        local places = 1
+        if step and step > 0 and step < 1 then places = math.min(3, math.ceil(-math.log(step, 10) - 1e-9)) end
+        if step and step >= 1 then places = 0 end
+        local s = string.format("%." .. places .. "f", value)
+        if places > 0 then s = s:gsub("0+$", ""):gsub("%.$", "") end
+        if s == "-0" then s = "0" end
+        return s
+    end
     local function words(root, skipButtons)
         local out = {}
         if not root then return out end
@@ -605,7 +618,7 @@ function M.new(ui)
                     local sliderLabel = spec.slider and ui.translate(spec.slider, spec.title[2])
                         or (spec.sliderFromText and lastText) or ui.translate("Amount", "Amount")
                     add({ key = "slider/" .. (id ~= "" and id or n), label = sliderLabel,
-                        value = number(read(o, "Value")), stop = "rows", adjust = true, role = "Slider" },
+                        value = sliderNumber(read(o, "Value"), read(o, "SmallChange")), stop = "rows", adjust = true, role = "Slider" },
                         { control = o, slider = true })
                     return true
                 end
