@@ -764,8 +764,9 @@ and checks every page with no key taken and nothing driven. What has not been he
 where `FocusedElement` really lands on each row (the base, or something inside it),
 whether `ItemsSource.Count` is readable for the appearance carousels' "n of m", whether
 a repeat button commits once per press or several times, the summary sheet once it
-takes the focus, and the pad names of prompts the legacy table does not know
-(`UISort`, `UICreate`, `UIShowInfo`), which are said by caption alone for now.
+and takes the focus. The prompts' pad buttons come from the host's `EVENT_BUTTON`, taken from
+the game's default controller bindings (`controller_1.json`): `UICreate` is X, `UISort` the
+left stick press, `UIShowInfo` the right stick press.
 
 ### Level-up, respec and the appearance page on the pad (2026-12-03)
 
@@ -1034,9 +1035,10 @@ it.
 
 Every bottom-bar button is a prompt (`ControllerButtonHint`, captioned by `Tag`): Select,
 quick save, the held quick load, the unnamed Resume prompt on B, the account prompts,
-reset to default (held) and Close. They are read-only entries with their pad button
-from the legacy reader's table, "hold" for a held one, and no button at all where the
-table does not know the event (`UICreate`, `UIKickPlayer`), rather than a guess. The
+reset to default (held) and Close. They are read-only entries with their pad button from
+the host's `EVENT_BUTTON` (the game's default controller bindings: `UICreate` is X,
+`UIKickPlayer` the left stick press), "hold" for a held one, and no button at all for an
+event the table does not know, rather than a guess. The
 account prompts are authored disabled and unfocusable and still answer their button,
 so they are never said as unavailable.
 
@@ -1232,12 +1234,11 @@ each object with its count, "Empty" for an opened container with nothing left, a
 where taking it is a crime, under the game's "Search Results". Whether it stays open after A
 is released only changes how long the graph speaks for it.
 
-Left out until heard in the game: the item context menu X opens (where it lives on the pad is
-unknown, so the graph does not read it yet), the container's sort popup, the trade screen,
-whether `FocusedElement` really is `CellRoot` on every grid, how the d-pad reaches the
-paperdoll and how the pad switches container, whether a container's grid virtualises its
-cells, and whether the HUD around Active Search counts as an overlay. `tests/graph-follow-inventory.lua`
-covers all six screens against simulated trees built from the XAML names.
+The X menu, the sort popup and trade are followed now (the sections on the controller screens
+below). Still to hear in the game: whether `FocusedElement` really is `CellRoot` on every grid,
+how the d-pad reaches the paperdoll, whether a container's grid virtualises its cells, and
+whether the HUD around Active Search counts as an overlay. `tests/graph-follow-inventory.lua`
+covers these screens against simulated trees built from the XAML names.
 
 ## Tutorials and notifications
 
@@ -1352,8 +1353,15 @@ screen speaks. The chords switch of the navigation settings (`Pad chords`, read 
 already names, through `padChord`, and the reader's bare buttons are the bare buttons of the
 navigation settings menu (`padMenu`): there is no second button table.
 
-- Back + Y opens the reader on the entry under the game's cursor, through the same
-  `openTooltip` as Space; "No tooltip" when there is none.
+- Back alone opens the reader on the entry under the game's cursor, through the same
+  `openTooltip` as Space; "No tooltip" when there is none. The game binds Back to pinning a
+  tooltip (`UIPinTooltip`) and, on some screens, to switching mode (`UISwitchMode`), neither of
+  which a blind player can use as it stands; the extender gives a context that binds a modifier
+  alone that modifier's lone tap as a command instead of replaying it, and Back + Y hands the
+  game its own Back (`TapPad`). One screen differs: on the action radial a tooltip is better
+  pinned, so the combat adapter names the button that pins it (`padPin`, the right stick
+  press, the radial's `PinTooltipBinding`) and Back presses that for the game; the pinned
+  tooltip is then a followed screen of its own (below).
 - Back + X says what can be pressed: every entry whose value is a pad button (the prompts the
   adapters list with `buttonName`), label and button, in screen order, and "unavailable" after
   a disabled one. The host recognises such a value with `isPadButton`.
@@ -1384,6 +1392,31 @@ in the game yet: whether Back held back as a modifier costs any followed screen 
 binds to Back (pinning a tooltip, `UIPinTooltip`), whether the world really publishes nothing
 over every followed screen (Active Search sits on the world HUD), and whether a tooltip owner
 resolves on the controller twins as it does on the keyboard pages.
+
+### Pinned tooltips and the game's own cards on the pad
+
+A pinned tooltip (`PinnedTooltips_c`) is a modal state of the game's over the page it was pinned
+on: R3 on the action radial (or Back there, above), Back on other pages. The panels adapter
+follows it as a generic panel with `documents`: the selected item of the `PinnedTooltips` list is
+the tooltip, read in the reader's own lines, and the d-pad walks them as a book's paragraphs;
+the terms it explains (`ChildTooltips`, a Grid `Container` each, where the game's d-pad goes) are
+the reader's links, not rows of their own. A pins the focused term, B removes one, `UIDelete`
+clears them.
+
+On the pad's pages the game opens and builds the focused element's tooltip itself: the page runs
+`ShowTooltipOnUIElementCommand` on its `FocusedElement`, the card's data (`TooltipExtender.Data`)
+exists about 0.1 s after the focus lands and the card is whole at about 0.4 s. The reader reads
+that card where it stands and never re-places, reopens or writes it: re-placing an open card
+closes it and empties its content binding, which is what left the level-up's spells reading "No
+tooltip" until it was found. A shared card (`CCSpellRefTooltip` on spell buttons) may hang on
+another element than the row but is bound to the row's `DataContext`; `associatedTip` in
+`a11y-tooltip-source.lua` accepts it. A card the game hides while its data is empty (an empty
+spell slot) is "No tooltip" at once.
+
+Whether the game opens the card on every followed screen is not known yet. Each request on a
+followed screen therefore logs once per outcome (`tooltip follow screen=... key=...`): "game card
+read", "reader opened" with whether the card was open and on the row, or "no card" with the
+reason. The live test decides from those lines where waiting for the game's card is enough.
 
 ## Camp, rewards, trade, difficulty and the X menu on the controller (2026-12-03)
 
