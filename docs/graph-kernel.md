@@ -25,7 +25,8 @@ tabs. The user confirmed sounds and tab navigation working on 2026-09-27; later
 DX11 logs confirm scrolling beyond the initially realized rows and resolved Video
 values. Keyboard identity corrections below pass a read-only live snapshot; full
 keyboard navigation and activation still need a live test. The graph takes eligible main-menu/settings screens while
-keyboard mode is active. The retained gameplay readers serve explicitly supported
+keyboard mode is active; on the controller layouts it follows the game instead (follow mode,
+in "The controller twin in follow mode" and under "Save and load screens"). The retained gameplay readers serve explicitly supported
 screens and world events; the generic UI fallback is removed. Full settings
 coverage remains an unfinished milestone.
 
@@ -88,8 +89,9 @@ queue holds 32 commands; overflow cancels the whole burst. Scope changes, Lua
 initialization/destruction, game-state transitions, and focus loss invalidate
 queued work. Captured key releases remain consumed after a normal context reset,
 and held repeats cannot cross into a new context. Activation does not repeat.
-Controller buttons and substantial axis movement release graph ownership; a fresh
-navigation key permits the keyboard graph to reattach.
+Controller buttons and substantial axis movement release a keyboard screen's graph ownership;
+a fresh navigation key permits the keyboard graph to reattach. The controller layout that
+then comes up is followed, not owned (follow mode, below).
 
 Native reads use SE's existing Noesis class cache and only requested properties.
 Unlike broad `GetAllProperties`, these scans never ask for unsupported `TimeSpan`
@@ -531,7 +533,8 @@ priority over the underlying menu; closing them restores the saved parent cursor
 Changed dialog text invalidates queued actions. Unknown interactive overlays,
 text-entry dialogs, and loading/splash screens release graph ownership. Controller
 difficulty uses different action names and display-only custom controls despite
-sharing the same root name; this first recipe deliberately yields on that layout.
+sharing the same root name; this first recipe yielded on that layout, which is followed since
+2026-12-03 ("Camp, rewards, trade, difficulty and the X menu on the controller").
 
 Validation: `tests/graph-new-game.lua` exercises selection bounds, custom values,
 disabled actions, realization, tooltip association, modal priority/restoration,
@@ -569,8 +572,8 @@ actions from the previous page. Ordinary confirmation dialogs take priority.
 
 Visible spell, passive, and equipment subtabs are reachable through their real
 ListBoxItems. Their descriptions and tooltip owners are readable. The September
-29 extension below adds the remaining keyboard creation controls. Controller
-layouts still release graph ownership.
+29 extension below adds the remaining keyboard creation controls. The controller layout is
+followed since 2-3 December ("The controller twin in follow mode").
 
 The staged fixtures in `tests/graph-new-game.lua` check browsing versus selection,
 disabled choices, visible descriptions, section transitions, stale actions,
@@ -806,7 +809,8 @@ character adapter claims it, and the keyboard page stays the panel's. The legacy
 level-up pass gave up these four twins the same day (its screen titles, level-up and
 budget watchers and the record reader); the keyboard `CharacterLevelUp` stayed in its
 lists for the layout switch that leaves `IsKeyboardMode` behind, until that switch was
-heard on 2026-12-03 and the graph took it (the follow-mode section above). `CharacterAssign_c` is
+heard on 2026-12-03 and the graph took it (the follow-mode paragraphs under "Save and load
+screens", below). `CharacterAssign_c` is
 not followed: the keyboard graph does not read `CharacterAssign` either, and it is the
 multiplayer screen that hands characters to players.
 

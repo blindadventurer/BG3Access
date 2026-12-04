@@ -43,9 +43,11 @@ repository with `Ext.Loca.UpdateTranslatedString`) for the current session only;
 `just push` reminds you until a closed-game `just install` makes them permanent.
 
 Loading tips and the splash-screen key prompt have a passive speech reader.
-The game handles the key that opens Main Menu. Generic controller UI reading is
-removed; existing dialogue, inventory, combat, and navigation helpers remain
-restricted to their supported screens and gameplay contexts.
+The game handles the key that opens Main Menu. On a controller the graph follows the
+game's own controller screens: the game moves the cursor and presses everything, the layer
+says where the cursor is, each screen read by the same adapter as its keyboard page, and Back
+opens the same tooltip reader as Space ([graph kernel](docs/graph-kernel.md)). The old
+controller reader keeps only its world pass and the helpers world navigation uses.
 
 Main Menu starts on the first available main action after its opening animation.
 Tab cycles between main actions, the Larian account panel (button first), and
@@ -61,7 +63,9 @@ The latest extension passes offline tests; full in-game validation is pending.
 
 World navigation now has a WotR-access port with separate exploration and review
 cursors, its keyboard layout, scanner, floor browsing and original navigation
-sounds. Ctrl+Shift+A toggles focus; Ctrl+Shift+M opens spoken settings. See the
+sounds, and wall tones that can sound only when the way ahead changes. Ctrl+Shift+A toggles
+focus; Ctrl+Shift+M opens spoken settings. On a controller, holding B gives the navigation
+chords and holding Back the information chords. See the
 [world navigation controls and validation limits](docs/world-navigation.md).
 This port requires the rebuilt native runtime and updated bootstraps. Its offline
 checks pass; live game actions and heard audio remain unverified.
@@ -105,7 +109,7 @@ From a working copy the mod is installed with `just install` (above). The old re
 
 ## Languages
 
-BG3 loads the layer's English and Russian translations into its native localization
+BG3 loads the layer's English, Russian and German translations into its native localization
 repository from `BG3Access/Mods/BG3Access/Localization/<Language>/bg3access.xml`.
 Lua requests stable handles, for example `T("NoTooltip", "No tooltip")` resolves
 `BG3AccessNoTooltip` through `Ext.Loca.GetTranslatedString`. The second argument is
@@ -114,7 +118,7 @@ Lua translation dictionaries, `Lang.set`, and `A11y/lang.txt` override are retir
 
 | Path | What it is |
 | --- | --- |
-| `BG3Access/Mods/BG3Access/Localization/` | Native English/Russian resources; add another supported language directory here |
+| `BG3Access/Mods/BG3Access/Localization/` | Native English, Russian and German resources; add another supported language directory here |
 | `lua/a11y-lang.lua` | Native lookup, numbered argument substitution, grammatical form selection, and game-caption recognition |
 | `tools/check-lang.ps1` | Handle coverage, duplicate/empty entries, count forms, and matching numbered arguments |
 
