@@ -1396,11 +1396,13 @@ The item screens are read by the loot adapter, which already knew the item view 
   (`SelectedSuppliesAmount` of `RequiredPartySupplies`) and whether it buys a long rest, a row on
   the keyboard, head the screen and the supplies on the pad, so a pick that changes the total
   says it again with the supply, and a plain move says only the supply.
-- **Rewards**, in both layouts: they had no reader in either. The quest's name and description
-  are the title; what is received and what can be chosen are two groups, named by the game's own
-  captions ("You receive", "Choose 0 of 1"); a chosen item is "selected". On the keyboard Enter
-  presses the item's own button and Accept; on the pad the game does, and the prompts carry
-  their buttons (Accept is Y, UIEndTurn).
+- **Rewards**: one reader for both layouts, the keyboard's (`a11y-graph-panels.lua`, `reward`),
+  following the game on `RewardPanel_c`. What is received and what can be chosen are two groups;
+  a chosen item is "selected". On the keyboard the quest's description and the receiver are rows,
+  Enter presses the item's own button and Accept. On the pad, where the game's cursor never
+  reaches those rows, the quest's name and description are the title, the receiver heads the
+  items given, the game's own captions ("You receive", "Choose 0 of 1") name the groups, the game
+  presses everything, and the prompts carry their buttons (Accept is Y, UIEndTurn).
 - **Trade** (`Trade_c`). Read by the keyboard's trade reader (`a11y-graph-panels.lua`, `trade`),
   following the game: the same groups and rows from the same `DCTrade`, each row bound to the
   `SlotRoot` cell the game's cursor walks. Each item says its trade price (`TradePrice`, on both
