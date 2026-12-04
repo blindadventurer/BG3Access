@@ -320,8 +320,7 @@ function M.new(ui)
                 if not held or not tostring(object.Type or ""):find("Button", 1, true) then return end
                 local label = plain(read(object, "Tag"))
                 if label then
-                    local pad = ui.buttonName and ui.buttonName(type(held) == "string" and held or read(object, "BoundEvent"))
-                    if pad and type(held) == "string" then pad = F("PadHold", "hold %s", pad) end
+                    local pad = ui.promptValue(object, type(held) == "string" and held or nil)
                     local row = { key = "button/" .. id, label = label, value = pad, stop = "actions",
                         enabled = read(object, "IsEnabled") ~= false }
                     snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, { control = object, passive = true }

@@ -132,7 +132,7 @@ function M.new(host)
                     stop = "actions", activate = not controller, enabled = read(button.object, "IsEnabled") ~= false }
                 if controller then
                     -- A prompt is pressed on the pad, never by the graph: name the button.
-                    row.value = host.buttonName and host.buttonName(read(button.object, "BoundEvent"))
+                    row.value = host.promptValue(button.object)
                     whole[#whole + 1] = row.value and host.format("PadPrompt", "%s, %s", label, row.value) or label
                 end
                 snapshot.entries[#snapshot.entries + 1] = row
@@ -315,10 +315,7 @@ function M.new(host)
                             enabled = read(button.object, "IsEnabled") ~= false }
                         if controller then
                             -- A prompt is pressed on the pad, never by the graph: name the button.
-                            local event = HOLD[button.name] or read(button.object, "BoundEvent")
-                            local pad = host.buttonName and host.buttonName(event)
-                            if pad and HOLD[button.name] then pad = host.format("PadHold", "hold %s", pad) end
-                            row.value = pad
+                            row.value = host.promptValue(button.object, HOLD[button.name])
                         end
                         add(row, { control = button.object })
                         if read(button.object, "CommandParameter") == "CloseWidget"

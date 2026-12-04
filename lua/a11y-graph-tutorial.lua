@@ -109,12 +109,12 @@ function M.new(ui)
     -- A controller description puts each pad button in as a picture: an inline container whose
     -- ContentControl holds the input event (IEventID). Say the button's name in its place.
     local glyphs = { read = read, renderedText = ui.renderedText,
-        inputName = function(event) return ui.buttonName and ui.buttonName(read(event, "IEventID")) end }
+        inputName = function(event) return ui.buttonName(read(event, "IEventID")) end }
     local function inputGlyphText(object) return clean((M.inputGlyphText(glyphs, object))) end
     -- A prompt on a controller window: its caption and the pad button the game binds to it.
     local function prompt(object)
         local label = clean(ui.label(object))
-        local pad = ui.buttonName and ui.buttonName(read(object, "BoundEvent"))
+        local pad = ui.promptValue(object)
         return label, pad, label and pad and ui.format("PadPrompt", "%s, %s", label, pad) or label
     end
     -- Both controller windows: one passive text and their prompts, which the game presses.

@@ -172,7 +172,7 @@ function M.new(ui)
                 local label = pad and (text(read(o, "Tag")) or text(BUTTONS[id])) or words(o)[1] or text(BUTTONS[id])
                 if label then
                     add({ key = "button/" .. id, label = label, stop = "actions", activate = not pad,
-                        value = pad and ui.buttonName and ui.buttonName(read(o, "BoundEvent")) or nil,
+                        value = pad and ui.promptValue(o) or nil,
                         enabled = read(o, "IsEnabled") ~= false }, { control = o })
                 end
                 return true

@@ -282,9 +282,7 @@ function M.new(host)
         if not event or not class(object):find("Button", 1, true) then return nil end
         local label = caption(object)
         if not label then return nil end
-        local pad = host.buttonName and host.buttonName(event)
-        if pad and HOLD[name] then pad = host.format("PadHold", "hold %s", pad) end
-        return { object = object, label = label, value = pad, name = name }
+        return { object = object, label = label, value = host.promptValue(object, HOLD[name]), name = name }
     end
     local function followSnapshot(key, title, context)
         local snapshot = { key = key, title = title, entries = {}, stopTitles = {}, regionTitles = {}, context = context }
@@ -646,7 +644,7 @@ function M.new(host)
             { CLOSE, "Close", "UICancel" } }) do
             local key = "button/" .. prompt[3]
             snapshot.entries[#snapshot.entries + 1] = { key = key, label = text(prompt[1]) or prompt[2], stop = "actions",
-                role = "Button", speechRole = false, enabled = true, value = host.buttonName and host.buttonName(prompt[3]) or nil }
+                role = "Button", speechRole = false, enabled = true, value = host.buttonName(prompt[3]) }
             bindings[key] = { inventory = true, passive = true, control = menu }
         end
         snapshot.stopTitles.actions = host.translate("LootActions", "Actions")

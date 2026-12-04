@@ -46,10 +46,6 @@ function M.new(ui)
         if #out == 0 then return nil end
         return sentences(out)
     end
-    -- A controller prompt is pressed on the pad, never by the graph: the button that raises it.
-    local function padButton(object)
-        return ui.buttonName and ui.buttonName(read(object, "BoundEvent")) or nil
-    end
     -- The rest panel on the pad. The game moves the selection with UIUp/UIDown and acts on A;
     -- the description beside the list is the selected option's, so it is said with it.
     local function restPanel(widget)
@@ -101,7 +97,7 @@ function M.new(ui)
             local label = clean(ui.label(object))
             if label then
                 local key = "action/" .. (read(object, "Name") or i)
-                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, value = padButton(object),
+                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, value = ui.promptValue(object),
                     stop = "actions", role = "Button", speechRole = false, enabled = read(object, "IsEnabled") ~= false }
                 bindings[key] = { control = object }
             end
@@ -196,7 +192,7 @@ function M.new(ui)
             for _, object in ipairs(buttons) do
                 if read(object, "CommandParameter") == "CloseDialogueHistory" then
                     local row = button("close", object, ui.translate("hff1685e4g3845g4846g99bfg219ae73ce55d", "Close"))
-                    if row and controller then row.value = padButton(object) end
+                    if row and controller then row.value = ui.promptValue(object) end
                     snapshot.back = "close"
                     break
                 end
@@ -217,11 +213,11 @@ function M.new(ui)
                 local name = read(object, "Name")
                 if read(object, "CommandParameter") == "CloseWidget" then
                     local row = button("close", object, ui.translate("hff1685e4g3845g4846g99bfg219ae73ce55d", "Close"))
-                    if row and controller then row.value = padButton(object) end
+                    if row and controller then row.value = ui.promptValue(object) end
                     snapshot.back = "close"
                 elseif name == "PickupBtn" then
                     local row = button("action/pickup", object)
-                    if row and controller then row.value = padButton(object) end
+                    if row and controller then row.value = ui.promptValue(object) end
                 end
             end
         elseif not roll then
@@ -305,9 +301,7 @@ function M.new(ui)
                     local row = button("action/" .. name, object, clean(ui.label(object)) or ui.translate(action[1], action[2]))
                     if row and controller then
                         -- Attack is the trade button held (ControllerHoldButtonStyle).
-                        local pad = padButton(object)
-                        if pad and name == "AttackButton" then pad = ui.format("PadHold", "hold %s", pad) end
-                        row.value = pad
+                        row.value = ui.promptValue(object, name == "AttackButton" or nil)
                     end
                 end
             end
@@ -409,7 +403,7 @@ function M.new(ui)
                     if prompt and (name ~= "rollTheDiceBtn" or read(object, "IsEnabled") ~= false) then
                         local key = "action/" .. (fail and "ContinueBtn" or name)
                         local row = button(key, object, clean(ui.label(object)) or ui.translate(prompt[1], prompt[2]), "actions")
-                        if row then row.value = padButton(object) end
+                        if row then row.value = ui.promptValue(object) end
                         -- Nobody arrows to a prompt the game shows: say the live ones with the
                         -- phase they belong to (never part of its key, so nothing repeats).
                         if row and row.enabled and row.value and snapshot.passiveSpeech then

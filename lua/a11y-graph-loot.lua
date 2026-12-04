@@ -197,7 +197,7 @@ function M.new(ui)
             if not bindings[key] then
                 -- A prompt is pressed on the pad, never by the graph: name the button.
                 add({ key = key, label = prompt.label, stop = "actions", selected = prompt.checked == true or nil,
-                    value = ui.buttonName and ui.buttonName(prompt.event) or nil }, { passive = true, control = prompt.object })
+                    value = ui.buttonName(prompt.event) }, { passive = true, control = prompt.object })
             end
         end
         if #snapshot.entries == 0 then return nil, "loot window opening" end
@@ -220,9 +220,7 @@ function M.new(ui)
         if not caption then return end
         local key = "button/" .. tostring(name or read(object, "BoundEvent") or caption)
         if bindings[key] then return end
-        local pad = ui.buttonName and ui.buttonName(held or read(object, "BoundEvent")) or nil
-        if pad and held then pad = ui.format("PadHold", "hold %s", pad) end
-        add({ key = key, label = caption, stop = "actions", value = pad,
+        add({ key = key, label = caption, stop = "actions", value = ui.promptValue(object, held),
             enabled = read(object, "IsEnabled") ~= false }, { passive = true, control = object })
     end
     local function screen(key, title, context)
