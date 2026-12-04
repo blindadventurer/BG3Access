@@ -133,7 +133,7 @@ function M.new(host)
                 if controller then
                     -- A prompt is pressed on the pad, never by the graph: name the button.
                     row.value = host.promptValue(button.object)
-                    whole[#whole + 1] = row.value and host.format("PadPrompt", "%s, %s", label, row.value) or label
+                    whole[#whole + 1] = host.promptLine(label, row.value)
                 end
                 snapshot.entries[#snapshot.entries + 1] = row
                 bindings[key] = { control = button.object }

@@ -115,7 +115,7 @@ function M.new(ui)
     local function prompt(object)
         local label = clean(ui.label(object))
         local pad = ui.promptValue(object)
-        return label, pad, label and pad and ui.format("PadPrompt", "%s, %s", label, pad) or label
+        return label, pad, label and ui.promptLine(label, pad)
     end
     -- Both controller windows: one passive text and their prompts, which the game presses.
     local function controllerSnapshot(widget, key, title, text, bodyObject, prompts, signature)

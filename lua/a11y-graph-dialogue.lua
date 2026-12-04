@@ -404,7 +404,7 @@ function M.new(ui)
                         -- phase they belong to (never part of its key, so nothing repeats).
                         if row and row.enabled and row.value and snapshot.passiveSpeech then
                             snapshot.passiveSpeech.text = snapshot.passiveSpeech.text .. ". "
-                                .. ui.format("PadPrompt", "%s, %s", row.label, row.value)
+                                .. ui.promptLine(row.label, row.value)
                         end
                     end
                 end

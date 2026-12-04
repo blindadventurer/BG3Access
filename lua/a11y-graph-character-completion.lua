@@ -127,8 +127,7 @@ function M.new(host)
         kit.prompts(page, rows)
         for _, entry in ipairs(rows.entries) do
             if entry.stop == "actions" and entry.enabled ~= false then
-                whole[#whole + 1] = entry.value ~= nil and host.format("PadPrompt", "%s, %s", entry.label, tostring(entry.value))
-                    or entry.label
+                whole[#whole + 1] = host.promptLine(entry.label, entry.value)
             end
         end
         return kit.snapshot(root, model, "CharacterCreation/" .. step, table.concat(whole, ". "), rows, { noGameFocus = true })
