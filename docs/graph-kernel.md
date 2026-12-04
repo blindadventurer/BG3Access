@@ -1004,8 +1004,7 @@ legacy gamepad reader.
 What the graph does not know yet on the pad is kept in
 `Script Extender/A11y/graph-gaps.json`, counted, with the first and last time and one
 example, beside `graph-issues.json` (the screens it had to give back): a focus target no
-adapter lists, by screen, class, `x:Name` and Tag; a stop an adapter split; a screen the
-old pad reader still had to take; a character whose model name did not read. The screen is
+adapter lists, by screen, class, `x:Name` and Tag; a stop an adapter split; a character whose model name did not read. The screen is
 still read; the record names the adapter to teach.
 
 A keyboard screen can come up while the extender still counts the pad: the game builds
@@ -1547,10 +1546,15 @@ both devices:
   by the inventory adapter. Its "Taken:" line for an item lifted from a container had not been
   heard since the graph began following those screens; the graph has no such line yet.
 
-Three stay. The camp (`campTick`) still reads the keyboard camp, which has no graph reader; on the
-pad the loot adapter follows `MakeCamp`. Ambient subtitles (`subtitleTick`) stand aside whenever
-the notices reader runs, which is always with the extender fork; they are kept for a build
-without it. Character-creation page turns (`ccStepTick`) still serve the pad's level-up and
-respec screens (`CharacterLevelUp_c`, `CharacterRespec_c`, `CharacterFullRespec_c`), which no
-adapter claims yet; claiming them is the character adapter's work, not a popup's. The action
-radial's own pass (`radialTick`) is left to the radial's branch.
+The rest went the same way once the graph read their screens too: the keyboard camp is the
+panels adapter's (`MakeCamp`, "Supplies chosen: 12 of 40"), the pad's level-up and respec screens
+the character adapter's (`CharacterLevelUp_c`, `CharacterRespec_c`, `CharacterFullRespec_c`), the
+action radial is followed, and conversations, saves and the typing echo were the graph's earlier.
+So the old reader now keeps to the world (`readerTick` takes the "world" scope only): it is quiet
+on every screen, which also ends the moment, after a modal closed, when it read the screen the
+graph was about to attach and the graph then said it again. Its screen readers (`campTick`,
+`ccStepTick`, `radialTick`, `dialogueTick`, `saveTick`, `levelUpTick`, `budgetTick`, `editTick`)
+are removed. What stays is what the world and other modules use: the world pass (walk and stop
+checks, the scanner's rebuild, level, place, camera and quest watches, ambient subtitles, the
+saving notice, a raised tooltip), `findWidgets`, `readerScope`, `HUD_WIDGETS`, `contextPopup`,
+the journal book, and the speech and localisation helpers.
