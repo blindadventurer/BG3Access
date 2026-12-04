@@ -1400,10 +1400,13 @@ The item screens are read by the loot adapter, which already knew the item view 
   captions ("You receive", "Choose 0 of 1"); a chosen item is "selected". On the keyboard Enter
   presses the item's own button and Accept; on the pad the game does, and the prompts carry
   their buttons (Accept is Y, UIEndTurn).
-- **Trade** (`Trade_c`). The trader's wares, the party's bags and the two offers are groups;
-  each item says its trade price. The mode (Trade or Barter) and both sides' gold are the title,
-  so a sale says the new gold with the cell the cursor is on. The keyboard trade window still has
-  no recipe: buying there means acting on items, which needs its own design.
+- **Trade** (`Trade_c`). Read by the keyboard's trade reader (`a11y-graph-panels.lua`, `trade`),
+  following the game: the same groups and rows from the same `DCTrade`, each row bound to the
+  `SlotRoot` cell the game's cursor walks. Each item says its trade price (`TradePrice`, on both
+  devices now). The gold the keyboard lists as rows is out of reach of a cursor the game drives,
+  so on the pad it heads the screen (mode, both sides' gold, the price modifier) and each group:
+  the trader's goods with the trader's gold, each bag with the party's gold, the offers in barter
+  with the gold offered. Moving into a group says it, and a sale says the new gold with the cell.
 
 On the difficulty screen the game selects each preset as its focus reaches it, so the cursor
 stays on the one preset entry and says the new preset with its description as it changes. In

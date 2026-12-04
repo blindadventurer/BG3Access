@@ -380,7 +380,8 @@ canvas.children = { mainMenu, loadKeys }
 keyboardMode = false
 local none, reason = Host.snapshot()
 check(none == nil and reason == "controller input", "a keyboard screen still waits for a keyboard key")
--- An unadapted controller screen stays with the legacy reader.
+-- A controller screen no adapter claims is left alone (Trade_c is claimed by the panels adapter,
+-- which this test does not load).
 canvas.children = { node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade" }, {
     node("ls.LSButton", { Name = "TradeButton" }, { text("Trade") }) }) }
 none, reason = Host.snapshot()
