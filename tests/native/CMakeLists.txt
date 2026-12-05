@@ -12,6 +12,23 @@ enable_testing()
 add_test(NAME speech-missing-library COMMAND speech-tests missing)
 set_tests_properties(speech-missing-library PROPERTIES TIMEOUT 15)
 
+# A stand-in prism.dll whose braille fails, as ZDSR's does without a display. It and
+# its test get their own directory, so speech-missing-library still finds no prism.dll.
+set(FAKE_PRISM_DIR "${CMAKE_CURRENT_BINARY_DIR}/fake-prism")
+add_library(fake-prism SHARED fake-prism.cpp)
+set_target_properties(fake-prism PROPERTIES OUTPUT_NAME prism RUNTIME_OUTPUT_DIRECTORY "${FAKE_PRISM_DIR}")
+target_include_directories(fake-prism PRIVATE
+    "${ROOT}/external/prism/include" "${ROOT}/build/native/prism/generated/include")
+target_compile_definitions(fake-prism PRIVATE PRISM_BUILDING)
+add_executable(speech-braille-tests speech-braille-tests.cpp "${CLIENT}/Speech.cpp")
+set_target_properties(speech-braille-tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${FAKE_PRISM_DIR}")
+target_include_directories(speech-braille-tests PRIVATE "${CLIENT}"
+    "${ROOT}/external/prism/include" "${ROOT}/build/native/prism/generated/include")
+target_link_libraries(speech-braille-tests PRIVATE ole32)
+add_dependencies(speech-braille-tests fake-prism)
+add_test(NAME speech-braille-best-effort COMMAND speech-braille-tests)
+set_tests_properties(speech-braille-best-effort PROPERTIES TIMEOUT 15)
+
 # Compile the same Lua dialect used by SE for parser and adapter checks.
 file(GLOB LUA_SOURCES "${ROOT}/external/bg3se/External/lua/src/*.c")
 list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac|ltests)\\.c$")

@@ -126,8 +126,10 @@ not prove that the backend spoke or the user heard the text.
 The worker owns Prism and a COM apartment. Text is copied as UTF-8; no Lua or game
 pointers cross threads. Interrupt clears pending messages; noninterrupting speech
 preserves order. The queue holds at most 256 requests, each limited to 64 KiB without
-embedded NULs. Stop and refresh work with a full queue. Prism output includes braille
-on supporting backends. A failed backend is reselected on the next request. Failure
+embedded NULs. Stop and refresh work with a full queue. On backends with braille, the
+text is brailled after it is spoken, as Prism's output does; only speech decides whether
+the backend failed, because ZDSR's Braille reports an error whenever no display is
+connected. A failed backend is reselected on the next request. Failure
 to load the DLL or create the Prism context requires restarting BG3 after repair.
 
 Lua recreation and session/module unload cancel pending speech. The normal game Exit
@@ -179,7 +181,9 @@ ctest --test-dir build/native/tests --output-on-failure
 ```
 
 Tests cover queue ordering, interruption, saturation, stop/refresh, invalid text,
-missing-library diagnostics, shutdown, and the Lua adapter. The test interpreter uses
+missing-library diagnostics, shutdown, and the Lua adapter. A stand-in prism.dll whose
+braille always fails checks that braille failures leave speech running and the backend
+ready, while speech failures still reselect it. The test interpreter uses
 SE's Lua dialect with inert string-cache/debugger hooks. To check the real backend,
 copy speech-tests.exe and the freshly built prism.dll into a separate directory and
 run `speech-tests.exe backend`. It initializes and releases the backend without speech.
