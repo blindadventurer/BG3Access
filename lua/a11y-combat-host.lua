@@ -159,11 +159,11 @@ function M.new()
     -- TurnBased.
     function h.state()
         if not widget("HotBar") then return nil end
-        local player, vm, entity = selected()
+        local player, vm, entity, uuid = selected()
         if not entity then return nil end
         local fighters = roster(entity)
         local s = { inCombat = fighters ~= nil, acting = {} }
-        s.actor = { name = nameOf(vm, entity), entity = entity, health = health(entity) }
+        s.actor = { id = uuid, name = nameOf(vm, entity), entity = entity, health = health(entity) }
         s.resources = resourcesOf(entity)
         if not fighters then return s end
         local inTurn = list(prop(player, "UIData"), "CurrentPartyCharactersInTurn")
