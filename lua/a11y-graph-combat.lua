@@ -90,6 +90,18 @@ function M.new(ui)
         if t and not t:find("%[%d+%]") then return t end
     end
 
+    -- A bar's name as the game's bar tabs give it (HotBar.xaml): the class's name for the class
+    -- bar, the tab's for the others. Shared by the keyboard bar's zones and the pad's radial
+    -- pages (ControllerHotBars, the same HotBarType).
+    local function barName(kind, character)
+        if kind == "ClassHotBar" then
+            local classes = list(read(character, "Stats"), "ClassList")
+            return classes[1] and plain(read(classes[1], "ClassDisplayName")) or nil
+        end
+        if kind == "FixedSideBar" then kind = "CommonHotBar" end
+        return TAB[kind] and plain(TAB[kind]) or nil
+    end
+
     local function costText(content)
         local cost = enum(read(content, "MainCost"))
         if cost == "Action" or cost == "ActionPoint" then return T("CombatCostAction", "action") end
@@ -208,12 +220,19 @@ function M.new(ui)
                 .. " slots=" .. #slots .. " panel=" .. tostring(panel ~= nil)
                 .. " selected=" .. tostring(hotBarList and read(hotBarList, "SelectedIndex")))
         end
-        local snapshot = { key = "CombatRadial", title = T("RadialMenu", "Radial menu"), entries = {}, back = "close",
-            context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page), noGameFocus = true }
-        local index, pages = tonumber(hotBarList and read(hotBarList, "SelectedIndex")), hotBarList and #list(hotBarList, "ItemsSource") or 0
-        if index and index >= 0 and pages > 1 and index < pages then
-            snapshot.title = snapshot.title .. ", " .. F("CombatRadialPage", "page %s of %s", index + 1, pages)
+        -- Titled by its page, the bar the shoulder buttons turn to ("Common", the class's name,
+        -- "Items"), with its place among them. Not "Radial menu": the game plays its own sound
+        -- on opening, and the words came before every slot of a fight (115 times, 2026-12-05).
+        local bars = hotBarList and list(hotBarList, "ItemsSource") or {}
+        local index = tonumber(hotBarList and read(hotBarList, "SelectedIndex"))
+        local bar = index and bars[index + 1]
+        local character = read(read(model, "CurrentPlayer"), "SelectedCharacter")
+        local parts = { bar and barName(enum(read(bar, "HotBarType")), character) or nil }
+        if index and index >= 0 and #bars > 1 and index < #bars then
+            parts[#parts + 1] = F("CombatRadialPage", "page %s of %s", index + 1, #bars)
         end
+        local snapshot = { key = "CombatRadial", title = #parts > 0 and table.concat(parts, ", ") or nil, entries = {},
+            back = "close", context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page), noGameFocus = true }
         local bindings = {}
         for i, slot in ipairs(slots) do
             local content = read(slot, "Content")
@@ -231,7 +250,8 @@ function M.new(ui)
                     snapshot.padPin = "RIGHTSTICK"
                 else binding.description = description(content) end
             else
-                row.label = T("CombatEmptySlot", "empty")
+                -- An empty slot says nothing: the game's own sound marks it (2026-12-06, the user).
+                row.label = ""
             end
             snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
             if isPointed(slot) then snapshot.focusKey = row.key end
@@ -523,14 +543,7 @@ function M.new(ui)
         end
 
         -- Actions: one zone per bar, in the order the bar draws them; Ctrl+Up/Down jumps.
-        local function barTitle(kind)
-            if kind == "ClassHotBar" then
-                local classes = list(read(character, "Stats"), "ClassList")
-                return classes[1] and plain(read(classes[1], "ClassDisplayName")) or nil
-            end
-            if kind == "FixedSideBar" then kind = "CommonHotBar" end
-            return TAB[kind] and plain(TAB[kind]) or nil
-        end
+        local function barTitle(kind) return barName(kind, character) end
         -- Only what the bar shows now (HotBar.xaml, heard 2026-11-30: a filter picked and every
         -- action still listed). The Passives and Custom decks and the resource filter's
         -- SingleHotBar are drawn over the bars; otherwise the Concertina gives the whole width

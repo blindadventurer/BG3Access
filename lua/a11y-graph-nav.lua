@@ -97,6 +97,9 @@ function M.new(host, K, T, P)
         if not key then return end
         local line = K.compose(n.graph.render, from, key)
         local entry = entryFor(key)
+        -- An entry with nothing to say (an empty radial slot, which the game marks with its own
+        -- sound) is not said, its place in the list neither; a title still is.
+        if entry and entry.label == "" and entry.value == nil then line = nil end
         -- A controller box with no focus of its own (MessageBox_c): its title already holds all of it.
         -- Where the game's cursor is not yet on anything listed (a container still filling), its
         -- first landing is said when it comes: the graph's own guess is not where the game is.

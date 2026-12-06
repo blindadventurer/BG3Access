@@ -181,15 +181,17 @@ do
     local potion = slot("Potion", { type = "Item" }); potion.Content.Count = 3
     local empty = { CanUse = false, SlotType = "None" }
     local page = { ItemsSource = { rage, bolt, potion, empty } }
-    local hotBarList = { Name = "HotBarList", Tag = page, SelectedIndex = 1, ItemsSource = { {}, page, {} } }
+    local hotBarList = { Name = "HotBarList", Tag = page, SelectedIndex = 1,
+        ItemsSource = { { HotBarType = "ClassHotBar" }, { HotBarType = "CommonHotBar" }, { HotBarType = "ItemHotBar" } } }
     local radialRoot = { Name = "ActionRadials", DataContext = model, Tag = bolt, controls = { hotBarList } }
     check(CombatGraph.CONTROLLER.ActionRadials == true, "the radial is a followed controller screen")
     local radial, radialBindings = G.inspect({ object = radialRoot, name = "HotBar" })
     check(radial and radial.key == "CombatRadial" and #radial.entries == 4, "the radial lists the page's slots")
-    check(radial.title == "Radial menu, page 2 of 3", "the title names the page: " .. tostring(radial and radial.title))
+    check(radial.title and not radial.title:find("Radial menu", 1, true) and radial.title:find("page 2 of 3$"),
+        "the title names the page the shoulder buttons turn to, not the wheel: " .. tostring(radial and radial.title))
     check(radial.entries[1].label == "Rage, bonus action, self", "a slot is said as on the bar: " .. radial.entries[1].label)
     check(radial.entries[2].label:find("^unavailable, Fire Bolt, needs Action point, action"), "an unavailable slot says why: " .. radial.entries[2].label)
-    check(radial.entries[3].label == "Potion, 3 left" and radial.entries[4].label == "empty", "items say how many; empty slots stay in place")
+    check(radial.entries[3].label == "Potion, 3 left" and radial.entries[4].label == "", "items say how many; empty slots stay in place, silent")
     check(radial.focusKey == "radial/2" and radial.noGameFocus, "the focus is the slot under the stick")
     check(radialBindings["radial/1"].description == "Enter a rage.", "the description waits for the tooltip reader")
     check(not G.perform(radialBindings["radial/1"], "activate"), "the game uses the slot, not the graph")
