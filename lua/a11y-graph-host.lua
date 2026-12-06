@@ -66,6 +66,7 @@ local PROMPTS = {
     SelectButton = "actions", SignUpButton = "account", OpenAccountManagementButton = "account",
     SplitScreenKickButton = "actions", SelectPrompt = "actions", QuickSave = "actions", QuickLoad = "actions",
     OpenFriends = "multiplayer", RestoreToDefaultButton = "actions", PrevTabBtn = "actions", NextTabBtn = "actions",
+    NextButton = "actions", -- SensitiveSettings_c.xaml's Continue
 }
 local PROMPT_EVENT = { QuickLoad = "UIMessageBoxX", RestoreToDefaultButton = "UICreate",
     SplitScreenKickButton = "UIKickPlayer", ["command/CloseGameMenuWidget"] = "UICancel" }
@@ -207,7 +208,9 @@ end
 -- and the options pages, whose controller roots are all named Options_c. A controller-only screen
 -- can keep a plain x:Name (Active Search is ActiveSearch), so the declaration is what counts. A
 -- number there ranks a twin that opens over another followed screen (the split over a bag).
-local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true }
+-- A string is an element only the twin has, where both pages keep one x:Name: the first start's
+-- content choice (SensitiveSettings_c.xaml, its contentRoot).
+local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true, SensitiveSettings = "contentRoot" }
 local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
     "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph", "PanelsGraph", "ReactionGraph" }
 -- One answer per widget per scan: the rank, the overlay check and the adapters all ask, and a
@@ -222,7 +225,7 @@ end
 claimant = function(widget)
     local name = read(widget.object, "Name")
     if type(name) ~= "string" then return nil end
-    if HOST_CONTROLLER[name] then return "host" end
+    if H.twinClaim(HOST_CONTROLLER, widget.object) then return "host" end
     for _, global in ipairs(FOLLOWERS) do
         local adapter = _G[global]
         if adapter and adapter.CONTROLLER and H.twinClaim(adapter.CONTROLLER, widget.object) then return global end
@@ -693,7 +696,7 @@ local function inspectUncached(widget)
     local options = settings and read(model, "Options") or nil
     local controllerTemplate = tostring(read(root, "Name") or ""):match("_c$") ~= nil
     -- A controller twin the game drives: read where things are, press nothing.
-    local follow = HOST_CONTROLLER[tostring(read(root, "Name") or "")] == true
+    local follow = H.twinClaim(HOST_CONTROLLER, root) ~= nil
     local twinNames = follow and TWIN_NAMES[name] or {}
     local inOptions, saveErrors, padBindings = {}, {}, {}
     local page = SETTINGS_PAGES[name]
@@ -932,7 +935,16 @@ local function inspectUncached(widget)
     snapshot.realizedCount = realized
     local function add(entry) snapshot.entries[#snapshot.entries + 1] = entry end
     for _, button in ipairs(buttons) do if button.stop == "tabs" then add(button) end end
-    for _, entry in ipairs(pageText) do add(entry) end
+    if follow then
+        -- The game's cursor never lands on a line of text: on the pad the page's lines join its
+        -- title (SensitiveSettings_c: the explanation over the switch).
+        -- The title's own full stop goes: the title is said with one after it.
+        local lines = { snapshot.title }
+        for _, entry in ipairs(pageText) do lines[#lines + 1] = entry.label; bindings[entry.key] = nil end
+        if #pageText > 0 then snapshot.title = (H.sentences(lines):gsub("%.$", "")) end
+    else
+        for _, entry in ipairs(pageText) do add(entry) end
+    end
     local region
     for _, key in ipairs(order) do
         local row, binding = rows[key], bindings[key]
