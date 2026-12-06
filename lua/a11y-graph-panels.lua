@@ -523,7 +523,12 @@ function M.new(ui)
             sliderFromText = true, initial = "button/AcceptButton" },
     }
     local function genericPanel(spec)
-        local panel = { WIDGETS = { [spec.context or spec.name] = true }, present = keyboardPage(spec.name), rank = spec.rank }
+        local panel = { WIDGETS = { [spec.context or spec.name] = true }, rank = spec.rank, present = function(widget)
+            local name = read(widget.object, "Name")
+            -- A page with no x:Name of its own (HDRCalibration.xaml) is known by its ContextName.
+            if name == nil then return widget.name == (spec.context or spec.name) end
+            return name == spec.name
+        end }
         -- Sibling widgets whose controls this page lends (by x:Name), read before the page.
         local function siblings()
             local out = {}

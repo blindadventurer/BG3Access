@@ -6,12 +6,13 @@ local SETTINGS = {
     AudioOptions = true, InterfaceOptions = true, AccessibilityOptions = true, KeybindingOptions = true,
     Options_c = true,
     -- The first start's content choice (SensitiveSettings.xaml): an Options list in the
-    -- options pages' OptionStyle, its explanation above it and NextButton (Continue).
-    SensitiveSettings = true,
+    -- options pages' OptionStyle, its explanation above it and NextButton (Continue). Its
+    -- ContextName is FirstTimeSetup, and a widget is known by its ContextName first.
+    FirstTimeSetup = true,
 }
 -- Options pages with their own header (the page's handle) and lines of text to read first.
 local SETTINGS_PAGES = {
-    SensitiveSettings = { title = "ha1984b50g30d8g4260ga883g62741ba046fc", fallback = "Explicit Content" },
+    FirstTimeSetup = { title = "ha1984b50g30d8g4260ga883g62741ba046fc", fallback = "Explicit Content" },
 }
 local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
 -- ModVerification.xaml ("mods have changed", before a save loads or a game starts) is a
