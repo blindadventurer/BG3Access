@@ -14,7 +14,9 @@ local M = {}
 M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, SplitItem_c = 9, Examine_c = 5, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true, PartyLineActive_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
-    ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel" }
+    ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel",
+    -- The first start: Eula_c keeps the keyboard page's x:Name, and only it names its Title.
+    Eula = "Title", GammaCalibration_c = true, HDRCalibration_c = true }
 
 function M.new(ui)
     local read, walk, class, text = ui.read, ui.walk, ui.class, ui.text
@@ -848,6 +850,17 @@ function M.new(ui)
             modal = true, back = "CancelButton" },
         { name = "ModioSignIn", title = { "ModioSignIn", "Sign in to mod.io" }, rank = 7 },
         { name = "AccountManagement", title = { "AccountManagement", "Accounts" }, rank = 7, pad = "AccountManagement_c" },
+        -- The first start (Mods/MainUI/GUI/Pages, Game.pak 2026-12-04): Eula (title, "By
+        -- accepting, you agree...", ToSButton and PrivacyButton open the browser, AcceptBtn
+        -- goes on to SensitiveSettings, read as an options page), then GammaCalibration (one
+        -- Slider bound to Gamma 0.5-1.5, AcceptButton; ResetButtonFirstTimeSetup) or, with an
+        -- HDR display, HDRCalibration (two phases of sliders, AcceptButton each). The title
+        -- is the page header's own handle; the page starts on the button that goes on.
+        { name = "Eula", title = { "hf21c0f1egd4a5g440fgb099gb721c5997f5a", "EULA" }, rank = 7, initial = "button/AcceptBtn" },
+        { name = "GammaCalibration", title = { "h9cf496a5gae80g41f4g9e8ag47703135a6a0", "Gamma correction" }, rank = 7,
+            slider = "h9cf496a5gae80g41f4g9e8ag47703135a6a0", initial = "button/AcceptButton", pad = "GammaCalibration_c" },
+        { name = "HDRCalibration", title = { "h9cf496a5gae80g41f4g9e8ag47703135a6a0", "Gamma correction" }, rank = 7,
+            sliderFromText = true, initial = "button/AcceptButton", pad = "HDRCalibration_c" },
     }
     local function genericPanel(spec)
         local panel = { WIDGETS = { [spec.context or spec.name] = true }, rank = spec.rank, present = function(widget)
@@ -1061,11 +1074,16 @@ function M.new(ui)
                 end
                 if kind:match("Slider$") then
                     n = n + 1
-                    -- On the pad "5 of 20", where the slider has a maximum (SplitItem_c's TargetCount of
-                    -- ItemCount); the keyboard page shows its own "/20" beside the slider.
-                    local value, maximum = number(read(o, "Value")), number(read(o, "Maximum"))
-                    if follow and value and maximum then value = ui.format("PositionOf", "%s of %s", value, maximum) end
-                    local row = add({ key = "slider/" .. (id ~= "" and id or n), label = ui.translate("Amount", "Amount"),
+                    -- A calibration slider is named by its page (gamma) or by the line above it.
+                    local sliderLabel = spec.slider and ui.translate(spec.slider, spec.title[2])
+                        or (spec.sliderFromText and lastText) or ui.translate("Amount", "Amount")
+                    -- On the pad "5 of 20", where the slider counts whole steps up to a maximum
+                    -- (SplitItem_c's TargetCount of ItemCount); the keyboard page shows its own "/20"
+                    -- beside the slider. Gamma's 0.5 to 1.5 is no count: its value alone.
+                    local step = tonumber(read(o, "SmallChange"))
+                    local value, maximum = sliderNumber(read(o, "Value"), step), number(read(o, "Maximum"))
+                    if follow and value and maximum and (not step or step >= 1) then value = ui.format("PositionOf", "%s of %s", value, maximum) end
+                    local row = add({ key = "slider/" .. (id ~= "" and id or n), label = sliderLabel,
                         value = value, stop = "rows", adjust = not follow, role = "Slider" },
                         follow and { passive = true, control = o } or { control = o, slider = true })
                     sliderKey = sliderKey or row.key

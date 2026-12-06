@@ -1535,6 +1535,21 @@ the game's XAML names, and asserts that no key is taken and nothing is pressed.
   check box with its own caption (the policy page) is a tick box on both layouts now. The legacy
   reader's mod manager pass (`MOD_SCREENS`, `modTick`, the card reader) went with it: the
   graph reads the page, and the old reader was quiet under it anyway.
+- **The first start** (`Eula_c`, `SensitiveSettings_c`, `GammaCalibration_c`,
+  `HDRCalibration_c`). The keyboard pages came in with 0.7.1; their pad twins follow the same
+  readers. Two of them keep the keyboard's x:Name and are told by an element only they have:
+  the licence by its `Title`, the content choice by its `contentRoot`, which is why the host's
+  own twin list now takes a string claim as the adapters' lists do. Every button on them is a
+  prompt, so the licence is its title and its lines, then Accept on A, Scroll, the terms on X
+  and the privacy policy on Y. The content choice is an options page: its explanation joins the
+  title on the pad, since the game's cursor stands only on the switch. Gamma's slider steps by
+  0.01 between 0.5 and 1.5, and is no count: the pad says "1.01", not "1.01 of 1.5"; only a
+  slider that moves by whole steps (the splitter) says "of". While making these, two things
+  turned up on the keyboard side: the content choice's ContextName is `FirstTimeSetup`, which a
+  widget is known by before its x:Name, so the page was never claimed; and the keyboard HDR page
+  has no x:Name at all, so it is now known by its ContextName. All of this is offline only: the
+  pages show on a profile that has not accepted the licence (`ShowFirstTimeSetup` in
+  `config.lsf`), and the HDR page only with an HDR display.
 - **The party line** (`PartyLineActive_c`, ContextName `PartyLine`, from
   `PlayerPortraitsActive_c.xaml`). LT opens it, the d-pad walks the portraits, A takes the one it
   is on. A player who tried it on 2026-12-03 heard nothing at all, and the probes showed why: the

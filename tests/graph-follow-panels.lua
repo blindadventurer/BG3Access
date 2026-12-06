@@ -371,4 +371,70 @@ none = Host.snapshot()
 check(none == nil, "closed, the party line leaves nothing to read")
 Pad.HUD_WIDGETS.PartyLine_c = nil
 _G.Nav, Ext.Entity = savedNav, nil
+
+-- The first start on the pad (Mods/MainUI/GUI/Pages, Game.pak): no HUD is up yet. Eula_c keeps
+-- the keyboard page's x:Name and alone names its Title; its buttons are prompts.
+loca.hf21c0f1egd4a5g440fgb099gb721c5997f5a = "EULA"
+loca.h9cf496a5gae80g41f4g9e8ag47703135a6a0 = "Gamma correction"
+local eulaPad = node("ls.UIWidget", { Name = "Eula" }, {
+    text("EULA", "Title"),
+    node("Grid", {}, {
+        node("ls.LSScrollViewer", { Name = "ContentScrollViewer" }, { text("End User License Agreement", "Message") }),
+        text("By accepting, you agree to these terms and conditions."),
+        node("TextBlock", { Name = "CurrentUser", Text = "Player", Visibility = "Collapsed" }) }),
+    node("StackPanel", { Name = "AcceptPart" }, {
+        prompt("AcceptBtn", "Accept", "UIAccept", nil, { CommandParameter = "OpenSensitiveSettings" }),
+        prompt(nil, "Scroll", "UIScroll") }),
+    node("StackPanel", {}, { prompt("ToSButton", "Terms of Service", "UIMessageBoxX"),
+        prompt("PrivacyButton", "Privacy Policy", "UIMessageBoxY") }) })
+canvas.children = { eulaPad }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "Eula" and has(snapshot.title, "EULA")
+    and has(snapshot.title, "By accepting, you agree"), "the pad licence is followed, its lines in its title: " .. tostring(snapshot.title))
+check(find(snapshot, "Accept") and find(snapshot, "Terms of Service") and find(snapshot, "Privacy Policy")
+    and find(snapshot, "Scroll") and not find(snapshot, "Player"), "its four prompts are listed, the hidden profile name is not")
+fresh(); Nav.start(); tick()
+check(last() == "EULA. End User License Agreement. By accepting, you agree to these terms and conditions.",
+    "opening says the title and the lines, once each: " .. last())
+check(quiet(), "the pad licence takes no key and presses nothing")
+Nav.stop()
+-- The keyboard page has no Title: it stays the keyboard's.
+canvas.children = { node("ls.UIWidget", { Name = "Eula" }, { text("EULA"), node("ls.LSButton", { Name = "AcceptBtn" }, { text("Accept") }) }) }
+snapshot = assert(Host.snapshot())
+check(snapshot.key == "Eula" and not snapshot.follow, "the keyboard licence is not followed")
+
+-- GammaCalibration_c: the game puts its focus on GammaSlider; the stick moves it by 0.01.
+local gammaSlider = node("ls.LSSlider", { Name = "GammaSlider", Value = 1, Minimum = 0.5, Maximum = 1.5, SmallChange = 0.01 })
+local gammaPad = node("ls.UIWidget", { Name = "GammaCalibration_c" }, { node("Grid", {}, {
+    text("Gamma correction"),
+    node("StackPanel", {}, { node("Grid", {}, { text("Barely visible"), text("Visible"), text("Clearly visible") }),
+        text("Set the slider so that the symbols' visibility matches their description."), gammaSlider }),
+    node("StackPanel", { Name = "PADPrompts" }, { prompt("AcceptButton", "Accept", "UIAccept"),
+        prompt(nil, "Reset", "UICreate"), prompt("CancelButton", "Cancel", "UICancel", nil, { Visibility = "Collapsed" }) }) }) })
+gammaPad.props.FocusedElement = gammaSlider
+canvas.children = { gammaPad }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "GammaCalibration" and snapshot.focusKey == "slider/GammaSlider",
+    "the pad gamma page is followed, on its slider")
+check(entry(snapshot, "slider/GammaSlider").label == "Gamma correction" and entry(snapshot, "slider/GammaSlider").value == "1",
+    "the slider is named by the page and says its value alone, no count of 1.5")
+fresh(); Nav.start(); tick()
+check(has(last(), "Gamma correction, 1") and not has(last(), " of 1.5"), "opening says the slider: " .. last())
+gammaSlider.props.Value = 1.01; tick()
+check(last() == "1.01", "each step of the stick is heard: " .. last())
+check(quiet(), "the pad gamma page takes no key and moves nothing")
+Nav.stop()
+
+-- HDRCalibration_c (with an HDR display): the focused slider, named by the line before it.
+local brightness = node("ls.LSSlider", { Name = "BrightnessSlider", Value = 3, Minimum = 0, Maximum = 10, SmallChange = 0.1 })
+local hdrPad = node("ls.UIWidget", { Name = "HDRCalibration_c", ContextName = "HDRCalibration" }, {
+    node("Grid", { Name = "GridRoot" }, { text("Adjust until the logo is barely visible."), brightness }),
+    node("StackPanel", { Name = "ControllerHints" }, { prompt("NextPhase", "Next", "UIAccept") }) })
+hdrPad.props.FocusedElement = brightness
+canvas.children = { hdrPad }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "HDRCalibration" and snapshot.focusKey == "slider/BrightnessSlider"
+    and entry(snapshot, "slider/BrightnessSlider").label == "Adjust until the logo is barely visible."
+    and entry(snapshot, "slider/BrightnessSlider").value == "3", "the pad HDR page follows its focused slider")
+canvas.children = {}
 print("graph-follow-panels: " .. checks .. " checks passed")

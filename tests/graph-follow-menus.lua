@@ -382,4 +382,40 @@ tick()
 check(last():find("Lost dog", 1, true) and last():find("tr:h4e934f08", 1, true), "back in the tree, a finished side quest")
 check(published == nil and #driven == 0, "following the journal takes no keys and drives nothing")
 Nav.stop()
+
+-- SensitiveSettings_c.xaml, the first start's content choice: the keyboard page's x:Name and
+-- ContextName (FirstTimeSetup), told apart by its contentRoot; the options are ContentPresenters
+-- in the ItemsControl Options, in the options pages' OptionStyle; Continue is a prompt.
+local explicit = vm("ls.VMTickBoxSetting", { ListItemType = "TickBox", OptionType = "ExplicitContent",
+    Text = "Explicit Content", Value = true, Enabled = true })
+local sensitiveModel = node("ls.DCSensitiveSettings", { Options = { explicit } })
+local explicitRow = row(explicit, node("ls.LSTickBox", { IsChecked = true }))
+local sensitivePad = node("ls.UIWidget", { Name = "SensitiveSettings", ContextName = "FirstTimeSetup", DataContext = sensitiveModel }, {
+    node("Grid", { Name = "contentRoot" }, {
+        text("Explicit Content", "Title"),
+        node("StackPanel", {}, {
+            text("This adventure contains mature and sensitive subject matter."),
+            node("ItemsControl", { Name = "Options", DataContext = sensitiveModel }, {
+                node("StackPanel", { DataContext = sensitiveModel }, { explicitRow }) }) }),
+        prompt("NextButton", "Continue", "UIAccept", { CommandParameter = "OpenGammaCalibration" }) }) })
+sensitivePad.props.FocusedElement = explicitRow
+canvas.children = { sensitivePad }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "FirstTimeSetup/FirstTimeSetup"
+    and snapshot.title == "Explicit Content. This adventure contains mature and sensitive subject matter"
+    and not entry(snapshot, "text/1"), "the pad content choice is followed, its header and explanation its title")
+check(snapshot.focusKey == "option/ExplicitContent" and entry(snapshot, "option/ExplicitContent").value == true,
+    "the game's focused switch is the cursor and says it is on")
+check(entry(snapshot, "button/NextButton") and entry(snapshot, "button/NextButton").value == "A", "Continue is on A")
+check(nothingActivates(snapshot), "nothing on the content choice is the graph's to press")
+start()
+tick()
+check(last():find("mature and sensitive", 1, true) and last():find("Explicit Content, on", 1, true) and not last():find("..", 1, true),
+    "opening says the explanation and the switch: " .. last())
+explicit.props.Value = false
+explicitRow.children[1].children[3].children[1].props.IsChecked = false
+tick()
+check(last() == "off", "the game flipping the switch says its state alone: " .. last())
+check(published == nil and #driven == 0, "following the content choice takes no keys and drives nothing")
+Nav.stop()
 print("graph-follow-menus: " .. checks .. " checks passed")
