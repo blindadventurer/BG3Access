@@ -280,6 +280,17 @@ trade.props.FocusedElement = anchor; tick()
 heard = #spoken
 padSerial = padSerial + 1; tick(); tick()
 check(#spoken == heard, "a press onto the game's empty anchor says nothing, not the last cell: " .. last())
+-- The game steps between its two anchors on each press; each is recorded once, as having no text.
+local twin = node("Border", { Name = "WidgetNavigationSecondaryFakeElement" })
+trade.children[#trade.children + 1] = twin
+local gaps, quietTrace = {}, Host.trace
+Ext.IO, Ext.Json = { LoadFile = function() end, SaveFile = function() end }, { Parse = function() end, Stringify = function() return "" end }
+function Host.trace(s) if tostring(s):find("^gap: unlisted focus") then gaps[#gaps + 1] = s end end
+for _, at in ipairs({ twin, anchor, twin, anchor }) do trade.props.FocusedElement = at; padSerial = padSerial + 1; tick() end
+Host.trace, Ext.IO, Ext.Json = quietTrace, nil, nil
+check(#gaps == 1 and has(gaps[1], "SecondaryFakeElement") and has(gaps[1], "(no text)"),
+    "the anchors are recorded once each, as having no text: " .. table.concat(gaps, " | "))
+table.remove(trade.children)
 trade.props.FocusedElement = daggerSlot; tick()
 check(has(last(), "Dagger"), "the cursor's next landing is said: " .. last())
 Host.padNavPress = nil
