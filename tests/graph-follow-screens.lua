@@ -254,11 +254,11 @@ actionPrompt.props.Tag, actionPrompt.props.IsEnabled = "Sell", false
 trade.props.FocusedElement = emptySlot
 tick()
 check(has(last(), "Empty") and not has(last(), "Dagger"), "the cursor on an empty cell says so: " .. last())
-check(not has(last(), "Party gold") and has(last(), "row 1, column 2, 2 of 3"),
+check(not has(last(), "Party gold") and has(last(), "row 1, column 2") and not has(last(), "of 3"),
     "a move inside the bag says the cell, its row and column and its place, not the gold: " .. last())
 trade.props.FocusedElement = nextRowSlot
 tick()
-check(has(last(), "row 2, column 1, 3 of 3"), "the cell after a row's last one starts the next row: " .. last())
+check(has(last(), "row 2, column 1") and not has(last(), "of 3"), "the cell after a row's last one starts the next row: " .. last())
 actionPrompt.props.Tag, actionPrompt.props.IsEnabled = "Buy", nil
 trade.props.FocusedElement = bagHeader
 tick()

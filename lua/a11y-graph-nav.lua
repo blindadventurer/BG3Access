@@ -64,11 +64,11 @@ function M.new(host, K, T, P)
             if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("Unavailableba691ba0", "unavailable"), "enabled") end
             if entry.reason then parts[#parts + 1] = K.part(entry.reason, "reason") end
             -- A list the game virtualises realizes only some rows, and a grid lists its focused
-            -- cell last: the screen knows the real place, with a grid cell's row and column.
+            -- cell last: the screen knows the real place. A grid cell with a row and a column is
+            -- placed by those alone; the running count adds nothing there.
             if entry.position then
                 local place = entry.position
-                parts[#parts + 1] = K.part(place.row and host.format("GridPlace", "row %s, column %s, %s of %s",
-                    place.row, place.column, place.index, place.count)
+                parts[#parts + 1] = K.part(place.row and host.format("GridPlace", "row %s, column %s", place.row, place.column)
                     or host.format("PositionOf", "%s of %s", place.index, place.count), "position")
             end
             local vtable = { announcements = parts,
