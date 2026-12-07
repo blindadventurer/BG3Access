@@ -390,7 +390,8 @@ local burning = node("ContentControl", { Name = "FocusableContent" }, { text("Bu
 local conditions = node("Expander", { Name = "ExpanderButtonConditions", IsExpanded = true },
     { node("DockPanel", { Name = "DockRoot" }, { groupButton, burning }) })
 local banner = node("ContentControl", {}, { text("Level 3 Cleric") })
-tabs.children = { node("ContentPresenter", { Name = "CharacteristicsContent" }, { strength, conditions, banner }) }
+local armour = node("ContentControl", {}, { text("Armour Class 12") })
+tabs.children = { node("ContentPresenter", { Name = "CharacteristicsContent" }, { strength, conditions, banner, armour }) }
 panelPad.props.FocusedElement = groupButton
 snapshot = assert(Host.snapshot())
 local groupKey = snapshot.focusKey
@@ -407,10 +408,21 @@ check(has(last(), "Burning"), "the condition under the game's cursor is said")
 -- Focus on something no adapter lists: said by its own text, under a stop of its own.
 panelPad.props.FocusedElement = banner
 snapshot = assert(Host.snapshot())
-check(snapshot.focusKey == "unlisted/ContentControl" and entry(snapshot, snapshot.focusKey).label == "Level 3 Cleric"
+check(snapshot.focusKey == "unlisted/ContentControl/Level 3 Cleric" and entry(snapshot, snapshot.focusKey).label == "Level 3 Cleric"
     and entry(snapshot, snapshot.focusKey).stop == "unlisted", "an unlisted focus target is read by its text")
 tick()
 check(has(last(), "Level 3 Cleric"), "and said where the game's cursor is: " .. last())
+-- A d-pad step to the next unnamed stat is a move, said once (2026-12-07: said twice, as a
+-- press that left the focus, when every unnamed stat had one key).
+local padSerial = 0
+Host.padNavPress = function() return padSerial, "DPadDown" end
+tick()
+local heard = #spoken
+padSerial = padSerial + 1
+panelPad.props.FocusedElement = armour
+tick(); tick(); tick()
+check(#spoken == heard + 1 and has(last(), "Armour Class 12"), "the next unnamed stat is said once: " .. #spoken - heard)
+Host.padNavPress = nil
 -- The game's empty navigation anchor (after a bumper) has no text: nothing is said for it.
 local anchor = node("Border", { Name = "WidgetNavigationPrimaryFakeElement" })
 panelPad.children[1].children[#panelPad.children[1].children + 1] = anchor

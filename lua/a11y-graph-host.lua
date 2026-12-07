@@ -1096,6 +1096,25 @@ local function focusKeyFor(root, snapshot, bindings)
             if b and b.model and tostring(b.model) == tostring(model) then return entry.key, source end
         end
     end
+    -- The holder is found by climbing from the focused element (Graph.Parent): a few steps, where
+    -- searching every holder's subtree walked 3400 elements, 20 ms a scan, whenever the focus sat
+    -- on something unlisted (2026-12-07: the sheet's stats, the game's empty anchors).
+    if api().Parent then
+        local holders = {}
+        for _, entry in ipairs(snapshot.entries) do
+            local b = bindings[entry.key]
+            local holder = b and (b.container or b.control)
+            if holder and not holders[tostring(holder)] then holders[tostring(holder)] = entry.key end
+        end
+        local stop, current = tostring(root), element
+        for _ = 1, 64 do
+            local ok, up = pcall(api().Parent, current)
+            if not ok or not up or tostring(up) == stop then break end
+            if holders[tostring(up)] then return holders[tostring(up)], source end
+            current = up
+        end
+        return nil, source
+    end
     for _, entry in ipairs(snapshot.entries) do
         local b = bindings[entry.key]
         local holder = b and (b.container or b.control)
@@ -1186,7 +1205,9 @@ local function unlistedFocus(widget, snapshot, bindings, source)
             ok and (lines[1] or "no text") or "capture failed: " .. tostring(captured))
     end
     if #lines == 0 then return nil end
-    local key = "unlisted/" .. tostring(name or class(element))
+    -- Keyed by its text too: the sheet's unnamed stats are all ContentControls, and one key for
+    -- all of them made a step from one to the next a press that "left the focus", said twice.
+    local key = "unlisted/" .. tostring(name or class(element)) .. "/" .. tostring(lines[1])
     snapshot.entries[#snapshot.entries + 1] = { key = key, label = table.concat(lines, ", "), stop = "unlisted",
         role = "Text", speechRole = false, enabled = true, speechPosition = false }
     bindings[key] = { passive = true, control = element }

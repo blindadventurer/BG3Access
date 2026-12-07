@@ -1020,11 +1020,13 @@ over a bag. An adapter that knows the game's
 cursor from its model sets `snapshot.focusKey` itself; otherwise the host finds it: the
 widget's `FocusedElement` (read live on every controller screen tried), else the chain
 of `IsKeyboardFocusWithin` down to `IsFocused`, matched to an entry by its control,
-container or hover, then by view-model, then by the container that holds it.
+container or hover, then by view-model, then by the container that holds it, found by
+climbing from the focused element (`Graph.Parent`) rather than searching every container.
 When nothing matches, the focused element is read by its own text as one entry under a
-stop of its own, and the host records it (below); the game's empty navigation anchors
-(`WidgetNavigationPrimaryFakeElement` and its twin, where a bumper parks the focus) have
-no text and stay unsaid. The navigator keeps every stop whole, whatever order an adapter
+stop of its own, keyed by its name or class and its text, and the host records it (below);
+the game's empty navigation anchors (`WidgetNavigationPrimaryFakeElement` and its twin, where
+a bumper or a screen's edge parks the focus) have no text and stay unsaid, and a d-pad press
+onto them says nothing, as an edge does. The navigator keeps every stop whole, whatever order an adapter
 lists them in, so a fallback entry never reopens a stop and leaves a page unbuilt ("empty
 graph"). A controller screen no adapter declares is not followed and is left to the game.
 
