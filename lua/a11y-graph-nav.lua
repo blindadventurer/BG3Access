@@ -123,15 +123,17 @@ function M.new(host, K, T, P)
         elseif title and not line and n.snapshot.follow then line = title end
         local previous = from and entryFor(from)
         local previousStop = previous and previous.stop or fromStop
+        -- A line that already opens with the group's or zone's name (a bag entered from outside
+        -- says its owner's header first) is not given that name a second time.
+        local function opens(name)
+            return line == name or line:sub(1, #name + 1) == name .. "," or line:sub(1, #name + 1) == name .. "."
+        end
         if not title and entry and previousStop and entry.stop ~= previousStop then
             local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
-            if group and line and group ~= entry.label then line = group .. ". " .. line end
+            if group and line and group ~= entry.label and not opens(group) then line = group .. ". " .. line end
         elseif not title and entry and previous and entry.region and entry.region ~= previous.region then
             local zone = n.snapshot.regionTitles and n.snapshot.regionTitles[entry.region]
-            -- A line that already opens with the zone's header (a bag entered from outside says
-            -- its owner's header first) is not given the zone's name a second time.
-            local opens = zone and line and (line == zone or line:sub(1, #zone + 1) == zone .. "," or line:sub(1, #zone + 1) == zone .. ".")
-            if zone and line and zone ~= entry.label and not opens then line = zone .. ". " .. line end
+            if zone and line and zone ~= entry.label and not opens(zone) then line = zone .. ". " .. line end
         end
         traceValue(entry)
         if line then host.speak(line, not queued) end

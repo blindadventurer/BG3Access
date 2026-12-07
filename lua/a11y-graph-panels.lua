@@ -231,7 +231,7 @@ function M.new(ui)
     -- TraderOffer, or a member's Expander SingleInventoryRoot, whose ExpanderButton header (name
     -- in CharacterName, weight in WeightDisplayControl) opens and closes the bag. The gold the
     -- keyboard lists as rows, a cursor the game drives never reaches, so there it heads the
-    -- screen and each group it belongs to.
+    -- screen and the trader's goods, and the party's is said on each bag's header.
     -- Prompts: the buttons with a BoundEvent, and BalanceOfferHolder, held X (ContextMenu).
     local TRADE_LISTS = { TraderInventoryContainer = "trader", PlayerOffer = "offer", TraderOffer = "traderOffer" }
     local TRADE_HELD = { BalanceOfferHolder = "ContextMenu" }
@@ -301,12 +301,14 @@ function M.new(ui)
                 end, 400, 32)
                 name = (owner and ui.characterName(owner)) or (name ~= "" and name) or ui.translate("Party", "Party")
                 snapshot.stopTitles[area.stop] = name
-                heading(area.stop, partyGold)
                 local label = name
                 -- WeightDisplayTemplate: current weight, "/", maximum; words() drops the slash.
                 if weight and #weight == 2 then
                     label = ui.format("PanelRowState", "%s, %s", name, ui.format("InventoryWeight", "Weight: %s of %s", weight[1], weight[2]))
                 end
+                -- The party's gold sits on the header, where it can be looked up again (asked
+                -- 2026-12-07), and not in the bag's heading, which would say it twice there.
+                if partyGold then label = ui.format("PanelRowState", "%s, %s", label, partyGold) end
                 area.header = area.stop .. "/header"
                 add({ key = area.header, label = label, stop = area.stop, expandable = true,
                     expanded = read(area.expander, "IsExpanded") ~= false }, { passive = true, control = button })
