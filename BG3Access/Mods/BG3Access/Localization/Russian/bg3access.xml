@@ -211,6 +211,7 @@
   <content contentuid="BG3AccessGraphRoleSlider" version="1">ползунок</content>
   <content contentuid="BG3AccessGraphRoleString" version="1">заголовок</content>
   <content contentuid="BG3AccessGraphRoleTickBox" version="1">флажок</content>
+  <content contentuid="BG3AccessGridPlace" version="1">ряд [1], столбец [2]</content>
   <content contentuid="BG3AccessGuardian" version="1">Хранитель</content>
   <content contentuid="BG3AccessHalfMeleeWeaponDamage" version="1">половина урона оружия ближнего боя</content>
   <content contentuid="BG3AccessHalfOffHandWeaponDamage" version="1">половина урона оружия во второй руке</content>

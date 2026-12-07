@@ -62,6 +62,11 @@ function M.new(host, K, T, P)
             if entry.selected then parts[#parts + 1] = K.part(host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "selected"), "selected") end
             if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("Unavailableba691ba0", "unavailable"), "enabled") end
             if entry.reason then parts[#parts + 1] = K.part(entry.reason, "reason") end
+            -- A cell of a grid the pad walks in two directions: its row and column (the host's gridPlace).
+            if entry.grid then
+                parts[#parts + 1] = K.part(host.format("GridPlace", "row %s, column %s", entry.grid.row,
+                    entry.grid.column), "grid")
+            end
             -- A list the game virtualises realizes only some rows: the screen knows the real place.
             if entry.position then
                 parts[#parts + 1] = K.part(host.format("PositionOf", "%s of %s", entry.position.index,
@@ -313,8 +318,11 @@ function M.new(host, K, T, P)
             if snapshot.focusKey and not n.padBrowsed then n.graph:focus(snapshot.focusKey) end
             n.pendingFocus = nil
             if changed or snapshot.focusKey ~= n.followKey then
+                local focused = snapshot.focusKey and entryFor(snapshot.focusKey)
+                local grid = focused and focused.grid
                 trace("follow screen=" .. snapshot.key .. " key=" .. tostring(snapshot.focusKey)
-                    .. " source=" .. tostring(snapshot.focusSource))
+                    .. " source=" .. tostring(snapshot.focusSource)
+                    .. (grid and (" grid=" .. grid.row .. "," .. grid.column) or ""))
             end
             n.followKey = snapshot.focusKey
         else

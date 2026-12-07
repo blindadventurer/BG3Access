@@ -1109,6 +1109,34 @@ local function focusKeyFor(root, snapshot, bindings)
     return nil, source
 end
 H.gameFocus = gameFocus
+-- Where the game's focus sits in a grid the pad walks in two directions (trade, loot, the bags,
+-- the camp's supplies, mods): the cell that is a child of an ls:LSGrid, its row and column. The
+-- grid's own attached LSGrid.Row and LSGrid.Column are not readable (Ext.Graph.Read looks a name
+-- up on the element's own class), so the place is the cell's index among the grid's children
+-- against its Columns; the grid lays out every item (91 of 91 cells in a bag, 2026-12-07), in
+-- order (AutoIndex). Said only where the grid has two rows and two columns or more.
+local function gridPlace(root, element)
+    if not element then return nil end
+    local cell, grid = element, nil
+    for _ = 1, 8 do
+        local parent = above(cell, root, function() return true end)
+        if not parent then return nil end
+        if class(parent):match("LSGrid$") then grid = parent break end
+        cell = parent
+    end
+    local columns = grid and tonumber(read(grid, "Columns"))
+    if not columns or columns < 2 then return nil end
+    local index, count, id = nil, 0, tostring(cell)
+    for _, child in ipairs(children(grid)) do
+        if visible(child) then
+            count = count + 1
+            if tostring(child) == id then index = count end
+        end
+    end
+    if not index or count <= columns then return nil end
+    columns = math.floor(columns)
+    return { row = math.floor((index - 1) / columns) + 1, column = (index - 1) % columns + 1 }
+end
 -- The game's focus on something no adapter lists (heard 2026-12-03: the character sheet's tabs
 -- after a bumper, a feature group's header) is said by its own text, under a stop of its own so
 -- that it never splits another stop, and recorded as a gap. The game's empty navigation anchors
@@ -1164,6 +1192,12 @@ function H.snapshot()
             if found.focusKey then unlistedNoted = nil
             elseif found.focusSource then
                 found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, found.focusSource)
+            end
+            if found.focusKey then
+                local place = gridPlace(widget.object, gameFocus(widget.object))
+                for _, entry in ipairs(found.entries) do
+                    if entry.key == found.focusKey then entry.grid = place break end
+                end
             end
         end)
         if not snapshot then return nil, details end
