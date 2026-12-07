@@ -124,14 +124,12 @@ function M.new()
             if player then return player end
         end
     end
-    h.currentPlayer = currentPlayer
     -- The pad: the game steers the hover and uses the action itself (A); the layer's aim
     -- override and click are keyboard machinery and would fight it. The device is the world
     -- layer's (any key returns it to the keyboard), not the graph's, which waits for an arrow.
     local function padMode()
         return soft(function() return not Ext.Navigation.CanOwnInput() and Ext.Graph.CanOwnPad() end) == true
     end
-    h.padMode = padMode
 
     local function selected()
         local player = currentPlayer()
@@ -212,9 +210,8 @@ function M.new()
                 if active(e) then
                     s.acting[#s.acting + 1] = entityName(e)
                     if isEnemy(e, mine) then s.actingEnemy = true end
-                    -- One of ours acts, but the HUD's list of the party in turn is still empty: it
-                    -- fills a moment later (live 2026-12-04, "Lae'zel's turn" said as another's,
-                    -- then nothing once it was ours).
+                    -- One of ours acts, but the HUD's list of the party in turn is still empty:
+                    -- it fills a moment later, and the turn is said from it.
                     if isPartyEntity(e) then s.partyPending = true end
                 end
             end
@@ -329,8 +326,7 @@ function M.new()
     -- PickingHelper system each frame; writing after it makes the preview, and a click,
     -- name the aimed creature or object. The fork builds the hover as ActAt does
     -- (Ext.Navigation.WriteHover, WorldAction.h): an item, a corpse and a living character
-    -- are three kinds of hit. A copy of that rule here knew only dead or alive, and an item
-    -- written as a living character, then the pad's X, hung the game (2026-12-03).
+    -- are three kinds of hit, and a hit of the wrong kind hangs the game.
     -- aimTarget is an entity or a point ({x, y, z}); aimUntil ends a temporary aim (a click
     -- with nothing aimed before).
     local aimTarget, aimIsPoint, aimUntil, aimSub

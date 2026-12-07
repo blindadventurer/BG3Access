@@ -258,9 +258,7 @@ function M.new(ui)
                 snapshot.focusKey = row.key
                 -- A goes to the game here; the host learns what it readies (CombatHost.armed).
                 local host = content and _G.WorldUI and _G.WorldUI.combatHost
-                if host and host.radialPointed then
-                    pcall(host.radialPointed, tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name")))
-                end
+                if host then host.radialPointed(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name"))) end
             end
         end
         if #snapshot.entries == 0 then return nil, "radial empty" end

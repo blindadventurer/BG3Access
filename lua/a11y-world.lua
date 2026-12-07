@@ -1083,9 +1083,8 @@ function M.new(host,keys,audio,combat)
             local aiming=actor.combat and combat and combat.armed~=nil
             -- The cursor follows the camera's spot always, but speaks only for a move the left
             -- stick made: from the push until it has rested after the stick is let go. The game
-            -- moves that spot by itself too, onto whoever acts, back to the character when our
-            -- turn begins, onto the target after an action; each of those was said over the
-            -- turn and the combat log, with "No path to cursor" (heard 2026-12-03 and 12-04).
+            -- moves that spot by itself too (onto whoever acts, back to the character, onto the
+            -- target after an action), and those moves would be said over the turn and the log.
             if actor.stick then n.padSteering=true end
             if not n.padOwn and not aiming and not same(n.cursor,at) then
                 padMoved=aim~=nil and n.padSteering==true and distance(n.cursor,at)>=0.05
@@ -1104,8 +1103,8 @@ function M.new(host,keys,audio,combat)
             end
             if actor.yaw then n.facing=actor.yaw end
             -- Walking with the left stick out of a fight moves and looks at once, and the party
-            -- follows: the game's target passes from one companion to the next, and each one's
-            -- earcon was heard over the walk (2026-12-07). The stick pushed with the camera on the
+            -- follows: the game's target passes from one companion to the next, and their earcons
+            -- would play over the walk. The stick pushed with the camera on the
             -- character, or the character still on its way, counts as walking, until it has stood
             -- PAD_SETTLE. A panned camera or a fight's cursor searching a world that stands still
             -- keeps its earcons.
@@ -1117,8 +1116,7 @@ function M.new(host,keys,audio,combat)
             -- The game's own target cycle (the d-pad): each new target is said as period and
             -- comma say a creature, with the combat preview after it, and nothing while it stays.
             -- What the game writes under its cursor is not read: the game rewrites it by itself
-            -- at the start of a turn and after every action, which cut the combat log off
-            -- (2026-12-03), where the keyboard speaks only what the player moved to.
+            -- at the start of a turn and after every action, which would cut the combat log off.
             local key=actor.target~=nil and tostring(actor.target) or nil
             local moved=key~=n.padTargetKey
             if moved then
@@ -1129,15 +1127,14 @@ function M.new(host,keys,audio,combat)
             end
             -- A press of previous or next target (d-pad left, right) is said by the target change
             -- above, and only there, whenever the game's cycle holds more than one: the game
-            -- moves its target a few frames after the press, and reading on the press said the
-            -- old target first (heard 2026-12-04: every name twice). A cycle that cannot change
+            -- moves its target a few frames after the press, so reading on the press would say
+            -- the old target first. A cycle that cannot change
             -- is said on the press itself, by the game's own count of what it holds: none is
             -- "no target", and one already held is said again (the pad's general rule, as
             -- a11y-graph-nav on screens). Out of a fight that one target may be only hovered,
             -- with no Selection (Mage Armour by Gale).
             -- The game's A on its target with an action readied: a target the game will not take
-            -- is refused in silence (2026-12-04: Charge, Sneak Attack and Sleep pressed again and
-            -- again, nothing said), so the game's reason is said, as I says it on the keyboard.
+            -- is refused in silence, so the game's reason is said, as I says it on the keyboard.
             -- Only once the action has stood readied with the radial shut a tick: the A that
             -- picks it on the radial aims at the character itself.
             if actor.confirm and n.padReadied==actor.armed and combat and combat.padConfirm then combat.padConfirm() end
