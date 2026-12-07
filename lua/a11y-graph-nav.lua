@@ -454,6 +454,23 @@ function M.new(host, K, T, P)
         elseif oldKey ~= key or n.lastText ~= currentText then
             announce(oldKey)
         end
+        -- A d-pad press the game answers without moving its focus (one element, an end it does
+        -- not wrap past; it still clicks) says the element again. The press is weighed on the
+        -- frame after the one that saw it, so a focus the game moves a frame late is a move.
+        if snapshot.follow and host.padNavPress then
+            local serial = host.padNavPress()
+            if changed then n.padPressSeen, n.padPressFrom = serial, nil
+            elseif serial ~= n.padPressSeen then
+                n.padPressSeen, n.padPressFrom = serial, (oldKey == key) and key or nil
+            elseif n.padPressFrom then
+                local from = n.padPressFrom
+                n.padPressFrom = nil
+                if from == key and oldKey == key then
+                    trace("pad press left the focus on key=" .. key)
+                    announce(nil)
+                end
+            end
+        end
     end
 
     local function publish()

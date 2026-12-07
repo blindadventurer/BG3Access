@@ -362,6 +362,20 @@ fresh(); Nav.start(); tick()
 check(has(last(), "Party") and has(last(), "Gale, 14 of 14 health"), "opening says the line and the portrait: " .. last())
 activeLine.props.FocusedElement = laeCore; tick()
 check(has(last(), "Lae'zel, down") and not has(last(), "Party."), "moving says the next portrait only: " .. last())
+-- A d-pad press the game answers without moving (the line's end; the game still clicks) says the
+-- portrait again, on the frame after the press; one that moves is said once.
+local padSerial = 0
+function Host.padNavPress() return padSerial, "DPadLeft" end
+tick()
+local count = #spoken
+padSerial = padSerial + 1; tick()
+check(#spoken == count, "not on the press's own frame")
+tick()
+check(#spoken == count + 1 and has(last(), "Lae'zel, down"), "a press that leaves the focus says it again: " .. last())
+padSerial = padSerial + 1; tick(); activeLine.props.FocusedElement = galeCore; tick(); tick()
+check(#spoken == count + 2 and has(last(), "Gale"), "a press the game answers a frame late is said once: " .. last())
+activeLine.props.FocusedElement = laeCore; tick()
+Host.padNavPress = nil
 activeLine.props.FocusedElement = wyllCore; tick()
 check(has(last(), "linked group 2") and has(last(), "Wyll"), "entering another linked group names it: " .. last())
 check(quiet(), "the party line takes no key and drives nothing")
