@@ -1164,21 +1164,23 @@ end
 -- after a bumper, a feature group's header) is said by its own text, under a stop of its own so
 -- that it never splits another stop, and recorded as a gap. The game's empty navigation anchors
 -- (WidgetNavigationPrimaryFakeElement and its twin) have no text and stay unsaid.
--- Its text is captured once while the focus stays; a capture that fails (an element past the
--- tooltip scan limit, such as a whole panel) leaves it unsaid rather than silencing the screen.
-local unlistedNoted, unlistedLines
+-- Its text is captured once per element until the focus is back on a listed entry, so the game
+-- stepping between its two anchors records each once, not on every press (24 lines, 2026-12-07);
+-- a capture that fails (an element past the tooltip scan limit, such as a whole panel) leaves it
+-- unsaid rather than silencing the screen.
+local unlistedSeen = {}
 local function unlistedFocus(widget, snapshot, bindings, source)
     local element = gameFocus(widget.object)
     if not element then return nil end
     local name, tag = read(element, "Name"), read(element, "Tag")
-    local lines = unlistedLines
-    if unlistedNoted ~= tostring(element) then
+    local lines = unlistedSeen[tostring(element)]
+    if not lines then
         local ok, captured = pcall(documentLines, element)
         lines = ok and captured or {}
-        unlistedNoted, unlistedLines = tostring(element), lines
+        unlistedSeen[tostring(element)] = lines
         pcall(H.recordGap, table.concat({ "unlisted focus:", tostring(read(widget.object, "Name") or widget.name),
             class(element), tostring(name or "-"), type(tag) == "string" and tag ~= "" and tag or "-" }, " "),
-            ok and lines[1] or "capture failed: " .. tostring(captured))
+            ok and (lines[1] or "no text") or "capture failed: " .. tostring(captured))
     end
     if #lines == 0 then return nil end
     local key = "unlisted/" .. tostring(name or class(element))
@@ -1212,7 +1214,7 @@ function H.snapshot()
             -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
             if found.focusKey or found.noGameFocus then return end
             found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
-            if found.focusKey then unlistedNoted = nil
+            if found.focusKey then if next(unlistedSeen) then unlistedSeen = {} end
             elseif found.focusSource then
                 local source = found.focusSource
                 found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, source)
