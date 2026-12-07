@@ -35,6 +35,15 @@ die's `MouseLeftButtonDown` handler. Results are read only in `ResultReady` or
 `Finished`, using the game's localized success/failure handles. Hidden
 precomputed outcomes do not affect speech or input context.
 
+On the pad the check and its difficulty class are said once, as the roll opens,
+and the game's cursor never reaches them; d-pad up at the first modifier says them
+again. A prompt the game shows a moment later (Roll Dice, Continue) is said alone,
+after the line, and the cursor the game moves at the same time is said after it
+rather than over it. The game allows one bonus per party member: adding a second
+from the same member takes the first off, said as one line that ends on the new
+bonus ("Guidance swapped for Knowledge of the Ages"). The group names stay short,
+since they are heard on every roll.
+
 Each action re-resolves the widget, control, and model. Reply positions count
 readable replies; activation retains the original model even when hidden or
 empty rows are omitted. Replaced models, changed text, and changed controls

@@ -721,6 +721,7 @@
   <content contentuid="BG3AccessDialogueModifiers" version="1">Modifikatoren</content>
   <content contentuid="BG3AccessDialogueBonusesAdded" version="1">Hinzugefügte Boni</content>
   <content contentuid="BG3AccessDialogueBonusesAvailable" version="1">Verfügbare Boni</content>
+  <content contentuid="BG3AccessDialogueBonusSwapped" version="1">[1] ausgetauscht gegen [2]</content>
   <content contentuid="BG3AccessDialogueBonusFrom" version="1">[1], von [2]</content>
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Fertigkeitswurf</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Schwierigkeitsgrad [1]</content>

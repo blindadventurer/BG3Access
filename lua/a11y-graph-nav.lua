@@ -97,7 +97,7 @@ function M.new(host, K, T, P)
     end
 
     -- fromStop: the stop the player last heard, when its entry is gone (an item taken).
-    local function announce(from, title, fromStop)
+    local function announce(from, title, fromStop, queued)
         local key = n.state.curKey and n.state.curKey.key
         if not key then return end
         local line = K.compose(n.graph.render, from, key)
@@ -134,7 +134,7 @@ function M.new(host, K, T, P)
             if zone and line and zone ~= entry.label and not opens then line = zone .. ". " .. line end
         end
         traceValue(entry)
-        if line then host.speak(line, true) end
+        if line then host.speak(line, not queued) end
         n.lastKey = key
         n.lastText = K.leafText(n.graph:current())
     end
@@ -285,6 +285,7 @@ function M.new(host, K, T, P)
         local reset = changed and not rebuilt and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context
         local oldKey = n.lastKey
         local oldEntry = n.snapshot and oldKey and entryFor(oldKey)
+        local oldEntries = n.snapshot and n.snapshot.entries
         -- The other twin of the screen that was just up is the same screen in the other mode:
         -- no title again, and the entry only if the cursor is somewhere else.
         local before = changed and (n.snapshot and { key = n.snapshot.key, follow = n.snapshot.follow == true,
@@ -330,6 +331,7 @@ function M.new(host, K, T, P)
         end
         n.active = true
         n.reason = nil
+        local spoken
         if snapshot.passiveScope then
             local speech = snapshot.passiveSpeech
             -- Keep only the last record per screen family, so history/roll
@@ -348,7 +350,7 @@ function M.new(host, K, T, P)
                     end
                     line = #gained > 0 and table.concat(gained, ". ") or nil
                 end
-                if line then host.speak(line, false) end
+                if line then host.speak(line, false); spoken = line end
                 n.passiveSpeech[snapshot.key] = { scope = snapshot.passiveScope, key = speech.key, parts = speech.parts }
             elseif not speech then n.passiveSpeech[snapshot.key] = nil end
         end
@@ -392,8 +394,35 @@ function M.new(host, K, T, P)
                 local moved = snapshot.follow and snapshot.focusKey ~= nil and key ~= was
                 local regrouped = key == was and now
                     and (oldEntry.stop ~= now.stop or oldEntry.label ~= now.label)
-                if moved or regrouped then announce(nil, nil, oldEntry and oldEntry.stop)
+                -- A row that changed group away from the cursor is said with its new group: the
+                -- bonus a press added while the game moved its cursor on. One row in and one out
+                -- of the swap stop is a swap, said as one line (the roll's bonuses: one per party
+                -- member, heard as a silent swap 2026-12-07).
+                local stopOf, shifted, entered, left = {}, {}, {}, {}
+                for _, entry in ipairs(oldEntries or {}) do stopOf[entry.key] = entry.stop end
+                for _, entry in ipairs(snapshot.entries) do
+                    local before = stopOf[entry.key]
+                    if before and before ~= entry.stop and entry.label ~= "" then
+                        if entry.stop == snapshot.swapStop then entered[#entered + 1] = entry
+                        elseif before == snapshot.swapStop then left[#left + 1] = entry end
+                        if entry.key ~= key then
+                            local group = snapshot.stopTitles and snapshot.stopTitles[entry.stop]
+                            shifted[#shifted + 1] = group and (group .. ". " .. entry.label) or entry.label
+                        end
+                    end
+                end
+                local swapped = #entered == 1 and #left == 1 and snapshot.swapFormat ~= nil
+                    and host.format(snapshot.swapFormat[1], snapshot.swapFormat[2], left[1].label, entered[1].label)
+                if swapped then shifted = {} end
+                -- The passive line just said (the check, then its difficulty class) is not cut
+                -- off by the cursor, nor said again where the cursor rests on it.
+                local heard = spoken and now and now.label ~= "" and spoken:find(now.label, 1, true)
+                local said = (moved or regrouped) and not (heard and not moved)
+                    and not (swapped and key == entered[1].key)
+                if swapped then host.speak(swapped, not spoken) end
+                if said then announce(nil, nil, oldEntry and oldEntry.stop, spoken ~= nil or swapped ~= false)
                 else n.lastKey, n.lastText = key, currentText end
+                if #shifted > 0 then host.speak(table.concat(shifted, ". "), not (said or spoken)) end
             elseif snapshot.quietAttach then
                 n.lastKey, n.lastText = key, currentText
                 n.pendingBrowse = true
@@ -458,16 +487,33 @@ function M.new(host, K, T, P)
         -- not wrap past; it still clicks) says the element again. The press is weighed on the
         -- frame after the one that saw it, so a focus the game moves a frame late is a move.
         if snapshot.follow and host.padNavPress then
-            local serial = host.padNavPress()
+            local serial, button = host.padNavPress()
             if changed then n.padPressSeen, n.padPressFrom = serial, nil
             elseif serial ~= n.padPressSeen then
                 n.padPressSeen, n.padPressFrom = serial, (oldKey == key) and key or nil
+                n.padPressButton = button
             elseif n.padPressFrom then
                 local from = n.padPressFrom
                 n.padPressFrom = nil
                 if from == key and oldKey == key then
                     trace("pad press left the focus on key=" .. key)
-                    announce(nil)
+                    -- Up at the first row under a stop the game's cursor never reaches (the roll's
+                    -- check and difficulty class, padHead) says that stop instead.
+                    local head = {}
+                    if n.padPressButton == "DPadUp" and snapshot.padHead then
+                        local previous
+                        for _, entry in ipairs(snapshot.entries) do
+                            if entry.key == key then break end
+                            previous = entry
+                        end
+                        if previous and previous.stop == snapshot.padHead then
+                            for _, entry in ipairs(snapshot.entries) do
+                                if entry.stop == snapshot.padHead and entry.label ~= "" then head[#head + 1] = entry.label end
+                            end
+                        end
+                    end
+                    if #head > 0 then host.speak(table.concat(head, ". "), true)
+                    else announce(nil) end
                 end
             end
         end

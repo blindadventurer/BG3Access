@@ -333,8 +333,16 @@ function M.new(ui)
             -- Adding a bonus, opening the bonus list, a prompt coming up: each rebuilds this one
             -- roll. The cursor stays where it was and is said where it moved (graph-nav attach).
             snapshot.rebuildScope = snapshot.passiveScope
-            snapshot.passiveSpeech = result and { key = token(result), text = result }
-                or header and { key = "setup", text = target and (header .. ". " .. ui.format("DialogueTarget", "Difficulty class %s", target)) or header }
+            -- Told in parts from the start, so a prompt the game shows a moment later is said
+            -- alone and not with the whole line again (heard twice on 2026-12-07).
+            local opening = result or header and (target and (header .. ". " .. ui.format("DialogueTarget", "Difficulty class %s", target)) or header)
+            snapshot.passiveSpeech = opening and { key = result and token(result) or "setup", text = opening, parts = { opening } }
+            -- The game's cursor never reaches the check and its difficulty class: a d-pad up
+            -- at the first row under them says them (graph-nav).
+            snapshot.padHead = "line"
+            -- One bonus per party member: adding a second from the same member takes the first
+            -- off, said as one swap (graph-nav).
+            snapshot.swapStop, snapshot.swapFormat = "added", { "DialogueBonusSwapped", "%s swapped for %s" }
             local waiting = state == "WaitForStart" or state == "WaitForReRoll"
             -- While the dice roll the game parks its focus on rows that are no choice (heard
             -- 2026-12-03 as an unlisted BlinkHl item); only the result is said then.

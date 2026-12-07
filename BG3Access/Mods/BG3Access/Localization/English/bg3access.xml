@@ -718,6 +718,7 @@
   <content contentuid="BG3AccessDialogueModifiers" version="1">Modifiers</content>
   <content contentuid="BG3AccessDialogueBonusesAdded" version="1">Added bonuses</content>
   <content contentuid="BG3AccessDialogueBonusesAvailable" version="1">Available bonuses</content>
+  <content contentuid="BG3AccessDialogueBonusSwapped" version="1">[1] swapped for [2]</content>
   <content contentuid="BG3AccessDialogueBonusFrom" version="1">[1], from [2]</content>
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Skill check</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Difficulty class [1]</content>

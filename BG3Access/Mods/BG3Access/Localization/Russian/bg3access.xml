@@ -718,6 +718,7 @@
   <content contentuid="BG3AccessDialogueModifiers" version="1">Модификаторы</content>
   <content contentuid="BG3AccessDialogueBonusesAdded" version="1">Добавленные бонусы</content>
   <content contentuid="BG3AccessDialogueBonusesAvailable" version="1">Доступные бонусы</content>
+  <content contentuid="BG3AccessDialogueBonusSwapped" version="1">[1] заменён на [2]</content>
   <content contentuid="BG3AccessDialogueBonusFrom" version="1">[1], от [2]</content>
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Проверка навыка</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Класс сложности [1]</content>
