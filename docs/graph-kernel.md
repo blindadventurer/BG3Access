@@ -765,7 +765,12 @@ button that raises it, "hold" for Venture Forth.
 
 Staying on a row, the navigator says only what changed, which is what a carousel needs:
 each committed value is heard as it commits. A held repeat button speaks every value,
-each interrupting the last, so the final one is what stays. The naming and ready pages
+each interrupting the last, so the final one is what stays. A d-pad press the game
+answers without moving its focus (a list of one, an end it does not wrap past; it still
+plays its click) says the element again. The press is counted where every pad event
+arrives (`a11y-pad.lua`, `GraphHost.padNavPress`) and weighed on the frame after the
+one that saw it, so a focus the game moves a frame late is a move, said once. The
+world's target cycle follows the same rule (`docs/combat.md`). The naming and ready pages
 hold no focus until A, so each is said whole when it opens: the name or "empty", that
 it is typed with the keyboard, its validity, and the prompts. The game has no
 on-screen keyboard on PC; a sighted pad player types the name too, and the first key

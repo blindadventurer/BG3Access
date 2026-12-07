@@ -1585,6 +1585,12 @@ function H.padPublish(context, chords) return api().SetPadContext(context, chord
 function H.padPoll() return api().PollPad() end
 -- A press and release of the game's own button, which the layer held back (Ext.Graph.TapPad).
 function H.padTap(button) local graph = api(); return graph.TapPad and graph.TapPad(button) or false end
+-- The last d-pad press the game was given, counted (a11y-pad): its number and button. A reader
+-- that follows the game says its element again when a press leaves the game's focus in place.
+function H.padNavPress()
+    local pad = _G.Pad
+    return pad and pad.navSerial or 0, pad and pad.navButton
+end
 function H.padRelease() if Ext.Graph and Ext.Graph.ResetPad then api().ResetPad() end end
 -- A value one of the prompts carries: a name padButton gives, held or not.
 -- The names are built once per language: one hold line translated tells whether it changed.
