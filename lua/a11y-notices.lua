@@ -14,6 +14,13 @@
 --                           (EntityOverheads.Target.Text) and PassiveRolls (OverheadPassives.xaml:
 --                           ResultText and "(SourceName)", the outcome only as an icon). The
 --                           death saving throw overhead is icons only.
+-- One exception to reading what is seen: talk follows the game's Subtitles option
+-- (CurrentPlayer.UIOptions.ShowSubtitles). The game applies that option to the dialogue window
+-- alone (DialogueTemplates.xaml) and keeps drawing chatter overhead with it off. Talk is the
+-- ambient subtitle and the overhead lines whose ls:OverheadMessage Type is Dialogue (the party)
+-- or DialogueNPC (everyone else; the enum's other values are Status, Experience,
+-- ExperienceOverflow and Default); status messages, damage, rolls and banners are read either
+-- way. The game does not mark which lines are voiced; those left unsaid are logged with their type.
 -- Nothing here takes input. A text is spoken when it appears and forgotten when it goes, so
 -- the same text shown again later is spoken again. A line the dialogue window shows is left to
 -- the dialogue reader. Widgets are found by ContextName, as the graph host finds them, so the
@@ -31,9 +38,10 @@ M.WATCHED = { Notifications = true, Overheads = true, Dialogue = true }
 -- (2026-12-04). Known by the banner's type (NotificationLib.xaml, Notification.TemplateSwitcher),
 -- the same in every language.
 M.SAID_ELSEWHERE = { CombatTurn = true, CombatStarted = true }
+M.TALK = { Dialogue = true, DialogueNPC = true }
 
 function M.new(host)
-    local N = { shown = {}, lastScan = -math.huge }
+    local N = { shown = {}, lastScan = -math.huge, unsaid = {} }
     local function clean(value)
         if not value then return nil end
         value = value:gsub("<[Bb][Rr]%s*/?>", ". "):gsub("<[^<>]->", "")
@@ -47,10 +55,14 @@ function M.new(host)
         end
         return object
     end
-    local function saidElsewhere(ui, object)
+    -- The Type of the view model behind an object, without its enum prefix.
+    local function typeOf(ui, object)
         local data = ui.read(object, "DataContext")
         local kind = data and ui.read(data, "Type")
-        return kind ~= nil and M.SAID_ELSEWHERE[tostring(kind):match("([%w_]+)$") or ""] == true
+        return kind ~= nil and (tostring(kind):match("([%w_]+)$") or "") or nil
+    end
+    local function saidElsewhere(ui, object)
+        return M.SAID_ELSEWHERE[typeOf(ui, object) or ""] == true
     end
     local function textsIn(ui, object, out, banners)
         ui.walk(object, function(child)
@@ -66,10 +78,18 @@ function M.new(host)
     -- numbers, the targeting text and passive rolls. A passive roll shows its outcome as an
     -- icon (img_result), so the outcome comes from its view model once Finished.
     local SUCCESS, FAILURE = "hc8aa88d2g41f9g49d5ga0fbgfd343e4c5353", "hd26939aeg1617g490ag8118g82040da0d566"
-    local function overheads(ui, widget, out)
+    local function overheads(ui, widget, out, subtitles, unsaid)
         ui.walk(widget, function(object)
-            if ui.read(object, "Name") == M.SUBTITLE then textsIn(ui, object, out); return true end
             local kind = ui.class(object)
+            local said = kind:match("ContentPresenter$") and typeOf(ui, object)
+            local talk = ui.read(object, "Name") == M.SUBTITLE and "subtitle" or M.TALK[said or ""] and said
+            if talk and not subtitles then
+                local words = {}
+                textsIn(ui, object, words)
+                for _, value in ipairs(words) do unsaid[value] = talk end
+                return true
+            end
+            if talk == "subtitle" then textsIn(ui, object, out); return true end
             if kind:match("ContentPresenter$") then
                 local roll = ui.read(object, "DataContext")
                 local finished = roll and ui.read(roll, "Finished")
@@ -94,8 +114,8 @@ function M.new(host)
     end
     local function scan(ui)
         local root = host.root()
-        local widgets, texts = {}, {}
-        if not root then return texts end
+        local widgets, texts, unsaid = {}, {}, {}
+        if not root then return texts, unsaid end
         ui.walk(root, function(object)
             if ui.class(object):match("UIWidget$") then
                 local name = ui.text(ui.read(object, "ContextName")) or ui.text(ui.read(object, "Name"))
@@ -103,7 +123,16 @@ function M.new(host)
                 return true
             end
         end, 256, 16)
-        if widgets[M.OVERHEADS] then overheads(ui, widgets[M.OVERHEADS], texts) end
+        local overhead = widgets[M.OVERHEADS]
+        if overhead then
+            -- Unreadable counts as on: better a bark too many than a warning shout lost.
+            local subtitles = path(ui, ui.read(overhead, "DataContext"), "CurrentPlayer.UIOptions.ShowSubtitles")
+            if subtitles == nil and not N.optionUnread then
+                N.optionUnread = true
+                host.log("[notices] the Subtitles option is unreadable; talk overhead is read")
+            end
+            overheads(ui, overhead, texts, subtitles ~= false, unsaid)
+        end
         local dialogue = widgets.Dialogue and ui.read(widgets.Dialogue, "DataContext")
         local body = dialogue and clean(ui.text(path(ui, dialogue,
             "CurrentPlayer.SelectedCharacter.PlayerCharacterProperties.ActiveDialogue.BodyText")))
@@ -122,15 +151,20 @@ function M.new(host)
                 return true
             end, 4000, 48)
         end
-        return texts
+        return texts, unsaid
     end
     function N.tick()
         local now = host.time()
         if now - N.lastScan < M.INTERVAL then return end
         N.lastScan = now
-        if not host.available() then N.shown = {}; return end
-        local ok, texts = pcall(scan, host.ui())
+        if not host.available() then N.shown = {}; N.unsaid = {}; return end
+        local ok, texts, unsaid = pcall(scan, host.ui())
         if not ok then host.log(texts); return end
+        -- Each line left unsaid is logged once while it shows, with how it was known as talk.
+        for value, how in pairs(unsaid) do
+            if not N.unsaid[value] then host.log("[notices] subtitles off, unsaid (" .. how .. "): " .. value) end
+        end
+        N.unsaid = unsaid
         -- A bark that repeats the subtitle beside it is said once, with the speaker.
         local present, fresh = {}, {}
         for _, value in ipairs(texts) do
