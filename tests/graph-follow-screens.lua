@@ -214,11 +214,11 @@ check(snapshot.follow and snapshot.key == "Trade" and snapshot.focusKey == "trad
 check(snapshot.title == "Trade mode. Party gold: 100. Trader's gold: 500", "its title is the mode and the gold: " .. snapshot.title)
 check(entry(snapshot, "trader/potion").label == "Potion, 25 gold" and snapshot.stopTitles.trader == "Arron, Trader's gold: 500",
     "a ware says its price, under the trader's name and gold")
-check(snapshot.stopTitles["party/1"] == "Tav, Party gold: 100" and not entry(snapshot, "mode"),
-    "each bag is headed by its owner and the party's gold; nothing the game's cursor cannot reach is a row")
+check(snapshot.stopTitles["party/1"] == "Tav" and not entry(snapshot, "mode"),
+    "each bag is headed by its owner; nothing the game's cursor cannot reach is a row")
 check(entry(snapshot, "button/BalanceOfferHolder").value == "hold X" and entry(snapshot, "button/ActionButton").value == "A",
     "balancing is held X, buying is A")
-check(entry(snapshot, "party/1/header").label == "Tav, Weight: 92.9 of 120" and entry(snapshot, "party/1/header").expanded == true,
+check(entry(snapshot, "party/1/header").label == "Tav, Weight: 92.9 of 120, Party gold: 100" and entry(snapshot, "party/1/header").expanded == true,
     "a bag's header says its owner and weight once, and that it is open: " .. entry(snapshot, "party/1/header").label)
 check(entry(snapshot, "party/1/empty/2").label == "Empty" and entry(snapshot, "party/1/empty/2").parent == "party/1/header",
     "an empty cell is a row of the bag it sits in")
@@ -227,7 +227,8 @@ fresh(); Nav.start(); tick()
 check(has(last(), "Party gold: 100") and has(last(), "Potion, 25 gold"), "opening says the gold and the ware: " .. last())
 trade.props.FocusedElement = daggerSlot
 tick()
-check(has(last(), "Tav, Party gold: 100") and has(last(), "Dagger, 5 gold"), "moving to a bag says whose it is and the gold: " .. last())
+check(has(last(), "Tav, Weight: 92.9 of 120, Party gold: 100") and has(last(), "Dagger, 5 gold") and not has(last(), "Tav. Tav"),
+    "moving into a bag says its header once, then the cell: " .. last())
 -- The A prompt follows the cell under the cursor (buy, sell, use, or off on an empty cell): the
 -- screen is the same, so a move says the cell alone, never the gold again (heard 2026-12-07).
 local actionPrompt = trade.children[3].children[1]
@@ -239,14 +240,14 @@ check(not has(last(), "Party gold") and has(last(), "2 of 2"), "a move inside th
 actionPrompt.props.Tag, actionPrompt.props.IsEnabled = "Buy", nil
 trade.props.FocusedElement = bagHeader
 tick()
-check(has(last(), "Weight: 92.9 of 120") and not has(last(), "/"), "the cursor on the bag's header says it whole: " .. last())
+check(has(last(), "Weight: 92.9 of 120, Party gold: 100") and not has(last(), "/"), "the cursor on the bag's header says it whole, with the gold: " .. last())
 trade.props.FocusedElement = daggerSlot
 tick()
 local heard = #spoken
 tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 105, 495
 tick()
 check(#spoken == heard, "a sale does not say the screen's title again: " .. last())
-check(assert(Host.snapshot()).stopTitles["party/1"] == "Tav, Party gold: 105", "the bag's heading carries the new gold")
+check(has(entry(assert(Host.snapshot()), "party/1/header").label, "Party gold: 105"), "the bag's header carries the new gold")
 check(quiet(), "trade takes no key and drives nothing")
 Nav.stop()
 
