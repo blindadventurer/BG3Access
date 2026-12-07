@@ -1202,15 +1202,22 @@ local function keyboardInterface()
     return true
 end
 
+-- A followed scan slower than this is logged by its parts (2026-12-07: the bags and the character
+-- sheet took 16 ms on average, every 100 ms, against 3 to 9 elsewhere), as the world logs its own.
+local SCAN_SLOW_MS = 10
+local function clock() local micro = Ext.Utils and Ext.Utils.MicrosecTime; return micro and micro() / 1000 or H.time() end
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
+    local started = clock()
     local widget, reason = current()
     if widget and followedTwin(widget) then
+        local scanned, adapted, focused, placed = clock()
         padInterfaceSeen = true
         -- The game owns input here; the graph only needs a focused window to be heard in.
         -- IsWindowFocused is a later fork function; an older fork reads regardless.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
         local snapshot, details = inspect(widget, function(found, bindings)
+            adapted = clock()
             -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
             if found.focusKey or found.noGameFocus then return end
             found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
@@ -1222,13 +1229,22 @@ function H.snapshot()
                 -- parked after a barter, 2026-12-07): not on the row the graph last said.
                 if not found.focusKey then found.focusElsewhere = source end
             end
+            focused = clock()
             if found.focusKey then
                 local place = gridPlace(widget.object, gameFocus(widget.object))
                 for _, entry in ipairs(found.entries) do
                     if entry.key == found.focusKey then entry.position = place or entry.position break end
                 end
             end
+            placed = clock()
         end)
+        local finished = clock()
+        if finished - started >= SCAN_SLOW_MS then
+            local function span(from, to) return from and to and to - from or 0 end
+            H.trace(string.format("slow scan %s: widgets %.1f, adapter %.1f, focus %.1f, place %.1f, total %.1f ms",
+                tostring(widget.name), scanned - started, span(scanned, adapted), span(adapted, focused),
+                span(focused, placed), finished - started))
+        end
         if not snapshot then return nil, details end
         snapshot.follow = true
         return snapshot
