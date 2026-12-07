@@ -340,7 +340,9 @@ function M.new(ui)
                             stop = area.stop, parent = area.header },
                             { passive = true, control = o, model = item, description = description })
                     else
-                        add({ key = area.stop .. "/empty/" .. area.cells, label = empty, stop = area.stop, role = "Text",
+                        -- Keyed by the cell itself: the grid lists its focused cell last, so a count
+                        -- would give an empty cell another key with every move.
+                        add({ key = area.stop .. "/empty/" .. tostring(o), label = empty, stop = area.stop, role = "Text",
                             parent = area.header }, { passive = true, control = o })
                     end
                     return true

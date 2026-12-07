@@ -1214,7 +1214,11 @@ function H.snapshot()
             found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
             if found.focusKey then unlistedNoted = nil
             elseif found.focusSource then
-                found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, found.focusSource)
+                local source = found.focusSource
+                found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, source)
+                -- The game's cursor is on something it draws empty (its navigation anchors, where it
+                -- parked after a barter, 2026-12-07): not on the row the graph last said.
+                if not found.focusKey then found.focusElsewhere = source end
             end
             if found.focusKey then
                 local place = gridPlace(widget.object, gameFocus(widget.object))

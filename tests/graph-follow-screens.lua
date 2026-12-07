@@ -270,6 +270,20 @@ tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 105, 495
 tick()
 check(#spoken == heard, "a sale does not say the screen's title again: " .. last())
 check(has(entry(assert(Host.snapshot()), "party/1/header").label, "Party gold: 105"), "the bag's header carries the new gold")
+-- After a barter the game parks its cursor on one of its empty navigation anchors, and the d-pad
+-- may not leave them (heard 2026-12-07): a press there repeats nothing, as at an edge.
+local anchor = node("Border", { Name = "WidgetNavigationPrimaryFakeElement" })
+trade.children[#trade.children + 1] = anchor
+local padSerial = 0
+function Host.padNavPress() return padSerial, "DPadRight" end
+trade.props.FocusedElement = anchor; tick()
+heard = #spoken
+padSerial = padSerial + 1; tick(); tick()
+check(#spoken == heard, "a press onto the game's empty anchor says nothing, not the last cell: " .. last())
+trade.props.FocusedElement = daggerSlot; tick()
+check(has(last(), "Dagger"), "the cursor's next landing is said: " .. last())
+Host.padNavPress = nil
+table.remove(trade.children)
 check(quiet(), "trade takes no key and drives nothing")
 Nav.stop()
 
