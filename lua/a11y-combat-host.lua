@@ -326,11 +326,20 @@ function M.new()
     local CLICK_HOLD = 1.0
     -- Diagnostic trace (A11y/combat-trace.txt): clicks and every combat log group as it appears
     -- or changes, with its depth and entry types, to see what an attack logs.
-    local traceRows = {}
+    local traceRows, traceDue = {}, false
     local function trace(line)
         traceRows[#traceRows + 1] = string.format("%.2f %s", h.time(), line)
         while #traceRows > 400 do table.remove(traceRows, 1) end
-        soft(function() Ext.IO.SaveFile("A11y/combat-trace.txt", table.concat(traceRows, "\n")) end)
+        -- Written at most once a second: a refilled log traced every line, each line rewriting
+        -- all four hundred (2026-12-07, the d-pad lag).
+        if traceDue then return end
+        traceDue = true
+        local function write()
+            traceDue = false
+            soft(function() Ext.IO.SaveFile("A11y/combat-trace.txt", table.concat(traceRows, "\n")) end)
+        end
+        local wait = Ext.Timer and Ext.Timer.WaitForRealtime
+        if not (wait and soft(function() wait(1000, write); return true end)) then write() end
     end
     h.trace = trace
     local function inject(pressed)
