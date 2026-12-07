@@ -504,7 +504,16 @@ function M.new(host, K, T, P)
             elseif n.padPressFrom then
                 local from = n.padPressFrom
                 n.padPressFrom = nil
-                if from == key and oldKey == key then
+                if from == key and oldKey == key and snapshot.focusElsewhere then
+                    -- The game's cursor is on one of its own empty anchors, where it parks at a
+                    -- screen's edge, not on the row the graph last said: repeating that row told the
+                    -- player the cursor was still there (heard 2026-12-07 as a trap in the trade
+                    -- window), and "no focus" there sounded like an empty field (heard the same
+                    -- evening). It stays silent, as an edge does; its next landing is said with its group.
+                    trace("pad press with the game's focus on nothing listed, key=" .. key)
+                    local entry = entryFor(key)
+                    n.focusUnheard = n.focusUnheard or { stop = entry and entry.stop }
+                elseif from == key and oldKey == key then
                     trace("pad press left the focus on key=" .. key)
                     -- Up at the first row under a stop the game's cursor never reaches (the roll's
                     -- check and difficulty class, padHead) says that stop instead.
