@@ -38,6 +38,11 @@ function Ext.Graph.Read(o, name)
 end
 function Ext.Graph.Children(o) return o.children end
 function Ext.Graph.Parent(o) return o.parent end
+-- An attached property as the grid stamps it on a cell (LSGrid.Row, LSGrid.Column).
+function Ext.Graph.ReadAttached(o, owner, name)
+    local value = o.props[owner.Type:match("[^.]+$") .. "." .. name]
+    return value ~= nil, value
+end
 function Ext.Graph.IsAvailable() return true end
 function Ext.Graph.IsKeyboardMode() return keyboardMode end
 function Ext.Graph.CanOwnInput() return keyboardMode end
@@ -183,9 +188,16 @@ local tradeModel = node("ls.DCTrade", { Mode = "Trade", TradePartyGold = 100, Tr
     TraderOfferGold = 0, Trader = node("ls.Character", { Name = "Arron" }), TraderInventory = stock({ potion }),
     PartyCharacterInventories = { node("ls.VMPartyInventory", { OwnerObject = node("ls.Character", { Name = "Tav" }),
         TradeInventories = { stock({ dagger }) } }) } })
-local potionSlot = node("Grid", { Name = "SlotRoot", DataContext = potion })
-local daggerSlot = node("Grid", { Name = "SlotRoot", DataContext = dagger })
-local emptySlot = node("Grid", { Name = "SlotRoot" })
+-- Each cell carries the place the grid stamps on it, counted from 0 as the game's own template
+-- reads it; the grid draws its focused cell on top, so its children are not in reading order.
+local function cell(props, row, column)
+    props.Name, props["LSGrid.Row"], props["LSGrid.Column"] = "SlotRoot", row, column
+    return node("Grid", props)
+end
+local potionSlot = cell({ DataContext = potion }, 0, 0)
+local daggerSlot = cell({ DataContext = dagger }, 0, 0)
+local emptySlot = cell({}, 0, 1)
+local nextRowSlot = cell({}, 1, 0)
 local bagHeader = node("ls.LSToggleButton", { Name = "ExpanderButton", IsChecked = true, Tag = "InventoryExpanderGroup" }, {
     node("ls.LSNineSliceImage", { Name = "GridHeader" }, {
         text("Tav", "CharacterName"),
@@ -193,8 +205,7 @@ local bagHeader = node("ls.LSToggleButton", { Name = "ExpanderButton", IsChecked
 local bag = node("Expander", { Name = "SingleInventoryRoot", IsExpanded = true,
     DataContext = tradeModel.props.PartyCharacterInventories[1] }, {
     node("DockPanel", { Name = "DockRoot" }, { bagHeader,
-        node("ItemsControl", { Name = "TradeInventoryItemsControl" }, { node("ls.LSGrid", { Name = "InvGrid", Columns = 2 }, { daggerSlot, emptySlot,
-            node("Grid", { Name = "SlotRoot" }) }) }) }) })
+        node("ItemsControl", { Name = "TradeInventoryItemsControl" }, { node("ls.LSGrid", { Name = "InvGrid", Columns = 2 }, { nextRowSlot, daggerSlot, emptySlot }) }) }) })
 local trade = node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade", DataContext = tradeModel }, {
     node("Grid", { Name = "TradingModeCarousel" }, { node("ls.LSListBox", { Name = "TradingModeCarouselList" }, {
         node("ls.LSListBoxItem", { Name = "TradeTab", Content = "Trade", IsSelected = true }),
@@ -224,7 +235,9 @@ check(entry(snapshot, "button/BalanceOfferHolder").value == "hold X" and entry(s
     "balancing is held X, buying is A")
 check(entry(snapshot, "party/1/header").label == "Tav, Weight: 92.9 of 120, Party gold: 100" and entry(snapshot, "party/1/header").expanded == true,
     "a bag's header says its owner and weight once, and that it is open: " .. entry(snapshot, "party/1/header").label)
-check(entry(snapshot, "party/1/empty/2").label == "Empty" and entry(snapshot, "party/1/empty/2").parent == "party/1/header",
+local emptyRow
+for _, row in ipairs(snapshot.entries) do if row.label == "Empty" and row.stop == "party/1" then emptyRow = row break end end
+check(emptyRow and emptyRow.parent == "party/1/header",
     "an empty cell is a row of the bag it sits in")
 check(not entry(snapshot, "button/ExpanderButton"), "the bag's header is not a prompt")
 fresh(); Nav.start(); tick()
@@ -243,7 +256,7 @@ tick()
 check(has(last(), "Empty") and not has(last(), "Dagger"), "the cursor on an empty cell says so: " .. last())
 check(not has(last(), "Party gold") and has(last(), "row 1, column 2, 2 of 3"),
     "a move inside the bag says the cell, its row and column and its place, not the gold: " .. last())
-trade.props.FocusedElement = bag.children[1].children[2].children[1].children[3]
+trade.props.FocusedElement = nextRowSlot
 tick()
 check(has(last(), "row 2, column 1, 3 of 3"), "the cell after a row's last one starts the next row: " .. last())
 actionPrompt.props.Tag, actionPrompt.props.IsEnabled = "Buy", nil

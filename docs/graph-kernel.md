@@ -186,6 +186,16 @@ it the reader looks only down, as before. The climb stops below the screen's roo
 row is bound to an item's ContentPresenter, the tooltip is looked for inside it instead
 (Examine_c's features).
 
+On a controller screen the place of the focused cell in a grid comes from the grid, not from
+the order of the rows. An `ls:LSGrid` stamps each cell with the attached `LSGrid.Row` and
+`LSGrid.Column`; `Ext.Graph.ReadAttached(cell, grid, "Row")` reads them through the grid, since
+`Read` finds only names of the element's own class. The order of the grid's visual children is
+no guide: the focused cell is drawn on top and so listed last, and every cell of a bag was once
+said to be the last. The host gives the focused row one place, its number in reading order and
+the number of cells, with its row and column where the grid has two rows and two columns or
+more, and the graph says it in one part, "row 2, column 3, 10 of 41". On an extender without
+`ReadAttached` the graph counts the rows itself, as before.
+
 Glossary terms (`<LSTag Tooltip="Advantage">`) are read without the popup.
 `tools/build-glossary-index.ps1` turns the `TagTooltip` triggers of
 `Public/Game/GUI/Library/Tooltips.xaml` into `a11y-glossarydata.lua`: 63 terms, each a
