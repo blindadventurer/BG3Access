@@ -211,7 +211,7 @@
   <content contentuid="BG3AccessGraphRoleSlider" version="1">Schieberegler</content>
   <content contentuid="BG3AccessGraphRoleString" version="1">Überschrift</content>
   <content contentuid="BG3AccessGraphRoleTickBox" version="1">Kontrollkästchen</content>
-  <content contentuid="BG3AccessGridPlace" version="1">Reihe [1], Spalte [2]</content>
+  <content contentuid="BG3AccessGridPlace" version="1">Reihe [1], Spalte [2], [3] von [4]</content>
   <content contentuid="BG3AccessGuardian" version="1">Traumwächter</content>
   <content contentuid="BG3AccessHalfMeleeWeaponDamage" version="1">halber Nahkampfwaffenschaden</content>
   <content contentuid="BG3AccessHalfOffHandWeaponDamage" version="1">halber Zweithandwaffenschaden</content>

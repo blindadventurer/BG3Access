@@ -1109,14 +1109,18 @@ local function focusKeyFor(root, snapshot, bindings)
     return nil, source
 end
 H.gameFocus = gameFocus
--- Where the game's focus sits in a grid the pad walks in two directions (trade, loot, the bags,
--- the camp's supplies, mods): the cell that is a child of an ls:LSGrid, its row and column. The
--- grid's own attached LSGrid.Row and LSGrid.Column are not readable (Ext.Graph.Read looks a name
--- up on the element's own class), so the place is the cell's index among the grid's children
--- against its Columns; the grid lays out every item (91 of 91 cells in a bag, 2026-12-07), in
--- order (AutoIndex). Said only where the grid has two rows and two columns or more.
+-- Where the game's focus sits in a grid the pad walks (trade, loot, the bags, the camp's
+-- supplies, mods): the cell that is a child of an ls:LSGrid. The grid stamps each cell with its
+-- place, the attached LSGrid.Row and LSGrid.Column, read through the grid (Ext.Graph.ReadAttached;
+-- Read looks a name up on the element's own class only). The order of the grid's children is no
+-- guide: the focused cell is drawn on top and so listed last (2026-12-07: every cell of a bag said
+-- "38 of 38", and the same cell "28 of 38" once the focus had left the grid). The place is one
+-- answer, said in one part (entry.position): the cell's number in reading order and the number of
+-- cells, with its row and column where the grid has two rows and two columns or more.
+local gridGapNoted
 local function gridPlace(root, element)
-    if not element then return nil end
+    local attached = api().ReadAttached
+    if not element or not attached then return nil end
     local cell, grid = element, nil
     for _ = 1, 8 do
         local parent = above(cell, root, function() return true end)
@@ -1125,17 +1129,36 @@ local function gridPlace(root, element)
         cell = parent
     end
     local columns = grid and tonumber(read(grid, "Columns"))
-    if not columns or columns < 2 then return nil end
-    local index, count, id = nil, 0, tostring(cell)
+    if not columns or columns < 1 then return nil end
+    columns = math.floor(columns)
+    local function stamp(child)
+        local okRow, foundRow, row = pcall(attached, child, grid, "Row")
+        local okColumn, foundColumn, column = pcall(attached, child, grid, "Column")
+        if okRow and okColumn and foundRow and foundColumn then return tonumber(row), tonumber(column) end
+    end
+    local row, column = stamp(cell)
+    if not row or not column then
+        if not gridGapNoted and H.recordGap then
+            gridGapNoted = true
+            H.recordGap("grid place unread: " .. class(cell) .. " in " .. class(grid), tostring(row) .. "," .. tostring(column))
+        end
+        return nil
+    end
+    -- Rows and columns are counted from the grid's first cell, whatever number the game starts at.
+    local count, firstRow, firstColumn, lastRow = 0, row, column, row
     for _, child in ipairs(children(grid)) do
         if visible(child) then
-            count = count + 1
-            if tostring(child) == id then index = count end
+            local r, c = stamp(child)
+            if r and c then
+                count = count + 1
+                firstRow, firstColumn, lastRow = math.min(firstRow, r), math.min(firstColumn, c), math.max(lastRow, r)
+            end
         end
     end
-    if not index or count <= columns then return nil end
-    columns = math.floor(columns)
-    return { row = math.floor((index - 1) / columns) + 1, column = (index - 1) % columns + 1 }
+    row, column = row - firstRow + 1, column - firstColumn + 1
+    local place = { index = (row - 1) * columns + column, count = count }
+    if columns >= 2 and lastRow > firstRow then place.row, place.column = row, column end
+    return place
 end
 -- The game's focus on something no adapter lists (heard 2026-12-03: the character sheet's tabs
 -- after a bumper, a feature group's header) is said by its own text, under a stop of its own so
@@ -1196,7 +1219,7 @@ function H.snapshot()
             if found.focusKey then
                 local place = gridPlace(widget.object, gameFocus(widget.object))
                 for _, entry in ipairs(found.entries) do
-                    if entry.key == found.focusKey then entry.grid = place break end
+                    if entry.key == found.focusKey then entry.position = place or entry.position break end
                 end
             end
         end)
