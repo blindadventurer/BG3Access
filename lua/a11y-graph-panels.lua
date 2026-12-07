@@ -356,7 +356,13 @@ function M.new(ui)
             for _, row in ipairs(snapshot.entries) do
                 if row.stop == "trader" then snapshot.initialKey = row.key break end
             end
-            return finish(tostring(model) .. tostring(barter) .. tostring(snapshot.title))
+            -- One screen per trade and mode, as the pad's inventory is: the rows' signature
+            -- changes with every move (the A prompt says buy, sell or use for the cell under the
+            -- cursor), and a changed screen is said again with its title, so the gold was repeated
+            -- on every cell (heard 2026-12-07). Changed rows are still read where the cursor is.
+            local found, bindings = finish()
+            found.context = table.concat({ "Trade_c", tostring(root), tostring(model), tostring(barter) }, ":")
+            return found, bindings
         end
         local function slots(collection, stop, prefix)
             local n = 0
