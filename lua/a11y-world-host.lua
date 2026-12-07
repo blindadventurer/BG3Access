@@ -58,10 +58,19 @@ function M.new()
         h.diagnostics=h.diagnostics or {}
         h.diagnostics[#h.diagnostics+1]=row
         while #h.diagnostics>100 do table.remove(h.diagnostics,1) end
-        soft(function()
-            if ok and Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end
-            Ext.IO.SaveFile("A11y/world-diagnostics.json",Ext.Json.Stringify({rows=h.diagnostics}))
-        end)
+        soft(function() if ok and Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end end)
+        -- The file is written at most once a second: every record rewrote all hundred rows, twice
+        -- per key press (2026-12-07, the d-pad lag).
+        -- Each record is in the extender log at once; the file can miss the last second.
+        if not h.diagnosticWriteDue then
+            h.diagnosticWriteDue=true
+            local function write()
+                h.diagnosticWriteDue=nil
+                soft(function() Ext.IO.SaveFile("A11y/world-diagnostics.json",Ext.Json.Stringify({rows=h.diagnostics})) end)
+            end
+            local wait=Ext.Timer and Ext.Timer.WaitForRealtime
+            if not (wait and soft(function() wait(1000,write); return true end)) then write() end
+        end
     end
     function h.speak(text,interrupt) _G.Nav.say(text,interrupt) end
     -- The live test's journal (a11y-playtest); nothing when the module is not loaded.

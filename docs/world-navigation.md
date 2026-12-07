@@ -207,7 +207,8 @@ and lower-floor routes still require live confirmation.
 `Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
 command, controller and cursor records, including path completion and endpoint
 checks, terrain rejection reasons and audio state. These distinguish input
-delivery and query results from actions actually completed in the game.
+delivery and query results from actions actually completed in the game. The file is written at
+most once a second; every record is in the extender log at once.
 A record with a field the extender cannot write is kept with its detail alone, marked `cut`,
 and a `[world-nav] ... record cut to its detail` warning names the reason once per kind. Before
 that, one such field lost every command record in silence (2026-12-04, afternoon on).
