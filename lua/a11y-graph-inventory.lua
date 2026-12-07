@@ -65,6 +65,9 @@ M.NAME = "CharacterPanel"
 -- WorldContextMenu is followed only while its menu is open; the host ranks it then.
 M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true,
     WorldContextMenu = true }
+-- The followed screens that change only when the player acts (a11y-graph-host settledScreen):
+-- while the pad is still, a scan there reads only the game's focus, not every bag again.
+M.SETTLED = { CharacterPanel_c = true }
 
 local PAGES = {
     { name = "InventoryToggleButton", handle = "h091222a8ga54fg4ac6g862dg4b260b2c37f0", panel = "CharacterSheetPage" },
@@ -182,6 +185,9 @@ function M.new(host)
         if weight then details[#details + 1] = host.format("LootWeight", "Weight: %s kg", weight) end
         return #details > 0 and table.concat(details, ". ") or nil
     end
+    -- On the pad every bag is read again on each scan; an item's description, value and weight
+    -- are read only when asked for (2026-12-07: a scan of the bags took 16 ms).
+    local function detailsOnDemand(item) return function() return itemDetails(item) end end
     -- The element carrying an open ContextMenu inside owner (the owner included).
     local function openMenu(owner)
         local menu
@@ -298,7 +304,7 @@ function M.new(host)
         local selected = multi and read(cell, "IsSelected") == true or nil
         if item then
             return { label = itemLabel(item), reason = itemStates(item), selected = selected },
-                { container = cell, model = item, description = itemDetails(item), findTooltip = tooltipFinder(cell) }
+                { container = cell, model = item, description = detailsOnDemand(item), findTooltip = tooltipFinder(cell) }
         end
         return { label = text(EMPTY) or "Empty", role = "Text", selected = selected }, { container = cell }
     end
@@ -474,7 +480,7 @@ function M.new(host)
                 add({ key = "slot/" .. slotType, label = host.format("InventorySlotItem", "%s: %s", slotName,
                     item and itemLabel(item) or text(EMPTY) or "Empty"), stop = "equipment", region = region,
                     reason = item and itemStates(item) or nil },
-                    { control = control, model = slot, description = item and itemDetails(item) or nil,
+                    { control = control, model = slot, description = item and detailsOnDemand(item) or nil,
                       findTooltip = tooltipFinder(control) })
             end
         end

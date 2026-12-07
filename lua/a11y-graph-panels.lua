@@ -17,6 +17,8 @@ M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = tr
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel",
     -- The first start: Eula_c keeps the keyboard page's x:Name, and only it names its Title.
     Eula = "Title", GammaCalibration_c = true, HDRCalibration_c = true }
+-- The followed screens that change only when the player acts (a11y-graph-host settledScreen).
+M.SETTLED = { Trade_c = true, Combine_c = true }
 
 function M.new(ui)
     local read, walk, class, text = ui.read, ui.walk, ui.class, ui.text

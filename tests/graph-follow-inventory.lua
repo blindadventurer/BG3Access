@@ -52,7 +52,10 @@ local tickFn
 function Host.subscribe(fn) tickFn = fn; return 1 end
 function Host.unsubscribe() tickFn = nil end
 GraphHost, GraphCore = Host, K
-local function tick() now = now + 100; tickFn() end
+-- Each change the fixture makes between ticks stands for a press on the pad (Pad.lastPad), as in
+-- the game; padStill holds the pad still, where a settled screen keeps its last read.
+local padStill = false
+local function tick() now = now + 100; if not padStill then Pad.lastPad = {} end; tickFn() end
 local function last() return spoken[#spoken] or "" end
 local function entry(s, key) for _, row in ipairs(s.entries) do if row.key == key then return row end end end
 local function has(line, piece) return line:find(piece, 1, true) ~= nil end
@@ -309,6 +312,38 @@ panelPad.props.FocusedElement = bootsRoot
 tick()
 check(has(last(), "tr:h091222a8ga54fg4ac6g862dg4b260b2c37f0") and has(last(), "Leather Boots"),
     "and back in the main section it is the equipment again: " .. last())
+-- With the pad still, a scan reads the game's focus alone: a change elsewhere waits for the next
+-- whole read (a second at most), and a moved focus is read at once.
+tick(); tick(); tick(); tick(); tick()
+padStill = true
+for _ = 1, 5 do tick() end -- the pad counts as still after 400 ms
+local heard = #spoken
+local walkedBefore = Ext.Graph.Children
+local childReads = 0
+function Ext.Graph.Children(o) childReads = childReads + 1; return walkedBefore(o) end
+tick()
+local stillReads = childReads
+padStill, childReads = false, 0
+tick()
+local wholeReads = childReads
+padStill = true; for _ = 1, 5 do tick() end
+heard = #spoken; childReads = 0; tick()
+check(childReads == stillReads and stillReads * 2 < wholeReads and #spoken == heard,
+    "a still pad on the same element reads the screen list alone, not the bags, and says nothing: " .. stillReads .. " of " .. wholeReads)
+boots.props.Item = item("Iron Boots")
+tick()
+check(#spoken == heard, "a change the player did not make waits for the next whole read")
+for _ = 1, 10 do tick() end
+check(has(last(), "Iron Boots"), "and is heard within a second: " .. last())
+panelPad.props.FocusedElement = campBootsRoot
+heard = #spoken
+tick()
+check(#spoken == heard + 1 and has(last(), "Tasteful Boots"), "a moved focus is read at once, pad still or not: " .. last())
+Ext.Graph.Children = walkedBefore
+padStill = false
+boots.props.Item = item("Leather Boots")
+panelPad.props.FocusedElement = bootsRoot
+tick()
 panelPad.props.FocusedElement = helmetRoot
 tick()
 -- A on the slot: the selector opens and the game moves its focus into it.
