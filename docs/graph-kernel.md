@@ -193,8 +193,8 @@ the order of the rows. An `ls:LSGrid` stamps each cell with the attached `LSGrid
 no guide: the focused cell is drawn on top and so listed last, and every cell of a bag was once
 said to be the last. The host gives the focused row one place, its number in reading order and
 the number of cells, with its row and column where the grid has two rows and two columns or
-more, and the graph says it in one part, "row 2, column 3, 10 of 41". On an extender without
-`ReadAttached` the graph counts the rows itself, as before.
+more. The graph says it in one part: "row 2, column 3" where there are both, else "10 of 41".
+On an extender without `ReadAttached` the graph counts the rows itself, as before.
 
 Glossary terms (`<LSTag Tooltip="Advantage">`) are read without the popup.
 `tools/build-glossary-index.ps1` turns the `TagTooltip` triggers of
