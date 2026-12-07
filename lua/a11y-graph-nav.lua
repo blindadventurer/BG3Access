@@ -451,6 +451,9 @@ function M.new(host, K, T, P)
             local unheard = n.focusUnheard
             n.focusUnheard = nil
             announce(nil, nil, unheard.stop)
+            -- The press that brought it back is answered: not weighed again as one that left the
+            -- focus in place (2026-12-07: back on the cloak slot from the experience bar, said twice).
+            if host.padNavPress then n.padPressSeen, n.padPressFrom = host.padNavPress(), nil end
         elseif n.focusUnheard and snapshot.follow and snapshot.titleStop then
             -- Still on nothing listed: the graph's own fallback entry is not the game's cursor,
             -- so neither its moves nor its state (a toggle turning "selected") are said. A screen
