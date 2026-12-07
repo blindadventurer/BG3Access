@@ -297,6 +297,15 @@ default, both devices) holds the camera north as Mazzle's Whispering Eye does, s
 listener and the wall tones' four directions mean the compass; turned off, the camera gets back the
 turning speeds it had.
 
+The game's own target on the pad (its d-pad cycle, and what it picks by itself as the character
+walks) is said with period's line, kind included, but without period's "3 of 4": that place
+belongs to stepping through a category, and the game's pick is not one. Walking with the left
+stick out of a fight, the camera on the character, moves and looks at once, and the party
+following passes the game's target from one companion to the next; each was heard with its place
+and its review earcon over the whole walk (2026-12-07). While the stick walks, and until the
+character has stood still for the pad's settle time, a new target is named without the earcon.
+A panned camera or a fight's cursor searches a world that stands still and keeps it.
+
 ## Fog, rooms and exits, aligned with WrathAccess and WH40KRTAccess (2026-11-20)
 
 Known ground is the game's own explored layer (the shroud grid below), not a physics

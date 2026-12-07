@@ -229,7 +229,7 @@ function M.new(host,keys,audio,combat)
     end
     -- listed: the kind the list being stepped through is made of (a subcategory, or comma's
     -- allies); its name is not said again on every entry. Nor is "allies" on a party member.
-    local function describe(item,index,count,prefix,listed)
+    local function describe(item,index,count,prefix,listed,noCue)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
         if item.questRow then return describeQuest(item,index,count,prefix) end
         local text=item.name
@@ -254,7 +254,7 @@ function M.new(host,keys,audio,combat)
         if item.breakable then text=text..", "..T("Breakable", "can be broken") end
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
-        speak(lead(prefix,text)); n.audio.review(item,n)
+        speak(lead(prefix,text)); if not noCue then n.audio.review(item,n) end
         if combat then combat.review(item) end
     end
     local function browse(dir,group,prefix,scanned)
@@ -312,12 +312,14 @@ function M.new(host,keys,audio,combat)
         n.selected=index; n.tourAnchor=index
         describe(present[index],position,#tour,prefix,group or categories[n.category].subs[n.subcategory])
     end
-    -- A creature the game itself has targeted (the pad's d-pad cycle), said with the very line
-    -- and preview the keyboard's period and comma give it, its place counted in its own kind.
-    -- One the scanner does not hold (another of the party sees it) is said the same way from
-    -- the creature itself, without a place in a list it is not in. False when even that fails,
-    -- so the caller can say it another way.
-    function n.describeEntity(entity)
+    -- A creature the game itself has targeted (the pad's d-pad cycle), said with the line and
+    -- preview the keyboard's period and comma give it, without their place in a list: the game
+    -- picked it, nobody stepped through a category, and walking with the left stick the place
+    -- was heard over and over as the party came by ("Wyll, 3 of 4", 2026-12-07). One the
+    -- scanner does not hold (another of the party sees it) is said the same way from the
+    -- creature itself. False when even that fails, so the caller can say it another way.
+    -- noCue: no earcon for the way there (the left stick walking, n.padWalking).
+    function n.describeEntity(entity,noCue)
         if entity==nil or not n.actor then return false end
         refresh(host.time(),true)
         local key=tostring(entity); local found
@@ -326,18 +328,14 @@ function M.new(host,keys,audio,combat)
             -- A searched, empty one is out of the list but not out of reach: the pad's target
             -- passing over it says it is empty.
             for _,item in ipairs(n.looted or {}) do
-                if item.entity~=nil and tostring(item.entity)==key then describe(item); return true end
+                if item.entity~=nil and tostring(item.entity)==key then describe(item,nil,nil,nil,nil,noCue); return true end
             end
             local item=host.targetItem and host.targetItem(entity)
             if not item then return false end
             diagnose("target-outside-scanner",{id=item.id,name=item.name,kind=item.kind})
-            describe(item); return true
+            describe(item,nil,nil,nil,nil,noCue); return true
         end
-        local list,index={},nil
-        for _,item in ipairs(n.items) do
-            if itemMatches(item,found.kind) then list[#list+1]=item; if item==found then index=#list end end
-        end
-        n.selected=found.id; describe(found,index,#list)
+        n.selected=found.id; describe(found,nil,nil,nil,nil,noCue)
         return true
     end
     -- Steps a category or subcategory, passing over the ones with nothing in range. When all
@@ -379,6 +377,13 @@ function M.new(host,keys,audio,combat)
     local function dropPadAim()
         if n.padOwn and n.padOwn.aim and host.aimPoint then host.aimPoint(nil) end
         n.padOwn=nil
+    end
+    -- Leaving the pad, everything it was following goes with it, so nothing carries over to its
+    -- next use: a stick still counted as steering, a readied action or a press not yet weighed.
+    local function forgetPad()
+        dropPadAim()
+        n.padTargetKey=nil; n.padFrom=nil; n.padWalkedAt=nil; n.padWalking=nil
+        n.padSteering=nil; n.padMovedAt=nil; n.padReadied=nil; n.padPressSeen=nil
     end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
@@ -1048,7 +1053,7 @@ function M.new(host,keys,audio,combat)
         local actor=host.context()
         if not actor then
             if n.actor then release(); n.audio.stop() end
-            dropPadAim(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
+            forgetPad(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
         end
         local now=host.time()
         if not n.actor or actor.context~=n.actor.context then
@@ -1098,6 +1103,17 @@ function M.new(host,keys,audio,combat)
                 n.padSteering=nil
             end
             if actor.yaw then n.facing=actor.yaw end
+            -- Walking with the left stick out of a fight moves and looks at once, and the party
+            -- follows: the game's target passes from one companion to the next, and each one's
+            -- earcon was heard over the walk (2026-12-07). The stick pushed with the camera on the
+            -- character, or the character still on its way, counts as walking, until it has stood
+            -- PAD_SETTLE. A panned camera or a fight's cursor searching a world that stands still
+            -- keeps its earcons.
+            local walking=not actor.combat and (actor.stick and actor.aim==nil
+                or n.padFrom~=nil and distance(n.padFrom,actor.position)>=0.02)
+            n.padFrom=copy(actor.position)
+            if walking then n.padWalkedAt=now end
+            n.padWalking=n.padWalkedAt~=nil and now-n.padWalkedAt<PAD_SETTLE
             -- The game's own target cycle (the d-pad): each new target is said as period and
             -- comma say a creature, with the combat preview after it, and nothing while it stays.
             -- What the game writes under its cursor is not read: the game rewrites it by itself
@@ -1107,7 +1123,7 @@ function M.new(host,keys,audio,combat)
             local moved=key~=n.padTargetKey
             if moved then
                 n.padTargetKey=key
-                if actor.target~=nil and not n.describeEntity(actor.target) then
+                if actor.target~=nil and not n.describeEntity(actor.target,n.padWalking) then
                     speak(host.entityName and host.entityName(actor.target) or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target"))
                 end
             end
@@ -1137,10 +1153,7 @@ function M.new(host,keys,audio,combat)
                     elseif actor.selectable==1 and current~=nil then n.describeEntity(current) end
                 end
             end
-        else
-            n.padTargetKey=nil
-            dropPadAim()
-        end
+        else forgetPad() end
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
             -- Switched off from the pad's own settings: nothing could close them then.

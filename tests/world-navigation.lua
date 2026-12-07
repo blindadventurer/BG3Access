@@ -298,10 +298,13 @@ check(not Keys.build({move={Keys.chord("RETURN")}}),"conflicting binding rejecte
 -- The pad's own target (the game's d-pad cycle) is said with the keyboard's period line.
 do
     -- Period's line, with the kind: the game's d-pad cycle mixes kinds, period's list does not.
-    local kb=fixture(); kb.key("PERIOD"); local keyboardLine=kb.spoken[#kb.spoken]:gsub("^Upper, ","Upper, enemies, ")
+    -- Without period's place in the list: the game picked it, nobody stepped through a category.
+    local kb=fixture(); kb.key("PERIOD"); local periodLine=kb.spoken[#kb.spoken]
+    local keyboardLine=periodLine:gsub("^Upper, ","Upper, enemies, "):gsub(", %d+ of %d+$","")
+    check(keyboardLine~=periodLine:gsub("^Upper, ","Upper, enemies, "),"period's line counts its place: "..periodLine)
     local p=fixture(); local before=#p.spoken
     check(p.nav.describeEntity("upper")==true and p.spoken[#p.spoken]==keyboardLine and #p.spoken==before+1,
-        "the pad's target is said as period says it, with its kind: "..tostring(p.spoken[#p.spoken]).." / "..tostring(keyboardLine))
+        "the pad's target is said as period says it, with its kind and no place: "..tostring(p.spoken[#p.spoken]).." / "..tostring(keyboardLine))
     check(p.nav.selected=="upper","the pad's target becomes the scanner's selection")
     check(p.nav.describeEntity("nobody")==false,"a target the host cannot read at all is left to the caller")
     -- One the scanner does not hold (another of the party sees it, 2026-12-04: far enemies by
@@ -330,6 +333,27 @@ do
     check(t.spoken[#t.spoken]=="Name of nobody","a target the scanner does not hold is named by the game")
     target(nil); t.tick(); target("nobody"); t.tick()
     check(t.spoken[#t.spoken]=="Name of nobody" and #t.spoken==count+3,"the same target after none is said again")
+    -- Walking with the left stick out of a fight, the party following: a new target is named
+    -- without its earcon; standing still, or a fight's cursor, keeps it (2026-12-07).
+    local w=fixture()
+    local function reviews() local k=0; for _,c in ipairs(w.cues) do if c.name:find("^review_") then k=k+1 end end; return k end
+    local function walk(fields)
+        local a={context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false}
+        for k,v in pairs(fields) do a[k]=v end
+        w.actor(a)
+    end
+    walk({}); w.tick(); local cuesBefore,saidBefore=reviews(),#w.spoken
+    walk({stick=true,target="upper"}); w.tick()
+    check(#w.spoken==saidBefore+1 and reviews()==cuesBefore,"walking with the stick, the new target is said without its earcon")
+    walk({target="upper"}); w.tick(1)
+    walk({target="door",position={0,0,0.5}}); w.tick()
+    check(#w.spoken==saidBefore+2 and reviews()==cuesBefore,"the character still on its way counts as walking")
+    w.tick(1); w.tick(); walk({target="upper",position={0,0,0.5}}); w.tick()
+    check(#w.spoken==saidBefore+3 and reviews()==cuesBefore+1,"standing still, the target's earcon is back")
+    walk({stick=true,aim={0,0,4},target="door",position={0,0,0.5}}); w.tick()
+    check(reviews()==cuesBefore+2,"a panned camera searching with the stick keeps the earcon")
+    walk({stick=true,combat=true,target="upper",position={0,0,0.5}}); w.tick()
+    check(reviews()==cuesBefore+3,"so does a fight's cursor")
     -- Previous or next target (d-pad left, right) is said once: by the game's target change
     -- when its cycle holds more than one, on the press itself when it cannot change (2026-12-04:
     -- every name was heard twice, the old one on the press, the new one a few frames later).
@@ -810,7 +834,19 @@ do
     local onSelf={}
     for i=mark+1,#me.spoken do onSelf[#onSelf+1]=me.spoken[i] end
     check(#onSelf>0 and not table.concat(onSelf," / "):find("No path",1,true),
-        "resting on the character says no path: "..table.concat(onSelf," / "))
+        "resting on the character asks for no path: "..table.concat(onSelf," / "))
+    -- Back from the keyboard, a stick pushed before is forgotten: the game's own glide is not said.
+    local back=fixture({action=function() return false end})
+    back.route({reached=true,cost=3,straight=true})
+    local function backAt(z,stick,keyboard)
+        back.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=keyboard or false,
+            selector={0,0,z},stick=stick,movement=9,yaw=0})
+    end
+    backAt(0); back.tick(); backAt(3,true); back.tick()
+    backAt(3,nil,true); back.tick()
+    local before=#back.spoken
+    backAt(6); back.tick(); back.tick(0.5)
+    check(#back.spoken==before,"back on the pad, a glide the stick did not make is not said: "..tostring(back.spoken[#back.spoken]))
     -- Aiming, the game jumps its selector onto the target it picks: the cursor stays where it
     -- was, as the keyboard's does while period chooses, and nothing is said for the jump.
     local aimCombat={action=function() return false end}
