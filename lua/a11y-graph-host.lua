@@ -388,6 +388,8 @@ function H.twinClaim(controller, root)
     if type(claim) == "string" and H.hasNamed(root, claim) then return claim end
     return nil
 end
+-- Elements visited by every walk since the last followed scan began, for its slow-scan line.
+local walked = 0
 local function walk(root, visit, cap, maxDepth)
     local seen, count = {}, 0
     local function rec(object, depth, parent)
@@ -395,6 +397,7 @@ local function walk(root, visit, cap, maxDepth)
         if depth > maxDepth or count >= cap then error("Graph UI scan limit exceeded") end
         seen[tostring(object)] = true
         count = count + 1
+        walked = walked + 1
         if not visible(object) then return end
         if visit(object, depth, parent) then return end
         for _, child in ipairs(children(object)) do rec(child, depth + 1, object) end
@@ -1206,9 +1209,30 @@ end
 -- sheet took 16 ms on average, every 100 ms, against 3 to 9 elsewhere), as the world logs its own.
 local SCAN_SLOW_MS = 10
 local function clock() local micro = Ext.Utils and Ext.Utils.MicrosecTime; return micro and micro() / 1000 or H.time() end
+-- A settled screen (an adapter's SETTLED set: the bags, trade) changes only when the player acts
+-- or its focus moves. While the pad has been still for PAD_SETTLE_MS and the game's focus is on
+-- the same element with the same view model, the last read stands, for up to SETTLED_REREAD_MS;
+-- each scan in between reads only the focus, live. Nothing is reused across a change: a moved
+-- focus, a press, another screen or the time limit reads the whole screen again.
+local PAD_SETTLE_MS, SETTLED_REREAD_MS = 400, 1000
+local settled, padSeen, padAt
+local function settledScreen(widget)
+    local adapter = _G[followedBy(widget) or ""]
+    local claim = adapter and adapter.SETTLED
+    return claim ~= nil and claim[tostring(read(widget.object, "Name") or "")] == true
+end
+-- The live mark of a settled screen, or nil while the pad is in use (any button, either way).
+local function settledMark(widget, now)
+    local pad = _G.Pad and _G.Pad.lastPad
+    if pad ~= padSeen then padSeen, padAt = pad, now end
+    if padAt and now - padAt < PAD_SETTLE_MS then return nil end
+    local element = gameFocus(widget.object)
+    return table.concat({ tostring(widget.object), tostring(element), tostring(element and read(element, "DataContext")) }, "|")
+end
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
     local started = clock()
+    walked = 0
     local widget, reason = current()
     if widget and followedTwin(widget) then
         local scanned, adapted, focused, placed = clock()
@@ -1216,6 +1240,12 @@ function H.snapshot()
         -- The game owns input here; the graph only needs a focused window to be heard in.
         -- IsWindowFocused is a later fork function; an older fork reads regardless.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
+        local now = H.time()
+        local mark = settledScreen(widget) and settledMark(widget, now) or nil
+        if mark and settled and settled.mark == mark and now - settled.at < SETTLED_REREAD_MS then
+            return settled.snapshot
+        end
+        settled = nil
         local snapshot, details = inspect(widget, function(found, bindings)
             adapted = clock()
             -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
@@ -1241,12 +1271,13 @@ function H.snapshot()
         local finished = clock()
         if finished - started >= SCAN_SLOW_MS then
             local function span(from, to) return from and to and to - from or 0 end
-            H.trace(string.format("slow scan %s: widgets %.1f, adapter %.1f, focus %.1f, place %.1f, total %.1f ms",
+            H.trace(string.format("slow scan %s: widgets %.1f, adapter %.1f, focus %.1f, place %.1f, total %.1f ms, %d elements",
                 tostring(widget.name), scanned - started, span(scanned, adapted), span(adapted, focused),
-                span(focused, placed), finished - started))
+                span(focused, placed), finished - started, walked))
         end
         if not snapshot then return nil, details end
         snapshot.follow = true
+        if mark then settled = { mark = mark, at = now, snapshot = snapshot } end
         return snapshot
     end
     -- A keyboard screen the game put up while the extender still counts the pad is read without
@@ -1380,9 +1411,12 @@ function H.tooltip(context, key, target)
     for _, entry in ipairs(snapshot.entries) do if entry.key == key then title = entry.label; break end end
     if not title then return nil end
     local pages = _G.Tooltips
-    if binding.description and not target
+    -- An adapter can give the description as a function, read only when it is asked for.
+    local description = binding.description
+    if type(description) == "function" then description = description() end
+    if description and not target
         and not (binding.tooltipControl and read(binding.tooltipControl, "ToolTip")) then
-        return pages.page(title, { { text = binding.description } })
+        return pages.page(title, { { text = description } })
     end
     local origin, originKind
     -- On a followed pad screen the game is meant to open the focused card itself. Whether it

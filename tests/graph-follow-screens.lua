@@ -61,7 +61,10 @@ local tickFn
 function Host.subscribe(fn) tickFn = fn; return 1 end
 function Host.unsubscribe() tickFn = nil end
 GraphHost, GraphCore = Host, K
-local function tick() now = now + 100; tickFn() end
+-- Each change the fixture makes between ticks stands for a press on the pad (Pad.lastPad), as in
+-- the game; padStill holds the pad still, where a settled screen keeps its last read.
+local padStill = false
+local function tick() now = now + 100; if not padStill then Pad.lastPad = {} end; tickFn() end
 local function last() return spoken[#spoken] and spoken[#spoken].text or "" end
 local function has(s, word) return s ~= nil and s:find(word, 1, true) ~= nil end
 local function entry(s, key) for _, row in ipairs(s.entries) do if row.key == key then return row end end end

@@ -1266,6 +1266,19 @@ how the d-pad reaches the paperdoll, whether a container's grid virtualises its 
 whether the HUD around Active Search counts as an overlay. `tests/graph-follow-inventory.lua`
 covers these screens against simulated trees built from the XAML names.
 
+The bags were read whole ten times a second, and on 2026-12-07 a slow-scan line in the log
+(written when one read takes 10 ms or more, with its parts and the elements walked) put a read of
+`CharacterPanel_c` at 17.5 ms, nearly all of it the recipe: every party member's cells, each with
+its description, value and weight. The contract asks for live reads and no repeated full-tree
+enumeration, and a followed screen only needs to know where the game's focus is. So an adapter
+can name the twins that change only when the player acts (`SETTLED`: the bags, trade, combine).
+There, once the pad has been still for 400 ms, a scan reads only the game's focus and its view
+model; while both are the same element and model, the last read stands, for a second at most. Any
+pad button, a moved focus or another screen reads the whole screen again, so nothing is reused
+across a change the player makes; a change nobody pressed for is heard within that second. An
+item's description, value and weight are read on the pad only when they are asked for
+(`description` may be a function).
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from
