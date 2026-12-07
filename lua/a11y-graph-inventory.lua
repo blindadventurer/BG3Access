@@ -65,6 +65,12 @@ M.NAME = "CharacterPanel"
 -- WorldContextMenu is followed only while its menu is open; the host ranks it then.
 M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true,
     WorldContextMenu = true }
+-- Parts of the panel that hold nothing the graph reads, and no element the game's focus lands on:
+-- their subtrees are never walked. The keyboard's info panel and paperdoll; on the pad the 3D
+-- figure (PreloadedCharacterPanel_c.xaml PaperDollGrid; no focusable element in it, and none in
+-- any log to 2026-12-07). The pad's stat column (Stats) stays: its level-up button, attack lines,
+-- ratings and stat entries take the game's focus.
+local UNREAD = { CharacterInfoPanel = true, CSPaperdoll = true, PaperDollGrid = true }
 -- The followed screens that change only when the player acts (a11y-graph-host settledScreen):
 -- while the pad is still, a scan there reads only the game's focus, not every bag again.
 M.SETTLED = { CharacterPanel_c = true }
@@ -321,6 +327,7 @@ function M.new(host)
         local selector, filter, tab, hints, multi
         walk(root, function(object, _, parent)
             local name, kind = read(object, "Name"), class(object)
+            if UNREAD[name] then return true end
             local area = parent and owner[id(parent)]
             if area then owner[id(object)] = area end
             local group = parent and groups[id(parent)]
@@ -616,7 +623,7 @@ function M.new(host)
                 if name == "SpellBookPanel" then spellbook = object end
                 if name ~= "CharacterSheetPage" then return true end
             end
-            if name == "CharacterInfoPanel" or name == "CSPaperdoll" then return true end
+            if UNREAD[name] then return true end
             if PAGE[name] then tabs[PAGE[name]] = object; return true end
             if name == "CloseButton" or name == "InventoryLockToggle" then buttons[name] = object; return true end
             if name == "NameStack" or name == "currentWeightText" or name == "maxWeightText" then

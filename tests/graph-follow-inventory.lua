@@ -259,8 +259,10 @@ local filterBox = node("ls.LSCheckBox", { Name = "PartyInventoryButton", Content
 local sortBox = node("ls.LSCheckBox", { Name = "Button", Tag = "Sort", Content = node("VMSort", { Name = "By weight" }) })
 local filter = node("ContentPresenter", { Name = "InventoryFilter", Visibility = "Collapsed" }, {
     node("ls.LSNineSliceImage", { Name = "FilterRoot" }, { text("Filters"), filterBox, sortBox }) })
+-- The 3D figure holds nothing to read: its subtree is never walked.
+local paperdoll = node("Grid", { Name = "PaperDollGrid" }, { node("ls.LSPaperdoll", { Name = "PaperDoll" }) })
 local panelPad = node("ls.UIWidget", { Name = "CharacterPanel_c", ContextName = "CharacterPanels", DataContext = panelModel }, {
-    node("Grid", { Name = "CharSheetPanelRoot" }, { tabs, filter,
+    node("Grid", { Name = "CharSheetPanelRoot" }, { paperdoll, tabs, filter,
         node("Grid", { Name = "Equipment" }, { node("Grid", { Name = "EquipmentSlotsMainSection" }, {
             node("ContentPresenter", { Name = "HelmetSlot" }, { helmetRoot }),
             node("ContentPresenter", { Name = "BootsSlot" }, { bootsRoot }) }),
@@ -285,6 +287,12 @@ check(entry(snapshot, "slot/Boots").label == "tr:h7391420agc641g4cc8gae1bgb575af
 check(entry(snapshot, "button/ItemActionButton").value == "A" and entry(snapshot, "button/ToggleInventoryLockButton").value == "hold Y",
     "the hint strip is listed with the pad buttons, hold where the game holds")
 check(#driven == 0, "reading the panel drives nothing")
+local paperdollRead = false
+local childrenOf = Ext.Graph.Children
+function Ext.Graph.Children(o) if o == paperdoll then paperdollRead = true end; return childrenOf(o) end
+Host.snapshot()
+Ext.Graph.Children = childrenOf
+check(not paperdollRead, "the 3D figure's subtree is not walked")
 
 spoken = {}
 Nav.start()
