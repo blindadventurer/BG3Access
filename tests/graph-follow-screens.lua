@@ -228,18 +228,25 @@ check(has(last(), "Party gold: 100") and has(last(), "Potion, 25 gold"), "openin
 trade.props.FocusedElement = daggerSlot
 tick()
 check(has(last(), "Tav, Party gold: 100") and has(last(), "Dagger, 5 gold"), "moving to a bag says whose it is and the gold: " .. last())
+-- The A prompt follows the cell under the cursor (buy, sell, use, or off on an empty cell): the
+-- screen is the same, so a move says the cell alone, never the gold again (heard 2026-12-07).
+local actionPrompt = trade.children[3].children[1]
+actionPrompt.props.Tag, actionPrompt.props.IsEnabled = "Sell", false
 trade.props.FocusedElement = emptySlot
 tick()
 check(has(last(), "Empty") and not has(last(), "Dagger"), "the cursor on an empty cell says so: " .. last())
+check(not has(last(), "Party gold") and has(last(), "2 of 2"), "a move inside the bag says the cell and its place, not the gold: " .. last())
+actionPrompt.props.Tag, actionPrompt.props.IsEnabled = "Buy", nil
 trade.props.FocusedElement = bagHeader
 tick()
 check(has(last(), "Weight: 92.9 of 120") and not has(last(), "/"), "the cursor on the bag's header says it whole: " .. last())
 trade.props.FocusedElement = daggerSlot
 tick()
+local heard = #spoken
 tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 105, 495
 tick()
-check(has(last(), "Party gold: 105") and has(last(), "Trader's gold: 495") and has(last(), "Dagger"),
-    "a sale says the new gold with the cell: " .. last())
+check(#spoken == heard, "a sale does not say the screen's title again: " .. last())
+check(assert(Host.snapshot()).stopTitles["party/1"] == "Tav, Party gold: 105", "the bag's heading carries the new gold")
 check(quiet(), "trade takes no key and drives nothing")
 Nav.stop()
 
