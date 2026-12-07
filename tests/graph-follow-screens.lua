@@ -167,7 +167,9 @@ check(quiet(), "the rewards take no key and drive nothing")
 Nav.stop()
 
 -- Trade_c: read by the keyboard's trade reader, following the game. Both sides, each item's price,
--- and the gold heading the screen and each side's group.
+-- and the gold heading the screen and each side's group. As in Trade_c.xaml, the party's bags are
+-- Expanders whose items the model keeps in TradeInventories, not Inventory.Slots: the cells the
+-- page shows are the rows (2026-12-07: a party listed from the model came out empty).
 local potion, dagger = item("Potion", { TradePrice = 25 }), item("Dagger", { TradePrice = 5 })
 local function stock(items)
     local out = {}
@@ -176,22 +178,37 @@ local function stock(items)
 end
 local tradeModel = node("ls.DCTrade", { Mode = "Trade", TradePartyGold = 100, TraderInventoryGold = 500, CharacterOfferGold = 0,
     TraderOfferGold = 0, Trader = node("ls.Character", { Name = "Arron" }), TraderInventory = stock({ potion }),
-    PartyCharacterInventories = { node("ls.VMPartyInventory", { Name = "Tav", Inventory = stock({ dagger }) }) } })
+    PartyCharacterInventories = { node("ls.VMPartyInventory", { OwnerObject = node("ls.Character", { Name = "Tav" }),
+        TradeInventories = { stock({ dagger }) } }) } })
 local potionSlot = node("Grid", { Name = "SlotRoot", DataContext = potion })
 local daggerSlot = node("Grid", { Name = "SlotRoot", DataContext = dagger })
+local emptySlot = node("Grid", { Name = "SlotRoot" })
+local bagHeader = node("ls.LSToggleButton", { Name = "ExpanderButton", IsChecked = true, Tag = "InventoryExpanderGroup" }, {
+    node("ls.LSNineSliceImage", { Name = "GridHeader" }, {
+        text("Tav", "CharacterName"),
+        node("Control", { Name = "WeightDisplayControl" }, { text("92.9"), text("/"), text("120") }) }) })
+local bag = node("Expander", { Name = "SingleInventoryRoot", IsExpanded = true,
+    DataContext = tradeModel.props.PartyCharacterInventories[1] }, {
+    node("DockPanel", { Name = "DockRoot" }, { bagHeader,
+        node("ItemsControl", { Name = "TradeInventoryItemsControl" }, { node("ls.LSGrid", { Name = "InvGrid" }, { daggerSlot, emptySlot }) }) }) })
 local trade = node("ls.UIWidget", { Name = "Trade_c", ContextName = "Trade", DataContext = tradeModel }, {
     node("Grid", { Name = "TradingModeCarousel" }, { node("ls.LSListBox", { Name = "TradingModeCarouselList" }, {
         node("ls.LSListBoxItem", { Name = "TradeTab", Content = "Trade", IsSelected = true }),
         node("ls.LSListBoxItem", { Name = "BarterTab", Content = "Barter" }) }) }),
     node("Grid", { Name = "TradeMainPanel" }, {
-        node("ItemsControl", { Name = "PanelsContainer" }, { node("ls.LSGrid", { Name = "InvGrid" }, { daggerSlot }) }),
+        node("ItemsControl", { Name = "PanelsContainer" }, { bag }),
         node("ItemsControl", { Name = "TraderInventoryContainer" }, { node("ls.LSGrid", { Name = "InvGrid" }, { potionSlot }) }) }),
     node("ls.AlignableWrapPanel", { Name = "GlobalButtonPromptsHolder" }, {
         prompt("ActionButton", "Buy", "UIAccept"),
         prompt("BalanceOfferHolder", "Balance offer", nil),
         prompt("CloseWidgetButton", "Close", "UICancel") }) })
 trade.props.FocusedElement = potionSlot
+-- The page opens a moment before its grids are filled: it is not read until they are.
+local filled = trade.children[2].children
+trade.children[2].children = {}
 canvas.children = { hotbar, trade }
+check(Host.snapshot() == nil, "a trade page whose grids are not built yet is not read")
+trade.children[2].children = filled
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "Trade" and snapshot.focusKey == "trader/potion", "trade is followed on the focused ware")
 check(snapshot.title == "Trade mode. Party gold: 100. Trader's gold: 500", "its title is the mode and the gold: " .. snapshot.title)
@@ -201,11 +218,24 @@ check(snapshot.stopTitles["party/1"] == "Tav, Party gold: 100" and not entry(sna
     "each bag is headed by its owner and the party's gold; nothing the game's cursor cannot reach is a row")
 check(entry(snapshot, "button/BalanceOfferHolder").value == "hold X" and entry(snapshot, "button/ActionButton").value == "A",
     "balancing is held X, buying is A")
+check(entry(snapshot, "party/1/header").label == "Tav, Weight: 92.9 of 120" and entry(snapshot, "party/1/header").expanded == true,
+    "a bag's header says its owner and weight once, and that it is open: " .. entry(snapshot, "party/1/header").label)
+check(entry(snapshot, "party/1/empty/2").label == "Empty" and entry(snapshot, "party/1/empty/2").parent == "party/1/header",
+    "an empty cell is a row of the bag it sits in")
+check(not entry(snapshot, "button/ExpanderButton"), "the bag's header is not a prompt")
 fresh(); Nav.start(); tick()
 check(has(last(), "Party gold: 100") and has(last(), "Potion, 25 gold"), "opening says the gold and the ware: " .. last())
 trade.props.FocusedElement = daggerSlot
 tick()
 check(has(last(), "Tav, Party gold: 100") and has(last(), "Dagger, 5 gold"), "moving to a bag says whose it is and the gold: " .. last())
+trade.props.FocusedElement = emptySlot
+tick()
+check(has(last(), "Empty") and not has(last(), "Dagger"), "the cursor on an empty cell says so: " .. last())
+trade.props.FocusedElement = bagHeader
+tick()
+check(has(last(), "Weight: 92.9 of 120") and not has(last(), "/"), "the cursor on the bag's header says it whole: " .. last())
+trade.props.FocusedElement = daggerSlot
+tick()
 tradeModel.props.TradePartyGold, tradeModel.props.TraderInventoryGold = 105, 495
 tick()
 check(has(last(), "Party gold: 105") and has(last(), "Trader's gold: 495") and has(last(), "Dagger"),
