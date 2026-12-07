@@ -294,8 +294,10 @@ Host.trace, Ext.IO, Ext.Json = quietTrace, nil, nil
 check(#gaps == 1 and has(gaps[1], "SecondaryFakeElement") and has(gaps[1], "(no text)"),
     "the anchors are recorded once each, as having no text: " .. table.concat(gaps, " | "))
 table.remove(trade.children)
-trade.props.FocusedElement = daggerSlot; tick()
-check(has(last(), "Dagger"), "the cursor's next landing is said: " .. last())
+heard = #spoken
+padSerial = padSerial + 1
+trade.props.FocusedElement = daggerSlot; tick(); tick(); tick()
+check(has(last(), "Dagger") and #spoken == heard + 1, "the cursor's landing back on its cell is said once: " .. last())
 Host.padNavPress = nil
 table.remove(trade.children)
 check(quiet(), "trade takes no key and drives nothing")
