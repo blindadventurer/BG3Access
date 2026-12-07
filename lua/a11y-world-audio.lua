@@ -1,7 +1,7 @@
 -- Altered BG3 port of Wrath Access's sonar, wall and slope feedback.
 local M={}
 function M.new(host)
-    local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0}}
+    local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},wallDistances={}}
     local sounds={enemies="units-enemy",allies="units-ally",neutrals="units-neutral",corpses="loot-corpse",doors="door",
         containers="loot-chest",items="loot-single",objects="mechanism",exits="transition",
         hazards="hazard-zone",traps="trap",markers="unknown",unexplored="unknown",quests="buff-zone",marks="loot-stash"}
@@ -38,21 +38,26 @@ function M.new(host)
         local directions={{math.sin(radians),math.cos(radians),0},
             {-math.sin(radians),-math.cos(radians),0},{math.cos(radians),-math.sin(radians),1},
             {-math.cos(radians),math.sin(radians),-1}}
+        -- The walls are measured again while a move is tried (pressing against a wall included),
+        -- when the cursor, the facing, the range or the tones being on changed, and once a second
+        -- while all stand still, for a door that opens beside a resting cursor. A resting
+        -- cursor's tones keep sounding from the distances measured: twelve traces a second found
+        -- the same walls again (2026-12-07, the d-pad lag).
+        local measure=now-a.lastWalls>=0.08 and (moving or now-a.lastWalls>=1 or a.wallsOn~=wall or a.wallsFacing~=state.facing
+            or a.wallsRange~=cfg.wallRange or not a.wallsAt or a.wallsAt[1]~=cursor[1] or a.wallsAt[2]~=cursor[2] or a.wallsAt[3]~=cursor[3])
         for i,dir in ipairs(directions) do
-            if now-a.lastWalls>=0.08 then
-                local gain=0
+            if measure then
+                a.wallDistances[i]=nil
                 if wall then
                     local hit=(host.wallTrace or host.trace)(cursor,{cursor[1]+dir[1]*cfg.wallRange,cursor[2],cursor[3]+dir[2]*cfg.wallRange})
-                    if hit then
-                        local distance=math.sqrt((hit[1]-cursor[1])^2+(hit[3]-cursor[3])^2)
-                        gain=math.max(0,1-distance/cfg.wallRange)^2*cfg.volume*0.4*(i==2 and 0.55 or 1)
-                    end
+                    if hit then a.wallDistances[i]=math.sqrt((hit[1]-cursor[1])^2+(hit[3]-cursor[3])^2) end
                 end
-                a.wallGains[i]=gain
             end
+            local distance=a.wallDistances[i]
+            a.wallGains[i]=distance and math.max(0,1-distance/cfg.wallRange)^2*cfg.volume*0.4*(i==2 and 0.55 or 1) or 0
             host.loop(i-1,"walltones/1/"..({"north","south","east","west"})[i],wall and a.wallGains[i] or 0,dir[3],1)
         end
-        if now-a.lastWalls>=0.08 then a.lastWalls=now end
+        if measure then a.lastWalls=now; a.wallsOn=wall; a.wallsFacing=state.facing; a.wallsRange=cfg.wallRange; a.wallsAt={cursor[1],cursor[2],cursor[3]} end
         if cfg.slope and a.lastHeight then
             local dy=cursor[2]-a.lastHeight
             if math.abs(dy)>0.001 and math.abs(dy)<3 then
