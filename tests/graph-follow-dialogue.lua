@@ -283,15 +283,32 @@ check(entry(snapshot, "action/CloseUIBtn").value == "B" and not entry(snapshot, 
     "only the prompts on show are listed")
 -- The game shows Roll Dice a moment after the difficulty class (heard 2026-12-03: never said).
 rollButton.props.Visibility = "Collapsed"
+roll.props.FocusedElement = nil
 count = #spoken
 tick()
 check(has(last(), "Persuasion") and has(last(), "Difficulty class 15") and not has(last(), "Roll Dice")
     and not has(last(), "Wisdom") and not has(last(), "20") and spoken[#spoken].interrupt == false,
     "the roll opens with its line and difficulty, without the precomputed outcome: " .. last())
+-- The game puts its cursor on the first modifier as the prompt comes up (heard 2026-12-07 as
+-- the difficulty class cut off): the cursor is said after the line, not over it.
 rollButton.props.Visibility = nil
+roll.props.FocusedElement = wisdom
+count = #spoken
 tick()
-check(last() == "Roll Dice, Y" and spoken[#spoken].interrupt == false,
-    "the prompt coming up later is said alone, after the line: " .. last())
+check(#spoken == count + 2 and spoken[count + 1].text == "Roll Dice, Y" and spoken[count + 1].interrupt == false,
+    "the prompt coming up later is said alone, after the line: " .. tostring(spoken[count + 1] and spoken[count + 1].text))
+check(has(last(), "Wisdom") and spoken[#spoken].interrupt == false, "the cursor is said after it, not over it: " .. last())
+-- The game's cursor never reaches the check: up at the first modifier says it, with its
+-- difficulty class; any other press the game leaves in place says the row again.
+local function padPress(button)
+    Pad.navSerial, Pad.navButton = (Pad.navSerial or 0) + 1, button
+    tick(); tick()
+end
+padPress("DPadUp")
+check(has(last(), "Persuasion") and has(last(), "Difficulty class 15") and not has(last(), "Wisdom"),
+    "up past the first modifier says the check and its difficulty class: " .. last())
+padPress("DPadDown")
+check(has(last(), "Wisdom") and not has(last(), "Difficulty class"), "down left in place says the row again: " .. last())
 -- Opening the bonus list: the game moves its focus onto the first party member.
 boostList.props.Visibility = nil
 roll.props.FocusedElement = portrait
@@ -315,6 +332,22 @@ roll.props.FocusedElement = added
 tick()
 check(has(last(), "Added bonuses") and has(last(), "Guidance") and has(last(), "from Shadowheart"),
     "the added bonus is said in its new group: " .. last())
+-- One bonus per party member: adding Bless takes Guidance off again, said as one swap, the
+-- new bonus last (heard 2026-12-07 as a silent swap).
+boostList.props.Visibility = nil
+roll.props.FocusedElement = bless
+tick()
+guidance.props.Visibility, bless.props.Visibility = nil, "Collapsed"
+local addedBless = bonus("Bless", "+1d4", bless.props.DataContext)
+addedList.children = { addedBless }
+roll.props.FocusedElement = addedBless
+count = #spoken
+tick()
+check(#spoken == count + 1 and has(last(), "Guidance") and has(last(), "swapped for")
+    and last():find("Bless") > last():find("swapped for") and spoken[#spoken].interrupt == true,
+    "a swap is one line, the new bonus last: " .. last())
+boostList.props.Visibility = "Hidden"
+tick()
 rollModel.props.RollState = "StartRoll"
 rollButton.props.IsEnabled = false
 -- While the dice roll the game parks its focus on a row that is no choice.
@@ -323,9 +356,13 @@ count = #spoken
 tick()
 check(#spoken == count, "nothing is said while the dice are rolling: " .. last())
 rollModel.props.RollState = "ResultReady"
-successButtons.props.Visibility = "Visible"
 tick()
-check(has(last(), "Success. Rolled 20") and has(last(), "Continue, A"), "the result is said when shown, with Continue on A: " .. last())
+check(has(last(), "Success. Rolled 20"), "the result is said when shown: " .. last())
+-- Continue comes up a moment later (heard 2026-12-07 as the result said twice).
+successButtons.props.Visibility = "Visible"
+count = #spoken
+tick()
+check(#spoken == count + 1 and last() == "Continue, A", "Continue coming up later is said alone: " .. last())
 rollModel.props.RollState = "Finished"
 count = #spoken
 tick()
