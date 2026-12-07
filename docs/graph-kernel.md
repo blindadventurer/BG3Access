@@ -1277,7 +1277,9 @@ model; while both are the same element and model, the last read stands, for a se
 pad button, a moved focus or another screen reads the whole screen again, so nothing is reused
 across a change the player makes; a change nobody pressed for is heard within that second. An
 item's description, value and weight are read on the pad only when they are asked for
-(`description` may be a function).
+(`description` may be a function). The walk skips the parts the keyboard's walk skips, in one list (`UNREAD`):
+the pad's 3D figure (`PaperDollGrid`) as the keyboard's paperdoll; the pad's stat column stays,
+as the game's focus lands on its level-up button, attack lines, ratings and stat entries.
 
 ## Tutorials and notifications
 
