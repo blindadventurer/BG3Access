@@ -14,6 +14,32 @@
 --   SpellUpcast[] it readies that slot level (ref/bg3 Game/Hotbar.lua, 2026-09-24).
 local M = {}
 M.WIDGETS = { HotBar = true }
+-- The pad's action radial (ActionRadials.xaml, x:Name ActionRadials, ContextName HotBar): the
+-- game drives it with the stick and the bumpers; the graph follows the slot under the stick.
+-- The pad's two other wheels are followed the same way:
+--   ShortcutsMenu_c.xaml   x:Name shortcutsMenu, ContextName GameMenu: the quick menu on the
+--                          view button. ls:Radial MenuRadial holds one LSRadialListItem per
+--                          panel, named only by its Tag (CharacterSheet, SpellBook, ...); its
+--                          SelectedItem is the one under the stick, null at rest. The game writes
+--                          that item's caption and description into ActionTitle and Description
+--                          (ExtraInfo under a long rest: the supplies it needs and has), and its
+--                          prompts sit in ButtonHintContainer.
+--   SelectionFlyOut_c.xaml ContextName SelectionFlyOut: the variants of a spell or item the
+--                          radial opens (Chromatic Orb's elements). DataContext
+--                          ObjectCollectionList, groups with a Title and ObjectCollection of
+--                          ls:VMHotBarSlot; OptionsContainer.LocalFocus is the variant the
+--                          game is on, A uses it, B closes. It opens over the radial (rank 5).
+M.CONTROLLER = { ActionRadials = true, shortcutsMenu = true, SelectionFlyOut_c = 5 }
+-- The quick menu's items by Tag, with the caption the game shows for each (ShortcutsMenu_c.xaml
+-- triggers on MenuRadial.SelectedItem.Tag), for the items the stick is not on.
+local QUICK_MENU = { CharacterSheet = "hf76cbcb4g83ddg49d3gb01cgd00359f84713", SpellBook = "h15329947gc691g4323gac0fge3fbcecb92d9",
+    TadPoles = "h7a19c42bg552dg402bgb667g74e9631417d1", Journal = "hb4bac393g5295g4e80g8dacge61e914d2313",
+    CombatLog = "hf8bb283fg341bg41d6g8b83gd5e3f7a0a2a1", LongRest = "h54a9edbag9cf2g4f2egb188g1431d56c3159",
+    Camp = "hc7281314gd545g490fgbfc8g1be95db0df3b", ShortRest = "h1b6123cege971g4469gbb07g7b5fbf925563",
+    FTB = "h4be39006g604dg47cbg98c4g6cb5238b645d", Map = "h7c93a57bga2c1g42f2gaf44g494414ff2f56",
+    Waypoints = "h4dd789bfg24f5g40f6gadccg5a6e39287311", Alchemy = "h61f2ae78g6fdag424dg8317g529da326f53c" }
+-- Its prompts; QuickLoad is held, its event on the glyph only.
+local QUICK_PROMPTS = { MenuButton = true, QuickSave = true, QuickLoad = "UIMessageBoxX", PingButton = true, CancelButton = true }
 M.open = false
 M.expanded = {}
 local AREA = { Zone = true, Cone = true, Wall = true, Cylinder = true, Storm = true }
@@ -64,6 +90,18 @@ function M.new(ui)
         if t and not t:find("%[%d+%]") then return t end
     end
 
+    -- A bar's name as the game's bar tabs give it (HotBar.xaml): the class's name for the class
+    -- bar, the tab's for the others. Shared by the keyboard bar's zones and the pad's radial
+    -- pages (ControllerHotBars, the same HotBarType).
+    local function barName(kind, character)
+        if kind == "ClassHotBar" then
+            local classes = list(read(character, "Stats"), "ClassList")
+            return classes[1] and plain(read(classes[1], "ClassDisplayName")) or nil
+        end
+        if kind == "FixedSideBar" then kind = "CommonHotBar" end
+        return TAB[kind] and plain(TAB[kind]) or nil
+    end
+
     local function costText(content)
         local cost = enum(read(content, "MainCost"))
         if cost == "Action" or cost == "ActionPoint" then return T("CombatCostAction", "action") end
@@ -91,6 +129,9 @@ function M.new(ui)
         return #missing > 0 and F("CombatNeeds", "needs %s", table.concat(missing, ", ")) or nil
     end
 
+    -- One slot phrase for the bar, the radial and the fly-out. The radial once said a shorter
+    -- one, for a stick that passes many slots in a second; but each slot's speech cuts off the
+    -- one before, so the wheel says what the keyboard says.
     local function slotLabel(slot, content, item)
         local parts = {}
         local usable = read(slot, "CanUse") == true
@@ -116,8 +157,244 @@ function M.new(ui)
         return table.concat(out, ", "), usable
     end
 
+    local function description(content)
+        return plain(read(content, "Description")) or plain(read(content, "ShortDescription"))
+    end
+
+    -- The radial page in play: HotBarList.Tag is the page the stick last moved on, and its
+    -- ItemsSource the twelve slots its wheel draws (PreloadedActionRadials_c.xaml, HotBarRadial).
+    -- ActionRadials.Tag is the slot under the stick (LocalFocus.DataContext), nil at rest.
+    -- ActionButton is the panel beside the wheel that describes what the stick points at (name,
+    -- description, why it cannot be used): the radial's tooltip, which the reader opens.
+    local RADIAL_STOP = { HotBarRadial = true, SingleBar = true }
+    local function radialParts(root)
+        local found, panel
+        if ui.walk then
+            pcall(ui.walk, root, function(object)
+                if found and panel then return true end
+                local name = read(object, "Name")
+                if name == "HotBarList" then found = found or object; return true end
+                if name == "ActionButton" then panel = panel or object; return true end
+                if RADIAL_STOP[name] then return true end
+            end, 3000, 24)
+        end
+        return found, panel
+    end
+    -- The stick passes between slots through a moment with nothing under it (Tag nil); the radial
+    -- is still open, so the last slot stands until the next one, rather than the screen closing
+    -- and opening again ("Radial menu" before every slot, heard 2026-12-03). What stands is the
+    -- reading already made: the game frees the slot the stick left, and reading it again failed
+    -- ("BaseComponent whose lifetime has expired", every slot of the fight on 2026-12-03), which
+    -- detached the screen just the same. Only for a moment, so a radial opened again later does
+    -- not start on the slot it was closed on.
+    local HOLD_LAST = 1500
+    local lastReading = {}
+    local function clock() return ui.time and tonumber(ui.time()) or 0 end
+    local radialTrace
+    local function inspectRadial(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local pointed = read(root, "Tag")
+        if not pointed and lastReading.root == tostring(root) and clock() - lastReading.at <= HOLD_LAST then
+            return lastReading.snapshot, lastReading.bindings
+        end
+        local hotBarList, panel = radialParts(root)
+        local page = hotBarList and read(hotBarList, "Tag")
+        local slots = page and list(page, "ItemsSource") or {}
+        -- Else the page the list has selected, as the keyboard bar reads a bar (SlotList).
+        local selected = #slots == 0 and hotBarList and read(hotBarList, "SelectedItem") or nil
+        if selected then slots = list(selected, "SlotList") end
+        if #slots == 0 and pointed then slots = { pointed } end
+        -- The stick's slot is a radial item; the model behind it is its DataContext.
+        local pointedModel = pointed and read(pointed, "DataContext")
+        local function isPointed(slot)
+            return pointed ~= nil and (tostring(slot) == tostring(pointed)
+                or pointedModel ~= nil and tostring(slot) == tostring(pointedModel))
+        end
+        -- Which of these the live radial has: the page is not found yet (one slot, no "of 12").
+        local seen = tostring(hotBarList ~= nil) .. "/" .. tostring(page ~= nil) .. "/" .. #slots .. "/" .. tostring(panel ~= nil)
+        if seen ~= radialTrace and ui.trace then
+            radialTrace = seen
+            ui.trace("radial list=" .. tostring(hotBarList ~= nil) .. " page=" .. tostring(page ~= nil)
+                .. " selectedItem=" .. tostring(hotBarList and read(hotBarList, "SelectedItem") ~= nil)
+                .. " slots=" .. #slots .. " panel=" .. tostring(panel ~= nil)
+                .. " selected=" .. tostring(hotBarList and read(hotBarList, "SelectedIndex")))
+        end
+        -- Titled by its page, the bar the shoulder buttons turn to ("Common", the class's name,
+        -- "Items"), with its place among them. Not "Radial menu": the game plays its own sound
+        -- on opening, and the words came before every slot of a fight (115 times, 2026-12-05).
+        local bars = hotBarList and list(hotBarList, "ItemsSource") or {}
+        local index = tonumber(hotBarList and read(hotBarList, "SelectedIndex"))
+        local bar = index and bars[index + 1]
+        local character = read(read(model, "CurrentPlayer"), "SelectedCharacter")
+        local parts = { bar and barName(enum(read(bar, "HotBarType")), character) or nil }
+        if index and index >= 0 and #bars > 1 and index < #bars then
+            parts[#parts + 1] = F("CombatRadialPage", "page %s of %s", index + 1, #bars)
+        end
+        local snapshot = { key = "CombatRadial", title = #parts > 0 and table.concat(parts, ", ") or nil, entries = {},
+            back = "close", context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page), noGameFocus = true }
+        local bindings = {}
+        for i, slot in ipairs(slots) do
+            local content = read(slot, "Content")
+            local row = { key = "radial/" .. i, role = "Button", enabled = true }
+            local binding = { slot = slot, model = slot, combat = true, passive = true }
+            if content then
+                local item = enum(read(slot, "SlotType")) == "Item"
+                local label, usable = slotLabel(slot, content, item)
+                row.label = label
+                binding.usable = usable
+                if panel and isPointed(slot) then
+                    binding.document, binding.documentControl = true, panel
+                    -- Back pins it, as R3 does (the radial's PinTooltipBinding, UIShowInfo):
+                    -- the pinned tooltip stays when the stick is let go and reads line by line.
+                    snapshot.padPin = "RIGHTSTICK"
+                else binding.description = description(content) end
+            else
+                -- An empty slot says nothing: the game's own sound marks it (2026-12-06, the user).
+                row.label = ""
+            end
+            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            if isPointed(slot) then snapshot.focusKey = row.key end
+        end
+        if #snapshot.entries == 0 then return nil, "radial empty" end
+        snapshot.focusSource = "ActionRadials.Tag"
+        if pointed then
+            lastReading = { root = tostring(root), at = clock(), snapshot = snapshot, bindings = bindings }
+        end
+        return snapshot, bindings
+    end
+
+    -- A named control near the root, and what its TextBlock or its TextBlocks say.
+    local function named(root, wanted, cap)
+        local found = {}
+        if ui.walk then
+            pcall(ui.walk, root, function(object)
+                local name = read(object, "Name")
+                if name and wanted[name] and not found[name] then found[name] = object end
+            end, cap or 4000, 32)
+        end
+        return found
+    end
+    local function said(object)
+        if not object then return nil end
+        local t = plain(read(object, "Text"))
+        if t then return t end
+        local out = {}
+        if ui.walk then
+            pcall(ui.walk, object, function(child)
+                local s = plain(read(child, "Text"))
+                if s then out[#out + 1] = s; return true end
+            end, 200, 12)
+        end
+        return #out > 0 and table.concat(out, " ") or nil
+    end
+    -- The quick menu: the item under the stick, captioned as the game captions it, and the
+    -- others by their Tag. Like the radial, the last item stands for a moment while the stick
+    -- is at rest.
+    local lastQuick = {}
+    local function inspectQuickMenu(widget)
+        local root = widget.object
+        local parts = named(root, { MenuRadial = true, ActionTitle = true, Description = true, ExtraInfo = true,
+            SaveLoadErrors = true, ButtonHintContainer = true })
+        local radial = parts.MenuRadial
+        if not radial then return nil, "quick menu opening" end
+        local items = {}
+        pcall(ui.walk, radial, function(object)
+            if object ~= radial and tostring(object.Type or ""):find("RadialListItem", 1, true) then
+                items[#items + 1] = object; return true
+            end
+        end, 2000, 16)
+        if #items == 0 then return nil, "quick menu empty" end
+        local pointed = read(radial, "SelectedItem")
+        if pointed then lastQuick = { root = tostring(root), item = tostring(pointed), at = clock() }
+        elseif lastQuick.root == tostring(root) and clock() - lastQuick.at <= HOLD_LAST then pointed = lastQuick.item end
+        local snapshot = { key = "QuickMenu", title = T("QuickMenu", "Quick menu"), entries = {}, back = "close",
+            context = "QuickMenu:" .. tostring(root), noGameFocus = true, focusSource = "MenuRadial.SelectedItem",
+            stopTitles = { actions = T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") } }
+        local bindings = {}
+        for i, item in ipairs(items) do
+            local tag = tostring(read(item, "Tag") or i)
+            local here = pointed ~= nil and tostring(item) == tostring(pointed)
+            -- The Tag is the game's internal name ("FTB"): never spoken, so an item with no
+            -- caption and no known Tag is left out.
+            local label = here and said(parts.ActionTitle) or (QUICK_MENU[tag] and plain(QUICK_MENU[tag])) or nil
+            if label then
+                local row = { key = "quick/" .. tag, label = label, role = "Button", stop = "menu",
+                    enabled = read(item, "IsEnabled") ~= false }
+                local binding = { control = item, passive = true }
+                if here then
+                    local about = {}
+                    for _, part in ipairs({ parts.Description, parts.ExtraInfo, parts.SaveLoadErrors }) do
+                        about[#about + 1] = said(part)
+                    end
+                    binding.description = #about > 0 and table.concat(about, ". ") or nil
+                    snapshot.focusKey = row.key
+                end
+                snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            end
+        end
+        if parts.ButtonHintContainer then
+            pcall(ui.walk, parts.ButtonHintContainer, function(object)
+                local id = read(object, "Name")
+                local held = QUICK_PROMPTS[id]
+                if not held or not tostring(object.Type or ""):find("Button", 1, true) then return end
+                local label = plain(read(object, "Tag"))
+                if label then
+                    local pad = ui.promptValue(object, type(held) == "string" and held or nil)
+                    local row = { key = "button/" .. id, label = label, value = pad, stop = "actions",
+                        enabled = read(object, "IsEnabled") ~= false }
+                    snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, { control = object, passive = true }
+                end
+                return true
+            end, 400, 12)
+        end
+        return snapshot, bindings
+    end
+    -- The variants fly-out: each group's slots as the bar says a slot, on the variant the game is on.
+    local function inspectFlyOut(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local groups = model and list(model, "ObjectCollectionList") or {}
+        local parent = model and read(model, "ParentControl")
+        local parentSlot = parent and read(parent, "DataContext")
+        local parentContent = parentSlot and read(parentSlot, "Content")
+        local options = named(root, { OptionsContainer = true }, 2000).OptionsContainer
+        local focus = options and read(options, "LocalFocus")
+        local focusModel = focus and read(focus, "DataContext")
+        local snapshot = { key = "CombatFlyOut", entries = {}, back = "close", stopTitles = {},
+            title = plain(parentContent and read(parentContent, "Name")) or T("CombatVariants", "Variants"),
+            context = "CombatFlyOut:" .. tostring(root) .. ":" .. tostring(model) }
+        local bindings = {}
+        for g, group in ipairs(groups) do
+            local stop = "group/" .. g
+            snapshot.stopTitles[stop] = plain(read(group, "Title"))
+            for i, slot in ipairs(list(group, "ObjectCollection")) do
+                local content = read(slot, "Content")
+                local row = { key = "variant/" .. g .. "/" .. i, role = "Button", stop = stop, enabled = true }
+                if content then
+                    local label, usable = slotLabel(slot, content, enum(read(slot, "SlotType")) == "Item")
+                    row.label = label
+                    bindings[row.key] = { model = slot, passive = true, usable = usable, description = description(content) }
+                else
+                    row.label = T("CombatEmptySlot", "empty")
+                    bindings[row.key] = { model = slot, passive = true }
+                end
+                snapshot.entries[#snapshot.entries + 1] = row
+                if focusModel and tostring(focusModel) == tostring(slot) then
+                    snapshot.focusKey, snapshot.focusSource = row.key, "OptionsContainer.LocalFocus"
+                end
+            end
+        end
+        if #snapshot.entries == 0 then return nil, "fly-out opening" end
+        return snapshot, bindings
+    end
+
     function G.inspect(widget)
         local root = widget.object
+        local rootName = read(root, "Name")
+        if rootName == "ActionRadials" then return inspectRadial(widget) end
+        if rootName == "shortcutsMenu" then return inspectQuickMenu(widget) end
+        if rootName == "SelectionFlyOut_c" then return inspectFlyOut(widget) end
         local model = read(root, "DataContext")
         local player = model and read(model, "CurrentPlayer")
         local character = player and read(player, "SelectedCharacter")
@@ -266,14 +543,7 @@ function M.new(ui)
         end
 
         -- Actions: one zone per bar, in the order the bar draws them; Ctrl+Up/Down jumps.
-        local function barTitle(kind)
-            if kind == "ClassHotBar" then
-                local classes = list(read(character, "Stats"), "ClassList")
-                return classes[1] and plain(read(classes[1], "ClassDisplayName")) or nil
-            end
-            if kind == "FixedSideBar" then kind = "CommonHotBar" end
-            return TAB[kind] and plain(TAB[kind]) or nil
-        end
+        local function barTitle(kind) return barName(kind, character) end
         -- Only what the bar shows now (HotBar.xaml, heard 2026-11-30: a filter picked and every
         -- action still listed). The Passives and Custom decks and the resource filter's
         -- SingleHotBar are drawn over the bars; otherwise the Concertina gives the whole width
@@ -311,8 +581,7 @@ function M.new(ui)
                     local upcasts = (not item) and list(content, "SpellUpcast") or {}
                     local key = add({ key = "slot/" .. kind .. "/" .. id, label = label, stop = "actions", region = region,
                         activate = true, secondary = #upcasts > 1 or nil },
-                        { slot = slot, usable = usable, findTooltip = slotTooltip(slot),
-                          description = plain(read(content, "Description")) or plain(read(content, "ShortDescription")) })
+                        { slot = slot, usable = usable, findTooltip = slotTooltip(slot), description = description(content) })
                     snapshot.initialKey = snapshot.initialKey or key
                     if #upcasts > 1 and M.expanded[key] then
                         for _, upcast in ipairs(upcasts) do

@@ -1,11 +1,11 @@
 -- Passive announcements, read from what the game shows on screen, so the game's own settings
 -- decide (subtitles off means no subtitle is spoken, as none is seen):
---   NotificationWidget (Notification.xaml)
+--   Notifications (Notification.xaml, x:Name NotificationWidget; Notification_c.xaml on the pad)
 --     Notifications   the banner (quest updates, items, experience, warnings); its DataContext
 --                     is CurrentPlayer.UIData.Notification, and the view model keeps the last one
 --                     after the banner is gone, so the visible rendered text is what is read.
 --     SideTutorials   the hint cards beside the minimap (NotificationLib SideTutorialsStyle).
---   OverheadInfo (OverheadInfo.xaml, ContextName Overheads, ls:DCOverheads)
+--   Overheads (OverheadInfo.xaml and OverheadInfo_c.xaml, ls:DCOverheads)
 --     InnerDialogSubtitle   the ambient subtitle above the hotbar: "Speaker: " (CurrentSpeaker)
 --                           and CurrentSubtitle, faded in and out by Opacity.
 --     CurrentPlayer.Overheads   one ContentPresenter per character, collapsed while off screen:
@@ -16,14 +16,15 @@
 --                           death saving throw overhead is icons only.
 -- Nothing here takes input. A text is spoken when it appears and forgotten when it goes, so
 -- the same text shown again later is spoken again. A line the dialogue window shows is left to
--- the dialogue reader. Keyboard mode only: the gamepad layer keeps its own readers.
+-- the dialogue reader. Widgets are found by ContextName, as the graph host finds them, so the
+-- controller twins are read as well; their regions carry the same names.
 local M = {}
 M.INTERVAL = 250
-M.WIDGET = "NotificationWidget"
+M.WIDGET = "Notifications"
 M.REGIONS = { Notifications = true, SideTutorials = true }
-M.OVERHEADS = "OverheadInfo"
+M.OVERHEADS = "Overheads"
 M.SUBTITLE = "InnerDialogSubtitle"
-M.WATCHED = { NotificationWidget = true, OverheadInfo = true, Dialogue = true }
+M.WATCHED = { Notifications = true, Overheads = true, Dialogue = true }
 
 function M.new(host)
     local N = { shown = {}, lastScan = -math.huge }
@@ -85,7 +86,7 @@ function M.new(host)
         if not root then return texts end
         ui.walk(root, function(object)
             if ui.class(object):match("UIWidget$") then
-                local name = ui.read(object, "Name")
+                local name = ui.text(ui.read(object, "ContextName")) or ui.text(ui.read(object, "Name"))
                 if name and M.WATCHED[name] then widgets[name] = object end
                 return true
             end
@@ -143,11 +144,12 @@ function M.start()
     instance = M.new({
         ui = H.ui, speak = H.speak, log = H.log, time = H.time,
         root = function() return Ext.Graph.GetRoot() end,
-        available = function() return Ext.Graph.IsAvailable() and Ext.Graph.IsKeyboardMode() end,
+        available = function() return Ext.Graph.IsAvailable() end,
     })
     subscription = Ext.Events.Tick:Subscribe(function() instance.tick() end)
     return true
 end
+function M.running() return subscription ~= nil end
 function M.stop()
     if subscription then Ext.Events.Tick:Unsubscribe(subscription); subscription = nil end
     instance = nil

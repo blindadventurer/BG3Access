@@ -14,10 +14,27 @@
 -- so the labels come from the save view models: Title, LevelName, TimeString, PlayTimeString,
 -- Difficulty, Type, Validity. Focusing a save selects its real ListBoxItem, as a click does;
 -- Enter then presses the screen's own Load or Overwrite button for that selection.
+--
+-- Controller twins, LoadGame_c.xaml and SaveGame_c.xaml (x:Name LoadGame_c / SaveGame_c, the same
+-- ContextNames and DCSavegames): the game drives them, and the graph only follows. Every focus
+-- change runs SelectSavefileCommand and SelectPlaythroughCommand with the focused element's model,
+-- so SelectedPlaythrough (on a character) or SelectedSave (on a save) is the game's cursor. The
+-- Noesis focus lags behind it (a11y-pad.lua, live notes). The list ItemsControl SavegamesList
+-- virtualises, so a save's place comes from its ListBox PlaythroughSavegames' SelectedIndex and
+-- the character's Saves. New save is a ContentControl tagged "NewSave"; the buttons are the
+-- StackPanel ButtonPrompts, each captioned by its Tag and pressed by its BoundEvent.
+--
+-- The name box's twin, SaveGameInputSaveNameDialog_c.xaml, keeps the keyboard's x:Name
+-- (SaveGamePopup) and ContextName, so it is told apart by ChangeNameBtn, a prompt only it has.
+-- Its buttons are prompts: AcceptBtn (UIAccept) saves, ChangeNameBtn (UIMessageBoxY) puts the
+-- game's focus into the TextBox SaveName to type, CloseBtn (UICancel) closes. The box is read
+-- whole when it opens, the name in it and the pad's choices included; with the game's focus in
+-- the TextBox, the name is the cursor.
 local M = {}
 M.LOAD = { LoadSaveGames = true, LoadGame = true }
 M.SAVE = { Savegames = true, SaveGame = true }
 M.POPUP = { NewSavegamePopup = true, SaveGamePopup = true }
+M.CONTROLLER = { LoadGame_c = true, SaveGame_c = true, SaveGamePopup = "ChangeNameBtn" }
 M.WIDGETS = {}
 for _, set in ipairs({ M.LOAD, M.SAVE, M.POPUP }) do for name in pairs(set) do M.WIDGETS[name] = true end end
 
@@ -42,6 +59,8 @@ local INVALID = {
 }
 -- The small X duplicates CloseBtn; the debug button is never shown to players.
 local SKIP = { CloseButton = true, DeleteDeprecatedDbg = true, ExpanderButton = true }
+-- Held, not tapped (ControllerHoldButtonStyle, no BoundEvent of its own): delete the whole campaign.
+local HOLD = { DelCampaignBtn = "UIMessageBoxX" }
 
 function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
@@ -83,26 +102,47 @@ function M.new(host)
             end
         end, 4000, 48)
         if not field then return nil, "save name popup opening" end
+        -- The pad twin names its tell (a string claim); a nil claim tells nothing.
+        local claim = M.CONTROLLER[tostring(read(root, "Name") or "")]
+        local controller = false
+        for _, button in ipairs(buttons) do
+            if type(claim) == "string" and button.name == claim then controller = true end
+        end
         local title = snapshot.title or host.translate("SaveName", "Save name")
         snapshot.title = title
         snapshot.stopTitles.name = title
         snapshot.stopTitles.actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions")
         local value = read(field, "Text")
+        value = type(value) == "string" and value or nil
         snapshot.entries[#snapshot.entries + 1] = { key = "name", label = snapshot.subtitle or title,
-            value = type(value) == "string" and value or nil, role = "Edit", nativeEdit = true, stop = "name",
+            value = value, role = "Edit", nativeEdit = not controller, stop = "name",
             enabled = read(field, "IsEnabled") ~= false, reason = feedback, speechPosition = false }
         bindings.name = { control = field }
+        local whole = { title }
+        if snapshot.subtitle then
+            whole[#whole + 1] = value and value ~= "" and host.format("SaveDetail", "%s: %s", snapshot.subtitle, value)
+                or snapshot.subtitle
+        end
+        if feedback then whole[#whole + 1] = feedback end
         for _, button in ipairs(buttons) do
             local label = host.label(button.object)
             if label and button.name then
                 local key = "button/" .. button.name
-                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, role = "Button",
-                    stop = "actions", activate = true, enabled = read(button.object, "IsEnabled") ~= false }
+                local row = { key = key, label = label, role = "Button",
+                    stop = "actions", activate = not controller, enabled = read(button.object, "IsEnabled") ~= false }
+                if controller then
+                    -- A prompt is pressed on the pad, never by the graph: name the button.
+                    row.value = host.promptValue(button.object)
+                    whole[#whole + 1] = host.promptLine(label, row.value)
+                end
+                snapshot.entries[#snapshot.entries + 1] = row
                 bindings[key] = { control = button.object }
                 if button.name == "CloseBtn" then snapshot.back = key end
             end
         end
-        snapshot.initialKey = "name"
+        -- Nobody arrows through a box the game drives: say it all when it opens. The name is the
+        -- cursor only while the game's focus is in the TextBox (the host's FocusedElement).
+        if controller then snapshot.title = table.concat(whole, ". ") else snapshot.initialKey = "name" end
         return snapshot, bindings
     end
 
@@ -127,12 +167,13 @@ function M.new(host)
         if not model then return nil, "save list model unavailable" end
         if read(model, "RefreshSaveGames") == true then return nil, "save list refreshing" end
         local loading = M.LOAD[widget.name] == true
+        local controller = M.CONTROLLER[tostring(read(root, "Name") or "")] == true
         local selected = read(model, "SelectedSave")
         selected = selected and id(selected)
         -- Visible tree only, as a sighted player sees it: a collapsed playthrough
         -- shows its header (the arrow ExpanderButton and the protagonist button), not its saves.
         local holder, headers, containers, buttons = nil, {}, {}, {}
-        local savesOrder, owner, shown = {}, {}, {}
+        local savesOrder, owner, shown, newSave = {}, {}, {}, nil
         walk(root, function(object, _, parent)
             local kind, name = class(object), read(object, "Name")
             local playthrough = parent and owner[id(parent)]
@@ -146,6 +187,8 @@ function M.new(host)
             if playthrough then owner[id(object)] = playthrough end
             local header = playthrough and headers[id(playthrough)]
             if name == "PlaythroughHolder" then holder = object end
+            if header and name == "PlaythroughSavegames" then header.list = object end
+            if controller and read(object, "Tag") == "NewSave" then newSave = object; return true end
             -- The lists' ItemsSource is a CollectionSortBehavior view that Lua cannot
             -- index (seen live 2026-11-20), so the order is that of the realized rows.
             if kind:find("ListBoxItem", 1, true) then
@@ -181,6 +224,9 @@ function M.new(host)
             -- Selection, scrolling and expansion change the tree, not the screen.
             context = widget.name .. ":" .. id(root) .. ":" .. id(model) }
         local bindings, actionButton, firstHeader = {}, nil, nil
+        -- On a controller twin the game's cursor: a character while SelectedPlaythrough is set,
+        -- else the selected save.
+        local followed = { playthrough = controller and read(model, "SelectedPlaythrough") or nil }
         local function add(row, binding)
             row.role = row.role or "Button"
             row.speechRole = false
@@ -198,6 +244,12 @@ function M.new(host)
                 snapshot.stopTitles.new = text(NEW_SAVE)
             end
         end
+        if newSave then
+            -- The same key as the keyboard's New save button, so one cursor serves both twins.
+            add({ key = "button/NewSaveBtn", label = text(NEW_SAVE) or "New save", stop = "new" },
+                { passive = true, control = newSave })
+            snapshot.stopTitles.new = text(NEW_SAVE)
+        end
         -- One stop for the list; each playthrough is a zone headed by its character.
         -- The header mirrors the game's Expander: Right/Left press its arrow, and only
         -- an expanded playthrough lists its saves. Ctrl+Up/Down jumps between headers.
@@ -213,6 +265,11 @@ function M.new(host)
                 { header = true, playthrough = playthrough, owner = model, expander = header.expander,
                   toggle = header.toggle, control = header.button, list = holder })
             firstHeader = firstHeader or headerKey
+            local playthroughString = read(playthrough, "PlaythroughString")
+            if controller and followed.playthrough and (id(followed.playthrough) == id(playthrough)
+                or playthroughString ~= nil and read(followed.playthrough, "PlaythroughString") == playthroughString) then
+                snapshot.focusKey, snapshot.focusSource = headerKey, "SelectedPlaythrough"
+            end
             local saves = {}
             if expanded then
                 saves = savesOrder[id(playthrough)] or list(playthrough, "Saves")
@@ -228,12 +285,20 @@ function M.new(host)
                 local invalid = loading and validity and INVALID[validity] and text(INVALID[validity]) or nil
                 local key = "save/" .. ident .. "/" .. saveTitle
                 if bindings[key] then key = key .. "/" .. s end
-                add({ key = key, label = label, stop = "saves", region = region, parent = headerKey,
-                    activate = actionButton ~= nil, reason = invalid },
-                    { save = save, owner = model, container = containers[id(save)],
+                local row = { key = key, label = label, stop = "saves", region = region, parent = headerKey,
+                    activate = actionButton ~= nil, reason = invalid }
+                add(row, { save = save, owner = model, container = containers[id(save)],
                       playthrough = playthrough, list = holder,
                       button = actionButton, description = describe(save, invalid) })
                 if selected == id(save) then snapshot.initialKey = key end
+                if controller and not followed.playthrough and selected == id(save) then
+                    snapshot.focusKey, snapshot.focusSource = key, "SelectedSave"
+                    local index = header.list and read(header.list, "SelectedIndex")
+                    local count = #list(playthrough, "Saves")
+                    if type(index) == "number" and index >= 0 and index < count then
+                        row.position = { index = index + 1, count = count }
+                    end
+                end
             end
         end
         if #playthroughs == 0 then
@@ -246,15 +311,24 @@ function M.new(host)
                 if label then
                     local key = "button/" .. button.name
                     if not bindings[key] then
-                        add({ key = key, label = label, stop = "actions", activate = true,
-                            enabled = read(button.object, "IsEnabled") ~= false }, { control = button.object })
-                        if read(button.object, "CommandParameter") == "CloseWidget" then snapshot.back = key end
+                        local row = { key = key, label = label, stop = "actions", activate = not controller,
+                            enabled = read(button.object, "IsEnabled") ~= false }
+                        if controller then
+                            -- A prompt is pressed on the pad, never by the graph: name the button.
+                            row.value = host.promptValue(button.object, HOLD[button.name])
+                        end
+                        add(row, { control = button.object })
+                        if read(button.object, "CommandParameter") == "CloseWidget"
+                            or (controller and button.name == "BackBtn") then snapshot.back = key end
                     end
                 end
             end
         end
         -- Saving usually means a new save; loading starts on the game's selection.
         if not loading and bindings["button/NewSaveBtn"] then snapshot.initialKey = "button/NewSaveBtn" end
+        if controller and not snapshot.focusKey and not loading and newSave then
+            snapshot.focusKey, snapshot.focusSource = "button/NewSaveBtn", "NewSave"
+        end
         -- Otherwise the game's selected save, else the first character.
         snapshot.initialKey = snapshot.initialKey or firstHeader or snapshot.entries[1].key
         return snapshot, bindings

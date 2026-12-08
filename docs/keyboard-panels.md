@@ -18,8 +18,9 @@ A controller page and its keyboard page share the ContextName (`Trade` and `Trad
 | CharacterPanel, spellbook page | a11y-graph-inventory | spells by level heading, prepared mark, the prepared list's removal, the panel's counters; Enter presses the spell's own button (ToggleCharacterAction) |
 | JournalMap | `map` | journal tabs, region, waypoints by region, fast travel through the waypoint's button, why travel is refused |
 | RewardPanel | `reward` | quest, receiver, given items, optional items (ToggleOptionalItemCommand), take the reward |
-| SplitItem, LearnSpells, Pickpocket, Examine, Combine, TadpolePowersTree, CharacterFullRespec | generic reader | text, buttons, list rows (selected as a click selects), sliders |
-| ModBrowserHome, ModBrowserInstalled, ModBrowser (Download), ModBrowserSplashScreen, ModVerification, ModioSignIn, AccountManagement | generic reader | the installed list's enable switches named by their row, Home's tabs lent to the page beside it, the policy and verification buttons |
+| SplitItem, LearnSpells, Examine, Combine, TadpolePowersTree, CharacterFullRespec | generic reader | text, buttons, list rows (selected as a click selects), sliders; the pad twins of SplitItem and Examine followed by the same entries |
+| Pickpocket | a11y-graph-loot (with its pad twin Pickpocket_c) | the victim's items from `Container.Inventory.Slots`, each taken with its slot (TakeItemCommand) as a double click does, the difficulty, Steal and Close; read by the container reader rather than the generic one, since it is the same item model |
+| ModBrowserHome, ModBrowserInstalled, ModBrowser (Download), ModBrowserSplashScreen, ModVerification, ModioSignIn, AccountManagement | generic reader | the installed list's enable switches named by their row, Home's tabs lent to the page beside it, the policy and verification buttons; the mod check a modal over the load list, Escape its Cancel |
 
 Still not read: the map picture itself (the scanner and the place list stand in for it), the
 alchemy page of the character panel, the mod browser's search box (text entry).

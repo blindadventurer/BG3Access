@@ -4,7 +4,7 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",hideLooted=true,questHelp="hints",
+    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,questHelp="hints",
     rememberSeen=true,marks=true,bindings={}}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
@@ -68,9 +68,12 @@ function M.new(host,keys,audio,combat)
     for _,v in ipairs(QUEST_HELP) do if v==n.config.questHelp then knownHelp=true end end
     if not knownHelp then n.config.questHelp=defaults.questHelp end
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
+    if n.config.padLayout~="dpad" and n.config.padLayout~="chords" then n.config.padLayout="dpad" end
     n.overlay=n.config.primary
     n.bindings,n.keymap=keys.build(n.config.bindings)
     if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
+    n.padMenu={}
+    for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
     local function diagnose(kind,data)
         if not host.diagnostic then return end
@@ -125,17 +128,19 @@ function M.new(host,keys,audio,combat)
         n.lastScan=now
         local found=host.scan(n.cursor,n.config.range,n.actor,n.config)
         n.scanAvailable=found~=nil; n.items=found or {}
-        local unique,out={},{}
+        local unique,seen,out,hidden={},{},{},{}
         for _,item in ipairs(n.items) do
             -- A container or body the game marks "Empty" (opened, nothing left) is done with;
             -- the player asked not to step through them again (setting, on by default).
             local looted=n.config.hideLooted and (item.contents=="empty" or item.contents=="none")
                 and (item.kind=="containers" or item.kind=="corpses")
-            if item.visible==true and item.id and item.position and not unique[item.id] and not looted then
-                unique[item.id]=true; item.distance=distance(n.cursor,item.position); out[#out+1]=item
+            if item.visible==true and item.id and item.position and not seen[item.id] then
+                seen[item.id]=true; unique[item.id]=not looted or nil; item.distance=distance(n.cursor,item.position)
+                if looted then hidden[#hidden+1]=item else out[#out+1]=item end
             end
         end
-        n.items=out
+        -- Kept aside, not stepped through: the game's own target can still land on one.
+        n.items,n.looted=out,hidden
         table.sort(n.items,function(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end)
         if n.selected and not unique[n.selected] then n.selected=nil end
         rebuild()
@@ -299,6 +304,29 @@ function M.new(host,keys,audio,combat)
         n.selected=index; n.tourAnchor=index
         describe(present[index],position,#tour,prefix,group or categories[n.category].subs[n.subcategory])
     end
+    -- A creature the game itself has targeted (the pad's d-pad cycle), said with the very line
+    -- and preview the keyboard's period and comma give it, its place counted in its own kind.
+    -- False when the scanner does not hold it, so the caller can say it another way.
+    function n.describeEntity(entity)
+        if entity==nil or not n.actor then return false end
+        refresh(host.time(),true)
+        local key=tostring(entity); local found
+        for _,item in ipairs(n.items) do if item.entity~=nil and tostring(item.entity)==key then found=item; break end end
+        if not found then
+            -- A searched, empty one is out of the list but not out of reach: the pad's target
+            -- passing over it says it is empty, without a place in a list it is not in.
+            for _,item in ipairs(n.looted or {}) do
+                if item.entity~=nil and tostring(item.entity)==key then describe(item); return true end
+            end
+            return false
+        end
+        local list,index={},nil
+        for _,item in ipairs(n.items) do
+            if itemMatches(item,found.kind) then list[#list+1]=item; if item==found then index=#list end end
+        end
+        n.selected=found.id; describe(found,index,#list)
+        return true
+    end
     -- Steps a category or subcategory, passing over the ones with nothing in range. When all
     -- are empty it stays where it was and says so.
     local function switch(field,count,dir)
@@ -315,18 +343,23 @@ function M.new(host,keys,audio,combat)
         rebuild()
         return false
     end
+    -- A searched, empty one counts here too: the setting keeps it out of the lists, not out of
+    -- the world, so the cursor on it still says it is empty.
     local function cursorItem()
         local best,gap
-        for _,item in ipairs(n.items) do
-            local d=distance(n.cursor,item.position)
-            local reach=math.min(2.5,item.radius or 0.7)
-            if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach and (not gap or d<gap) then best,gap=item,d end
+        for _,list in ipairs({n.items,n.looted or {}}) do
+            for _,item in ipairs(list) do
+                local d=distance(n.cursor,item.position)
+                local reach=math.min(2.5,item.radius or 0.7)
+                if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach and (not gap or d<gap) then best,gap=item,d end
+            end
         end
         return best
     end
     local function save() host.saveConfig(n.config) end
     local function release()
-        host.release(); n.held={}; n.wasMoving=false; n.stepAt=0; n.serial=n.serial+1
+        host.release(); if host.padRelease then host.padRelease() end
+        n.held={}; n.wasMoving=false; n.stepAt=0; n.serial=n.serial+1
     end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
@@ -593,6 +626,8 @@ function M.new(host,keys,audio,combat)
         {key="sonarRange",label="Sonar range",delta=1,min=2,max=50},
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
         {key="range",label="Scanner range",delta=5,min=5,max=100},
+        {key="padChords",label="Pad chords",boolean=true},
+        {key="padLayout",label="Pad layout",values={"dpad","chords"}},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
         {key="questHelp",label="Quest helper",values=QUEST_HELP},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
@@ -892,7 +927,43 @@ function M.new(host,keys,audio,combat)
             end
         end
         n.context="world/"..n.actor.context.."/"..n.serial
-        host.publish(n.context,chords)
+        if n.actor.keyboard~=false then host.publish(n.context,chords) end
+        if not host.padPublish then return end
+        local pads={}
+        if n.menu then for chord in pairs(n.padMenu) do pads[#pads+1]=chord end
+        elseif n.enabled then
+            if n.padLayout~=n.config.padLayout then
+                n.padLayout,n.padmap=n.config.padLayout,{}
+                for _,entry in ipairs(keys.padFor(n.padLayout)) do n.padmap[entry.chord]=entry end
+            end
+            -- Bare buttons only on the plain world HUD: aiming, the d-pad is the game's target cycle.
+            for chord,entry in pairs(n.padmap) do
+                if not entry.plain or n.actor.plain then pads[#pads+1]=chord end
+            end
+        end
+        n.padContext="pad/"..n.context
+        host.padPublish(n.padContext,pads)
+    end
+    -- Pad chords run the same actions as their keys; in settings, bare buttons stand for keys.
+    local function padPoll()
+        local context=n.padContext
+        for _=1,32 do
+            local eventContext,chord=host.padPoll()
+            if not eventContext then break end
+            if eventContext==context then
+                if n.menu then
+                    local key=n.padMenu[chord]; if key then menuKey(key,false) end
+                else
+                    local entry=n.padmap and n.padmap[chord]
+                    local id=entry and (entry.armed and combat and combat.armed and entry.armed or entry.id)
+                    if entry and entry.tap then
+                        local ok=host.padTap and host.padTap(keys.padButtons[entry.tap])
+                        diagnose("pad-tap",{button=entry.tap,chord=chord,accepted=ok==true})
+                    elseif id then n.action(id); diagnose("pad-command-result",{action=id,chord=chord}) end
+                end
+                if not n.actor or context~="pad/world/"..n.actor.context.."/"..n.serial then break end
+            end
+        end
     end
     function n.tick()
         local actor=host.context()
@@ -904,6 +975,15 @@ function M.new(host,keys,audio,combat)
         if not n.actor or actor.context~=n.actor.context then
             release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
+        -- On the pad the cursor is the character: the layer moves no cursor of its own there.
+        if actor.keyboard==false and not same(n.cursor,actor.position) then
+            n.cursor=copy(actor.position); n.audio.lastHeight=nil
+        end
+        if host.padEnabled and n.padEnabled~=n.config.padChords then
+            n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
+            -- Switched off from the pad's own settings: nothing could close them then.
+            if not n.padEnabled and actor.keyboard==false then n.menu=nil end
+        end
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
         watchWalk(now)
         -- Standing in a hazard (fire, acid, a poison cloud): said once on stepping in.
@@ -933,6 +1013,7 @@ function M.new(host,keys,audio,combat)
                 if n.context~=context or not n.actor or context~="world/"..n.actor.context.."/"..n.serial then break end
             end
         end
+        if host.padPoll and n.actor then padPoll() end
         n.held={}
         for _,chord in ipairs(host.held() or {}) do
             local binding=n.keymap[chord]; if binding then n.held[binding.id]=true end
@@ -999,7 +1080,7 @@ function M.new(host,keys,audio,combat)
         else n.audio.stop() end
     end
     function n.stop() release(); n.audio.stop(); n.actor=nil; n.menu=nil end
-    function n.status() return {active=n.actor~=nil and n.enabled,cursor=n.cursor and copy(n.cursor),selected=n.selected,
+    function n.status() return {active=n.actor~=nil and n.enabled,keyboard=n.actor~=nil and n.actor.keyboard~=false,cursor=n.cursor and copy(n.cursor),selected=n.selected,
         facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable,
         category=categories[n.category].id,subcategory=categories[n.category].subs[n.subcategory],
         audio={walls=n.config.walls,sonar=n.config.sonar,volume=n.config.volume}} end

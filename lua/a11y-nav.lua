@@ -1743,13 +1743,13 @@ function M.cameraTick()
     if M.camSaid ~= nil and (now - M.camSaid) < M.CAMERA_QUIET_MS then return false end
     M.camSaid = now
     local line = F("CameraIsFarAway0fM", "Camera is far away, %.0f m", d)
-    -- The way back, once. The game's own controller bindings put the camera views on the d-pad
-    -- (front view down, top view up), which is the nearest thing to a reset it has - there is no
-    -- zoom binding on a pad at all. Said the first time only: if it does not work, hearing it
-    -- again every half minute is worse than silence.
+    -- The way back, once: the game's own recentre, a click of the left stick (which also ends its
+    -- camera pan mode) or the left trigger. The d-pad no longer brings the view back on the
+    -- current controller layout (heard 2026-12-02: it is the game's jump and sneak). Said the
+    -- first time only: hearing it again every half minute is worse than silence.
     if not M.camHinted then
         M.camHinted = true
-        line = line .. T("DPadDownOrUpBringsTheViewBack", ". D-pad down or up brings the view back")
+        line = line .. T("PadCameraBack", ". Left stick click or left trigger brings the view back")
     end
     -- Queued for the same reason as the place and the objective: the camera drifting is not an
     -- answer to anything the player did, and it is a poor trade to cut a line of dialogue for it.

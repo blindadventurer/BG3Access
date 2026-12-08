@@ -46,7 +46,12 @@ function M.stop()
     if M.combat then pcall(M.combat.stop); M.combat=nil end
     M.host=nil; M.combatHost=nil; M.error=nil; M.combatError=nil
 end
-function M.owns() return M.nav and M.nav.status().active or false end
+-- Owning means the keyboard. On the pad the world only reads, and the game's own
+-- target and cursor speech (a11y-pad) carries on.
+function M.owns()
+    local state=M.nav and M.nav.status()
+    return state and state.active and state.keyboard or false
+end
 function M.status()
     local state=M.nav and M.nav.status() or {active=false}
     state.game=M.host and M.host.status(); state.error=M.error

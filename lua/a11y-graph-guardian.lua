@@ -281,6 +281,51 @@ function M.new(host)
         end
         return snapshot, bindings
     end
-    return { inspect = inspect }
+    -- CharacterCreation_c: the appearance tab and the guardian page share CCLib_c's
+    -- AppearancePanelTemplate. It has no tabs: one list of carousel, slider and toggle rows
+    -- under sub-headers, each committed by the game on every press. A on a row with a grid
+    -- swaps the list for an icon grid of that row's choices (appearanceSelectedContents).
+    -- Returns the grid's title while the grid is up.
+    local function pad(panel, rows, ctx, kit)
+        local list, grid, subTitle
+        walk(panel, function(o)
+            local id = read(o, "Name")
+            if id == "appearanceList" then list = o; return true end
+            if id == "appearanceSelectedContents" then grid = o; return true end
+            if id == "subTitleText" then subTitle = host.renderedText(o); return true end
+        end, 12000, 64)
+        if grid then
+            local number = 0
+            walk(grid, function(o)
+                if class(o) ~= "ListBoxItem" then return end
+                number = number + 1
+                local dc = read(o, "DataContext")
+                local label = words(o, "label")[1] or modelName(dc) or words(o)[1]
+                local identity
+                for _, propertyName in ipairs({ "Guid", "Id", "UUID", "Name" }) do
+                    local candidate = read(dc, propertyName)
+                    if (type(candidate) == "string" and candidate ~= "") or type(candidate) == "number" then
+                        identity = candidate; break
+                    end
+                end
+                if label then
+                    rows.add("choices", "grid/" .. tostring(identity or number), { label = label,
+                        selected = read(o, "IsSelected") == true, enabled = read(o, "IsEnabled") ~= false },
+                        { passive = true, control = o, container = o, model = dc })
+                end
+                return true
+            end, 8000, 48)
+            -- Each icon says its place in the grid.
+            local count = 0
+            for _, entry in ipairs(rows.entries) do if entry.key:match("^grid/") then count = count + 1 end end
+            local index = 0
+            for _, entry in ipairs(rows.entries) do
+                if entry.key:match("^grid/") then index = index + 1; entry.position = { index = index, count = count } end
+            end
+            return { title = subTitle or host.translate("h261cce55g1d1eg4c09g9675ge5c1be13e820", "Appearance") }
+        end
+        if list then kit.scan(list, rows, ctx, true) end
+    end
+    return { inspect = inspect, pad = pad }
 end
 return M

@@ -28,9 +28,52 @@
 -- (Ext.Graph.OpenContextMenu), as Noesis does on a right button up, and the open ContextMenu
 -- becomes the screen until it closes. Its entries are MenuItems whose Header is a view model
 -- (Header text, IsTitle, IsEnabled; ref/bg3 Game/ContextMenu.lua, verified there 2026-09-24).
+--
+-- Controller screens, followed: the game drives them, the graph presses nothing, takes no key
+-- and says where the game's focus (the widget's FocusedElement) is. Read from the Patch 8
+-- GUI pak (Game/Mods/MainUI/GUI/Pages and Public/Game/GUI/Library), 2026-12-02:
+--   CharacterPanel_c.xaml  x:Name CharacterPanel_c, ContextName CharacterPanels, its body
+--                         PreloadedCharacterPanel_c.xaml. Every party member's bag at once: an
+--                         Expander SingleInventoryRoot per character (DataContext the character,
+--                         header ExpanderButton with the name in Title), its ListBox
+--                         PlayerInventory of ListBoxItems (DataContext the slot, Object the item;
+--                         the focused cell is CellRoot, DataContext the item). The bumpers turn
+--                         a carousel whose choice is TabContentPresenter.Tag (Inventory, Features,
+--                         Reactions, Skills, Extras; their names are the carousel's handles).
+--                         Equipment: ContentControl EquipmentButtonRoot per slot, DataContext the
+--                         VMEquipmentSlot (the keyboard's SlotType names). A on a slot opens
+--                         EquipmentSelector (while Equipment.ShowAvailableEquipment), cells
+--                         SlotRoot with the item. UIFilter opens InventoryFilter (and the
+--                         selector its EquipmentFilter): LSCheckBoxes, Tag Sort for the sort
+--                         options. The prompts are the LSButtons in Hints, captioned by their Tag;
+--                         CancelMultiSelectButton shows only while items are being picked.
+--   ActiveSearch_c.xaml    x:Name ActiveSearch (controller only), held A in the world: the rows
+--                         FocusableContent of InteractableObjectsList, one per
+--                         CurrentPlayer.UIData.InteractableObjects entry (Name, Count,
+--                         IsContainer, HasLoot, HasBeenOpened, HasIllegalInteraction).
+--
+-- The context menu the pad opens on X is followed wherever it opens, read the way the Backspace
+-- menu is: the open ls:ContextMenu of the focused element (or under it) on a followed screen, or
+-- of WorldContextMenu.xaml's WorldContextEntity for a world object, which the host ranks above
+-- everything while its popup is open. The game moves along the rows and presses them; the menu's
+-- FocusElement (the legacy reader's measurement) is the row it is on. Which of the two carried a
+-- menu is logged once per menu, until the game has been heard telling.
 local M = {}
 M.WIDGETS = { Alchemy = true }
 M.NAME = "CharacterPanel"
+-- A number ranks the screen above the one it opens over (the split box over a bag).
+-- WorldContextMenu is followed only while its menu is open; the host ranks it then.
+M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true,
+    WorldContextMenu = true }
+-- Parts of the panel that hold nothing the graph reads, and no element the game's focus lands on:
+-- their subtrees are never walked. The keyboard's info panel and paperdoll; on the pad the 3D
+-- figure (PreloadedCharacterPanel_c.xaml PaperDollGrid; no focusable element in it, and none in
+-- any log to 2026-12-07). The pad's stat column (Stats) stays: its level-up button, attack lines,
+-- ratings and stat entries take the game's focus.
+local UNREAD = { CharacterInfoPanel = true, CSPaperdoll = true, PaperDollGrid = true }
+-- The followed screens that change only when the player acts (a11y-graph-host settledScreen):
+-- while the pad is still, a scan there reads only the game's focus, not every bag again.
+M.SETTLED = { CharacterPanel_c = true }
 
 local PAGES = {
     { name = "InventoryToggleButton", handle = "h091222a8ga54fg4ac6g862dg4b260b2c37f0", panel = "CharacterSheetPage" },
@@ -66,6 +109,29 @@ local PARTY_GOLD = "ha6564037g4678g44cdga274gadc09cbef56f"
 local LOCK = "h1cc952dag4592g47e8gb4e7g2e3790f409e7"
 local CLOSE = "h6fefa28bg2149g4cacga071gd95b236b2d0b"
 local EMPTY = "h823595e6g550fg4614gb1ddgdcd323bb4c69"
+-- The controller panel's carousel (DataTemplates_c.xaml FullScreenCarousel).
+local TAB_NAMES = { Inventory = INVENTORY, Features = "hf47ecf7fg134ag450bgbd19g842767d4bf78",
+    Reactions = "h2fda2a98g24aeg4745ga96fg486c04590c4e", Skills = "hbdc95889g6f3fg46efg9993g036cf077a0e7",
+    Extras = "h55184fdbg4839g4f6fg95cdgc458fa9603d9" }
+local FILTERS = "h8eb391adgf10dg4ff6g82e0gd51409b06d83"
+local SORTING = "h9414328dgbabeg4602g82c1g4c947c1c8e34"
+local SEARCH_TITLE = "hd3ed8394g34a6g4e76g9a43gcaf52ddb2dd4"
+local STEAL = "h884b6c13g5338g497dga91bg582640938cf9"
+-- Prompts held rather than tapped (ControllerDelayedHoldButtonStyle).
+local HOLD = { ToggleInventoryLockButton = true, StartMultiSelectButton = true }
+-- The rows the game's focus lands on in the character sheet's tabs (PreloadedCharacterPanel_c.xaml,
+-- Patch 8 Hotfix 9, after the pad test of 2026-12-03 found them unlisted): the stat entries, each
+-- condition, resistance, feature and skill, the experience bar, the level-up button and the
+-- weapon lines. A group's header is its Expander's ExpanderButton.
+-- The paperdoll's sections under their own headings (PreloadedCharacterPanel_c.xaml,
+-- equipmentSlotLabelStyle): camp clothes, melee, ranged, light. The main section has none on
+-- screen; it is the equipment itself. Camp shoes are named "Boots" by the game like the real
+-- ones, so only the heading tells the two apart (heard 2026-12-03).
+local EQUIPMENT_SECTIONS = { VanityArmorSlots = "hd0ce1dceg17fcg427cga007gad73bae7e0ab",
+    MeleeSection = "hde2dafecgf6f5g489ag9baeg23d0610570f5", RangedSection = "h52df2583g5fc1g4182g9511g36238e4e0c19",
+    LightSourceSection = "h9e813583g1a66g47aeg9d3cg4bb5ee402f04", EquipmentSlotsMainSection = false }
+local SHEET_ROWS = { EntryRoot = true, FocusableContent = true, ExperienceBarRoot = true, LevelUp = true,
+    MeleeText = true, MeleeTextOffHand = true, RangedText = true, RangedTextOffHand = true }
 -- The reactions page's "Ask" switch caption (InterruptPanelTemplate, CharacterSheetTemplates_k).
 local REACTION_ASK = "h0b717014gd250g44ccg9653g68b111f2fefb"
 local MENU_WAIT = 1000 -- ms a requested context menu may take to open
@@ -125,6 +191,9 @@ function M.new(host)
         if weight then details[#details + 1] = host.format("LootWeight", "Weight: %s kg", weight) end
         return #details > 0 and table.concat(details, ". ") or nil
     end
+    -- On the pad every bag is read again on each scan; an item's description, value and weight
+    -- are read only when asked for (2026-12-07: a scan of the bags took 16 ms).
+    local function detailsOnDemand(item) return function() return itemDetails(item) end end
     -- The element carrying an open ContextMenu inside owner (the owner included).
     local function openMenu(owner)
         local menu
@@ -138,13 +207,9 @@ function M.new(host)
         return function() return find(owner, function(object) return read(object, "ToolTip") ~= nil end, 600) end
     end
 
-    -- The open context menu as its own screen: a title per IsTitle entry, the entries, Close.
-    local function menuSnapshot(widget, menu, title, ownerKey)
-        -- Every menu is new: it opens on its first entry, not where the last menu was left.
-        local snapshot = { key = "InventoryMenu", title = title, entries = {}, stopTitles = {}, resetFocus = true,
-            context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) }
-        local bindings = {}
-        local items = {}
+    -- The rows of an open context menu: a title per IsTitle entry, then its entries.
+    local function menuRows(menu)
+        local items, rows = {}, {}
         walk(menu, function(object)
             if class(object):find("MenuItem", 1, true) then items[#items + 1] = object; return true end
         end, 4000, 48)
@@ -161,14 +226,26 @@ function M.new(host)
                     label = host.format("InventoryMenuSubItem", "%s: %s", section, label)
                 else section = nil end
                 local enabled = read(item, "IsEnabled") ~= false and not (header and read(header, "IsEnabled") == false)
-                local key = "menu/" .. i
-                snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, stop = "menu",
-                    role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
-                    activate = not heading }
-                bindings[key] = heading and { inventory = true, passive = true, control = item }
-                    or { inventory = true, menuItem = item, enabled = enabled }
-                snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
+                rows[#rows + 1] = { index = i, item = item, label = label, heading = heading, enabled = enabled }
             end
+        end
+        return rows
+    end
+    -- The open context menu as its own screen: a title per IsTitle entry, the entries, Close.
+    local function menuSnapshot(widget, menu, title, ownerKey)
+        -- Every menu is new: it opens on its first entry, not where the last menu was left.
+        local snapshot = { key = "InventoryMenu", title = title, entries = {}, stopTitles = {}, resetFocus = true,
+            context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) }
+        local bindings = {}
+        for _, row in ipairs(menuRows(menu)) do
+            local item, label, heading, enabled = row.item, row.label, row.heading, row.enabled
+            local key = "menu/" .. row.index
+            snapshot.entries[#snapshot.entries + 1] = { key = key, label = label, stop = "menu",
+                role = heading and "Text" or "Button", speechRole = false, enabled = heading or enabled,
+                activate = not heading }
+            bindings[key] = heading and { inventory = true, passive = true, control = item }
+                or { inventory = true, menuItem = item, enabled = enabled }
+            snapshot.initialKey = snapshot.initialKey or (not heading and enabled and key) or nil
         end
         if #snapshot.entries == 0 then return nil end
         snapshot.entries[#snapshot.entries + 1] = { key = "menu/close", label = text(CLOSE) or "Close",
@@ -179,7 +256,353 @@ function M.new(host)
         return snapshot, bindings
     end
 
+    -- Controller screens. The rendered text of a subtree, in order, each piece once.
+    local function words(object, cap)
+        local out, seen = {}, {}
+        pcall(walk, object, function(child)
+            local word = host.renderedText(child)
+            if word and not seen[word] then seen[word] = true; out[#out + 1] = word end
+            if word then return true end -- the complete TextBlock includes its Runs
+        end, cap or 400, 32)
+        return out
+    end
+    local function caption(object)
+        local own = text(read(object, "Tag"))
+        if own then return own end
+        local found = words(object, 120)
+        return #found > 0 and table.concat(found, ", ") or nil
+    end
+    -- A visible prompt: a button with a BoundEvent and a caption. The pad presses it, never the graph.
+    local function prompt(object, name)
+        local event = read(object, "BoundEvent")
+        if not event or not class(object):find("Button", 1, true) then return nil end
+        local label = caption(object)
+        if not label then return nil end
+        return { object = object, label = label, value = host.promptValue(object, HOLD[name]), name = name }
+    end
+    local function followSnapshot(key, title, context)
+        local snapshot = { key = key, title = title, entries = {}, stopTitles = {}, regionTitles = {}, context = context }
+        local bindings, used = {}, {}
+        local function add(row, binding)
+            row.role = row.role or "Button"
+            row.speechRole = row.speechRole or false
+            if row.enabled == nil then row.enabled = true end
+            if used[row.key] then
+                local n = 2
+                while used[row.key .. "/" .. n] do n = n + 1 end
+                row.key = row.key .. "/" .. n
+            end
+            used[row.key] = true
+            binding.inventory, binding.passive = true, true
+            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+            return row.key
+        end
+        local function addPrompts(prompts)
+            snapshot.stopTitles.actions = host.translate("LootActions", "Actions")
+            for i, row in ipairs(prompts) do
+                add({ key = "button/" .. tostring(row.name or i), label = row.label, value = row.value, stop = "actions" },
+                    { control = row.object })
+            end
+        end
+        return snapshot, bindings, add, addPrompts
+    end
+    local function cellRow(cell, item, multi)
+        local selected = multi and read(cell, "IsSelected") == true or nil
+        if item then
+            return { label = itemLabel(item), reason = itemStates(item), selected = selected },
+                { container = cell, model = item, description = detailsOnDemand(item), findTooltip = tooltipFinder(cell) }
+        end
+        return { label = text(EMPTY) or "Empty", role = "Text", selected = selected }, { container = cell }
+    end
+
+    local nameGapNoted
+    -- CharacterPanel_c: the bags, the equipment, the selector, the filter drawer and the sheet's tabs.
+    local function panel(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local player = model and read(model, "CurrentPlayer")
+        local character = player and read(player, "SelectedCharacter")
+        if not character then return nil, "character panel model unavailable" end
+        local owner, parties, slots, rows, prompts, groups, sections = {}, {}, {}, {}, {}, {}, {}
+        local selector, filter, tab, hints, multi
+        walk(root, function(object, _, parent)
+            local name, kind = read(object, "Name"), class(object)
+            if UNREAD[name] then return true end
+            local area = parent and owner[id(parent)]
+            if area then owner[id(object)] = area end
+            local group = parent and groups[id(parent)]
+            if group then groups[id(object)] = group end
+            local section = parent and sections[id(parent)]
+            if EQUIPMENT_SECTIONS[name] ~= nil then section = name end
+            if section then sections[id(object)] = section end
+            if name == "TabContentPresenter" then tab = read(object, "Tag") end
+            if name == "InventoryFilter" or name == "EquipmentFilter" then
+                filter = { root = object, boxes = {} }; owner[id(object)] = filter; return
+            end
+            if area and area.boxes then
+                if kind:find("CheckBox", 1, true) then area.boxes[#area.boxes + 1] = object; return true end
+                return
+            end
+            if name == "EquipmentSelector" then selector = { root = object, cells = {} }; owner[id(object)] = selector; return end
+            if area and area == selector then
+                if name == "SlotRoot" then selector.cells[#selector.cells + 1] = object; return true end
+                if not selector.title and kind:find("TextBlock", 1, true) then selector.title = host.renderedText(object) end
+                return
+            end
+            if name == "SingleInventoryRoot" then
+                local party = { expander = object, character = read(object, "DataContext"), cells = {} }
+                parties[#parties + 1] = party; owner[id(object)] = party
+                return
+            end
+            if area and area.expander then
+                if name == "ExpanderButton" then
+                    area.header = object
+                    local title = find(object, function(child) return read(child, "Name") == "Title" end, 120)
+                    area.title = title and host.renderedText(title)
+                    return true
+                end
+                if kind:find("ListBoxItem", 1, true) then area.cells[#area.cells + 1] = object; return true end
+                return
+            end
+            if name == "EquipmentButtonRoot" then slots[#slots + 1] = { object = object, section = section }; return true end
+            if name == "Hints" then hints = {}; owner[id(object)] = hints; return end
+            if area and area == hints then
+                if name == "CancelMultiSelectButton" then multi = true end
+                local row = prompt(object, name)
+                if row then prompts[#prompts + 1] = row; return true end
+                if kind:find("Button", 1, true) then return true end
+                return
+            end
+            if kind == "Expander" or kind:match("%.Expander$") then groups[id(object)] = { expander = object }; return end
+            if name == "ExpanderButton" and group then rows[#rows + 1] = { object = object, header = group }; return true end
+            if SHEET_ROWS[name] then rows[#rows + 1] = { object = object, group = group }; return true end
+        end, 30000, 128)
+        tab = type(tab) == "string" and TAB_NAMES[tab] and tab or (#parties > 0 and "Inventory") or nil
+        -- The model's Name reads nothing on some characters (2026-12-03: "Inventory, Inventory");
+        -- the bag header renders it, so the selected character's own header names it then.
+        local person = text(read(character, "Name"))
+        for _, party in ipairs(parties) do
+            if not person and party.title and id(party.character) == id(character) then person = party.title end
+        end
+        if not person and not nameGapNoted and host.recordGap then
+            nameGapNoted = true
+            host.recordGap("character name unread: CharacterPanel_c SelectedCharacter.Name", tostring(read(character, "Name")))
+        end
+        local context = table.concat({ widget.name, id(root), id(model), id(character), tostring(tab) }, ":")
+        local equipment = read(character, "Equipment")
+
+        -- The filter drawer sits over the page while it is open.
+        if filter and #filter.boxes > 0 then
+            local snapshot, bindings, add = followSnapshot("InventoryFilters", text(FILTERS) or "Filters",
+                context .. ":filters:" .. id(filter.root))
+            snapshot.stopTitles.filters, snapshot.stopTitles.sort = text(FILTERS), text(SORTING)
+            for i, box in ipairs(filter.boxes) do
+                local content = read(box, "Content")
+                local label = text(content) or (content and type(content) ~= "string" and text(read(content, "Name")))
+                if not label then
+                    local found = words(box, 60)
+                    label = #found > 0 and table.concat(found, ", ") or nil
+                end
+                if label then
+                    local tag = tostring(read(box, "Tag") or "")
+                    add({ key = "filter/" .. i, label = label, stop = (tag == "Sort" or tag == "EquipmentSort") and "sort" or "filters",
+                        selected = read(box, "IsChecked") == true or nil, enabled = read(box, "IsEnabled") ~= false },
+                        { control = box })
+                end
+            end
+            if #snapshot.entries > 0 then return snapshot, bindings end
+        end
+
+        -- The equipment selector, opened by A on a slot.
+        if selector and (not equipment or read(equipment, "ShowAvailableEquipment") ~= false) then
+            local snapshot, bindings, add = followSnapshot("InventoryAvailable", selector.title or text(EQUIPMENT) or person
+                or text(INVENTORY) or "Inventory",
+                context .. ":available:" .. id(selector.root))
+            snapshot.stopTitles.available = snapshot.title
+            for i, cell in ipairs(selector.cells) do
+                local item = read(cell, "DataContext")
+                local row, binding = cellRow(cell, item)
+                row.key, row.stop = item and "available/" .. tostring(read(item, "EntityUUID") or i) or "available/empty/" .. i, "available"
+                binding.control, binding.container = cell, nil
+                add(row, binding)
+            end
+            if #snapshot.entries == 0 then
+                add({ key = "available/empty", label = text(EMPTY) or "Empty", stop = "available", role = "Text" }, { control = selector.root })
+            end
+            return snapshot, bindings
+        end
+
+        local tabName = tab and text(TAB_NAMES[tab]) or text(INVENTORY) or "Inventory"
+        local snapshot, bindings, add, addPrompts = followSnapshot("Inventory",
+            person and host.format("InventoryPanelTitle", "%s, %s", tabName, person) or tabName, context)
+        snapshot.stopTitles.party, snapshot.stopTitles.equipment = text(INVENTORY), text(EQUIPMENT)
+        snapshot.stopTitles.page = tabName
+        if tab == "Inventory" then
+            -- One zone per party member: the header names the bag the cursor has crossed into.
+            for p, party in ipairs(parties) do
+                local name = party.title or (party.character and text(read(party.character, "Name"))) or person
+                    or text(INVENTORY) or "Inventory"
+                local region = "party/" .. p
+                snapshot.regionTitles[region] = name
+                local header
+                if party.header then
+                    header = add({ key = region, label = name, stop = "party", region = region, expandable = true,
+                        expanded = read(party.expander, "IsExpanded") ~= false }, { control = party.header })
+                end
+                for i, cell in ipairs(party.cells) do
+                    local slot = read(cell, "DataContext")
+                    local item = slot and read(slot, "Object")
+                    local row, binding = cellRow(cell, item, multi)
+                    row.key = item and "item/" .. p .. "/" .. tostring(read(item, "EntityUUID") or i) or "empty/" .. p .. "/" .. i
+                    row.stop, row.region, row.parent = "party", region, header
+                    add(row, binding)
+                end
+            end
+        else
+            for i, row in ipairs(rows) do
+                local found = words(row.object, 120)
+                if #found > 0 then
+                    local entry = { key = "row/" .. i, label = table.concat(found, ", "), stop = "page" }
+                    if row.header then
+                        entry.expandable = true
+                        entry.expanded = read(row.header.expander, "IsExpanded") ~= false
+                        row.header.key = entry.key
+                    elseif row.group and row.group.key then entry.parent = row.group.key end
+                    add(entry, { control = row.object })
+                end
+            end
+        end
+        for _, placed in ipairs(slots) do
+            local control = placed.object
+            local region = placed.section and "section/" .. placed.section or nil
+            if region then
+                local heading = EQUIPMENT_SECTIONS[placed.section]
+                snapshot.regionTitles[region] = heading and text(heading) or text(EQUIPMENT)
+            end
+            local slot = read(control, "DataContext")
+            local slotType = slot and enum(read(slot, "SlotType"))
+            if slotType then
+                local item = read(slot, "Item")
+                local slotName = text(SLOTS[slotType]) or slotType
+                add({ key = "slot/" .. slotType, label = host.format("InventorySlotItem", "%s: %s", slotName,
+                    item and itemLabel(item) or text(EMPTY) or "Empty"), stop = "equipment", region = region,
+                    reason = item and itemStates(item) or nil },
+                    { control = control, model = slot, description = item and detailsOnDemand(item) or nil,
+                      findTooltip = tooltipFinder(control) })
+            end
+        end
+        addPrompts(prompts)
+        if #snapshot.entries == 0 then return nil, "character panel opening" end
+        return snapshot, bindings
+    end
+
+    -- ActiveSearch: what is in reach, in the game's order.
+    local function search(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local rows, prompts = {}, {}
+        walk(root, function(object)
+            local name = read(object, "Name")
+            if name == "FocusableContent" then rows[#rows + 1] = object; return true end
+            local row = prompt(object, name)
+            if row then prompts[#prompts + 1] = row; return true end
+        end, 6000, 64)
+        local snapshot, bindings, add, addPrompts = followSnapshot("ActiveSearch", text(SEARCH_TITLE) or "Search results",
+            table.concat({ widget.name, id(root), id(model) }, ":"))
+        for i, row in ipairs(rows) do
+            local object = read(row, "DataContext")
+            if object then
+                local states = {}
+                if read(object, "IsContainer") == true and read(object, "HasLoot") == false and read(object, "HasBeenOpened") == true then
+                    states[#states + 1] = text(EMPTY) or "empty"
+                end
+                if read(object, "HasIllegalInteraction") == true then states[#states + 1] = text(STEAL) or "steal" end
+                add({ key = "object/" .. tostring(read(object, "EntityUUID") or i), label = itemLabel(object), stop = "objects",
+                    reason = #states > 0 and table.concat(states, ", ") or nil }, { control = row, model = object })
+            end
+        end
+        if #snapshot.entries == 0 then
+            add({ key = "objects/empty", label = text(EMPTY) or "Empty", stop = "objects", role = "Text" }, { control = root })
+        end
+        addPrompts(prompts)
+        return snapshot, bindings
+    end
+
+    -- A context menu the game opened and drives (the pad's X): on the widget's focused element
+    -- or under it, or the world's. Nil while none is open, and the screen is read as it is.
+    local loggedMenu
+    -- The open menu of WorldContextMenu.xaml's WorldContextEntity, the world object's menu.
+    local function worldMenu(root)
+        local entity = find(root, function(object) return read(object, "Name") == "WorldContextEntity" end, 200)
+        local menu = entity and read(entity, "ContextMenu")
+        if menu and read(menu, "IsOpen") == true then return menu end
+    end
+    function S.followMenu(widget)
+        local root, menu, source = widget.object, nil, nil
+        if read(root, "Name") == "WorldContextMenu" then
+            menu = worldMenu(root)
+            source = "WorldContextEntity"
+        else
+            local focused = read(root, "FocusedElement")
+            menu = focused and openMenu(focused)
+            source = "FocusedElement"
+        end
+        if not menu then return nil end
+        local rows = menuRows(menu)
+        if #rows == 0 then return nil, "context menu opening" end
+        local focus = read(menu, "FocusElement")
+        local choices = 0
+        for _, row in ipairs(rows) do if not row.heading then choices = choices + 1 end end
+        local snapshot = { key = "ContextMenu", entries = {}, stopTitles = {}, modal = true,
+            title = host.format("ContextMenuOpen", "Actions, %s", choices),
+            context = widget.name .. ":followMenu:" .. id(menu) }
+        local bindings = {}
+        for _, row in ipairs(rows) do
+            local key = "menu/" .. row.index
+            snapshot.entries[#snapshot.entries + 1] = { key = key, label = row.label, stop = "menu",
+                role = row.heading and "Text" or "Button", speechRole = false, enabled = row.heading or row.enabled }
+            bindings[key] = { inventory = true, passive = true, control = row.item }
+            if (focus and id(focus) == id(row.item)) or (not snapshot.focusKey and not focus
+                and (read(row.item, "IsHighlighted") == true or read(row.item, "IsKeyboardFocused") == true)) then
+                snapshot.focusKey, snapshot.focusSource = key, source .. (focus and "/FocusElement" or "/IsHighlighted")
+            end
+        end
+        -- Choosing and closing are the game's: A on the row, B to close.
+        for _, prompt in ipairs({ { "hd0c08193ga7f2g4a7eg8225g63748c7b3096", "Select", "UIAccept" },
+            { CLOSE, "Close", "UICancel" } }) do
+            local key = "button/" .. prompt[3]
+            snapshot.entries[#snapshot.entries + 1] = { key = key, label = text(prompt[1]) or prompt[2], stop = "actions",
+                role = "Button", speechRole = false, enabled = true, value = host.buttonName(prompt[3]) }
+            bindings[key] = { inventory = true, passive = true, control = menu }
+        end
+        snapshot.stopTitles.actions = host.translate("LootActions", "Actions")
+        if loggedMenu ~= id(menu) then
+            loggedMenu = id(menu)
+            host.log("context menu open on " .. source .. " of " .. tostring(widget.name) .. ": rows=" .. #rows
+                .. " focus=" .. tostring(snapshot.focusKey))
+        end
+        return snapshot, bindings
+    end
+
     function S.inspect(widget)
+        -- The world object's menu reaches here on the keyboard (the host follows it only on the
+        -- pad): the game gives that menu no keys (heard 2026-12-04, Shift+I: said, and the
+        -- arrows did nothing), so the graph drives it as it drives Backspace's menu.
+        if read(widget.object, "Name") == "WorldContextMenu" then
+            local menu = worldMenu(widget.object)
+            if not menu then return nil, "world context menu closed" end
+            local choices = 0
+            for _, row in ipairs(menuRows(menu)) do if not row.heading then choices = choices + 1 end end
+            local snapshot, bindings = menuSnapshot(widget, menu, host.format("ContextMenuOpen", "Actions, %s", choices), "world")
+            if snapshot then return snapshot, bindings end
+            return nil, "context menu opening"
+        end
+        local screen = M.CONTROLLER[tostring(read(widget.object, "Name") or "")]
+        if screen then
+            local name = read(widget.object, "Name")
+            if name == "ActiveSearch" then return search(widget) end
+            return panel(widget)
+        end
         local root = widget.object
         local model = read(root, "DataContext")
         local player = model and read(model, "CurrentPlayer")
@@ -200,7 +623,7 @@ function M.new(host)
                 if name == "SpellBookPanel" then spellbook = object end
                 if name ~= "CharacterSheetPage" then return true end
             end
-            if name == "CharacterInfoPanel" or name == "CSPaperdoll" then return true end
+            if UNREAD[name] then return true end
             if PAGE[name] then tabs[PAGE[name]] = object; return true end
             if name == "CloseButton" or name == "InventoryLockToggle" then buttons[name] = object; return true end
             if name == "NameStack" or name == "currentWeightText" or name == "maxWeightText" then
@@ -531,6 +954,11 @@ function M.new(host)
             if action ~= "activate" or binding.enabled == false then return false end
             local item = binding.menuItem
             if class(item):find("Button", 1, true) then return api.Activate(item) end
+            -- A row with a Command runs it natively with its own boxed parameter, as its click
+            -- would (Ext.Graph.RunCommand). A raised mouse click did nothing on the world
+            -- object's menu (2026-12-04: Noesis clicks a MenuItem only under a real pointer), and
+            -- the parameter read into Lua came back unboxed, which the game's command refused.
+            if api.RunCommand and read(item, "Command") ~= nil then return api.RunCommand(item) end
             return api.ClickControl(item)
         end
         if action == "focus" then

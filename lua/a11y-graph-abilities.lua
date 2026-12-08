@@ -196,6 +196,50 @@ function M.new(host)
         if unsupported then return nil, unsupported end
         return result
     end
-    return { inspect = inspect }
+    -- CharacterCreation_c: one row where the game's focus lands, or nil for another kind.
+    -- The ability tab's rows are carousels (CharacterCreation_c.xaml abilityBonuses and
+    -- CCLib_c changeAbilityTemplate); the three skill tabs list selectableSkillTemplate rows.
+    local function list(base, ctx)
+        return ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end)
+    end
+    local function padRow(base, dc, ctx)
+        local kind = dc and class(dc) or ""
+        local named, all = ctx.texts(base)
+        if kind == "ls.VMAbility" then
+            local ability = identity(dc, "Ability")
+            local score = named.value or identity(dc, "Value")
+            -- The total is not on the row; a change says the score and what is left to spend.
+            local used, total = tonumber(read(ctx.model, "UsedAbilityPoints")), tonumber(read(ctx.model, "TotalAbilityPoints"))
+            if score and used and total then
+                score = host.format("AbilityScorePointsLeft", "%s, ability points available, %s", score, total - used)
+            end
+            return { key = "ability/" .. tostring(ability), label = (ability and ctx.abilityName(ability)) or all[1],
+                value = score, group = list(base, ctx), model = dc }
+        end
+        if dc and dc ~= ctx.model and read(dc, "BonusAbilities") then
+            -- "+2 Bonus" and the ability it currently goes to.
+            local value
+            for _, line in ipairs(all) do if line ~= named.bonus then value = line end end
+            return { key = "bonus/" .. tostring(named.bonus), label = named.bonus or all[1], value = value,
+                speechPosition = false, model = dc }
+        end
+        if named.useRecommendedText then
+            return { key = "ability/Recommend", label = named.useRecommendedText,
+                enabled = read(base, "IsEnabled") ~= false, speechPosition = false }
+        end
+        if kind == "ls.VMCharacterCreationSkill" then
+            local skill = identity(dc, "Skill")
+            local selected = read(dc, "Selected") == true
+            -- Proficiencies granted by race, class or background stay listed, dimmed.
+            local granted = selected and read(dc, "Enabled") == false
+            local label
+            for _, line in ipairs(all) do if line ~= named.skillRollBonus then label = label or line end end
+            return { key = "skills/" .. tostring(skill or label), label = label, value = named.skillRollBonus,
+                selected = selected, enabled = granted or read(dc, "Enabled") ~= false,
+                reason = granted and host.translate("SkillGranted", "granted") or nil,
+                group = list(base, ctx), model = dc }
+        end
+    end
+    return { inspect = inspect, padRow = padRow }
 end
 return M

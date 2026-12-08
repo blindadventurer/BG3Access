@@ -21,6 +21,32 @@ local function translated(value)
         return type(text)=="string" and text~="" and _G.A11y.unmarkup(text) or nil
     end)
 end
+-- Whether the world HUD is plain enough for the pad's bare buttons: the game's own d-pad
+-- belongs to the target cycle and upcasting while an action is readied, and to the radial
+-- while it is open. The radial is a screen (Pad.readerScope) and blocks the world already;
+-- AreRadialsOpen is checked too. The readied action is CombatHost.armed() on the player
+-- of whichever HUD widget is up (the controller HUD has no HotBar). Unreadable: not plain.
+local HUD_PLAYERS={"HotBar","Minimap","ActionResources_c"}
+local function plainHud(widgets,entity)
+    local function prop(o,name) return o and soft(function() return o:GetProperty(name) end) end
+    local player
+    for _,name in ipairs(HUD_PLAYERS) do
+        for _,widget in ipairs(widgets) do
+            if not player and widget.name==name then player=prop(prop(widget.node,"DataContext"),"CurrentPlayer") end
+        end
+    end
+    local ui=prop(player,"UIData")
+    local combat=_G.WorldUI and _G.WorldUI.combatHost
+    local armed=ui and combat and soft(function() return combat.armed(player) end)
+    local info={radials=ui and prop(ui,"AreRadialsOpen"),armed=armed and armed.name,
+        activeState=ui and tostring(prop(ui,"ActiveState")),
+        previewTask=soft(function() return tostring(entity.ClientCharacter.InputController.PreviewTask.TaskType) end)}
+    if not ui then info.reason="player state unreadable"
+    elseif not combat then info.reason="no combat host"
+    elseif info.radials==true then info.reason="radial open"
+    elseif armed then info.reason="action readied" end
+    return info.reason==nil,info
+end
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -81,6 +107,15 @@ function M.new()
     function h.release() api.ResetInput() end
     function h.poll() return api.PollInput() end
     function h.held() return api.GetHeldInput() end
+    -- Pad chords (the extender's PadInput). Absent on an older extender: no pad then.
+    local pad=Ext.Graph and Ext.Graph.SetPadContext and Ext.Graph
+    if pad then
+        function h.padPublish(context,chords) return pad.SetPadContext(context,chords) end
+        function h.padRelease() pad.ResetPad() end
+        function h.padPoll() return pad.PollPad() end
+        function h.padEnabled(enabled) pad.SetPadEnabled(enabled) end
+        function h.padTap(button) return pad.TapPad and pad.TapPad(button) or false end
+    end
     function h.audioActive(active) api.SetAudioActive(active) end
     function h.stopAudio() h.loopState={}; api.StopAudio() end
     function h.tone(slot,hz,gain,pan) return api.SetTone(slot,hz,gain,pan) end
@@ -189,7 +224,9 @@ function M.new()
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
             h.reason=reason; return nil
         end
-        if not api.CanOwnInput() then return blocked("game unfocused or controller input") end
+        -- Readable on the keyboard or the pad; only the keyboard gets the key context.
+        local keyboard=api.CanOwnInput()
+        if not keyboard and not (pad and pad.CanOwnPad()) then return blocked("game unfocused or controller input") end
         if _G.GraphUI and _G.GraphUI.owns() then return blocked("graph screen owns input") end
         if _G.Pad.editing then return blocked("text editing") end
         local widgets=_G.Pad.findWidgets()
@@ -202,6 +239,9 @@ function M.new()
         if _G.Pad.readerScope(widgets)~="world" then return blocked("screen is not world HUD") end
         local entity=_G.Nav.me(); local p=entity and _G.Nav.positionOf(entity); local id=entity and uuid(entity)
         if not p or not id then return blocked("no controlled character") end
+        local plain,hud=plainHud(widgets,entity)
+        if plain~=h.plain or hud.reason~=(h.hud and h.hud.reason) then h.diagnostic("pad-hud",{plain=plain,hud=hud}) end
+        h.plain,h.hud=plain,hud
         local flags=soft(function() return tostring(entity.ClientCharacter.Flags) end) or ""
         if flags:find("InDialog",1,true) then return blocked("character in dialogue") end
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
@@ -218,7 +258,7 @@ function M.new()
         end
         local combat=component(entity,"CombatParticipant")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,plain=plain,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).
@@ -1689,7 +1729,7 @@ function M.new()
             taskReady=task and soft(function() return task.Ready end),
             taskFlags=task and soft(function() return tostring(task.Flags) end),
             newTaskStarted=soft(function() return controller.IsNewTaskStarted end)}
-        return {sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
+        return {plainHud=h.plain,hud=h.hud,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
             terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
             rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
             audio={running=running,error=err},action=action}

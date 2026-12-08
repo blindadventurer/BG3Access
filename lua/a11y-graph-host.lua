@@ -15,18 +15,17 @@ local SETTINGS_PAGES = {
     FirstTimeSetup = { title = "ha1984b50g30d8g4260ga883g62741ba046fc", fallback = "Explicit Content" },
 }
 local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
--- ModVerification.xaml ("mods have changed", before a save loads or a game starts) is a
--- confirmation like MessageBox: title and warnings as text, Continue and Cancel.
-local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true, ModVerification = true }
+local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
 -- CharacterLevelUp: the keyboard level-up, built from the same CCLib_k parts.
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true, CharacterLevelUp = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
-    DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true }
-local function lootWidget(name) return _G.LootGraph and _G.LootGraph.WIDGETS[name] or false end
+    DialogueHistory_c = true, ActiveRoll = true, ActiveRoll_c = true, RestPanel_c = true,
+    Book = true, Book_c = true }
 local function tutorialWidget(name) return _G.TutorialGraph and _G.TutorialGraph.WIDGETS[name] or false end
 local function savesWidget(name) return _G.SaveGraph and _G.SaveGraph.WIDGETS[name] or false end
 -- The combat HUD is a mod screen over the always-present HotBar: only while opened with Tab.
-local function combatWidget(widget) return _G.CombatGraph ~= nil and _G.CombatGraph.keyboard(widget) end
+-- On the pad, the action radial (ContextName HotBar too) is a followed twin.
+local combatWidget -- needs followedBy, defined with it below
 -- The reaction prompt stays in the tree; it is a screen only while the game asks.
 local reactionPresent -- defined with the adapters below
 local function reactionWidget(name) return _G.ReactionGraph and _G.ReactionGraph.WIDGETS[name] or false end
@@ -35,6 +34,7 @@ local panelFor -- defined with the adapters below
 local tutorialPresent -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
 local inventoryWidget -- needs read, defined with it below
+local lootWidget -- needs read, defined with it below
 local ACCOUNT_BUTTONS = { LarianAccountBtn = true, AccountManagementBtn = true }
 local MENU_TEXT = {
     LogInTxt = "account", CreateAccountTxt = "account",
@@ -47,6 +47,49 @@ local MENU_PRIMARY = {
 local MENU_WARNINGS = {
     SettingsHaveUnofficialModWarning = "button/NewGameButton",
     SavegameHasUnofficialModWarning = "button/ContinueButton",
+    -- MainMenu_c.xaml has no warning grids: its warning icons are shown by triggers instead.
+    SettingsHaveUnofficialModWarningImage = "button/NewGameButton",
+    SettingsHaveUnofficialModWarningImage2 = "button/NewGameSingleButton",
+    SavegameHasUnofficialModWarningImage = "button/ContinueButton",
+}
+-- The controller twins rename a few buttons; both twins share the keyboard's key and cursor.
+local TWIN_NAMES = {
+    MainMenu = { QuitButton = "QuitGameButton" },
+    GameMenu = { SaveButton = "SaveGameButton", LoadButton = "LoadGameButton",
+        CurrentGameSettings = "CurrentGameSettingsButton" },
+}
+-- Controller prompts (ControllerButtonHint buttons, captioned by Tag): the game presses them by
+-- their input event, and its focus never lands on them. They are read-only entries with their
+-- pad button. Held ones (ControllerHoldButtonStyle) carry their event on the glyph only, as does
+-- GameMenu_c's unnamed Resume prompt. A prompt with no x:Name is keyed by its CommandParameter.
+local PROMPTS = {
+    SelectButton = "actions", SignUpButton = "account", OpenAccountManagementButton = "account",
+    SplitScreenKickButton = "actions", SelectPrompt = "actions", QuickSave = "actions", QuickLoad = "actions",
+    OpenFriends = "multiplayer", RestoreToDefaultButton = "actions", PrevTabBtn = "actions", NextTabBtn = "actions",
+    NextButton = "actions", -- SensitiveSettings_c.xaml's Continue
+}
+local PROMPT_EVENT = { QuickLoad = "UIMessageBoxX", RestoreToDefaultButton = "UICreate",
+    SplitScreenKickButton = "UIKickPlayer", ["command/CloseGameMenuWidget"] = "UICancel" }
+local PROMPT_HOLD = { QuickLoad = true, RestoreToDefaultButton = true, SplitScreenKickButton = true }
+-- ControllerOptions_c.xaml: a read-only diagram of what each pad button does. Each list item's
+-- DataContext is one of these model properties, its text the binding's Functionality. The game's
+-- own names where it has them (the D-pad and the sticks); the face buttons by their prompt event.
+local PAD_BINDING_LISTS = { LeftBindings = true, LeftBindingsPS5 = true, RightBindings = true, RightBindingsSwitch = true }
+local PAD_BINDINGS = {
+    ButtonBack = { key = "PadView", fallback = "View button" },
+    LeftTrigger = { key = "PadLeftTrigger", fallback = "Left trigger" },
+    LeftBumper = { key = "PadLeftBumper", fallback = "Left bumper" },
+    LeftStick = { key = "hd0f7db42gc41fg4bc6g8b51gee80361ac6d4", fallback = "Left Stick" },
+    DPadUp = { key = "ha755dcbagd81ag4c6bg8d42gf0d1adcd4654", fallback = "D-pad Up" },
+    DPadLeft = { key = "hb5eda3d1g2411g4e6cgbea8g05f956cf7cc4", fallback = "D-pad Left" },
+    DPadDown = { key = "hce3dae4ega46cg4228ga2b5ge7e28707a870", fallback = "D-pad Down" },
+    DPadRight = { key = "h9e46d015g118bg4e9dgb762g5070150c2852", fallback = "D-pad Right" },
+    ButtonStart = { key = "PadMenu", fallback = "Menu button" },
+    RightTrigger = { key = "PadRightTrigger", fallback = "Right trigger" },
+    RightBumper = { key = "PadRightBumper", fallback = "Right bumper" },
+    ButtonY = { event = "UIMessageBoxY" }, ButtonB = { event = "UICancel" },
+    ButtonA = { event = "UIAccept" }, ButtonX = { event = "UIMessageBoxX" },
+    RightStick = { key = "h8fd16343geaf9g4277gbf8cg6ebcc35905b0", fallback = "Right Stick" },
 }
 local TABS = {
     gameplayButton = true, keybindingButton = true, controllerButton = true,
@@ -102,6 +145,20 @@ local function text(value)
     end
     return value
 end
+-- A character's name from its interface model (ls:Character). The origin companions' Name is
+-- a ResStr_ reference that no lookup translates (heard 2026-12-04: the party line said "14/14"
+-- for Gale, while the summoned cat, plainly named, was read); the entity behind EntityUUID is
+-- named the way the world scanner names it.
+local function characterName(model)
+    local name = model and text(read(model, "Name"))
+    if name then return name end
+    local uuid = model and read(model, "EntityUUID")
+    local nav = _G.Nav
+    if not uuid or not (nav and nav.nameOf and Ext.Entity and Ext.Entity.Get) then return nil end
+    local ok, entity = pcall(Ext.Entity.Get, tostring(uuid))
+    local found, named = pcall(nav.nameOf, ok and entity or nil)
+    return found and text(named) or nil
+end
 local function visible(object)
     if read(object, "IsVisible") == false then return false end
     if read(object, "Opacity") == 0 then return false end
@@ -143,10 +200,115 @@ if _G.Tooltips and _G.Glossary then
         return out
     end
 end
--- The controller journal shares the ContextName; only the keyboard page is adapted.
-journalWidget = function(widget) return _G.JournalGraph ~= nil and _G.JournalGraph.keyboard(widget, read) end
+-- Controller twins the graph follows: the game drives them and the graph reads where its focus
+-- is. The screen on display decides, not the device flag: Escape or a letter switches the
+-- game's layout without switching IsKeyboardMode. Most twins share their ContextName, so the
+-- root's x:Name tells them apart. Each adapter declares its twins in M.CONTROLLER; the menu
+-- and settings recipe below declares its own in HOST_CONTROLLER: MainMenu_c.xaml, GameMenu_c.xaml,
+-- and the options pages, whose controller roots are all named Options_c. A controller-only screen
+-- can keep a plain x:Name (Active Search is ActiveSearch), so the declaration is what counts. A
+-- number there ranks a twin that opens over another followed screen (the split over a bag).
+-- A string is an element only the twin has, where both pages keep one x:Name: the first start's
+-- content choice (SensitiveSettings_c.xaml, its contentRoot).
+local HOST_CONTROLLER = { MainMenu_c = true, GameMenu_c = true, Options_c = true, SensitiveSettings = "contentRoot" }
+local FOLLOWERS = { "SaveGraph", "NewGameGraph", "DialogueGraph", "TutorialGraph", "LootGraph",
+    "JournalGraph", "InventoryGraph", "CharacterGraph", "CombatGraph", "PanelsGraph", "ReactionGraph" }
+-- One answer per widget per scan: the rank, the overlay check and the adapters all ask, and a
+-- string claim walks part of the tree. widgets() starts a fresh cache with each scan.
+local followCache = setmetatable({}, { __mode = "k" })
+local claimant
+local function followedBy(widget)
+    local cached = followCache[widget]
+    if cached == nil then cached = claimant(widget) or false; followCache[widget] = cached end
+    return cached or nil
+end
+claimant = function(widget)
+    local name = read(widget.object, "Name")
+    if type(name) ~= "string" then return nil end
+    if H.twinClaim(HOST_CONTROLLER, widget.object) then return "host" end
+    for _, global in ipairs(FOLLOWERS) do
+        local adapter = _G[global]
+        if adapter and adapter.CONTROLLER and H.twinClaim(adapter.CONTROLLER, widget.object) then return global end
+    end
+end
+-- The world object's menu is the game's on the pad, which moves along its rows; on the
+-- keyboard the game gives it no keys, so it is read as a keyboard screen there.
+local function followedTwin(widget)
+    if widget.name == "WorldContextMenu" and api().IsKeyboardMode() then return false end
+    return followedBy(widget) ~= nil
+end
+-- CharacterFullRespec_c keeps a ContextName of its own, which the keyboard page's generic
+-- panel answers to; on the pad it is built from creation's parts and read as creation is.
+local function characterTwin(widget)
+    return not CHARACTER[widget.name] and followedBy(widget) == "CharacterGraph"
+end
+combatWidget = function(widget)
+    return _G.CombatGraph ~= nil and (_G.CombatGraph.keyboard(widget) or followedBy(widget) == "CombatGraph")
+end
+local function followRank(widget)
+    local global = followedBy(widget)
+    local value = global and global ~= "host" and _G[global].CONTROLLER[read(widget.object, "Name")]
+    return type(value) == "number" and value or nil
+end
+-- Which pad button raises the interface events the prompts carry, from the game's default
+-- controller bindings (Engine.pak PlayerProfiles/Eoc/controller_1.json). Face buttons by their
+-- letter; the rest by the controller-options names above.
+local EVENT_BUTTON = {
+    UIAccept = "A", UICancel = "B", UIMessageBoxA = "A", UIMessageBoxB = "B",
+    UIMessageBoxX = "X", UIMessageBoxY = "Y", UIDelete = "Y",
+    ContextMenu = "X", UIAddClass = "X", UIAddPoints = "X", UICallAllies = "X", UICreate = "X", UIEditTextBox = "X",
+    UIRefresh = "X", UIMapAddCustomMarker = "X", UIMapRemoveCustomMarker = "X",
+    UICreateLobby = "Y", UIEndTurn = "Y", UIInvite = "Y", UIMapToggleWaypoints = "Y",
+    UIRemovePoints = "Y", UIRequestTrade = "Y", UITakeAll = "Y", UIToggleCharacterOverview = "Y",
+    UIMapShowInJournal = "A", UIRename = "A", UISkipDialog = "A", UICancelEndTurn = "B",
+    UITabPrev = "LeftBumper", UITabNext = "RightBumper", UIStartPoll = "RightBumper",
+    UIPinTooltip = "ButtonBack", UISwitchMode = "ButtonBack", UIRenameLobby = "ButtonBack",
+    UITogglePhotoPreview = "LeftTrigger", UIPhotoModeTakePicture = "RightTrigger",
+    UIFilter = "LeftStickPress", UISort = "LeftStickPress", UIKickPlayer = "LeftStickPress",
+    UIDirectConnect = "LeftStickPress", UIMapReset = "LeftStickPress", UITogglePhotoMode = "LeftStickPress",
+    UIShowInfo = "RightStickPress", UICompareItems = "RightStickPress", UIMarkWares = "RightStickPress",
+    UIMutePlayer = "RightStickPress", UIEnterCode = "RightStickPress", UITradeBalance = "RightStickPress",
+    UITogglePhotoModeSecondary = "RightStickPress",
+}
+local STICK_PRESS = {
+    LeftStickPress = { key = "PadLeftStickPress", fallback = "Left stick press" },
+    RightStickPress = { key = "PadRightStickPress", fallback = "Right stick press" },
+}
+-- The pad button that raises a controller prompt's input event.
+local function padButton(event)
+    if event == nil then return nil end
+    local button = EVENT_BUTTON[tostring(event)]
+    if not button then return nil end
+    local named = PAD_BINDINGS[button] or STICK_PRESS[button]
+    if not named then return button end
+    return H.translate(named.key, named.fallback)
+end
+-- What a prompt the pad presses reads as: the button its event raises, "hold" first for a held
+-- prompt. held: the held prompt's event, true when it holds its own BoundEvent, nil for a tap.
+-- fallback: the event of a prompt that carries none.
+function H.promptValue(object, held, fallback)
+    local event = type(held) == "string" and held or read(object, "BoundEvent") or fallback
+    local pad = padButton(event)
+    if pad and held then pad = H.format("PadHold", "hold %s", pad) end
+    return pad
+end
+-- A prompt as a box read whole says it: its caption, then its button when it has one.
+function H.promptLine(label, value)
+    if value == nil then return label end
+    return H.format("PadPrompt", "%s, %s", label, tostring(value))
+end
+-- The controller journal shares the ContextName: the keyboard page, or a twin the journal follows.
+journalWidget = function(widget)
+    return _G.JournalGraph ~= nil and (_G.JournalGraph.keyboard(widget, read) or followedBy(widget) == "JournalGraph")
+end
+-- The controller container shares the ContextName; Pickpocket_c is followed by the loot adapter too.
+lootWidget = function(widget)
+    return _G.LootGraph ~= nil and (_G.LootGraph.WIDGETS[widget.name] == true or followedBy(widget) == "LootGraph")
+end
 -- The character panel (ContextName Alchemy) is matched by its keyboard x:Name too.
-inventoryWidget = function(widget) return _G.InventoryGraph ~= nil and _G.InventoryGraph.keyboard(widget, read) end
+inventoryWidget = function(widget)
+    return _G.InventoryGraph ~= nil and (_G.InventoryGraph.keyboard(widget, read) or followedBy(widget) == "InventoryGraph")
+end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
@@ -164,6 +326,70 @@ local function children(object)
     if inspectionCache then inspectionCache.children[object] = out end
     return out
 end
+-- The nearest element above `object`, below the screen's `root`, that `accept` takes, one step
+-- at a time up the visual tree (Graph.Parent). Nothing on an extender without Graph.Parent, and
+-- nothing from an object that is no visual (a Run inside a TextBlock).
+local function above(object, root, accept)
+    local parent = api().Parent
+    if not parent or not object then return nil end
+    local stop, current = tostring(root), object
+    for _ = 1, 16 do
+        local ok, up = pcall(parent, current)
+        if not ok or not up or tostring(up) == stop then return nil end
+        if accept(up) then return up end
+        current = up
+    end
+end
+-- A rendered card's lines, as the reader opens them (TooltipSource.capture): what a row says
+-- and what Back opens are then one text, never a second walk that splits it otherwise.
+local function documentLines(object)
+    local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children }, _G.Tooltips)
+    local page = object and source.capture(object, "", nil, true)
+    local out = {}
+    for _, line in ipairs(page and page.lines or {}) do out[#out + 1] = line.text end
+    return out
+end
+-- Parts joined as sentences, without doubling the punctuation a part already ends with; empty
+-- parts are skipped. The ellipsis is matched as its three bytes: inside a byte class its 0x80 and
+-- 0xA6 would also take the last byte of a Russian "р" or "Ц" for punctuation.
+local function endsSentence(s) return s:find("[%.!?:]$") ~= nil or s:sub(-3) == "…" end
+function H.sentences(parts)
+    local out, last = nil, 0
+    -- A part may be nil; the extender's Lua has no table.maxn, so find the last index.
+    for i in pairs(parts) do if type(i) == "number" and i > last then last = i end end
+    for i = 1, last do
+        local part = parts[i]
+        if type(part) == "string" and part ~= "" then
+            out = out and (out .. (endsSentence(out) and " " or ". ") .. part) or part
+        end
+    end
+    return out
+end
+-- Near the root only: a landmark of a screen's layout, visible or not.
+function H.hasNamed(root, name)
+    local budget = 400
+    local function find(object, depth)
+        budget = budget - 1
+        if budget < 0 then return false end
+        if read(object, "Name") == name then return true end
+        if depth >= 8 then return false end
+        for _, child in ipairs(children(object)) do if find(child, depth + 1) then return true end end
+        return false
+    end
+    return find(root, 0)
+end
+-- An adapter's claim on a screen root, from its CONTROLLER declaration, or nil. true or a rank
+-- number: the x:Name is the controller layout's own (a _c twin, or a controller-only screen such
+-- as ActiveSearch). A string: the twin keeps the keyboard's x:Name (ActiveRoll, DialogueHistory,
+-- TutorialPopup) and names an element only its controller layout has.
+function H.twinClaim(controller, root)
+    local claim = controller[tostring(read(root, "Name") or "")]
+    if claim == true or type(claim) == "number" then return claim end
+    if type(claim) == "string" and H.hasNamed(root, claim) then return claim end
+    return nil
+end
+-- Elements visited by every walk since the last followed scan began, for its slow-scan line.
+local walked = 0
 local function walk(root, visit, cap, maxDepth)
     local seen, count = {}, 0
     local function rec(object, depth, parent)
@@ -171,6 +397,7 @@ local function walk(root, visit, cap, maxDepth)
         if depth > maxDepth or count >= cap then error("Graph UI scan limit exceeded") end
         seen[tostring(object)] = true
         count = count + 1
+        walked = walked + 1
         if not visible(object) then return end
         if visit(object, depth, parent) then return end
         for _, child in ipairs(children(object)) do rec(child, depth + 1, object) end
@@ -180,6 +407,7 @@ local function walk(root, visit, cap, maxDepth)
 end
 
 local function widgets()
+    followCache = setmetatable({}, { __mode = "k" })
     local root = api().GetRoot()
     if not root then return {} end
     local result = {}
@@ -193,11 +421,28 @@ local function widgets()
     return result
 end
 
+-- The world object menu (WorldContextMenu.xaml) is always in the tree; its popup is open or not.
+-- Every scan runs this, so a tree past the walk's limit counts as no menu instead of raising.
+local function worldMenuOpen(widget)
+    local opened = false
+    pcall(walk, widget.object, function(object)
+        local popup = read(object, "ContextMenu")
+        if popup and read(popup, "IsOpen") == true then opened = true; return true end
+    end, 256, 16)
+    return opened
+end
+local scanned = {}
 local function current()
     local all = widgets()
+    scanned = all
     local candidate, priority = nil, 0
     local function rank(widget)
-        if widget.name == "MessageBox" or widget.name == "ModVerification" then return 10 end
+        -- An open world menu is in front of everything; the game drives it, the graph follows.
+        if widget.name == "WorldContextMenu" then return worldMenuOpen(widget) and 11 or 0 end
+        local declared = followRank(widget)
+        if declared then return declared end
+        if characterTwin(widget) then return 4 end
+        if widget.name == "MessageBox" then return 10 end
         -- A reaction interrupts everything, the combat HUD and a dialogue included.
         if reactionWidget(widget.name) then return reactionPresent(widget) and 9 or 0 end
         if widget.name == "DMSettingsMoreInfo" then return 9 end
@@ -207,10 +452,12 @@ local function current()
         if SETTINGS[widget.name] then return 8 end
         if widget.name == "GameMenu" then return 7 end
         if widget.name == "DialogueHistory" or widget.name == "DialogueHistory_c" then return 6 end
+        -- A book is read over the inventory or the world it was opened from.
+        if widget.name == "Book" or widget.name == "Book_c" then return 6 end
         if widget.name == "ActiveRoll" or widget.name == "ActiveRoll_c" then return 5 end
         if DIALOGUE[widget.name] then return 3 end
         if CHARACTER[widget.name] then return 4 end
-        if lootWidget(widget.name) then return 4 end
+        if lootWidget(widget) then return 4 end
         local panel = panelFor(widget.name, widget)
         if panel then return (not panel.present or panel.present(widget)) and (panel.rank or 4) or 0 end
         if journalWidget(widget) then return 4 end
@@ -221,6 +468,7 @@ local function current()
         if MENUS[widget.name] or SETTINGS[widget.name] then return 1 end
         return 0
     end
+    local weights = {}
     for _, widget in ipairs(all) do
         -- These screens own their own native input path, including AnyKey on
         -- the splash. A still-visible menu underneath must not claim it.
@@ -228,24 +476,27 @@ local function current()
             return nil, "startup screen: " .. widget.name
         end
         local weight = rank(widget)
+        weights[widget] = weight
         if weight > 0 and weight >= priority then candidate, priority = widget, weight end
     end
     if not candidate then return nil, "no supported screen" end
+    -- The action radial is modal in the game's own state machine (Controller.xaml): the HUD
+    -- around it stays visible and interactive, but none of it takes the pad while it is open.
+    if combatWidget(candidate) and followedBy(candidate) == "CombatGraph" then return candidate end
     -- An unrelated interactive widget can be a modal over a still-visible menu.
     -- Yield to its reader instead of activating the menu behind it.
+    -- A message box is modal in the game's state machine too (GameOverMessageBox, IsModal): the
+    -- HUD it opens over stays visible and full of buttons, and none of it is a modal over the box
+    -- (heard 2026-12-03: the party fell on the pad, and the graph stood aside for the HUD).
+    local box = candidate.name == "MessageBox" or candidate.name == "ModVerification"
+    local overHud = (box or DIALOGUE[candidate.name] or lootWidget(candidate) or tutorialWidget(candidate.name)
+        or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)
+        or reactionWidget(candidate.name) or panelFor(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS
     for _, widget in ipairs(all) do
-        local hud = (DIALOGUE[candidate.name] or lootWidget(candidate.name) or tutorialWidget(candidate.name)
-            or journalWidget(candidate) or inventoryWidget(candidate) or combatWidget(candidate)
-            or reactionWidget(candidate.name) or panelFor(candidate.name)) and _G.Pad and _G.Pad.HUD_WIDGETS and _G.Pad.HUD_WIDGETS[widget.name]
-        if hud and widget.name == "WorldContextMenu" then
-            local opened = false
-            walk(widget.object, function(object)
-                local popup = read(object, "ContextMenu")
-                if popup and read(popup, "IsOpen") == true then opened = true; return true end
-            end, 256, 16)
-            if opened then return nil, "world context menu open" end
-        end
-        if widget ~= candidate and rank(widget) == 0 and not PASSIVE[widget.name] and not hud then
+        -- The controller HUD is listed by x:Name (PartyLine_c); its ContextName is the keyboard's.
+        local hud = overHud
+            and (overHud[widget.name] or overHud[tostring(read(widget.object, "Name") or "")])
+        if widget ~= candidate and weights[widget] == 0 and not PASSIVE[widget.name] and not hud then
             local interactive = false
             walk(widget.object, function(object)
                 if interactive then return true end
@@ -261,8 +512,21 @@ local function current()
     return candidate
 end
 
+-- A Tag is a caption when the game binds one there (controller prompts, message box buttons);
+-- a literal Tag in the XAML is a marker for its own triggers and never text: noEdit,
+-- OnlyWithProfile, ExpanderGroup, notEnabled, UI_HUD_..., numbers, True/False. Markers are
+-- ASCII words without spaces that start lowercase, run capitalised words together, or carry
+-- digits or underscores. (Heard live 2026-12-02: every mod row read "noEdit".)
+local MARKER_WORDS = { True = true, False = true, Checked = true }
+local function caption(value)
+    local s = text(value)
+    if not s or s:find("%s") then return s end
+    for i = 1, #s do if s:byte(i) > 127 then return s end end -- translated text, never a marker
+    if MARKER_WORDS[s] or s:match("^%l") or s:find("%l%u") or s:find("[%d_]") then return nil end
+    return s
+end
 local function label(object)
-    local direct = text(read(object, "Tag")) or text(read(object, "Content")) or renderedText(object)
+    local direct = caption(read(object, "Tag")) or text(read(object, "Content")) or renderedText(object)
     if direct then return direct end
     local content = read(object, "Content")
     if content and type(content) ~= "string" and type(content) ~= "number" and type(content) ~= "boolean" then
@@ -283,7 +547,7 @@ local inventoryAdapter, combatAdapter, reactionAdapter
 local function reactionAdapterFor()
     if not reactionAdapter then
         reactionAdapter = _G.ReactionGraph.new({ read = read, text = text, walk = walk, class = class,
-            renderedText = renderedText,
+            renderedText = renderedText, buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -293,17 +557,24 @@ local panelsAdapter
 panelFor = function(name, widget)
     if not _G.PanelsGraph then return nil end
     if not panelsAdapter then
-        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class,
-            renderedText = renderedText, api = api,
+        panelsAdapter = _G.PanelsGraph.new({ read = read, text = text, walk = walk, class = class, characterName = characterName,
+            renderedText = renderedText, documentLines = documentLines, api = api, label = label,
+            buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
-    return panelsAdapter.find(name, widget)
+    local panel = panelsAdapter.find(name, widget)
+    -- A twin another adapter follows (Trade_c, RewardPanel_c, the camp) shares the keyboard
+    -- panel's ContextName and is that adapter's.
+    local follower = panel and widget and followedBy(widget)
+    if follower and follower ~= "PanelsGraph" then return nil end
+    return panel
 end
 reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
 local function combatAdapterFor()
     if not combatAdapter then
-        combatAdapter = _G.CombatGraph.new({ read = read, text = text, walk = walk,
+        combatAdapter = _G.CombatGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk,
+            time = function() return H.time() end, trace = function(line) H.trace(line) end,
             -- A real click on a game button (its Click triggers run), as the mod manager's rows.
             press = function(control) return api().Activate(control) == true end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
@@ -314,8 +585,9 @@ local function combatAdapterFor()
 end
 local function inventoryAdapterFor()
     if not inventoryAdapter then
-        inventoryAdapter = _G.InventoryGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
+        inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api, time = function() return H.time() end,
+            recordGap = function(what, example) pcall(H.recordGap, what, example) end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             log = function(message) H.log(message) end })
@@ -324,7 +596,7 @@ local function inventoryAdapterFor()
 end
 local function journalAdapterFor()
     if not journalAdapter then
-        journalAdapter = _G.JournalGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
+        journalAdapter = _G.JournalGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, api = api,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
@@ -335,7 +607,7 @@ end
 local function savesAdapterFor()
     if not savesAdapter then
         savesAdapter = _G.SaveGraph.new({ read = read, text = text, walk = walk, class = class, label = label,
-            renderedText = renderedText, api = api,
+            renderedText = renderedText, api = api, buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -343,14 +615,30 @@ local function savesAdapterFor()
 end
 local function tutorialAdapterFor()
     if not tutorialAdapter then
-        tutorialAdapter = _G.TutorialGraph.new({ read = read, walk = walk, class = class, label = label,
-            renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end })
+        tutorialAdapter = _G.TutorialGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, walk = walk, class = class, label = label,
+            renderedText = renderedText, translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end, twinClaim = H.twinClaim })
     end
     return tutorialAdapter
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
+local function characterAdapterFor()
+    if not characterAdapter then
+        if not _G.CharacterGraph then return nil end
+        characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, renderedText = renderedText, walk = walk,
+            class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+    end
+    return characterAdapter
+end
 local function inspectUncached(widget)
+    -- A context menu the game opened on a followed screen (the pad's X) is read before the screen.
+    if _G.InventoryGraph and followedTwin(widget) then
+        local menu, menuBindings = inventoryAdapterFor().followMenu(widget)
+        if menu then return menu, menuBindings end
+    end
     if reactionWidget(widget.name) then return reactionAdapterFor().inspect(widget) end
+    if characterTwin(widget) then return characterAdapterFor().inspect(widget) end
     local panel = panelFor(widget.name, widget)
     if panel then return panel.inspect(widget) end
     if combatWidget(widget) then return combatAdapterFor().inspect(widget) end
@@ -358,9 +646,10 @@ local function inspectUncached(widget)
     if savesWidget(widget.name) then return savesAdapterFor().inspect(widget) end
     if journalWidget(widget) then return journalAdapterFor().inspect(widget) end
     if inventoryWidget(widget) then return inventoryAdapterFor().inspect(widget) end
-    if lootWidget(widget.name) then
+    if lootWidget(widget) then
         if not lootAdapter then
-            lootAdapter = _G.LootGraph.new({ read = read, text = text,
+            lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, walk = walk, class = class,
+                label = label, renderedText = renderedText,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
@@ -369,27 +658,26 @@ local function inspectUncached(widget)
     if DIALOGUE[widget.name] then
         if not dialogueAdapter then
             if not _G.DialogueGraph then return nil, "dialogue adapter unavailable" end
-            dialogueAdapter = _G.DialogueGraph.new({ read = read, text = text, renderedText = renderedText,
+            dialogueAdapter = _G.DialogueGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, renderedText = renderedText,
                 walk = walk, class = class, children = children, label = label,
+                paragraphs = function(value) return _G.A11y and _G.A11y.paragraphs and _G.A11y.paragraphs(value) end,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
         return dialogueAdapter.inspect(widget)
     end
     if CHARACTER[widget.name] then
-        if not characterAdapter then
-            if not _G.CharacterGraph then return nil, "character creation adapter unavailable" end
-            characterAdapter = _G.CharacterGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
-                format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
-        end
+        if not characterAdapterFor() then return nil, "character creation adapter unavailable" end
         return characterAdapter.inspect(widget)
     end
-    if NEW_GAME[widget.name] or widget.name == "MessageBox" then
+    -- The mod check's pad twin (ModVerification_c) is followed there as a controller dialog.
+    if NEW_GAME[widget.name] or widget.name == "MessageBox" or followedBy(widget) == "NewGameGraph" then
         if not newGameAdapter then
             if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
             newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
-                class = class, label = label, translate = function(key, fallback) return H.translate(key, fallback) end })
+                class = class, label = label, buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
+                translate = function(key, fallback) return H.translate(key, fallback) end,
+                format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
         return newGameAdapter.inspect(widget)
     end
@@ -410,6 +698,10 @@ local function inspectUncached(widget)
     local byModel, optionsList, realized = {}, nil, 0
     local options = settings and read(model, "Options") or nil
     local controllerTemplate = tostring(read(root, "Name") or ""):match("_c$") ~= nil
+    -- A controller twin the game drives: read where things are, press nothing.
+    local follow = H.twinClaim(HOST_CONTROLLER, root) ~= nil
+    local twinNames = follow and TWIN_NAMES[name] or {}
+    local inOptions, saveErrors, padBindings = {}, {}, {}
     local page = SETTINGS_PAGES[name]
     local pageText = {}
     if page then snapshot.title = H.translate(page.title, page.fallback) end
@@ -476,6 +768,9 @@ local function inspectUncached(widget)
             if id == "PART_ValueLabel" then
                 row.displayValue = text(read(child, "Text"))
             end
+            -- OptionTemplates_c hides PART_ValueLabel on ordinary sliders and shows the value
+            -- inside the slider instead.
+            if follow and id == "SelectedOptionText" then row.shownValue = text(read(child, "Text")) end
             if (kind:find("TextBox", 1, true) or kind:find("PasswordBox", 1, true))
                 and (read(child, "IsKeyboardFocused") == true or read(child, "IsFocused") == true) then editing = true end
             if id == "Container" then binding.hover = child end
@@ -508,13 +803,35 @@ local function inspectUncached(widget)
             elseif kind:find("Button", 1, true) and row.role == "Button" then binding.control = child end
         end, 512, 24)
     end
-    walk(root, function(object)
+    walk(root, function(object, _, parent)
         local kind = class(object)
         if (kind:find("TextBox", 1, true) or kind:find("PasswordBox", 1, true))
             and (read(object, "IsKeyboardFocused") == true or read(object, "IsFocused") == true) then
             editing = true
         end
         local id = read(object, "Name")
+        if follow then
+            -- OptionTemplates_c's rows are ContentPresenters inside the ItemsControl Options.
+            if (parent and inOptions[tostring(parent)]) or (settings and id == "Options") then
+                inOptions[tostring(object)] = true
+            end
+            -- GameMenu_c says why Save or Load is unavailable as visible text, not a tooltip.
+            if gameMenu and (id == "SaveError" or id == "LoadError") then
+                saveErrors[id] = renderedText(object)
+                return true
+            end
+            if settings and PAD_BINDING_LISTS[id] then
+                walk(object, function(item)
+                    if class(item):find("ListBoxItem", 1, true) then
+                        local dc = read(item, "DataContext")
+                        local line = dc and (label(item) or text(read(dc, "Functionality")))
+                        if line then padBindings[#padBindings + 1] = { model = dc, label = line, control = item } end
+                        return true
+                    end
+                end, 512, 24)
+                return true
+            end
+        end
         if gameMenu and id == "PlayerSlot" then
             local tip = read(object, "ToolTip")
             local title = tip and text(read(tip, "Content"))
@@ -550,7 +867,7 @@ local function inspectUncached(widget)
             end
             return true
         end
-        local isRow = settings and kind:find("ListBoxItem", 1, true)
+        local isRow = settings and (kind:find("ListBoxItem", 1, true) or (follow and parent and inOptions[tostring(parent)]))
         local dc = isRow and read(object, "DataContext") or nil
         local itemType = dc and read(dc, "ListItemType") or nil
         local event = dc and read(dc, "EventString") or nil
@@ -574,7 +891,22 @@ local function inspectUncached(widget)
         end
         local parameter = read(object, "CommandParameter")
         if (id == nil or id == "") and type(parameter) == "string" then id = "command/" .. parameter end
+        if follow and kind:find("Button", 1, true) and type(id) == "string" and (PROMPTS[id] or id:match("^command/")) then
+            local title = label(object)
+            local key = "button/" .. id
+            if title and title:match("%S") and not bindings[key] then
+                local pad = padButton(PROMPT_EVENT[id] or read(object, "BoundEvent"))
+                if pad and PROMPT_HOLD[id] then pad = H.format("PadHold", "hold %s", pad) end
+                -- The account prompts are authored disabled and unfocusable, and still answer their button.
+                buttons[#buttons + 1] = { key = key, label = title, value = pad, stop = PROMPTS[id] or "actions",
+                    enabled = PROMPTS[id] == "account" or read(object, "IsEnabled") ~= false, role = "Button" }
+                bindings[key] = { passive = true, control = object }
+                if parameter == "CloseWidget" then snapshot.back = key end
+            end
+            return true
+        end
         if kind:find("Button", 1, true) and type(id) == "string" and id ~= "" then
+            id = twinNames[id] or id
             local title = label(object)
             if gameMenu and id == "inviteButton" then
                 title = text("h5bacb1e0geecag4473g9aa1g3f3ed207377e")
@@ -606,14 +938,32 @@ local function inspectUncached(widget)
     snapshot.realizedCount = realized
     local function add(entry) snapshot.entries[#snapshot.entries + 1] = entry end
     for _, button in ipairs(buttons) do if button.stop == "tabs" then add(button) end end
-    for _, entry in ipairs(pageText) do add(entry) end
+    if follow then
+        -- The game's cursor never lands on a line of text: on the pad the page's lines join its
+        -- title (SensitiveSettings_c: the explanation over the switch).
+        -- The title's own full stop goes: the title is said with one after it.
+        local lines = { snapshot.title }
+        for _, entry in ipairs(pageText) do lines[#lines + 1] = entry.label; bindings[entry.key] = nil end
+        if #pageText > 0 then snapshot.title = (H.sentences(lines):gsub("%.$", "")) end
+    else
+        for _, entry in ipairs(pageText) do add(entry) end
+    end
+    local region
     for _, key in ipairs(order) do
         local row, binding = rows[key], bindings[key]
         local control = binding.control
+        if follow and row.role == "String" then
+            -- A heading is never focused on the pad: it titles the rows below it, said once
+            -- when the game's cursor crosses into them.
+            row.omit, region = true, key
+            snapshot.regionTitles = snapshot.regionTitles or {}
+            snapshot.regionTitles[key] = row.label
+        elseif follow then row.region = region end
         if row.role == "TickBox" then row.value = read(binding.model, "Value")
         elseif row.role == "Slider" then
-            row.value = row.displayValue or read(binding.model, "Value")
-            row.valueSource = row.displayValue and "PART_ValueLabel.Text" or "model.Value"
+            row.value = row.displayValue or row.shownValue or read(binding.model, "Value")
+            row.valueSource = row.displayValue and "PART_ValueLabel.Text"
+                or row.shownValue and "SelectedOptionText.Text" or "model.Value"
         elseif row.role == "ComboBox" then
             local selected = read(binding.model, "SelectedItem")
             local displayed = control and text(read(control, "Text")) or nil
@@ -622,12 +972,52 @@ local function inspectUncached(widget)
         end
         binding.list = optionsList
         row.ready = binding.container ~= nil and (not binding.keybinding or row.value ~= nil)
-        row.activate = row.role == "Button" or row.role == "TickBox" or binding.keybinding
-        row.adjust = row.role == "Slider" or row.role == "ComboBox"
+        row.activate = not follow and (row.role == "Button" or row.role == "TickBox" or binding.keybinding)
+        row.adjust = not follow and (row.role == "Slider" or row.role == "ComboBox")
         if not row.omit then add(row) end
     end
+    if follow and #padBindings > 0 then
+        -- Nothing on this page takes the pad's focus: the list is said whole when it opens.
+        local names, whole = {}, {}
+        for property, spec in pairs(PAD_BINDINGS) do
+            local vm = read(model, property)
+            if vm then names[tostring(vm)] = spec end
+        end
+        for i, item in ipairs(padBindings) do
+            local spec = names[tostring(item.model)]
+            local button = spec and (spec.event and padButton(spec.event) or (spec.key and H.translate(spec.key, spec.fallback)))
+            local key = "binding/" .. i
+            add({ key = key, label = item.label, value = button, stop = "bindings", role = "Text" })
+            bindings[key] = { passive = true, control = item.control }
+            whole[#whole + 1] = H.promptLine(item.label, button)
+        end
+        snapshot.title = (snapshot.title or H.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options"))
+            .. ". " .. table.concat(whole, ". ")
+        snapshot.noGameFocus = true
+    end
+    if follow and gameMenu then
+        local disabled = {}
+        for _, button in ipairs(buttons) do if button.enabled == false then disabled[button.key] = button end end
+        local save, load = disabled["button/SaveGameButton"], disabled["button/LoadGameButton"]
+        -- When both are blocked for one reason the game shows one line, in LoadError.
+        if save then save.reason = saveErrors.SaveError or (load and saveErrors.LoadError) or nil end
+        if load then load.reason = saveErrors.LoadError end
+    end
+    if follow and not settings then
+        -- The twins' footer TextBlocks have no x:Name; they bind these model fields.
+        local footer = { LegalLine = read(model, "LegalLine"), VersionString = read(read(model, "Data"), "VersionString") }
+        for _, id in ipairs({ "LegalLine", "VersionString" }) do
+            local value = text(footer[id])
+            if value then
+                local key = "text/" .. id
+                menuText[#menuText + 1] = { key = key, label = value, stop = "information" }
+                bindings[key] = { passive = true, control = root }
+            end
+        end
+    end
     for _, button in ipairs(buttons) do
-        button.activate = button.key ~= "button/RestoreToDefaultButton" -- controller hold action, not a tap
+        -- RestoreToDefaultButton is a controller hold action, not a tap; on a followed twin the game presses everything.
+        button.activate = not follow and button.key ~= "button/RestoreToDefaultButton"
         if menuWarnings[button.key] then
             -- This is the authored tooltip of the visible warning icon.
             button.value = text("h61df9aeag7c90g43cbgaac8g1c3d458ebcee")
@@ -656,22 +1046,277 @@ local function inspectUncached(widget)
     return snapshot, bindings
 end
 
-local function inspect(widget)
+-- finish(snapshot, bindings), when given, runs on a found screen with the same read cache.
+local function inspect(widget, finish)
     inspectionCache = { properties = {}, children = {} }
-    local ok, snapshot, bindings = pcall(inspectUncached, widget)
+    local ok, snapshot, bindings = pcall(function()
+        local found, details = inspectUncached(widget)
+        if found and finish then finish(found, details) end
+        return found, details
+    end)
     inspectionCache = nil
     if not ok then error(snapshot) end
     return snapshot, bindings
 end
 
+-- The game's own focus on a controller screen. FocusedElement on the widget root names it on
+-- every _c screen visited live (2026-12-02: main menu, load, mod check); the legacy reader's
+-- chain through IsKeyboardFocusWithin to IsFocused is the fallback (a11y-pad.lua widgetFocus).
+local function gameFocus(root)
+    local element = read(root, "FocusedElement")
+    if element then return element, "FocusedElement" end
+    local object = root
+    for _ = 1, 64 do
+        local nextObject
+        for _, child in ipairs(children(object)) do
+            if read(child, "IsKeyboardFocusWithin") == true or read(child, "IsFocused") == true then
+                nextObject = child; break
+            end
+        end
+        if not nextObject then return nil end
+        object = nextObject
+        if read(object, "IsFocused") == true then return object, "chain" end
+    end
+end
+-- The entry that stands for the game's focused element: one whose control, container or hover
+-- it is, else one bound to the same view-model, else one whose container holds it. Entries are
+-- tried in screen order, so a shared model resolves to its first row.
+local function focusKeyFor(root, snapshot, bindings)
+    local element, source = gameFocus(root)
+    if not element then return nil end
+    local id, model = tostring(element), read(element, "DataContext")
+    for _, entry in ipairs(snapshot.entries) do
+        local b = bindings[entry.key]
+        if b and ((b.control and tostring(b.control) == id) or (b.container and tostring(b.container) == id)
+            or (b.hover and tostring(b.hover) == id)) then return entry.key, source end
+    end
+    if model then
+        for _, entry in ipairs(snapshot.entries) do
+            local b = bindings[entry.key]
+            if b and b.model and tostring(b.model) == tostring(model) then return entry.key, source end
+        end
+    end
+    -- The holder is found by climbing from the focused element (Graph.Parent): a few steps, where
+    -- searching every holder's subtree walked 3400 elements, 20 ms a scan, whenever the focus sat
+    -- on something unlisted (2026-12-07: the sheet's stats, the game's empty anchors).
+    if api().Parent then
+        local holders = {}
+        for _, entry in ipairs(snapshot.entries) do
+            local b = bindings[entry.key]
+            local holder = b and (b.container or b.control)
+            if holder and not holders[tostring(holder)] then holders[tostring(holder)] = entry.key end
+        end
+        local stop, current = tostring(root), element
+        for _ = 1, 64 do
+            local ok, up = pcall(api().Parent, current)
+            if not ok or not up or tostring(up) == stop then break end
+            if holders[tostring(up)] then return holders[tostring(up)], source end
+            current = up
+        end
+        return nil, source
+    end
+    for _, entry in ipairs(snapshot.entries) do
+        local b = bindings[entry.key]
+        local holder = b and (b.container or b.control)
+        if holder then
+            local inside = false
+            -- A container too large to search is simply not the one (the walk raises at its cap).
+            pcall(walk, holder, function(object)
+                if tostring(object) == id then inside = true; return true end
+                return inside
+            end, 400, 32)
+            if inside then return entry.key, source end
+        end
+    end
+    return nil, source
+end
+H.gameFocus = gameFocus
+-- Where the game's focus sits in a grid the pad walks (trade, loot, the bags, the camp's
+-- supplies, mods): the cell that is a child of an ls:LSGrid. The grid stamps each cell with its
+-- place, the attached LSGrid.Row and LSGrid.Column, read through the grid (Ext.Graph.ReadAttached;
+-- Read looks a name up on the element's own class only). The order of the grid's children is no
+-- guide: the focused cell is drawn on top and so listed last (2026-12-07: every cell of a bag said
+-- "38 of 38", and the same cell "28 of 38" once the focus had left the grid). The place is one
+-- answer, said in one part (entry.position): the cell's number in reading order and the number of
+-- cells, with its row and column where the grid has two rows and two columns or more.
+local gridGapNoted
+local function gridPlace(root, element)
+    local attached = api().ReadAttached
+    if not element or not attached then return nil end
+    local cell, grid = element, nil
+    for _ = 1, 8 do
+        local parent = above(cell, root, function() return true end)
+        if not parent then return nil end
+        if class(parent):match("LSGrid$") then grid = parent break end
+        cell = parent
+    end
+    local columns = grid and tonumber(read(grid, "Columns"))
+    if not columns or columns < 1 then return nil end
+    columns = math.floor(columns)
+    local function stamp(child)
+        local okRow, foundRow, row = pcall(attached, child, grid, "Row")
+        local okColumn, foundColumn, column = pcall(attached, child, grid, "Column")
+        if okRow and okColumn and foundRow and foundColumn then return tonumber(row), tonumber(column) end
+    end
+    local row, column = stamp(cell)
+    if not row or not column then
+        if not gridGapNoted and H.recordGap then
+            gridGapNoted = true
+            H.recordGap("grid place unread: " .. class(cell) .. " in " .. class(grid), tostring(row) .. "," .. tostring(column))
+        end
+        return nil
+    end
+    -- Rows and columns are counted from the grid's first cell, whatever number the game starts at.
+    local count, firstRow, firstColumn, lastRow = 0, row, column, row
+    for _, child in ipairs(children(grid)) do
+        if visible(child) then
+            local r, c = stamp(child)
+            if r and c then
+                count = count + 1
+                firstRow, firstColumn, lastRow = math.min(firstRow, r), math.min(firstColumn, c), math.max(lastRow, r)
+            end
+        end
+    end
+    row, column = row - firstRow + 1, column - firstColumn + 1
+    local place = { index = (row - 1) * columns + column, count = count }
+    if columns >= 2 and lastRow > firstRow then place.row, place.column = row, column end
+    return place
+end
+-- The game's focus on something no adapter lists (heard 2026-12-03: the character sheet's tabs
+-- after a bumper, a feature group's header) is said by its own text, under a stop of its own so
+-- that it never splits another stop, and recorded as a gap. The game's empty navigation anchors
+-- (WidgetNavigationPrimaryFakeElement and its twin) have no text and stay unsaid.
+-- Its text is captured once per element until the focus is back on a listed entry, so the game
+-- stepping between its two anchors records each once, not on every press (24 lines, 2026-12-07);
+-- a capture that fails (an element past the tooltip scan limit, such as a whole panel) leaves it
+-- unsaid rather than silencing the screen.
+local unlistedSeen = {}
+local function unlistedFocus(widget, snapshot, bindings, source)
+    local element = gameFocus(widget.object)
+    if not element then return nil end
+    local name, tag = read(element, "Name"), read(element, "Tag")
+    local lines = unlistedSeen[tostring(element)]
+    if not lines then
+        local ok, captured = pcall(documentLines, element)
+        lines = ok and captured or {}
+        unlistedSeen[tostring(element)] = lines
+        pcall(H.recordGap, table.concat({ "unlisted focus:", tostring(read(widget.object, "Name") or widget.name),
+            class(element), tostring(name or "-"), type(tag) == "string" and tag ~= "" and tag or "-" }, " "),
+            ok and (lines[1] or "no text") or "capture failed: " .. tostring(captured))
+    end
+    if #lines == 0 then return nil end
+    -- Keyed by its text too: the sheet's unnamed stats are all ContentControls, and one key for
+    -- all of them made a step from one to the next a press that "left the focus", said twice.
+    local key = "unlisted/" .. tostring(name or class(element)) .. "/" .. tostring(lines[1])
+    snapshot.entries[#snapshot.entries + 1] = { key = key, label = table.concat(lines, ", "), stop = "unlisted",
+        role = "Text", speechRole = false, enabled = true, speechPosition = false }
+    bindings[key] = { passive = true, control = element }
+    return key, source
+end
+-- The game builds a keyboard screen only once it has left the pad (any key, the mouse), and then
+-- no controller twin is left in the tree; the extender's flag turns only on a navigation key.
+-- padInterfaceSeen: the game has shown its controller interface since the flag last said keyboard.
+local padInterfaceSeen = false
+-- Asked of the scan current() just made.
+local function keyboardInterface()
+    for _, widget in ipairs(scanned) do
+        local name = read(widget.object, "Name")
+        if type(name) == "string" and name:sub(-2) == "_c" then return false end
+    end
+    return true
+end
+
+-- A followed scan slower than this is logged by its parts (2026-12-07: the bags and the character
+-- sheet took 16 ms on average, every 100 ms, against 3 to 9 elsewhere), as the world logs its own.
+local SCAN_SLOW_MS = 10
+local function clock() local micro = Ext.Utils and Ext.Utils.MicrosecTime; return micro and micro() / 1000 or H.time() end
+-- A settled screen (an adapter's SETTLED set: the bags, trade) changes only when the player acts
+-- or its focus moves. While the pad has been still for PAD_SETTLE_MS and the game's focus is on
+-- the same element with the same view model, the last read stands, for up to SETTLED_REREAD_MS;
+-- each scan in between reads only the focus, live. Nothing is reused across a change: a moved
+-- focus, a press, another screen or the time limit reads the whole screen again.
+local PAD_SETTLE_MS, SETTLED_REREAD_MS = 400, 1000
+local settled, padSeen, padAt
+local function settledScreen(widget)
+    local adapter = _G[followedBy(widget) or ""]
+    local claim = adapter and adapter.SETTLED
+    return claim ~= nil and claim[tostring(read(widget.object, "Name") or "")] == true
+end
+-- The live mark of a settled screen, or nil while the pad is in use (any button, either way).
+local function settledMark(widget, now)
+    local pad = _G.Pad and _G.Pad.lastPad
+    if pad ~= padSeen then padSeen, padAt = pad, now end
+    if padAt and now - padAt < PAD_SETTLE_MS then return nil end
+    local element = gameFocus(widget.object)
+    return table.concat({ tostring(widget.object), tostring(element), tostring(element and read(element, "DataContext")) }, "|")
+end
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
-    if not api().IsKeyboardMode() then return nil, "controller input" end
-    if not api().CanOwnInput() then return nil, "game window unfocused" end
+    local started = clock()
+    walked = 0
     local widget, reason = current()
+    if widget and followedTwin(widget) then
+        local scanned, adapted, focused, placed = clock()
+        padInterfaceSeen = true
+        -- The game owns input here; the graph only needs a focused window to be heard in.
+        -- IsWindowFocused is a later fork function; an older fork reads regardless.
+        if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
+        local now = H.time()
+        local mark = settledScreen(widget) and settledMark(widget, now) or nil
+        if mark and settled and settled.mark == mark and now - settled.at < SETTLED_REREAD_MS then
+            return settled.snapshot
+        end
+        settled = nil
+        local snapshot, details = inspect(widget, function(found, bindings)
+            adapted = clock()
+            -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
+            if found.focusKey or found.noGameFocus then return end
+            found.focusKey, found.focusSource = focusKeyFor(widget.object, found, bindings)
+            if found.focusKey then if next(unlistedSeen) then unlistedSeen = {} end
+            elseif found.focusSource then
+                local source = found.focusSource
+                found.focusKey, found.focusSource = unlistedFocus(widget, found, bindings, source)
+                -- The game's cursor is on something it draws empty (its navigation anchors, where it
+                -- parked after a barter, 2026-12-07): not on the row the graph last said.
+                if not found.focusKey then found.focusElsewhere = source end
+            end
+            focused = clock()
+            if found.focusKey then
+                local place = gridPlace(widget.object, gameFocus(widget.object))
+                for _, entry in ipairs(found.entries) do
+                    if entry.key == found.focusKey then entry.position = place or entry.position break end
+                end
+            end
+            placed = clock()
+        end)
+        local finished = clock()
+        if finished - started >= SCAN_SLOW_MS then
+            local function span(from, to) return from and to and to - from or 0 end
+            H.trace(string.format("slow scan %s: widgets %.1f, adapter %.1f, focus %.1f, place %.1f, total %.1f ms, %d elements",
+                tostring(widget.name), scanned - started, span(scanned, adapted), span(adapted, focused),
+                span(focused, placed), finished - started, walked))
+        end
+        if not snapshot then return nil, details end
+        snapshot.follow = true
+        if mark then settled = { mark = mark, at = now, snapshot = snapshot } end
+        return snapshot
+    end
+    -- A keyboard screen the game put up while the extender still counts the pad is read without
+    -- taking keys until the first navigation key (heard 2026-12-03: level-up went over to its
+    -- keyboard twin, the graph stood aside and the old pad reader read it).
+    local awaitingKeys
+    if not api().IsKeyboardMode() then
+        if not widget or not padInterfaceSeen or not keyboardInterface() then return nil, "controller input" end
+        if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
+        awaitingKeys = true
+    else
+        padInterfaceSeen = false
+        if not api().CanOwnInput() then return nil, "game window unfocused" end
+    end
     if not widget then return nil, reason end
     local snapshot, details = inspect(widget)
     if not snapshot then return nil, details end
+    snapshot.awaitingKeys = awaitingKeys
     return snapshot
 end
 
@@ -680,28 +1325,49 @@ end
 -- row's preview. Model descriptions are the exact bindings in OptionTemplates;
 -- unresolved LocaString parameters must wait for the matching rendered panel.
 local openedTooltips = {}
+local lastFollowTooltip
 local function setTooltipProperty(tip, property, value)
     if api().SetControlValue(tip, property, value) then return true end
     -- Larian's Inline can be a reflected property rather than a DP.
     return pcall(function() tip:SetProperty(property, value) end)
 end
+-- Each step that can keep a card from opening says so in the log, with the owner's x:Name:
+-- "No tooltip" alone left the level-up's spells (2026-12-03, on the pad) without a cause.
+-- The reader retries for up to a second, so the same refusal is logged once, not every frame.
+local lastRefusal
 local function openNativeTooltip(object, tip)
+    local function refused(why)
+        local line = "tooltip not opened owner=" .. tostring(read(object, "Name")) .. " " .. class(object)
+            .. " tip=" .. class(tip) .. ": " .. why
+        if line ~= lastRefusal then H.trace(line) end
+        lastRefusal = line
+        return false
+    end
     local inline = class(object):find("Run", 1, true) or class(object):find("Span", 1, true)
         or class(object):find("Inline", 1, true)
     local property = inline and "Inline" or "PlacementTarget"
     local found = api().Read(tip, property)
-    if not found then return false end
+    if not found then return refused("no " .. property) end
     if not inline and read(tip, "Inline") then
         api().SetControlValue(tip, "IsOpen", false)
-        if not setTooltipProperty(tip, "Inline", nil) then return false end
+        if not setTooltipProperty(tip, "Inline", nil) then return refused("Inline not cleared") end
     end
     local owner = read(tip, property)
     if tostring(owner) ~= tostring(object) then
         if read(tip, "IsOpen") == true then api().SetControlValue(tip, "IsOpen", false) end
-        if not setTooltipProperty(tip, property, object) then return false end
+        if not setTooltipProperty(tip, property, object) then
+            return refused(property .. " not set, held by " .. tostring(read(owner, "Name")))
+        end
+    elseif read(tip, "IsOpen") ~= true then
+        -- Ours already, yet shut again: the game closed what was opened.
+        H.trace("tooltip reopened owner=" .. tostring(read(object, "Name")) .. ": closed since the last try")
     end
-    if tostring(read(tip, property)) ~= tostring(object) then return false end
-    return api().SetControlValue(tip, "IsOpen", true)
+    if tostring(read(tip, property)) ~= tostring(object) then
+        return refused(property .. " reads " .. tostring(read(read(tip, property), "Name")) .. " after setting")
+    end
+    if not api().SetControlValue(tip, "IsOpen", true) then return refused("IsOpen refused") end
+    lastRefusal = nil
+    return true
 end
 local function tooltipOrigin(binding, kind, preview)
     if kind == "document" then return binding.documentControl or binding.control end
@@ -723,13 +1389,14 @@ function H.clearTooltips()
             local origin = tooltipOrigin(binding, item.kind)
             if not origin and item.kind == "control" and binding.findTooltip then origin = binding.findTooltip() end
             -- The tooltip may have been opened on an element found inside the row
-            -- (findTooltip, or H.tooltip's search): look for that element there.
+            -- (findTooltip, or H.tooltip's search), or above a line: look for that element there.
             if origin and item.kind == "control" and tostring(origin) ~= item.origin then
                 local inner
                 pcall(walk, origin, function(object)
                     if inner then return true end
                     if tostring(object) == item.origin then inner = object; return true end
                 end, 600, 32)
+                inner = inner or above(origin, widget.object, function(object) return tostring(object) == item.origin end)
                 origin = inner or origin
             end
             if item.kind == "preview" then
@@ -765,13 +1432,32 @@ function H.tooltip(context, key, target)
     for _, entry in ipairs(snapshot.entries) do if entry.key == key then title = entry.label; break end end
     if not title then return nil end
     local pages = _G.Tooltips
-    if binding.description and not target
+    -- An adapter can give the description as a function, read only when it is asked for.
+    local description = binding.description
+    if type(description) == "function" then description = description() end
+    if description and not target
         and not (binding.tooltipControl and read(binding.tooltipControl, "ToolTip")) then
-        return pages.page(title, { { text = binding.description } })
+        return pages.page(title, { { text = description } })
     end
     local origin, originKind
+    -- On a followed pad screen the game is meant to open the focused card itself. Whether it
+    -- did, or the reader had to open or move one, is logged once per request and outcome, so the
+    -- screens where waiting alone would be enough can be told from the rest.
+    local follow = followedTwin(widget)
+    local took
+    local function openTooltip(object, tip)
+        if follow and not took then
+            local owner = read(tip, "PlacementTarget")
+            took = "reader opened owner=" .. tostring(read(object, "Name")) .. " " .. class(object)
+                .. " card open=" .. tostring(read(tip, "IsOpen") == true)
+                .. " on row=" .. tostring(owner ~= nil and tostring(owner) == tostring(object))
+                .. (owner ~= nil and tostring(owner) ~= tostring(object)
+                    and (" held by " .. tostring(read(owner, "Name"))) or "")
+        end
+        return openNativeTooltip(object, tip)
+    end
     local source = _G.TooltipSource.new({ read = read, text = text, visible = visible, children = children,
-        label = binding.tooltipLabel, openTooltip = openNativeTooltip, glossary = glossaryTerm,
+        label = binding.tooltipLabel, openTooltip = openTooltip, glossary = glossaryTerm,
         opened = function(path, tip)
             for i = #openedTooltips, 1, -1 do
                 if openedTooltips[i].tip == tip then table.remove(openedTooltips, i) end
@@ -855,6 +1541,20 @@ function H.tooltip(context, key, target)
             end
         end
     end
+    -- A line of text often sits inside the element that carries its tooltip: a feature row's
+    -- Border, an ability's StackPanel (CharacterSheetTemplates_k.xaml; 2026-12-04, the keyboard's
+    -- Examine said "No tooltip" on Darkvision). The pointer shows the nearest tooltip above the
+    -- element under it, so the reader climbs the same way, never past the screen's root.
+    if not target and not page and not reason then
+        local owner = binding.tooltipControl or binding.control
+        local up = owner and not read(owner, "ToolTip")
+            and above(owner, widget.object, function(object) return read(object, "ToolTip") ~= nil end)
+        if up then
+            binding.tooltipControl = up
+            origin, originKind = up, "control"
+            page, reason = source.control(up, title)
+        end
+    end
     if page and origin then
         local function stamp(refs)
             for _, ref in ipairs(refs) do
@@ -865,12 +1565,19 @@ function H.tooltip(context, key, target)
         for _, line in ipairs(page.lines) do stamp(line.refs) end
         stamp(page.refs)
     end
+    if follow then
+        local outcome = took or (page and "game card read") or ("no card" .. (reason and (": " .. reason) or ""))
+        local line = "tooltip follow screen=" .. tostring(widget.name) .. " key=" .. tostring(key) .. " " .. outcome
+        if line ~= lastFollowTooltip then lastFollowTooltip = line; H.trace(line) end
+    end
     return page, reason
 end
 
 function H.perform(context, key, action, direction, large)
     local widget = current()
     if not widget then return false end
+    -- The game performs every press on a screen it drives.
+    if followedTwin(widget) then return false end
     local snapshot, bindings = inspect(widget)
     if not snapshot or snapshot.context ~= context then return false end
     local binding = bindings[key]
@@ -989,7 +1696,7 @@ end
 -- Read-only helpers for passive readers (notifications) outside a screen inspection.
 function H.ui()
     return { read = read, text = text, visible = visible, renderedText = renderedText,
-        walk = walk, class = class, children = children }
+        walk = walk, class = class, children = children, buttonName = padButton }
 end
 
 function H.publish(context, keys, ctrlKeys)
@@ -1002,6 +1709,38 @@ function H.publish(context, keys, ctrlKeys)
 end
 function H.poll() return api().PollInput() end
 function H.release() if Ext.Graph then api().ResetInput() end end
+-- Pad chords on followed screens (the extender's PadInput). Absent on an older extender; off
+-- while the navigation setting "Pad chords" has switched them off.
+function H.padAvailable()
+    local graph = Ext.Graph
+    return graph ~= nil and graph.SetPadContext ~= nil and graph.IsPadEnabled() == true
+end
+function H.padPublish(context, chords) return api().SetPadContext(context, chords) end
+function H.padPoll() return api().PollPad() end
+-- A press and release of the game's own button, which the layer held back (Ext.Graph.TapPad).
+function H.padTap(button) local graph = api(); return graph.TapPad and graph.TapPad(button) or false end
+-- The last d-pad press the game was given, counted (a11y-pad): its number and button. A reader
+-- that follows the game says its element again when a press leaves the game's focus in place.
+function H.padNavPress()
+    local pad = _G.Pad
+    return pad and pad.navSerial or 0, pad and pad.navButton
+end
+function H.padRelease() if Ext.Graph and Ext.Graph.ResetPad then api().ResetPad() end end
+-- A value one of the prompts carries: a name padButton gives, held or not.
+-- The names are built once per language: one hold line translated tells whether it changed.
+local padNames, padNamesFor
+function H.isPadButton(value)
+    if type(value) ~= "string" then return false end
+    local language = H.format("PadHold", "hold %s", "")
+    if padNamesFor ~= language then
+        padNames, padNamesFor = {}, language
+        for event in pairs(EVENT_BUTTON) do
+            local name = padButton(event)
+            padNames[name], padNames[H.format("PadHold", "hold %s", name)] = true, true
+        end
+    end
+    return padNames[value] == true
+end
 function H.subscribe(fn) return Ext.Events.Tick:Subscribe(fn) end
 function H.unsubscribe(id) Ext.Events.Tick:Unsubscribe(id) end
 function H.time() return Ext.Utils.MonotonicTime() end
@@ -1035,21 +1774,34 @@ function H.blackbox(kind, detail)
     pcall(function() Ext.IO.SaveFile("A11y/blackbox.json", Ext.Json.Stringify(blackbox)) end)
 end
 
--- Screens the navigator had to give back to the game, kept across reloads in
--- Script Extender/A11y/graph-issues.json: reason, first and last time, count.
-local issues
-function H.recordIssue(reason)
-    if not issues then
-        local ok, saved = pcall(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/graph-issues.json") or "") end)
-        issues = ok and type(saved) == "table" and saved or {}
+-- A count kept across reloads in Script Extender/A11y/<file>: per entry the count, the first
+-- and last time, and the first example given.
+local tallies = {}
+local function tally(file, what, example)
+    local store = tallies[file]
+    if not store then
+        local ok, saved = pcall(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/" .. file) or "") end)
+        store = ok and type(saved) == "table" and saved or {}
+        tallies[file] = store
     end
     local okDate, stamp = pcall(function() return os.date("%Y-%m-%d %H:%M:%S") end)
     if not okDate or type(stamp) ~= "string" then stamp = "t+" .. tostring(math.floor(Ext.Utils.MonotonicTime() / 1000)) .. "s" end
-    local entry = issues[reason]
+    local entry = store[what]
     if entry then entry.count, entry.last = (entry.count or 0) + 1, stamp
-    else issues[reason] = { count = 1, first = stamp, last = stamp } end
-    Ext.IO.SaveFile("A11y/graph-issues.json", Ext.Json.Stringify(issues))
+    else store[what] = { count = 1, first = stamp, last = stamp, example = example } end
+    Ext.IO.SaveFile("A11y/" .. file, Ext.Json.Stringify(store))
+end
+-- Screens the navigator had to give back to the game (graph-issues.json).
+function H.recordIssue(reason)
+    tally("graph-issues.json", reason)
     Ext.Utils.PrintError("[graph] screen not readable: " .. tostring(reason))
+end
+-- What the graph does not know yet on the pad (graph-gaps.json), kept as recordIssue keeps its
+-- screens: a focus target no adapter lists, a stop an adapter splits in two. The screen is
+-- still read, so this is a note for whoever teaches the adapter, not an error.
+function H.recordGap(what, example)
+    tally("graph-gaps.json", what, example)
+    H.trace("gap: " .. tostring(what) .. (example and (" (" .. tostring(example) .. ")") or ""))
 end
 function H.log(message)
     Ext.Utils.PrintError("[graph] " .. tostring(message))

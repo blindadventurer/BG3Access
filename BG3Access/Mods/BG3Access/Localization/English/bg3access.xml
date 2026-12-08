@@ -211,6 +211,7 @@
   <content contentuid="BG3AccessGraphRoleSlider" version="1">slider</content>
   <content contentuid="BG3AccessGraphRoleString" version="1">heading</content>
   <content contentuid="BG3AccessGraphRoleTickBox" version="1">checkbox</content>
+  <content contentuid="BG3AccessGridPlace" version="1">row [1], column [2]</content>
   <content contentuid="BG3AccessGuardian" version="1">Guardian</content>
   <content contentuid="BG3AccessHalfMeleeWeaponDamage" version="1">half melee weapon damage</content>
   <content contentuid="BG3AccessHalfOffHandWeaponDamage" version="1">half off-hand weapon damage</content>
@@ -343,6 +344,7 @@
   <content contentuid="BG3AccessNoObjectiveInSight" version="1">No objective in sight</content>
   <content contentuid="BG3AccessNoObjectsInThisCategory" version="1">No objects in this category</content>
   <content contentuid="BG3AccessNoPathToCursor" version="1">No path to cursor</content>
+  <content contentuid="BG3AccessNoPrompts" version="1">No prompts</content>
   <content contentuid="BG3AccessNoRouteThere" version="1">No route there</content>
   <content contentuid="BG3AccessNoRouteThereItIsNoLongerHere" version="1">No route there: it is no longer here</content>
   <content contentuid="BG3AccessNoRouteThereThatIsAnotherPlace" version="1">No route there: that is another place</content>
@@ -654,6 +656,8 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Points of interest</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unexplored</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interactables</content>
+  <content contentuid="BG3AccessWorldSettingpadChords" version="1">Pad chords</content>
+  <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Pad layout</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>
@@ -669,6 +673,8 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Slide along walls</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wall tones</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">World visibility unavailable</content>
+  <content contentuid="BG3AccessWorldchords" version="1">chords only</content>
+  <content contentuid="BG3AccessWorlddpad" version="1">scanner on d-pad</content>
   <content contentuid="BG3AccessWorldabove" version="1">above</content>
   <content contentuid="BG3AccessWorldall" version="1">all</content>
   <content contentuid="BG3AccessWorldallies" version="1">allies</content>
@@ -710,7 +716,11 @@
   <content contentuid="BG3AccessDialogue" version="1">Dialogue</content>
   <content contentuid="BG3AccessDialogueReplies" version="1">Replies</content>
   <content contentuid="BG3AccessDialogueActions" version="1">Dialogue actions</content>
-  <content contentuid="BG3AccessDialogueBonuses" version="1">Bonuses</content>
+  <content contentuid="BG3AccessDialogueModifiers" version="1">Modifiers</content>
+  <content contentuid="BG3AccessDialogueBonusesAdded" version="1">Added bonuses</content>
+  <content contentuid="BG3AccessDialogueBonusesAvailable" version="1">Available bonuses</content>
+  <content contentuid="BG3AccessDialogueBonusSwapped" version="1">[1] swapped for [2]</content>
+  <content contentuid="BG3AccessDialogueBonusFrom" version="1">[1], from [2]</content>
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Skill check</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Difficulty class [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Rolled [2]</content>
@@ -719,10 +729,12 @@
   <content contentuid="BG3AccessLootWeight" version="1">Weight: [1] kg</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Empty</content>
   <content contentuid="BG3AccessLootActions" version="1">Actions</content>
+  <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
   <content contentuid="BG3AccessTutorialTitle" version="1">Tutorial</content>
   <content contentuid="BG3AccessTutorialActions" version="1">Tutorial actions</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Previous page</content>
   <content contentuid="BG3AccessTutorialNext" version="1">Next page</content>
+  <content contentuid="BG3AccessRestPanel" version="1">Rest</content>
   <content contentuid="BG3AccessLoadGame" version="1">Load game</content>
   <content contentuid="BG3AccessSaveGame" version="1">Save game</content>
   <content contentuid="BG3AccessSaveName" version="1">Save name</content>
@@ -733,6 +745,18 @@
   <content contentuid="BG3AccessSavePlaythrough" version="1">Playthrough</content>
   <content contentuid="BG3AccessSaveUnnamed" version="1">Unnamed save</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">No saves</content>
+  <content contentuid="BG3AccessPadHold" version="1">hold [1]</content>
+  <content contentuid="BG3AccessTextField" version="1">text field</content>
+  <content contentuid="BG3AccessPadCameraBack" version="1">. Left stick click or left trigger brings the view back</content>
+  <content contentuid="BG3AccessPadLeftStickPress" version="1">Left stick press</content>
+  <content contentuid="BG3AccessPadRightStickPress" version="1">Right stick press</content>
+  <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessPadView" version="1">View button</content>
+  <content contentuid="BG3AccessPadMenu" version="1">Menu button</content>
+  <content contentuid="BG3AccessPadLeftTrigger" version="1">Left trigger</content>
+  <content contentuid="BG3AccessPadRightTrigger" version="1">Right trigger</content>
+  <content contentuid="BG3AccessPadLeftBumper" version="1">Left bumper</content>
+  <content contentuid="BG3AccessPadRightBumper" version="1">Right bumper</content>
   <content contentuid="BG3AccessSaveList" version="1">Saves</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">updated</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">No quests</content>
@@ -742,6 +766,7 @@
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">This page cannot be used from the keyboard yet</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Category</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
   <content contentuid="BG3AccessCombatActingNow" version="1">acting now</content>
@@ -807,6 +832,12 @@
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Not in combat</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Turn order unavailable</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provokes attacks of opportunity</content>
+  <content contentuid="BG3AccessCombatEmptySlot" version="1">empty</content>
+  <content contentuid="BG3AccessCombatVariants" version="1">Variants</content>
+  <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">End turn cancelled</content>
+  <content contentuid="BG3AccessCombatEndTurnRequested" version="1">End turn requested</content>
+  <content contentuid="BG3AccessCombatPadUsesA" version="1">On the pad, A uses the readied action</content>
+  <content contentuid="BG3AccessCombatRadialPage" version="1">page [1] of [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">[1] left</content>
   <content contentuid="BG3AccessCombatReaction" version="1">reaction</content>
   <content contentuid="BG3AccessCombatReady" version="1">ready</content>
@@ -855,6 +886,14 @@
   <content contentuid="BG3AccessWalkableDown" version="1">walkable, down [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">fog of war</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Exits</content>
+  <content contentuid="BG3AccessSkillGranted" version="1">granted</content>
+  <content contentuid="BG3AccessCampSuppliesCount" version="1">supplies [1] of [2]</content>
+  <content contentuid="BG3AccessRewardPanel" version="1">Rewards</content>
+  <content contentuid="BG3AccessTradeGold" version="1">your gold [1], the trader's gold [2]</content>
+  <content contentuid="BG3AccessTradeOffers" version="1">you offer [1] gold, the trader offers [2] gold</content>
+  <content contentuid="BG3AccessTradePrice" version="1">[1] gold</content>
+  <content contentuid="BG3AccessTradeTraderOffer" version="1">The trader's offer</content>
+  <content contentuid="BG3AccessContextMenuOpen" version="1">Actions, [1]</content>
   <content contentuid="BG3AccessWorldCategoryquests" version="1">Quest targets</content>
   <content contentuid="BG3AccessWorldquests" version="1">quest target</content>
   <content contentuid="BG3AccessRouteLength" version="1">route [1]</content>
@@ -976,4 +1015,21 @@
   <content contentuid="BG3AccessWayOut" version="1">way out</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">the way you came in</content>
   <content contentuid="BG3AccessLeadsOutOfThisArea" version="1">leads out of this area</content>
+  <content contentuid="BG3AccessPanelRowState" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessTadpolePowerHidden" version="1">locked</content>
+  <content contentuid="BG3AccessTadpolePowerUnreachable" version="1">not reachable yet</content>
+  <content contentuid="BG3AccessTadpolePowerAvailable" version="1">can be unlocked</content>
+  <content contentuid="BG3AccessTadpolePowerActive" version="1">unlocked</content>
+  <content contentuid="BG3AccessInsertItem" version="1">Insert an item</content>
+  <content contentuid="BG3AccessExamineSurfaces" version="1">Surfaces</content>
+  <content contentuid="BG3AccessPinnedTooltip" version="1">Pinned tooltip</content>
+  <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], ability points available, [2]</content>
+  <content contentuid="BG3AccessPercentValue" version="1">[1] percent</content>
+  <content contentuid="BG3AccessBookTitle" version="1">Book: [1]</content>
+  <content contentuid="BG3AccessPickpocketDifficulty" version="1">Difficulty: [1]</content>
+  <content contentuid="BG3AccessPartyDead" version="1">dead</content>
+  <content contentuid="BG3AccessPartySummon" version="1">summon</content>
+  <content contentuid="BG3AccessPartyFollower" version="1">follower</content>
+  <content contentuid="BG3AccessPartyChosenForGrouping" version="1">chosen for grouping</content>
+  <content contentuid="BG3AccessPartyGroup" version="1">linked group [1]</content>
 </contentList>

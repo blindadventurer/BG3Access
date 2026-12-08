@@ -171,4 +171,39 @@ check(G.perform(bindings[jump.key], "activate") and ran[#ran][1] == "UseSlotComm
     "Enter on a slot readies it")
 check(chosen and chosen.spell ~= "" and chosen.name, "and the combat layer remembers the choice")
 _G.WorldUI = nil
+-- The pad's action radial: the graph follows the slot under the stick (ActionRadials.Tag), on
+-- the page the stick last moved on (HotBarList.Tag), each slot said as the bar says it.
+do
+    local rage = slot("Rage", { cost = "BonusAction", target = "Shout" })
+    rage.Content.Description = "Enter a rage."
+    local bolt = slot("Fire Bolt", { cost = "Action", target = "Target", canUse = false })
+    bolt.Content.CostSummary = { { Name = "Action point", Value = 0, MaxValue = 1 } }
+    local potion = slot("Potion", { type = "Item" }); potion.Content.Count = 3
+    local empty = { CanUse = false, SlotType = "None" }
+    local page = { ItemsSource = { rage, bolt, potion, empty } }
+    local hotBarList = { Name = "HotBarList", Tag = page, SelectedIndex = 1,
+        ItemsSource = { { HotBarType = "ClassHotBar" }, { HotBarType = "CommonHotBar" }, { HotBarType = "ItemHotBar" } } }
+    local radialRoot = { Name = "ActionRadials", DataContext = model, Tag = bolt, controls = { hotBarList } }
+    check(CombatGraph.CONTROLLER.ActionRadials == true, "the radial is a followed controller screen")
+    local radial, radialBindings = G.inspect({ object = radialRoot, name = "HotBar" })
+    check(radial and radial.key == "CombatRadial" and #radial.entries == 4, "the radial lists the page's slots")
+    check(radial.title and not radial.title:find("Radial menu", 1, true) and radial.title:find("page 2 of 3$"),
+        "the title names the page the shoulder buttons turn to, not the wheel: " .. tostring(radial and radial.title))
+    check(radial.entries[1].label == "Rage, bonus action, self", "a slot is said as on the bar: " .. radial.entries[1].label)
+    check(radial.entries[2].label:find("^unavailable, Fire Bolt, needs Action point, action"), "an unavailable slot says why: " .. radial.entries[2].label)
+    check(radial.entries[3].label == "Potion, 3 left" and radial.entries[4].label == "", "items say how many; empty slots stay in place, silent")
+    check(radial.focusKey == "radial/2" and radial.noGameFocus, "the focus is the slot under the stick")
+    check(radialBindings["radial/1"].description == "Enter a rage.", "the description waits for the tooltip reader")
+    check(not G.perform(radialBindings["radial/1"], "activate"), "the game uses the slot, not the graph")
+    radialRoot.Tag = nil
+    -- The game frees the slot the stick left: reading it again is an error (live 2026-12-03).
+    setmetatable(bolt, { __index = function() error("BaseComponent whose lifetime has expired") end })
+    for key in pairs(bolt) do bolt[key] = nil end
+    radial = G.inspect({ object = radialRoot, name = "HotBar" })
+    check(radial.focusKey == "radial/2" and radial.entries[2].label:find("^unavailable, Fire Bolt, needs Action point"),
+        "between two slots the last reading stands, without touching the slot the game freed")
+    hotBarList.Tag = nil; radialRoot.Tag = rage
+    radial = G.inspect({ object = radialRoot, name = "HotBar" })
+    check(#radial.entries == 1 and radial.focusKey == "radial/1", "without the page, the slot under the stick alone")
+end
 print("Graph combat: " .. checks .. " action bar layout and command checks passed")

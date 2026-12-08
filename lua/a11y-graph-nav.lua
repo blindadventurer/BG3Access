@@ -1,10 +1,27 @@
 -- Graph policy and screen lifecycle. Host functions are injected for offline tests.
 local M = {}
 local BASE_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "TAB", "HOME", "END", "RETURN", "KP_ENTER", "SPACE" }
+-- A device change tears one twin's widgets down and builds the other's a few frames later.
+-- Within this window the same screen coming back in the other mode is the same screen.
+local TWIN_GRACE = 1500
 
-function M.new(host, K, T)
+-- The pad on a followed screen, through the extender's PadInput chords and the buttons of
+-- a11y-world-keys.lua (P). Back + Y opens the tooltip reader where the game's cursor is, as
+-- Space does on the keyboard; Back + X says the screen's prompts. While the reader is open the
+-- bare buttons of the navigation settings menu stand for its keys (d-pad, A, B), with d-pad left
+-- and right as its Home and End; everything else stays the game's.
+local READER_KEY = { LEFT = "HOME", RIGHT = "END" }
+
+function M.new(host, K, T, P)
     T = T or _G.Tooltips
-    local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, serial = 0, lastScan = -math.huge }
+    local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, gapsNoted = {}, serial = 0,
+        lastScan = -math.huge }
+    local pad = P and P.padChord and P.padMenu
+        -- Back alone opens the reader, as Space does on the keyboard: the game binds it to pinning
+        -- a tooltip, which shows a picture and says nothing, so the game's own Back moves to Back + Y.
+        and { open = P.padChord("BACK"), gameBack = P.padChord("Y", "BACK"), prompts = P.padChord("X", "BACK"),
+            back = P.padButtons and P.padButtons.BACK, keys = {} } or nil
+    if pad then for button, key in pairs(P.padMenu) do pad.keys[P.padChord(button)] = key end end
     local openTooltip
     local function trace(message) if host.trace then host.trace(message) end end
     local function clearTooltips()
@@ -45,7 +62,16 @@ function M.new(host, K, T)
             if entry.selected then parts[#parts + 1] = K.part(host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "selected"), "selected") end
             if entry.enabled == false then parts[#parts + 1] = K.part(host.translate("Unavailableba691ba0", "unavailable"), "enabled") end
             if entry.reason then parts[#parts + 1] = K.part(entry.reason, "reason") end
-            local vtable = { announcements = parts, speaksOwnPosition = entry.speechPosition == false,
+            -- A list the game virtualises realizes only some rows, and a grid lists its focused
+            -- cell last: the screen knows the real place. A grid cell with a row and a column is
+            -- placed by those alone; the running count adds nothing there.
+            if entry.position then
+                local place = entry.position
+                parts[#parts + 1] = K.part(place.row and host.format("GridPlace", "row %s, column %s", place.row, place.column)
+                    or host.format("PositionOf", "%s of %s", place.index, place.count), "position")
+            end
+            local vtable = { announcements = parts,
+                speaksOwnPosition = entry.speechPosition == false or entry.position ~= nil,
                 onTooltip = function() openTooltip(entry.key) end }
             if entry.expandable then
                 b:beginGroup(entry.key, vtable, entry.expanded == true)
@@ -68,22 +94,47 @@ function M.new(host, K, T)
         end
     end
 
-    local function announce(from, title)
+    -- fromStop: the stop the player last heard, when its entry is gone (an item taken).
+    local function announce(from, title, fromStop, queued)
         local key = n.state.curKey and n.state.curKey.key
         if not key then return end
         local line = K.compose(n.graph.render, from, key)
         local entry = entryFor(key)
-        if title and line and (not entry or title ~= entry.label) then line = title .. ". " .. line end
-        local previous = from and entryFor(from)
-        if not title and entry and previous and entry.stop ~= previous.stop then
+        -- An entry with nothing to say (an empty radial slot, which the game marks with its own
+        -- sound) is not said, its place in the list neither; a title still is.
+        if entry and entry.label == "" and entry.value == nil then line = nil end
+        -- A controller box with no focus of its own (MessageBox_c): its title already holds all of it.
+        -- Where the game's cursor is not yet on anything listed (a container still filling), its
+        -- first landing is said when it comes: the graph's own guess is not where the game is.
+        if title and n.snapshot.follow and not n.snapshot.focusKey then
+            line = nil
+            n.focusUnheard = { stop = n.snapshot.titleStop }
+        end
+        -- A title that names one stop (the loot window names the container) says the stop the
+        -- cursor opens on when it is another, such as the player's own bag beside it.
+        local titleStop = n.snapshot.titleStop
+        if title and line and entry and titleStop and entry.stop ~= titleStop then
             local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
-            if group and line and group ~= entry.label then line = group .. ". " .. line end
+            if group and group ~= entry.label then line = group .. ". " .. line end
+        end
+        if title and line and (not entry or title ~= entry.label) then line = title .. ". " .. line
+        elseif title and not line and n.snapshot.follow then line = title end
+        local previous = from and entryFor(from)
+        local previousStop = previous and previous.stop or fromStop
+        -- A line that already opens with the group's or zone's name (a bag entered from outside
+        -- says its owner's header first) is not given that name a second time.
+        local function opens(name)
+            return line == name or line:sub(1, #name + 1) == name .. "," or line:sub(1, #name + 1) == name .. "."
+        end
+        if not title and entry and previousStop and entry.stop ~= previousStop then
+            local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
+            if group and line and group ~= entry.label and not opens(group) then line = group .. ". " .. line end
         elseif not title and entry and previous and entry.region and entry.region ~= previous.region then
             local zone = n.snapshot.regionTitles and n.snapshot.regionTitles[entry.region]
-            if zone and line and zone ~= entry.label then line = zone .. ". " .. line end
+            if zone and line and zone ~= entry.label and not opens(zone) then line = zone .. ". " .. line end
         end
         traceValue(entry)
-        if line then host.speak(line, true) end
+        if line then host.speak(line, not queued) end
         n.lastKey = key
         n.lastText = K.leafText(n.graph:current())
     end
@@ -119,11 +170,20 @@ function M.new(host, K, T)
         if page then
             n.tooltipContext, n.tooltipKey = n.snapshot.context, key
             if n.reader.push(page) then renewContext(); trace("tooltip open key=" .. key) end
-        else host.speak(host.translate("NoTooltip", "No tooltip"), true) end
+        else
+            -- Which row had none, and whether the card was asked for and never came ("pending"
+            -- past its second) or was never there: the host's trace says why it did not open.
+            local asked = key:match("^[^/]+/[^/]+") or key
+            trace("tooltip none screen=" .. tostring(n.snapshot.key) .. " key=" .. key .. " last=" .. tostring(reason))
+            if host.recordGap then pcall(host.recordGap, "no tooltip: " .. tostring(n.snapshot.key) .. " " .. asked, tostring(reason)) end
+            host.speak(host.translate("NoTooltip", "No tooltip"), true)
+        end
     end
 
     local function focusAndAnnounce(from, title, deadline)
         local key = n.state.curKey.key
+        -- On a controller screen the game has already put its focus there.
+        if n.snapshot.follow then announce(from, title); return end
         local focused, reason = host.perform(n.snapshot.context, key, "focus", from)
         local entry = entryFor(key)
         if reason == "pending" or (entry and entry.ready == false) then
@@ -134,6 +194,14 @@ function M.new(host, K, T)
         n.waitingFocus = nil
         trace("focus key=" .. key .. " dispatched=" .. tostring(focused))
         announce(from, title)
+    end
+
+    -- Only a context this graph published is ever reset: the world layer owns the pad otherwise.
+    local function releasePad()
+        if n.padContext then
+            n.padContext = nil
+            host.padRelease()
+        end
     end
 
     -- Reasons that are not a screen the layer failed to read.
@@ -164,11 +232,16 @@ function M.new(host, K, T)
         end
         clearTooltips()
         host.release()
+        releasePad()
+        if n.snapshot then
+            n.lastScreen = { key = n.snapshot.key, follow = n.snapshot.follow == true, focus = n.lastKey, at = host.time() }
+        end
         n.active, n.snapshot, n.graph, n.lastKey, n.lastText = false, nil, nil, nil, nil
         n.waitingFocus = nil
         n.waitingTooltip = nil
         n.pendingAttach = nil
         n.pendingBrowse = nil
+        n.focusUnheard = nil
         if reason == "no supported screen" or reason:find("startup screen", 1, true) or reason == "stopped" then
             n.passiveSpeech = {}
         end
@@ -176,18 +249,57 @@ function M.new(host, K, T)
         n.reason = reason
     end
 
+    -- The graph takes each stop as one run: a stop met again after another one left the whole
+    -- screen unbuilt ("empty graph", the character sheet's tabs on 2026-12-03). Entries keep
+    -- their order inside a stop and stops the order they first appear in; the adapter that
+    -- split it is named once a session in the gaps.
+    local function groupStops(snapshot)
+        local order, byStop, last, again = {}, {}, nil, nil
+        for _, entry in ipairs(snapshot.entries) do
+            local stop = entry.stop or false
+            if not byStop[stop] then byStop[stop] = {}; order[#order + 1] = stop
+            elseif stop ~= last then again = again or stop end
+            byStop[stop][#byStop[stop] + 1] = entry
+            last = stop
+        end
+        if not again then return end
+        local entries = {}
+        for _, stop in ipairs(order) do
+            for _, entry in ipairs(byStop[stop]) do entries[#entries + 1] = entry end
+        end
+        snapshot.entries = entries
+        local gap = "stop met twice: " .. tostring(snapshot.key) .. "/" .. tostring(again)
+        if host.recordGap and not n.gapsNoted[gap] then
+            n.gapsNoted[gap] = true
+            pcall(host.recordGap, gap)
+        end
+    end
+
     local function attach(snapshot)
+        groupStops(snapshot)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
         local fresh = changed and not n.states[snapshot.key]
-        local reset = changed and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context
+        -- The same screen rebuilt in place (one roll with a bonus added): the cursor is kept.
+        local rebuilt = changed and n.snapshot ~= nil and snapshot.rebuildScope ~= nil
+            and n.snapshot.rebuildScope == snapshot.rebuildScope
+        local reset = changed and not rebuilt and snapshot.resetFocus and n.stateContexts[snapshot.key] ~= snapshot.context
         local oldKey = n.lastKey
         local oldEntry = n.snapshot and oldKey and entryFor(oldKey)
+        local oldEntries = n.snapshot and n.snapshot.entries
+        -- The other twin of the screen that was just up is the same screen in the other mode:
+        -- no title again, and the entry only if the cursor is somewhere else.
+        local before = changed and (n.snapshot and { key = n.snapshot.key, follow = n.snapshot.follow == true,
+            focus = n.lastKey, at = host.time() } or n.lastScreen)
+        local swap = before and before.key == snapshot.key and before.follow ~= (snapshot.follow == true)
+            and host.time() - before.at <= TWIN_GRACE or false
         if changed then
             clearTooltips()
             host.release()
             n.waitingFocus = nil
             n.waitingTooltip = nil
             n.reader.clear()
+            n.padBrowsed = nil
+            n.focusUnheard = nil
             n.serial = n.serial + 1
             n.state = (not reset and n.states[snapshot.key]) or K.newState()
             n.states[snapshot.key] = n.state
@@ -198,21 +310,50 @@ function M.new(host, K, T)
         n.snapshot = snapshot
         n.context = snapshot.context .. "/" .. n.serial
         if not n.graph:rerender() or not n.graph:current() then detach("empty graph"); return end
-        if (fresh or reset) and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
-        if n.pendingFocus then
-            n.graph:focus(n.pendingFocus)
+        if snapshot.follow then
+            -- The game owns the cursor on a controller screen; the graph sits where its focus is,
+            -- unless the pad has walked the graph's own cursor on a screen with none (padBrowse).
+            if snapshot.focusKey and not n.padBrowsed then n.graph:focus(snapshot.focusKey) end
             n.pendingFocus = nil
+            if changed or snapshot.focusKey ~= n.followKey then
+                local focused = snapshot.focusKey and entryFor(snapshot.focusKey)
+                local place = focused and focused.position
+                trace("follow screen=" .. snapshot.key .. " key=" .. tostring(snapshot.focusKey)
+                    .. " source=" .. tostring(snapshot.focusSource)
+                    .. (place and (" place=" .. place.index .. "/" .. place.count
+                        .. (place.row and (" row=" .. place.row .. " column=" .. place.column) or "")) or ""))
+            end
+            n.followKey = snapshot.focusKey
+        else
+            if (fresh or reset) and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
+            if n.pendingFocus then
+                n.graph:focus(n.pendingFocus)
+                n.pendingFocus = nil
+            end
         end
         n.active = true
         n.reason = nil
+        local spoken
         if snapshot.passiveScope then
             local speech = snapshot.passiveSpeech
             -- Keep only the last record per screen family, so history/roll
             -- overlays do not make an unchanged conversation repeat on return.
             local previous = n.passiveSpeech[snapshot.key]
             if speech and (not previous or previous.scope ~= snapshot.passiveScope or previous.key ~= speech.key) then
-                host.speak(speech.text, false)
-                n.passiveSpeech[snapshot.key] = { scope = snapshot.passiveScope, key = speech.key }
+                local line = speech.text
+                -- A line told in parts (the roll's line, then its prompts) that kept its first part
+                -- says only the parts it gained: a prompt the game shows a moment later.
+                local said = previous and previous.scope == snapshot.passiveScope and previous.parts
+                if speech.parts and said and said[1] == speech.parts[1] then
+                    local known, gained = {}, {}
+                    for _, part in ipairs(said) do known[part] = true end
+                    for _, part in ipairs(speech.parts) do
+                        if not known[part] then gained[#gained + 1] = part end
+                    end
+                    line = #gained > 0 and table.concat(gained, ". ") or nil
+                end
+                if line then host.speak(line, false); spoken = line end
+                n.passiveSpeech[snapshot.key] = { scope = snapshot.passiveScope, key = speech.key, parts = speech.parts }
             elseif not speech then n.passiveSpeech[snapshot.key] = nil end
         end
         local key = n.state.curKey.key
@@ -227,10 +368,64 @@ function M.new(host, K, T)
         end
         if changed then
             if host.blackbox then host.blackbox("attach", { screen = snapshot.key, focus = key, entries = #snapshot.entries }) end
-            trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " entries=" .. #snapshot.entries
+            local stopCounts, stopOrder = {}, {}
+            for _, entry in ipairs(snapshot.entries) do
+                local stop = tostring(entry.stop)
+                if not stopCounts[stop] then stopCounts[stop] = 0; stopOrder[#stopOrder + 1] = stop end
+                stopCounts[stop] = stopCounts[stop] + 1
+            end
+            for i, stop in ipairs(stopOrder) do stopOrder[i] = stop .. "=" .. stopCounts[stop] end
+            trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " stops=" .. table.concat(stopOrder, ",") .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
             local title = snapshot.title or (snapshot.settings and host.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options") or host.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu"))
-            if snapshot.quietAttach then
+            if swap then
+                trace("twin screen=" .. snapshot.key .. " follow=" .. tostring(snapshot.follow == true)
+                    .. " focus=" .. key .. " was=" .. tostring(before.focus))
+                if key ~= before.focus then focusAndAnnounce(before.focus)
+                else
+                    n.lastKey, n.lastText = key, currentText
+                    -- The keyboard twin is built fresh: put the game's hover back on the cursor.
+                    if not snapshot.follow then host.perform(snapshot.context, key, "focus") end
+                end
+            elseif rebuilt then
+                -- Said only where the cursor now stands somewhere new: on the pad the game moved
+                -- it (the bonus list opened or closed); on either device a bonus it rests on went
+                -- from available to added. A row that vanished under the keyboard cursor (Roll
+                -- Dice, once pressed) leaves the graph's guess unsaid.
+                local now, was = entryFor(key), oldEntry and oldEntry.key
+                local moved = snapshot.follow and snapshot.focusKey ~= nil and key ~= was
+                local regrouped = key == was and now
+                    and (oldEntry.stop ~= now.stop or oldEntry.label ~= now.label)
+                -- A row that changed group away from the cursor is said with its new group: the
+                -- bonus a press added while the game moved its cursor on. One row in and one out
+                -- of the swap stop is a swap, said as one line (the roll's bonuses: one per party
+                -- member, heard as a silent swap 2026-12-07).
+                local stopOf, shifted, entered, left = {}, {}, {}, {}
+                for _, entry in ipairs(oldEntries or {}) do stopOf[entry.key] = entry.stop end
+                for _, entry in ipairs(snapshot.entries) do
+                    local before = stopOf[entry.key]
+                    if before and before ~= entry.stop and entry.label ~= "" then
+                        if entry.stop == snapshot.swapStop then entered[#entered + 1] = entry
+                        elseif before == snapshot.swapStop then left[#left + 1] = entry end
+                        if entry.key ~= key then
+                            local group = snapshot.stopTitles and snapshot.stopTitles[entry.stop]
+                            shifted[#shifted + 1] = group and (group .. ". " .. entry.label) or entry.label
+                        end
+                    end
+                end
+                local swapped = #entered == 1 and #left == 1 and snapshot.swapFormat ~= nil
+                    and host.format(snapshot.swapFormat[1], snapshot.swapFormat[2], left[1].label, entered[1].label)
+                if swapped then shifted = {} end
+                -- The passive line just said (the check, then its difficulty class) is not cut
+                -- off by the cursor, nor said again where the cursor rests on it.
+                local heard = spoken and now and now.label ~= "" and spoken:find(now.label, 1, true)
+                local said = (moved or regrouped) and not (heard and not moved)
+                    and not (swapped and key == entered[1].key)
+                if swapped then host.speak(swapped, not spoken) end
+                if said then announce(nil, nil, oldEntry and oldEntry.stop, spoken ~= nil or swapped ~= false)
+                else n.lastKey, n.lastText = key, currentText end
+                if #shifted > 0 then host.speak(table.concat(shifted, ". "), not (said or spoken)) end
+            elseif snapshot.quietAttach then
                 n.lastKey, n.lastText = key, currentText
                 n.pendingBrowse = true
             else focusAndAnnounce(nil, title) end
@@ -243,6 +438,25 @@ function M.new(host, K, T)
                 host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
                 n.lastKey, n.lastText = key, currentText
             else focusAndAnnounce(pending.from, pending.title, pending.deadline) end
+        elseif n.focusUnheard and snapshot.follow and snapshot.focusKey then
+            -- The game's cursor lands at last: said even where the graph already sat, with its
+            -- stop when that is not the one the player last heard.
+            local unheard = n.focusUnheard
+            n.focusUnheard = nil
+            announce(nil, nil, unheard.stop)
+            -- The press that brought it back is answered: not weighed again as one that left the
+            -- focus in place (2026-12-07: back on the cloak slot from the experience bar, said twice).
+            if host.padNavPress then n.padPressSeen, n.padPressFrom = host.padNavPress(), nil end
+        elseif n.focusUnheard and snapshot.follow and snapshot.titleStop then
+            -- Still on nothing listed: the graph's own fallback entry is not the game's cursor,
+            -- so neither its moves nor its state (a toggle turning "selected") are said. A screen
+            -- that holds nothing (an empty container) says so after its title, once.
+            local unheard = n.focusUnheard
+            if snapshot.emptyText and not unheard.emptySaid then
+                unheard.emptySaid = true
+                host.speak(snapshot.emptyText, false)
+            end
+            n.lastKey, n.lastText = key, currentText
         elseif snapshot.quietUpdates then
             n.lastKey, n.lastText = key, currentText
         elseif oldKey == key and n.lastText ~= currentText and oldEntry
@@ -265,13 +479,65 @@ function M.new(host, K, T)
             if #parts > 0 then host.speak(table.concat(parts, ", "), true) end
             traceValue(current)
             n.lastKey, n.lastText = key, currentText
+        elseif snapshot.follow and not snapshot.focusKey and oldKey ~= key and oldEntry and not entryFor(oldKey) then
+            -- The entry under the game's cursor is gone (an item taken) and the game's focus is on
+            -- nothing listed: the graph's fallback is a guess (an action prompt, the other side),
+            -- so nothing is said until the game's cursor lands.
+            n.focusUnheard = n.focusUnheard or { stop = oldEntry.stop }
+            n.lastKey, n.lastText = key, currentText
         elseif oldKey ~= key or n.lastText ~= currentText then
             announce(oldKey)
+        end
+        -- A d-pad press the game answers without moving its focus (one element, an end it does
+        -- not wrap past; it still clicks) says the element again. The press is weighed on the
+        -- frame after the one that saw it, so a focus the game moves a frame late is a move.
+        if snapshot.follow and host.padNavPress then
+            local serial, button = host.padNavPress()
+            if changed then n.padPressSeen, n.padPressFrom = serial, nil
+            elseif serial ~= n.padPressSeen then
+                n.padPressSeen, n.padPressFrom = serial, (oldKey == key) and key or nil
+                n.padPressButton = button
+            elseif n.padPressFrom then
+                local from = n.padPressFrom
+                n.padPressFrom = nil
+                if from == key and oldKey == key and snapshot.focusElsewhere then
+                    -- The game's cursor is on one of its own empty anchors, where it parks at a
+                    -- screen's edge, not on the row the graph last said: repeating that row told the
+                    -- player the cursor was still there (heard 2026-12-07 as a trap in the trade
+                    -- window), and "no focus" there sounded like an empty field (heard the same
+                    -- evening). It stays silent, as an edge does; its next landing is said with its group.
+                    trace("pad press with the game's focus on nothing listed, key=" .. key)
+                    local entry = entryFor(key)
+                    n.focusUnheard = n.focusUnheard or { stop = entry and entry.stop }
+                elseif from == key and oldKey == key then
+                    trace("pad press left the focus on key=" .. key)
+                    -- Up at the first row under a stop the game's cursor never reaches (the roll's
+                    -- check and difficulty class, padHead) says that stop instead.
+                    local head = {}
+                    if n.padPressButton == "DPadUp" and snapshot.padHead then
+                        local previous
+                        for _, entry in ipairs(snapshot.entries) do
+                            if entry.key == key then break end
+                            previous = entry
+                        end
+                        if previous and previous.stop == snapshot.padHead then
+                            for _, entry in ipairs(snapshot.entries) do
+                                if entry.stop == snapshot.padHead and entry.label ~= "" then head[#head + 1] = entry.label end
+                            end
+                        end
+                    end
+                    if #head > 0 then host.speak(table.concat(head, ". "), true)
+                    else announce(nil) end
+                end
+            end
         end
     end
 
     local function publish()
         if not n.active then return end
+        -- A controller screen is driven by the game; the graph takes no keys there, nor on a
+        -- keyboard screen up before the extender has seen a keyboard key (host.snapshot).
+        if n.snapshot.follow or n.snapshot.awaitingKeys then return end
         local keys = {}
         local entry = entryFor(n.state.curKey.key)
         -- Some screens bind UILeft/UIRight to game-owned controls with their
@@ -297,17 +563,21 @@ function M.new(host, K, T)
         if not host.publish(n.context, keys, ctrlKeys) then detach("input policy unavailable") end
     end
 
+    local function readerKey(key)
+        local depth = n.reader.depth()
+        n.reader.key(key)
+        if n.reader.depth() ~= depth then
+            renewContext()
+            if n.reader.depth() == 0 then
+                clearTooltips()
+                announce(nil)
+            end
+        end
+    end
+
     local function operate(key, shift, ctrl)
         if n.reader.depth() > 0 then
-            local depth = n.reader.depth()
-            n.reader.key(key)
-            if n.reader.depth() ~= depth then
-                renewContext()
-                if n.reader.depth() == 0 then
-                    clearTooltips()
-                    announce(nil)
-                end
-            end
+            readerKey(key)
             return false
         end
         local before = n.state.curKey.key
@@ -402,11 +672,88 @@ function M.new(host, K, T)
         return false
     end
 
+    -- "What can I press": the entries whose value is a pad button, in screen order.
+    local function sayPrompts()
+        local said = {}
+        for _, entry in ipairs(n.snapshot.entries) do
+            if host.isPadButton(entry.value) then
+                local line = host.format("PadPrompt", "%s, %s", entry.label, entry.value)
+                if entry.enabled == false then line = line .. ", " .. host.translate("Unavailableba691ba0", "unavailable") end
+                said[#said + 1] = line
+            end
+        end
+        host.speak(#said > 0 and table.concat(said, ". ") or host.translate("NoPrompts", "No prompts"), true)
+    end
+
+    local function padOperate(chord)
+        trace("pad chord=" .. chord .. " screen=" .. n.snapshot.key .. " reader=" .. n.reader.depth())
+        if chord == pad.prompts then sayPrompts(); return end
+        if chord == pad.gameBack then
+            if pad.back and host.padTap then host.padTap(pad.back) end
+            return
+        end
+        if n.reader.depth() > 0 then
+            -- Back inside the reader follows the line's reference, as Space does.
+            local key = chord == pad.open and "SPACE" or pad.keys[chord]
+            if key then readerKey(READER_KEY[key] or key) end
+            return
+        end
+        -- A screen whose tooltip the game shows better pinned (the radial, on R3) names that
+        -- button, and Back presses it: Back stays the key for a tooltip, as on the game's pages.
+        local pin = n.snapshot.padPin and P.padButtons and P.padButtons[n.snapshot.padPin]
+        if chord == pad.open and pin and host.padTap then
+            host.padTap(pin)
+            return
+        end
+        if chord == pad.open then
+            n.waitingTooltip = nil
+            n.graph:tooltip()
+            return
+        end
+        -- A screen with no cursor of its own (the dialogue history): the d-pad walks the graph's.
+        local key, entry = pad.keys[chord], entryFor(n.state.curKey.key)
+        if (key == "UP" or key == "DOWN") and entry and entry.stop == n.snapshot.padBrowse then
+            local before = entry.key
+            n.padBrowsed = true
+            n.graph:move(key == "UP" and "up" or "down")
+            if n.state.curKey.key ~= before then announce(before)
+            elseif n.snapshot.repeatNavigation then announce(nil) end
+        end
+    end
+
+    -- Published only on a followed screen, and only while the chords are switched on.
+    local function padPublish()
+        if not (pad and n.active and n.snapshot.follow and host.padAvailable and host.padAvailable()) then
+            releasePad()
+            return
+        end
+        local chords = { pad.open, pad.gameBack, pad.prompts }
+        for chord, key in pairs(pad.keys) do
+            if n.reader.depth() > 0 or (n.snapshot.padBrowse and (key == "UP" or key == "DOWN")) then
+                chords[#chords + 1] = chord
+            end
+        end
+        n.padContext = "graph/pad/" .. n.context
+        if not host.padPublish(n.padContext, chords) then n.padContext = nil end
+    end
+
+    local function padDrain()
+        local events = {}
+        if not n.padContext then return events end
+        for _ = 1, 32 do
+            local context, chord = host.padPoll()
+            if not context then break end
+            events[#events + 1] = { context = context, chord = chord }
+        end
+        return events
+    end
+
     function n.tick()
         local ok, err = pcall(function()
             local context, key, shift, ctrl = host.poll()
+            local pads = padDrain()
             local now = host.time()
-            if key or now - n.lastScan >= 100 then
+            if key or #pads > 0 or now - n.lastScan >= 100 then
                 local snapshot, reason = host.snapshot()
                 n.lastScan = now
                 if not snapshot then detach(reason); return end
@@ -427,6 +774,7 @@ function M.new(host, K, T)
                     if now - n.pendingAttach.since < attachDelay then
                         n.active = false
                         host.release()
+                        releasePad()
                         return
                     end
                 end
@@ -437,6 +785,11 @@ function M.new(host, K, T)
             if key and context == n.context then
                 if operate(tostring(key), shift, ctrl) then return end
             end
+            for _, event in ipairs(pads) do
+                -- A chord from before the reader opened or closed belongs to the old scope.
+                if not n.active or event.context ~= n.padContext or n.padContext ~= "graph/pad/" .. n.context then break end
+                padOperate(event.chord)
+            end
             local pending = n.waitingTooltip
             if pending then
                 if pending.context ~= n.snapshot.context or pending.key ~= n.state.curKey.key then n.waitingTooltip = nil
@@ -446,6 +799,7 @@ function M.new(host, K, T)
             n.reader.tick()
             if n.reader.depth() ~= depth then renewContext() end
             publish()
+            padPublish()
         end)
         if not ok then
             detach("adapter error")
@@ -465,9 +819,9 @@ function M.new(host, K, T)
         n.stateContexts = {}
     end
     function n.status()
-        return { active = n.active, screen = n.snapshot and n.snapshot.key,
+        return { active = n.active, screen = n.snapshot and n.snapshot.key, follow = n.snapshot and n.snapshot.follow,
             focus = n.state and n.state.curKey and n.state.curKey.key, error = n.lastError, reason = n.reason,
-            tooltipDepth = n.reader.depth(), tooltipFocus = n.reader.focus() }
+            tooltipDepth = n.reader.depth(), tooltipFocus = n.reader.focus(), pad = n.padContext }
     end
     return n
 end
@@ -475,10 +829,15 @@ end
 local instance
 function M.start()
     if not Ext.Graph then return false end
-    if not instance then instance = M.new(_G.GraphHost, _G.GraphCore) end
+    if not instance then instance = M.new(_G.GraphHost, _G.GraphCore, nil, _G.WorldKeys) end
     return instance.start()
 end
 function M.stop() if instance then instance.stop(); instance = nil end end
-function M.owns() return instance and instance.active and Ext.Graph.IsKeyboardMode() or false end
+-- Owns the keyboard: a keyboard screen. Speaks: any screen the graph reads, including one it
+-- follows on the controller, where the legacy pad reader must stay quiet.
+function M.owns()
+    return instance and instance.active and not instance.snapshot.follow and Ext.Graph.IsKeyboardMode() or false
+end
+function M.speaks() return instance and instance.active or false end
 function M.status() return instance and instance.status() or { active = false } end
 return M

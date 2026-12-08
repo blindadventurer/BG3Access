@@ -220,9 +220,10 @@ function M.new()
         return best
     end
 
-    -- The readied action: { key, name } (the slot and its level), or nil.
-    function h.armed()
-        local player = prop(dc("HotBar"), "CurrentPlayer")
+    -- The readied action: { key, name } (the slot and its level), or nil. from: the
+    -- CurrentPlayer of another HUD widget (the controller HUD has no HotBar).
+    function h.armed(from)
+        local player = from or prop(dc("HotBar"), "CurrentPlayer")
         local slot = prop(prop(player, "UIData"), "ActiveSlot")
         if not slot then return nil end
         -- Hovering a creature or a body makes the game preview its default attack in a slot that

@@ -151,15 +151,6 @@ M.GAME = {
                               "h7513bcfbg14a8g4f1fgb54bgce0a03eb840f",   -- Next
                               "h1c1625b0gb1dcg4544gb7f3ga805c2bdb198" } },-- Next
 
-    -- The roll panel's own button, which is not one of the modifiers the player came to hear.
-    rollDice        = { h = { "h7bb9bbfbg5fc0g4728g9947g9a9e6c862e93" } },
-
-    -- A tutorial hint carries its category and its dismiss button among its lines, and
-    -- neither is the hint.
-    tutorialNoise   = { h = { "he162765ega290g4934ga287g65430dcac222",   -- General Tutorial
-                              "head66e6bg788dg4defg8488ga6b39108a91a",   -- Finish
-                              "hd17fc873gbda6g4283gb940gd9317b144143" } },-- Done
-
     -- The label over the camp supply counter, which is a heading rather than a fact.
     supplies        = { h = { "h7708bf73ge1fcg40a0gbc51g5128c57ef782",
                               "he7ca760dg408bg4ea8gaebag6c549dd8b4e8",

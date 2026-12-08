@@ -80,7 +80,16 @@ function M.new(ui, pages)
         local tip = read(object, "ToolTip")
         if not tip or type(tip) == "string" then return tip end
         local owner = read(tip, "Inline") or read(tip, "PlacementTarget")
-        if owner and tostring(owner) ~= tostring(object) then return nil end
+        if owner and tostring(owner) ~= tostring(object) then
+            -- The pad builds a spell button's card itself when its cursor lands, placed on something
+            -- else but bound to the button's data (2026-12-03, tooltip-watch-1..3). That card is this
+            -- row's, open and whole; taken over, it closed and lost its data. Not so when it hangs
+            -- on another row carrying the same shared card.
+            local data = read(tip, "DataContext")
+            local boundHere = data ~= nil and tostring(data) == tostring(read(object, "DataContext"))
+            local otherRow = tostring(read(owner, "ToolTip")) == tostring(tip)
+            if not (boundHere and not otherRow and read(tip, "IsOpen") == true) then return nil end
+        end
         -- ManagedTooltip resources are shared. Only their current owner may
         -- read a generated card. An authored string needs no owner context.
         if not authored(read(tip, "Content")) and (not owner or read(tip, "IsOpen") ~= true) then return nil end
@@ -122,6 +131,9 @@ function M.new(ui, pages)
             count = count + 1
             if count > 3000 then error("Tooltip scan limit exceeded") end
             if not visible(object) then return end
+            -- The pad template's picture of the pin button ("Untersuchen") above a pinnable card
+            -- (DefaultTheme_c, 2026-12-03): a prompt, not part of what the card says.
+            if read(object, "Name") == "uiHintContainer" then return end
             local raw = M.renderedText(ui, object)
             if raw and raw:match("^[%s%p]+$") then return end -- visual list separators
             if raw and pages.clean(raw) then
@@ -173,6 +185,17 @@ function M.new(ui, pages)
         if page then return page end
         page = pages.page(target.label, { { text = authored(read(tip, "Content")) } })
         if page then return page end
+        -- The game hides an open card it has nothing for, by its own binding: the level-up's
+        -- empty spell slot (CCSpellRefTooltip, collapsed while Spell is null, 2026-12-03). Bound
+        -- to this row's data already and empty, it will not fill by waiting; bound to another, it
+        -- may. Hidden alone is not empty: the game holds a hotbar card collapsed while it builds
+        -- it, with the action as its Content (2026-12-03, keyboard: Jump said "No tooltip").
+        local visibility = read(tip, "Visibility")
+        local data = read(tip, "DataContext")
+        if (visibility == "Collapsed" or visibility == "Hidden") and data ~= nil and read(tip, "Content") == nil
+            and tostring(data) == tostring(read(object, "DataContext")) then
+            return nil, "hidden by the game"
+        end
         if ui.openTooltip then return nil, "pending" end
     end
     function S.control(root, title)

@@ -3,8 +3,9 @@ local Keys,Core,Audio=module("a11y-world-keys"),module("a11y-world"),module("a11
 local checks=0
 local function check(ok,message) checks=checks+1; assert(ok,message) end
 local function near(a,b) return math.abs(a-b)<0.0001 end
-local function fixture(savedConfig)
+local function fixture(combat,savedConfig)
     local clock,context,queue,held=0,nil,{},{}
+    local pad={context=nil,chords={},queue={},enabled=nil,released=0,taps={}}
     local actor={context="A/player",position={0,0,0},entity="player",name="Player",combat=false}
     local spoken,acted,cues,loops,diagnostics={},{},{},{},{}
     local marks={}
@@ -22,6 +23,11 @@ local function fixture(savedConfig)
         removeMark=function(id) for i,m in ipairs(marks) do if m.id==id then return table.remove(marks,i) end end end,
         loadConfig=function() return savedConfig or {} end,saveConfig=function(c) saved=c end,
         publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
+        padPublish=function(c,chords) pad.context=c; pad.chords=chords end,
+        padRelease=function() pad.context=nil; pad.queue={}; pad.released=pad.released+1 end,
+        padPoll=function() local e=table.remove(pad.queue,1); if e then return table.unpack(e) end end,
+        padEnabled=function(on) pad.enabled=on end,
+        padTap=function(button) pad.taps[#pad.taps+1]=button; return true end,
         poll=function() local e=table.remove(queue,1); if e then return table.unpack(e) end end,
         held=function() return held end,scan=function() return items end,
         surface=function(p) if not blocked then return {p[1],p[2]>3 and 6 or 0,p[3]} end end,
@@ -34,8 +40,13 @@ local function fixture(savedConfig)
         cue=function(name,gain,pan,pitch) cues[#cues+1]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         audioActive=function() end,stopAudio=function() end,tone=function() end}
-    local nav=Core.new(host,Keys,Audio)
-    local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics,marks=marks}
+    local nav=Core.new(host,Keys,Audio,combat)
+    local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics,pad=pad,marks=marks}
+    function f.button(button,modifier)
+        if not pad.context then f.tick(0) end
+        pad.queue[#pad.queue+1]={pad.context,Keys.padChord(button,modifier)}; f.tick()
+    end
+    function f.context() return context end
     function f.tick(dt) clock=clock+(dt or 0.02); nav.tick() end
     function f.key(key,mods,repeatEvent)
         if not context then f.tick(0) end
@@ -139,6 +150,23 @@ do
     check((loot.spoken[#loot.spoken] or ""):find("Mind flayer, corpses, nothing to search",1,true),
         "a body with no inventory is announced as nothing to search")
 end
+-- Hidden from the lists is not hidden from the world: the pad's target or the cursor resting on
+-- a searched, empty body says it is empty (live 2026-12-03: the bare name was all there was).
+do
+    local loot=fixture()
+    loot.items[#loot.items+1]={id="emptyBody",entity="emptyBody",name="Imp",kind="corpses",contents="empty",
+        position={0.3,0,0},visible=true}
+    loot.tick(1)
+    local before=#loot.spoken
+    check(loot.nav.describeEntity("emptyBody")==true and #loot.spoken==before+1,
+        "the pad's target on a hidden empty body is described, not left to its bare name")
+    local said=loot.spoken[#loot.spoken] or ""
+    check(said:find("Imp, corpses, empty",1,true) and not said:find(" of ",1,true),
+        "it is said empty, with no place in a list it is not in: "..said)
+    check(loot.nav.selected~="emptyBody","it does not become the lists' selection")
+    loot.key("PAGEDOWN")
+    check(not (loot.spoken[#loot.spoken] or ""):find("Imp",1,true),"browsing still passes over it")
+end
 -- A story item in sight says so, unless the setting is off. A body holding one does not: what
 -- is inside stays unknown until searched (no-spoilers rule, 2026-11-30).
 do
@@ -206,9 +234,9 @@ do
 end
 -- A config saved with story hints off before the helper existed starts with the helper off.
 do
-    local old=fixture({storyHints=false})
+    local old=fixture(nil,{storyHints=false})
     check(old.nav.config.questHelp=="off","old story-hints-off becomes quest helper off")
-    check(fixture({questHelp="bogus"}).nav.config.questHelp=="hints","an unknown helper level falls back to hints")
+    check(fixture(nil,{questHelp="bogus"}).nav.config.questHelp=="hints","an unknown helper level falls back to hints")
 end
 -- Remembered objects say so; marks are placed at the cursor, named after what is there, and
 -- removed again from the Marks category. Both follow their settings.
@@ -550,4 +578,89 @@ do
 end
 -- Parser coverage uses the game's Lua dialect, including injected bootstrap chunks.
 for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do check(loadfile(root.."/lua/"..name..".lua")~=nil,"parse "..name) end
+-- The pad (controller plan 5a): hold B for navigation, hold Back for information.
+do
+    local ids={}
+    for _,binding in ipairs(Keys.defaults) do ids[binding.id]=true end
+    for _,layout in ipairs({"dpad","chords"}) do
+        local seen,layers,bare={},{},{}
+        for _,entry in ipairs(Keys.padFor(layout)) do
+            check(entry.tap and Keys.padButtons[entry.tap] or ids[entry.id] and (not entry.armed or ids[entry.armed]),
+                layout..": pad chord "..tostring(entry.id or entry.tap).." runs an existing keyboard action or a game button")
+            check(not seen[entry.chord],layout..": pad chord "..tostring(entry.id or entry.tap).." is unique"); seen[entry.chord]=true
+            local modifier=entry.chord//32-1
+            if modifier<0 then check(entry.plain,"a bare button is only taken on the plain HUD"); bare[entry.chord%32]=entry.id
+            else
+                check(modifier==Keys.padButtons.B or modifier==Keys.padButtons.BACK,"every chord holds B or Back")
+                layers[modifier]=(layers[modifier] or 0)+1
+            end
+        end
+        check(layers[Keys.padButtons.BACK]==8,layout..": eight information chords")
+        if layout=="chords" then
+            check(next(bare)==nil and layers[Keys.padButtons.B]==12,"chords only: twelve navigation chords and no bare button")
+        else
+            local b=Keys.padButtons
+            check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
+                and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
+            check(layers[b.B]==12,"scanner on d-pad: twelve B chords, Jump and Sneak among them")
+        end
+    end
+    -- Scanner on the d-pad, the default.
+    local plainHud={context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=true}
+    local d,k=fixture(),fixture()
+    check(d.nav.config.padLayout=="dpad","the scanner on the d-pad is the default layout")
+    d.actor(plainHud); d.tick(); d.tick()
+    k.key("PAGEDOWN"); d.button("DPAD_RIGHT")
+    check(d.spoken[#d.spoken]==k.spoken[#k.spoken],"bare d-pad right is the next scanner item: "..tostring(d.spoken[#d.spoken]))
+    d.button("DPAD_DOWN")
+    check((d.spoken[#d.spoken] or ""):find("^Characters, Upper"),"bare d-pad down is the next category")
+    d.button("DPAD_RIGHT","B")
+    check((d.spoken[#d.spoken] or ""):find("enemies"),"B + d-pad right is the next subcategory: "..tostring(d.spoken[#d.spoken]))
+    d.button("RIGHTSTICK"); check(d.spoken[#d.spoken]=="Upper","bare R3 describes the review target")
+    local spoken=#d.spoken
+    d.button("DPAD_UP","B"); d.button("DPAD_DOWN","B")
+    check(d.pad.taps[1]==Keys.padButtons.DPAD_UP and d.pad.taps[2]==Keys.padButtons.DPAD_DOWN and #d.spoken==spoken,
+        "B + d-pad up and down hand Jump and Sneak to the game, silently")
+    local function published(f,button,modifier)
+        for _,chord in ipairs(f.pad.chords) do if chord==Keys.padChord(button,modifier) then return true end end
+    end
+    check(published(d,"DPAD_LEFT") and published(d,"RIGHTSTICK"),"the plain HUD publishes the bare buttons")
+    d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false}); d.tick()
+    check(not published(d,"DPAD_LEFT") and not published(d,"DPAD_UP") and not published(d,"RIGHTSTICK") and published(d,"DPAD_UP","B"),
+        "readied action or unknown HUD: the bare d-pad and R3 are the game's, the chords stay")
+    -- Chords only.
+    local keyed,padded=fixture(),fixture()
+    padded.nav.config.padLayout="chords"; padded.tick()
+    keyed.key("PAGEDOWN"); padded.button("DPAD_DOWN","B")
+    check(padded.spoken[#padded.spoken]==keyed.spoken[#keyed.spoken],"B + d-pad down is Page Down: "..tostring(padded.spoken[#padded.spoken]))
+    check(#padded.pad.chords==#Keys.padFor("chords") and padded.pad.context:find("^pad/world/"),"the world publishes its pad chords beside its keys")
+    padded.button("DPAD_RIGHT","B")
+    check((padded.spoken[#padded.spoken] or ""):find("^Characters, Upper"),"B + d-pad right is the next category")
+    local count=#padded.spoken
+    padded.pad.queue[1]={"pad/world/old/0",Keys.padChord("DPAD_DOWN","B")}; padded.tick()
+    check(#padded.spoken==count,"a chord from an old context does nothing")
+    check(padded.pad.enabled==true,"pad chords are on by default")
+    padded.nav.config.padChords=false; padded.tick()
+    check(padded.pad.enabled==false,"the setting switches pad chords off in the extender")
+    -- On the pad: no keyboard context, and the cursor is the character.
+    local onPad=fixture()
+    onPad.actor({context="A/player",position={3,0,0},entity="player",name="Player",combat=false,keyboard=false})
+    onPad.host.release(); onPad.tick()
+    check(onPad.context()==nil and onPad.pad.context~=nil,"on the pad only the pad context is published")
+    check(onPad.nav.status().keyboard==false and onPad.nav.status().cursor[1]==3,"on the pad the cursor follows the character")
+    onPad.button("START","B"); onPad.tick()
+    check(onPad.nav.status().settings and #onPad.pad.chords==6,"B + Start opens navigation settings, read with bare pad buttons")
+    local before=onPad.spoken[#onPad.spoken]
+    onPad.button("DPAD_DOWN")
+    check(onPad.spoken[#onPad.spoken]~=before,"d-pad down moves through the settings")
+    onPad.button("B")
+    check(not onPad.nav.status().settings and onPad.spoken[#onPad.spoken]=="Navigation settings closed","B closes them")
+    -- Back + Y: status, or the aiming details while an action is readied.
+    local calls={}
+    local combat={action=function(id) calls[#calls+1]=id; return true end}
+    local fight=fixture(combat)
+    fight.button("Y","BACK"); check(calls[#calls]=="combatStatus","Back + Y is character status")
+    combat.armed={name="Fire Bolt"}
+    fight.button("Y","BACK"); check(calls[#calls]=="aimDetails","Back + Y is aiming details while an action is readied")
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

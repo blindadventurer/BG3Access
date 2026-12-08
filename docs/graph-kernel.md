@@ -25,7 +25,8 @@ tabs. The user confirmed sounds and tab navigation working on 2026-09-27; later
 DX11 logs confirm scrolling beyond the initially realized rows and resolved Video
 values. Keyboard identity corrections below pass a read-only live snapshot; full
 keyboard navigation and activation still need a live test. The graph takes eligible main-menu/settings screens while
-keyboard mode is active. The retained gameplay readers serve explicitly supported
+keyboard mode is active; on the controller layouts it follows the game instead (follow mode,
+in "The controller twin in follow mode" and under "Save and load screens"). The retained gameplay readers serve explicitly supported
 screens and world events; the generic UI fallback is removed. Full settings
 coverage remains an unfinished milestone.
 
@@ -88,8 +89,9 @@ queue holds 32 commands; overflow cancels the whole burst. Scope changes, Lua
 initialization/destruction, game-state transitions, and focus loss invalidate
 queued work. Captured key releases remain consumed after a normal context reset,
 and held repeats cannot cross into a new context. Activation does not repeat.
-Controller buttons and substantial axis movement release graph ownership; a fresh
-navigation key permits the keyboard graph to reattach.
+Controller buttons and substantial axis movement release a keyboard screen's graph ownership;
+a fresh navigation key permits the keyboard graph to reattach. The controller layout that
+then comes up is followed, not owned (follow mode, below).
 
 Native reads use SE's existing Noesis class cache and only requested properties.
 Unlike broad `GetAllProperties`, these scans never ask for unsupported `TimeSpan`
@@ -175,6 +177,24 @@ cards associated with the correct owner. Supported graph screens can request a
 card through its reflected Inline/PlacementTarget and IsOpen properties, waiting
 for the native layout before reading. Pinned gameplay tooltips remain unsupported.
 Native tooltip materialization still needs live validation.
+
+A row without a tooltip of its own reads the nearest one above it, as the pointer does.
+The game often draws a line as a TextBlock inside the Border or StackPanel that carries the
+tooltip (the character sheet's features and abilities), and the reader once said "No tooltip"
+there. `Ext.Graph.Parent` gives one step up the visual tree for this; on an extender without
+it the reader looks only down, as before. The climb stops below the screen's root. Where a
+row is bound to an item's ContentPresenter, the tooltip is looked for inside it instead
+(Examine_c's features).
+
+On a controller screen the place of the focused cell in a grid comes from the grid, not from
+the order of the rows. An `ls:LSGrid` stamps each cell with the attached `LSGrid.Row` and
+`LSGrid.Column`; `Ext.Graph.ReadAttached(cell, grid, "Row")` reads them through the grid, since
+`Read` finds only names of the element's own class. The order of the grid's visual children is
+no guide: the focused cell is drawn on top and so listed last, and every cell of a bag was once
+said to be the last. The host gives the focused row one place, its number in reading order and
+the number of cells, with its row and column where the grid has two rows and two columns or
+more. The graph says it in one part: "row 2, column 3" where there are both, else "10 of 41".
+On an extender without `ReadAttached` the graph counts the rows itself, as before.
 
 Glossary terms (`<LSTag Tooltip="Advantage">`) are read without the popup.
 `tools/build-glossary-index.ps1` turns the `TagTooltip` triggers of
@@ -531,7 +551,8 @@ priority over the underlying menu; closing them restores the saved parent cursor
 Changed dialog text invalidates queued actions. Unknown interactive overlays,
 text-entry dialogs, and loading/splash screens release graph ownership. Controller
 difficulty uses different action names and display-only custom controls despite
-sharing the same root name; this first recipe deliberately yields on that layout.
+sharing the same root name; this first recipe yielded on that layout, which is followed since
+2026-12-03 ("Camp, rewards, trade, difficulty and the X menu on the controller").
 
 Validation: `tests/graph-new-game.lua` exercises selection bounds, custom values,
 disabled actions, realization, tooltip association, modal priority/restoration,
@@ -569,8 +590,8 @@ actions from the previous page. Ordinary confirmation dialogs take priority.
 
 Visible spell, passive, and equipment subtabs are reachable through their real
 ListBoxItems. Their descriptions and tooltip owners are readable. The September
-29 extension below adds the remaining keyboard creation controls. Controller
-layouts still release graph ownership.
+29 extension below adds the remaining keyboard creation controls. The controller layout is
+followed since 2-3 December ("The controller twin in follow mode").
 
 The staged fixtures in `tests/graph-new-game.lua` check browsing versus selection,
 disabled choices, visible descriptions, section transitions, stale actions,
@@ -714,6 +735,120 @@ instead of treating those bytes as a pointer. The native `graph-value` regressio
 suite covers the captured crash value, indeterminate state, and both SDK boolean
 states. All ten offline suites pass; a new live launch is still required.
 
+### The controller twin in follow mode (2026-12-02)
+
+`CharacterCreation_c` shares the keyboard page's ContextName and `DCCharacterCreation`,
+so for months the only thing that kept the keyboard recipe off it was the host's
+`IsKeyboardMode` gate; the adapter's own guard compared `widget.name`, which is the
+ContextName on both, and could never fire. Its test passed only because the fixture
+had no ContextName. The fixture now carries the real one, and the adapter tells the
+twins apart by the root's `x:Name`, as the saves adapter does.
+
+The controller screen is not the keyboard page with other names. Its pages are
+Visibility flips (`gamePlayPage`, `namingPage`, `daisyPage`, `readyInfoPage`), and
+`CharacterCreationStep` is set only on the way into appearance, naming and the guardian,
+never back, so the step goes stale and is not used at all: the visible page decides.
+Appearance is a tab, the skills are three tabs of their own (`raceSkillsTab`,
+`skillsTab`, `expertiseTab`), the subtabs sit inline in the tab bar, and a disabled
+tab collapses to nothing, so the bumpers never reach it and it is not offered. Most of
+all, every carousel commits its press: d-pad right on the race carousel is the next
+race on the model, not a hover. There is nothing to browse without choosing.
+
+So the adapter declares `CharacterCreation_c` in its `CONTROLLER` set (with the level-up,
+respec and appearance twins since) and reads the
+screen in follow mode, keeping its recipe beside the keyboard one rather than in a new
+module (whether level-up and respec should later share it is a question for the
+maintainer). The tab the bumpers turned is the page title, "Race, 2 of 6", with
+points or skills chosen of allowed on the tabs that have them and "a choice is needed"
+from the same model conditions the game colours the tab by. Under it are rows, one per
+place the game's focus can land: the authored `base` of each CCLib_c carousel, list
+button and toggle, and the spell icons. A carousel says its tab's name or its own
+title, the committed value and its place ("Elf, 1 of 3"); a locked origin says the
+game's reason. The ability tab's rows say the score and the points still to spend,
+skills their bonus and "granted" when the background already gives them, spells which
+group they are in and whether the class may take them. The appearance tab and the
+guardian page share one recipe in the guardian adapter: rows keyed by their list's
+`Tag` or `x:Name`, sliders read from their record as a percent (the bar is a picture),
+the sub-headers spoken as the focus crosses them, and the icon grid behind A said by
+item name. Captioned buttons anywhere on the page are its prompts, each with the pad
+button that raises it, "hold" for Venture Forth.
+
+Staying on a row, the navigator says only what changed, which is what a carousel needs:
+each committed value is heard as it commits. A held repeat button speaks every value,
+each interrupting the last, so the final one is what stays. A d-pad press the game
+answers without moving its focus (a list of one, an end it does not wrap past; it still
+plays its click) says the element again. The press is counted where every pad event
+arrives (`a11y-pad.lua`, `GraphHost.padNavPress`) and weighed on the frame after the
+one that saw it, so a focus the game moves a frame late is a move, said once. The
+world's target cycle follows the same rule (`docs/combat.md`). The naming and ready pages
+hold no focus until A, so each is said whole when it opens: the name or "empty", that
+it is typed with the keyboard, its validity, and the prompts. The game has no
+on-screen keyboard on PC; a sighted pad player types the name too, and the first key
+brings up the keyboard page, where the recipe above takes over.
+
+`tests/graph-follow-character.lua` builds the controller tree from the real XAML names
+and checks every page with no key taken and nothing driven. What has not been heard:
+where `FocusedElement` really lands on each row (the base, or something inside it),
+whether `ItemsSource.Count` is readable for the appearance carousels' "n of m", whether
+a repeat button commits once per press or several times, the summary sheet once it
+and takes the focus. The prompts' pad buttons come from the host's `EVENT_BUTTON`, taken from
+the game's default controller bindings (`controller_1.json`): `UICreate` is X, `UISort` the
+left stick press, `UIShowInfo` the right stick press.
+
+### Level-up, respec and the appearance page on the pad (2026-12-03)
+
+The question about level-up and respec above answered itself once their controller pages
+were read: they are the same CCLib_c parts in a different shell, so the adapter claims
+them too and reads them with creation's controller recipe. `CharacterLevelUp_c` has no
+`gamePlayPage`; its page is the `levelUp` grid. `CharacterRespec_c` (Withers) has a
+`gamePlayPage` like creation's. `CharacterFullRespec_c` is the `fullRespec` grid with the
+subclass and spell-preparation tabs only. `CharacterChangeAppearance_c` (a hireling's
+look) is creation's appearance panel and two prompts, read as the guardian page is and
+titled with the game's "Appearance". Each keys its pages under its keyboard screen
+(`CharacterLevelUp/...`, `CharacterRespec/...`), so a step is the same place on both
+devices.
+
+What differs is the tab bar. Creation's controller tabs carry their names
+(`gameplayTabTemplate2`); these pages use `gameplayTabTemplate`, a dot per step and not a
+word anywhere, and their selector subtabs are dots too. A dot is named by its Tag, from
+the game's handles where it has one (Feat, Draconic Bloodline, Name) and from ours where it
+has none (New level, Spell replacement), and a selector's dot by the selector's own
+`Title`. The strip is a sequence driven by `SubListBoxBehavior`: Y on Continue goes on and
+B goes back, both the game's.
+
+Three prompts draw their caption in their template instead of their Tag: Continue
+(`nextButtonTemplate`) and respec's Confirm (`confirmButtonTemplate`), each read from its
+`text` TextBlock. Accept on the last level-up step, Exit (`CancelLevelUpButton`) and the
+appearance page's Confirm and Exit are held, which their unreadable Content alone says, so
+they are listed by name; respec's Confirm shares the appearance page's x:Name and is
+pressed, so the held one is named with its page. The spell-replacement step's two icons,
+`outSpell` and `inSpell`, are rows named by the heading above each and valued by the spell
+the model holds there. Respec's last step holds no focus and shows the name over the
+character, so the name joins the step's title. A finished level-up adds the keyboard's
+"every choice is made" row.
+
+`CharacterFullRespec_c` keeps a ContextName of its own, which the keyboard page's generic
+panel answers to; the host ranks it and routes it to the character adapter when the
+character adapter claims it, and the keyboard page stays the panel's. The legacy reader's
+level-up pass gave up these four twins the same day (its screen titles, level-up and
+budget watchers and the record reader); the keyboard `CharacterLevelUp` stayed in its
+lists for the layout switch that leaves `IsKeyboardMode` behind, until that switch was
+heard on 2026-12-03 and the graph took it (the follow-mode paragraphs under "Save and load
+screens", below). `CharacterAssign_c` is
+not followed: the keyboard graph does not read `CharacterAssign` either, and it is the
+multiplayer screen that hands characters to players.
+
+`tests/graph-follow-character.lua` builds all four from the XAML names. Not yet heard: the
+level-up's opening, where the intro banner fades and the tab bar and prompts start at
+opacity 0 until their storyboard runs; whether a selector's `Title` reads as a word; where
+the focus lands on the replacement icons and in their choose panels; and the feat and
+ability editors on the level-up, which reuse creation's rows unchanged.
+
+Heard on 2026-12-03: the list of what the new level gives (`animatedLevelUpItems`: the hit
+points, the class's new features) is a ListBox, so its items were read as a carousel and
+each borrowed the heading above the list, three in a row saying "You gain the following:".
+They are read-only rows now, each with its own text.
+
 ### Escape menu: September 30
 
 The keyboard `GameMenu` uses the menu adapter with initial focus on Resume.
@@ -780,8 +915,37 @@ game reports as unavailable.
 The view-model facts come from `ref/bg3` (`Game/Container.lua`, verified there on
 2026-09-24) and were checked against the current `Container.xaml` and
 `DataTemplates.xaml` on 2026-11-19. `tests/graph-loot.lua` covers the adapter against simulated objects;
-taking items in the running game still needs a live test. The controller panel
-(`Container_c`) remains with the legacy gamepad reader; Patch 8 has no `Loot_c`.
+taking items in the running game still needs a live test.
+
+The controller container (`Container_c`, the same ContextName) and the pickpocket screen
+(`Pickpocket_c`, ContextName `Pickpocket`, a near copy over the victim's `Container`) are
+followed. They show one container at a time, so the cells are read from the tree rather than
+from the list of containers: the realized `ListBoxItem`s of `ContainerListBox`, and of
+`CharacterListBox` once `PlayerInvToggle` shows the player's own bag beside it. Empty cells
+are entries too, "Empty", so every step of the d-pad is heard, and an item taken from under
+the cursor turns its cell into one. The game's focus is the cell's `CellRoot`, whose
+DataContext is the item. The container and the player's bag are separate groups, so crossing
+from one to the other says whose cells these are; the title is the container's name and,
+with several open, its place among them ("Goblin, 2 of 2"), said again when the pad switches
+container. Because the title names the container (`titleStop`), a window that opens with the
+cursor on the player's bag says the bag's owner after it: hearing only the corpse's name
+before a bag item once led a player to press A and give a stack of scrolls to the corpse.
+When the last item is taken the game's focus often rests on nothing listed for a moment, and
+the graph's own fallback (the first prompt, "Open Inventory, right bumper", or the other
+side) is not the game's cursor, so nothing is said until the game's cursor lands; the same
+holds for a container reopened before its cells are filled, which says its name alone and
+then the cell, even where the graph already sat. While it waits, neither the fallback's moves
+nor its state are said (a toggle under it turning "selected" once spoke for nothing the
+player was on). A container with nothing on its side says "empty" (the game's own word) after
+its name. A container being filled has no cells for a moment and looks empty, but the slots
+the list is bound to (`CurrentContainer.LootInventory.Slots`) are right from the window's first
+frame, empty or full, and change with the cells when an item is taken, so "empty" is read from
+them and said at once. The window's tree is never walked per frame for this: walking it,
+counting each cell, stalled the game two seconds a frame.
+
+While several items are being picked (the game shows `CancelMultiSelectButton`),
+a picked cell says "selected". The visible prompts are listed as actions with their pad
+button. Nothing is taken by the graph. The old `Loot_c` name does not exist in Patch 8.
 
 ## Save and load screens
 
@@ -820,15 +984,115 @@ sibling headers and, separately, within each group.
 
 `tests/graph-saves.lua` covers the adapter against simulated objects. Selection,
 loading, overwriting and naming a save in the running game still need a live
-test; the controller screens (`LoadGame_c`, `SaveGame_c`) remain with the legacy
-gamepad reader.
+test.
+
+The controller screens (`LoadGame_c`, `SaveGame_c`, the same ContextNames and
+`DCSavegames`) are read in follow mode. The game drives them: the d-pad moves its own
+focus and every press is the game's, so the graph presses, focuses and scrolls
+nothing, and takes no keys. Every focus change runs `SelectPlaythroughCommand` and
+`SelectSavefileCommand` with the focused element's model, so `SelectedPlaythrough`
+(on a character) or else `SelectedSave` is the game's cursor; the Noesis focus lags
+behind it. The graph sits its cursor there and speaks what changed, with the same
+keys, labels and descriptions as the keyboard screens. The list virtualises its rows,
+so a save's place is its list's `SelectedIndex` among the character's `Saves`. On the
+save screen New save (a `ContentControl` tagged `NewSave`) is the cursor until
+something is selected. The prompts (`ButtonPrompts`) are listed as actions, each its
+caption and the pad button that raises it, "hold" for a held one.
+
+The name box that opens over the save screen on the pad,
+`SaveGameInputSaveNameDialog_c.xaml`, kept the keyboard's `x:Name` (`SaveGamePopup`)
+and ContextName, so the keyboard reader took it for its own, found the keyboard
+waiting, and the pad heard nothing at all. It is told apart by `ChangeNameBtn`, a
+prompt only the controller box has, and read by the keyboard's recipe in follow mode
+(2026-12-03). All three of its buttons are prompts: A saves, Y puts the game's focus
+into the `SaveName` text box to type, B closes. Nobody arrows through a box the game
+drives, so it is said whole when it opens, as the controller message box is: the
+title, the name already in the box, and each choice with its button. Once Y has put
+the focus in the text box the name is the cursor, and a name changed there is said.
+The graph types nothing and presses nothing.
+
+The host chooses follow mode from the screen, never from `IsKeyboardMode`: a root
+whose `x:Name` an adapter declares in its `CONTROLLER` set (the menu and settings recipe
+in the host keeps its own). That is a twin's `_c` name, or the plain name of a screen
+that exists only on the pad (Active Search is `ActiveSearch`). A number in place of
+`true` ranks a screen that opens over another followed one, as the stack splitter does
+over a bag. An adapter that knows the game's
+cursor from its model sets `snapshot.focusKey` itself; otherwise the host finds it: the
+widget's `FocusedElement` (read live on every controller screen tried), else the chain
+of `IsKeyboardFocusWithin` down to `IsFocused`, matched to an entry by its control,
+container or hover, then by view-model, then by the container that holds it, found by
+climbing from the focused element (`Graph.Parent`) rather than searching every container.
+When nothing matches, the focused element is read by its own text as one entry under a
+stop of its own, keyed by its name or class and its text, and the host records it (below);
+the game's empty navigation anchors (`WidgetNavigationPrimaryFakeElement` and its twin, where
+a bumper or a screen's edge parks the focus) have no text and stay unsaid, and a d-pad press
+onto them says nothing, as an edge does. The navigator keeps every stop whole, whatever order an adapter
+lists them in, so a fallback entry never reopens a stop and leaves a page unbuilt ("empty
+graph"). A controller screen no adapter declares is not followed and is left to the game.
+
+What the graph does not know yet on the pad is kept in
+`Script Extender/A11y/graph-gaps.json`, counted, with the first and last time and one
+example, beside `graph-issues.json` (the screens it had to give back): a focus target no
+adapter lists, by screen, class, `x:Name` and Tag; a stop an adapter split; a character whose model name did not read. The screen is
+still read; the record names the adapter to teach.
+
+A keyboard screen can come up while the extender still counts the pad: the game builds
+its keyboard twins on any key or on the mouse, the extender's flag turns only on a
+navigation key. Once the game's controller interface has been up and no `_c` widget is
+left, such a screen is read without taking keys until that key comes, so the old reader
+stays quiet (heard 2026-12-03: level-up went over to its keyboard twin and the old reader
+said "Level up, 23 lines"). `GraphUI.speaks()` is true on a followed screen while
+`GraphUI.owns()` stays false, and the gamepad reader stands down on the first. A
+device change swaps the twins a few frames apart; within 1.5 seconds the other twin
+of the same screen continues where the cursor was, without the title, and says the
+entry only if the cursor moved. `tests/graph-follow.lua` covers it.
+
+The menu and settings recipe in the host follows its own twins the same way:
+`MainMenu_c`, `GameMenu_c` and the options pages, whose controller roots are all named
+`Options_c` while keeping each page's ContextName. The recipe is the keyboard one with a
+few differences the controller files force. Some buttons are renamed (`QuitButton` on
+the main menu, `SaveButton`, `LoadButton` and `CurrentGameSettings` on the game menu);
+they keep the keyboard twin's keys, so the cursor survives a device change. The
+controller main menu shows its mod warnings as icons (`*WarningImage`) rather than
+grids, and its footer TextBlocks have no `x:Name`, so the legal line and version come
+from the model (`LegalLine`, `Data.VersionString`) under the keyboard's `text/` keys.
+The controller game menu has no tooltip on a blocked Save or Load; it writes the reason
+in visible `SaveError` / `LoadError` text, which becomes the entry's reason. When both
+are blocked for one cause the game shows a single line in `LoadError`, and Save borrows
+it.
+
+Every bottom-bar button is a prompt (`ControllerButtonHint`, captioned by `Tag`): Select,
+quick save, the held quick load, the unnamed Resume prompt on B, the account prompts,
+reset to default (held) and Close. They are read-only entries with their pad button from
+the host's `EVENT_BUTTON` (the game's default controller bindings: `UICreate` is X,
+`UIKickPlayer` the left stick press), "hold" for a held one, and no button at all for an
+event the table does not know, rather than a guess. The
+account prompts are authored disabled and unfocusable and still answer their button,
+so they are never said as unavailable.
+
+On an options page the rows are `ContentPresenter`s in the `ItemsControl` `Options`, not
+`ListBoxItem`s, and the game's `FocusedElement` is the row itself. Headings (`String`
+rows) cannot take the pad's focus; they are left out of the list and title the rows
+below them as regions, said once when the cursor crosses into a new group, so "3 of 12"
+counts settings only. The inner controls are disabled whenever the row is not focused,
+so availability is the option's own `Enabled`, as on the keyboard. An ordinary slider
+hides `PART_ValueLabel` and shows its value in `SelectedOptionText`, which is read
+first. The tab carousel is read as before, its selected tab the page's title; a bumper
+builds a new page, so the tab and the focused setting are said together. The
+controller bindings page (`ControllerOptions_c`) has nothing focusable: it is a picture
+of the pad with what each button does. Each visible list item's `Functionality` is read
+with its button, named by the game's own words for the D-pad and the sticks, by the
+layer's for the triggers, bumpers, View and Menu, and by the prompt letter for the face
+buttons; the PlayStation and Switch lists are read instead when the game shows them.
+Nobody can arrow through it, so the whole list is said when it opens, like a
+controller message box. `tests/graph-follow-menus.lua` covers the four screens.
 
 ## Quest journal
 
 `lua/a11y-graph-journal.lua` adapts the keyboard `JournalQuests.xaml` (`x:Name`
 `JournalQuest`, ContextName `JournalQuests`, `ls:DCJournalQuests`). The controller
 page `JournalQuests_c` shares the ContextName, so the host matches the keyboard
-widget by its `Name` as well; the controller page stays with the gamepad reader.
+widget by its `Name` as well; the controller page is followed (below).
 The XAML and `JournalTemplates.xaml` were extracted on 2026-11-20 into the ignored
 `build/native/ui-reference`.
 
@@ -883,11 +1147,40 @@ objectives after the journal closes.
 Whether the bubbled row click selects in Noesis, realization through a
 `TreeViewItem` owner, and the select sound in the running game still need a live test.
 
+The controller page, `JournalQuests_c.xaml`, is the same model in another layout, and
+the game drives it. Each tree row is a single `ExpanderButton`, the focus target and the
+arrow at once; the widget's `FocusedElement.DataContext` is the game's cursor, and its
+change runs `QuestsTreeViewSelectionChanged`, so on the pad the selection simply is the
+cursor and is not said as "selected". The tree is the keyboard one, with the page's own
+filter: Hide Completed hides only finished main quests, and there is no Archived list.
+Beside the tree, `SidePanel` shows the focused quest's objectives as `ExpanderButton`s the
+cursor can move into; an objective is read with Complete, and while the game shows its
+steps (A), with them. The tabs are the carousel `Root` (`TabQuests`...), kept under the
+keyboard header's keys; Show on Map, Hide or Show Completed and Close are prompts read
+with their buttons. Whether `FocusedElement` names the row there, and whether moving
+into the objectives leaves `SelectedJournalItemView` alone, still need a live check; the
+model's selection is the fallback cursor. `tests/graph-follow-menus.lua` covers it.
+
+The journal's other controller pages are left unfollowed on purpose (checked 2026-12-03).
+`JournalInspiration_c`, `JournalDialogues_c` and `JournalTutorials_c` are reached on the pad
+by the bumpers from the quest page (`TabInspiration`, `TabDialogues`, `TabTutorials` in
+`JournalTemplates_c.xaml`), but their keyboard twins (`JournalInspiration`,
+`JournalDialogues`, `JournalTutorials`) are not graph screens yet, so there is no keyboard
+reading for the pad to follow; claiming them would make the pad a reader of its own. They
+are silent on both devices alike, and the old pad reader never knew them either.
+`JournalCombatLog_c` is opened on the pad from the X menu (`OpenJournalCombatLog`); the
+keyboard's `JournalCombatLog` state loads no page at all. The log itself is read on both
+devices by the same world command, L and Shift+L on the keyboard and Back with a bumper on
+the pad (`h.logLines` in `a11y-combat-host.lua`), so the page adds nothing to follow. When
+the keyboard pages become graph screens, their controller twins follow as the quest page
+does: the tree or list from the model, `FocusedElement.DataContext` as the cursor, and the
+`SidePanel` that each binds to it as the focused entry's text.
+
 ## Character panel inventory
 
 `lua/a11y-graph-inventory.lua` adapts the keyboard `CharacterPanel.xaml` (`x:Name`
-`CharacterPanel`, ContextName `Alchemy`, `ls:DCAlchemy`); the controller `CharacterPanel_c`
-stays with the gamepad reader. The XAML and `CharacterSheetTemplates_k.xaml`,
+`CharacterPanel`, ContextName `Alchemy`, `ls:DCAlchemy`); the controller `CharacterPanel_c` is
+followed, below. The XAML and `CharacterSheetTemplates_k.xaml`,
 `CharacterSheetTemplates.xaml` and `DataTemplates*.xaml` were extracted on 2026-11-20 into the
 ignored `build/native/ui-reference`.
 
@@ -922,6 +1215,74 @@ simulated objects. Still unverified in the running game: whether the raised even
 opens the game's menu, whether `ClickControl` on a `MenuItem` runs its entry, the slot popup,
 and `UseGameObject` from the graph.
 
+### On the pad
+
+The controller panel (`CharacterPanel_c`, ContextName `CharacterPanels`, body
+`PreloadedCharacterPanel_c.xaml`) is a different screen, not a copy: every party member's bag
+at once, each an `Expander` `SingleInventoryRoot` with its header button and a grid of cells, a
+paperdoll of `EquipmentButtonRoot` slots, and a carousel the bumpers turn, whose choice is
+`TabContentPresenter.Tag`. The adapter follows it. The title is the tab and the selected
+character, said again when either changes; the tabs are named by the carousel's own handles.
+On the inventory tab the bags are one group with a zone per character, so the d-pad crossing
+from Tav's cells into Gale's says Gale; a bag header is a group that reports the game's
+expanded state, and each cell is its item, with new and stolen, or Empty. The slots use the
+keyboard's slot handles, and each paperdoll section is a zone named by its heading on screen
+(camp clothes, melee, ranged, light; the main section is the equipment): the game calls camp
+shoes "Boots" as it does the real ones, and on 2026-12-03 the two were heard as two boots. When A on a slot opens `EquipmentSelector` (while
+`Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot, until it
+closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
+drawer is the screen, its filters and sort options in two groups and the checked ones
+"selected". On the other tabs the rows are the elements the game's focus lands on, as on the
+examine sheet: the stat entries (`EntryRoot`), each condition, resistance, feature and skill
+(`FocusableContent`), the experience bar, the level-up button and the weapon lines; a group's
+header (an `Expander`'s `ExpanderButton`) is a group that reports its expanded state, with its
+rows inside. Until the pad test of 2026-12-03 only the `EntryRoot` rows were listed, so a
+bumper or a group header left the game's cursor on nothing the graph knew. When the model's
+`Name` reads nothing the selected character's own bag header names it, and a tab with no bags
+is titled by the tab alone, never "Inventory, Inventory". The `Hints` strip is listed as actions,
+each with its pad button, "hold" for the inventory lock and the multi-select start; picked
+cells say "selected" while the game shows `CancelMultiSelectButton`.
+
+One smaller pad screen belongs here, and two went back to their keyboard readers. The stack
+splitter (`SplitItem_c`) is the keyboard's generic split panel following the game (`pad` in its
+spec, claimed at rank 9 so it is over the bag it opens on): the item heads the screen, the
+slider says "N of M" on the pad, so the stick says each new count alone, and with no focused
+element the slider is the cursor. Generally, on a generic pad twin a line of text is never a row
+the game's cursor would have to reach: a line heading controls is said as the cursor moves into
+them, the lines before the first control join the screen's title (unless the title already says
+them), as the keyboard's overview rows head the screen on trade, camp and rewards. Examine
+(`Examine_c`, ContextName `Examine`) is the keyboard's generic examine panel following the game,
+with three spec options the generic reader gained for it: `rows` (named rows such as `ACInfo`,
+`true` for any class), `lists` (the items of `AbilitiesRow`, `StatusHolder`, `FeaturesHolder`,
+`SavingThrowRow`, each read as its label and value) and `card` (`ItemTooltip`, where the focus
+stays, read whole as one entry); `subject` titles the page by the examined creature or item on
+both devices. Active Search
+(`ActiveSearch`, held A in the world) lists `InteractableObjectsList` in the game's order,
+each object with its count, "Empty" for an opened container with nothing left, and "Steal"
+where taking it is a crime, under the game's "Search Results". Whether it stays open after A
+is released only changes how long the graph speaks for it.
+
+The X menu, the sort popup and trade are followed now (the sections on the controller screens
+below). Still to hear in the game: whether `FocusedElement` really is `CellRoot` on every grid,
+how the d-pad reaches the paperdoll, whether a container's grid virtualises its cells, and
+whether the HUD around Active Search counts as an overlay. `tests/graph-follow-inventory.lua`
+covers these screens against simulated trees built from the XAML names.
+
+The bags were read whole ten times a second, and on 2026-12-07 a slow-scan line in the log
+(written when one read takes 10 ms or more, with its parts and the elements walked) put a read of
+`CharacterPanel_c` at 17.5 ms, nearly all of it the recipe: every party member's cells, each with
+its description, value and weight. The contract asks for live reads and no repeated full-tree
+enumeration, and a followed screen only needs to know where the game's focus is. So an adapter
+can name the twins that change only when the player acts (`SETTLED`: the bags, trade, combine).
+There, once the pad has been still for 400 ms, a scan reads only the game's focus and its view
+model; while both are the same element and model, the last read stands, for a second at most. Any
+pad button, a moved focus or another screen reads the whole screen again, so nothing is reused
+across a change the player makes; a change nobody pressed for is heard within that second. An
+item's description, value and weight are read on the pad only when they are asked for
+(`description` may be a function). The walk skips the parts the keyboard's walk skips, in one list (`UNREAD`):
+the pad's 3D figure (`PaperDollGrid`) as the keyboard's paperdoll; the pad's stat column stays,
+as the game's focus lands on its level-up button, attack lines, ratings and stat entries.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from
@@ -935,7 +1296,10 @@ game binds Escape to FinishTutorial, so the graph leaves Escape alone; in
 `TutorialPopup`, Escape presses its Close button.
 
 `lua/a11y-notices.lua` reads the `Notifications` banner and `SideTutorials` cards in
-`NotificationWidget` every 250 ms in keyboard mode. It speaks visible rendered text
+`NotificationWidget` every 250 ms, and in its controller twin `Notification_c`: it finds
+widgets by ContextName (`Notifications`, `Overheads`, `Dialogue`), which both twins share,
+so it reads on the pad too. While it runs, the old pad reader leaves the ambient subtitle to
+it instead of saying it a second time. It speaks visible rendered text
 when it appears, without interrupting, and forgets it when it disappears, so a
 repeated notification is spoken again. It takes no input. `tests/graph-tutorial.lua`
 covers both against simulated objects; neither has been heard in the game yet.
@@ -956,3 +1320,393 @@ Rule: speak only what a sighted player can see, so the game's own settings decid
 - Each text is spoken once while it shows, without interrupting. A bark repeating the subtitle beside
   it is said once, and a line the dialogue window shows (`ActiveDialogue.BodyText`) is left to the
   dialogue reader.
+
+## Dialogue, dice, tutorials and rest on the controller (2026-12-02)
+
+These controller screens are now read in follow mode, like the save screens: the game moves
+its own cursor and presses everything, and the graph speaks where the cursor is.
+Conversations, rolls and the reaction prompt were heard on the pad on 2026-12-03; the others
+wait for the next live test. `tests/graph-follow-dialogue.lua` covers them against simulated
+trees with the names in the game's XAML.
+
+Three of the twins keep the keyboard page's `x:Name`, so a name ending in `_c` cannot tell
+them apart: `ActiveRoll_c.xaml` is `ActiveRoll`, `DialogueHistory_c.xaml` is
+`DialogueHistory`, and `TutorialPopup_c.xaml` is `TutorialPopup`. An adapter's `CONTROLLER`
+set may therefore map a name to an element only the controller layout names (`MainRollPanel`,
+`bgFade`, `TutorialsList`), and the host looks for it near the root. The keyboard pages have
+none of the three.
+
+- `Dialogue_c` has no Noesis focus at all. The highlighted reply is
+  `ActiveDialogue.LocalHighlightedAnswer`, bound to `answerList.SelectedItem`, so the reply row
+  with `IsSelected` is the cursor, and the model's highlighted answer when no row says so. The
+  line is still spoken once without interrupting, and the replies still arrive in silence
+  under the voice, which is what the gamepad reader learnt to do; but each move of the game's
+  highlight is the player's own and is said at once with its place, "Continue., 2 of 2".
+  Reply tags are part of the reply as the game renders it. The dialogue prompts (Stop
+  Listening, Trade, Attack, history) are listed with the pad button that raises them where it
+  is known. What the controller shows when tags are explained (`TooltipHolder`, cycled by left
+  and right) is not read yet: what a tag object carries has to be read in the game first.
+- `ActiveRoll_c` is followed on the row the widget's `FocusedElement` names. Rolling is
+  the game's Y (`rollTheDiceBtn`), never a click on the die. The prompts on show (roll, roll
+  again, try again, continue, close) are said with the phase that brings them, "Roll Dice, Y"
+  after the difficulty class and "Continue, A" after the result. The game shows Roll Dice a
+  moment after the difficulty class (heard 2026-12-03: it was then never said), so the phase's
+  speech is told in parts (`passiveSpeech.parts`) and a prompt that comes later is said alone.
+  The result is still said only at `ResultReady`.
+  The bonus area holds three kinds of row, and they are three groups on both devices:
+  "Modifiers" (`modlist` and the advantage list, the roll's own, only to read), "Added
+  bonuses" (`selectedboostmodlist`) and "Available bonuses" (each party member's
+  `boostmodlist`), each bonus as the game renders it with who gives it, "…, from Shadowheart". On the pad
+  the bonus list (`BoostList`) holds one `ListBoxItem` per party member around its bonuses; it
+  is no row of its own (heard as one more "bonus" in a list of nine), and the game's focus on
+  it stands for its first bonus. Opening the list, adding a bonus and a prompt coming up each
+  rebuild the screen; the roll sets `rebuildScope`, so the cursor is kept across a rebuild and
+  said where it stands somewhere new: the game's focus moved, or the bonus under the cursor went
+  from available to added. A bonus is keyed by its view-model, so the keyboard cursor follows
+  it into the added group. While the dice roll the game's focus is not followed
+  (`noGameFocus`); it parks on rows that are no choice.
+- `DialogueHistory_c` takes no focus; the right stick scrolls it. It opens on the line said
+  last, with its place. The d-pad up and down there belong to the graph, which walks the lines
+  with a cursor of its own (see the pad section below); the game's stick still scrolls.
+- `Book_c` and the keyboard's `Book` (ContextName `Book` on both) are read by the dialogue
+  adapter as the history is. `ls:LSBook` lays out `BookFullText` itself, so the tree holds no
+  text and the model holds every page at once: it is cut at each `<br>` and at a sentence end
+  past 600 bytes (`A.paragraphs`, shared with the mod descriptions), titled by the item it was
+  opened from, and opens on its first paragraph. Nothing in it takes focus, so the d-pad walks
+  the paragraphs (`padBrowse = "book"`); B closes and A picks it up, the game's own buttons. It
+  ranks over the inventory it is opened from. The legacy reader's book pass went with it
+  (2026-12-03): on the pad that pass read the first paragraph and left the rest under
+  PageDown, which a pad does not have.
+- `Tutorial_c` (`ModalTutorial_c`) is read whole when it opens, like the keyboard window, but
+  its title has no name and a category line ("General Tutorial") follows it; the category is
+  recognised by the game's five captions and left out. The controller body shows each pad
+  button as a picture inside the sentence; where the picture's input event (`IEventID`) has a
+  known button, its name is said in that place. Its single prompt, Finish on A, ends it.
+- `TutorialPopup_c` is a strip of every waiting tutorial, switched with the bumpers. The
+  selected tutorial is said whole with its place, counted from the list, because the window's
+  own "Tutorial 1 / 3" line is English text; then its prompts. A change waits 150 ms for the
+  description, which the game generates after the selection moves.
+- `RestPanel_c` exists only on the controller; on the keyboard the same choices are hotbar
+  buttons. It is read by the dialogue adapter, which already holds the other screens of this
+  flow. Each option is its caption (never its English `Tag`), and the selected one carries the
+  description and warning beside the list, and "unavailable" when the game will not accept it.
+
+The camp's supply grid and the reward panel were left out here; a later section takes them up.
+
+## The tooltip reader on the pad (2026-12-02)
+
+A followed screen used to be one the graph only spoke on: the game moved the cursor and pressed
+everything, and the graph took no input at all. That left the pad player without what Space
+gives the keyboard player, the reader of the tooltip pages above, and the decision was that the
+pad should get exactly that reader and nothing new: moving over an entry stays short (name,
+state, place), and the details live in the reader, the way RTAccess and the games before it
+do it.
+
+So the navigator publishes a pad context of its own (`SetPadContext`, polled with `PollPad`),
+and only on a followed screen. On a keyboard screen it publishes nothing, and when the screen
+goes, the graph stops or the module is reloaded it resets the context it published, and only
+that one: the world layer owns the pad the rest of the time, and is not active while a graph
+screen speaks. The chords switch of the navigation settings (`Pad chords`, read through
+`IsPadEnabled`) turns this off with the rest. The buttons are the ones `a11y-world-keys.lua`
+already names, through `padChord`, and the reader's bare buttons are the bare buttons of the
+navigation settings menu (`padMenu`): there is no second button table.
+
+- Back alone opens the reader on the entry under the game's cursor, through the same
+  `openTooltip` as Space; "No tooltip" when there is none. The game binds Back to pinning a
+  tooltip (`UIPinTooltip`) and, on some screens, to switching mode (`UISwitchMode`), neither of
+  which a blind player can use as it stands; the extender gives a context that binds a modifier
+  alone that modifier's lone tap as a command instead of replaying it, and Back + Y hands the
+  game its own Back (`TapPad`). One screen differs: on the action radial a tooltip is better
+  pinned, so the combat adapter names the button that pins it (`padPin`, the right stick
+  press, the radial's `PinTooltipBinding`) and Back presses that for the game; the pinned
+  tooltip is then a followed screen of its own (below).
+- Back + X says what can be pressed: every entry whose value is a pad button (the prompts the
+  adapters list with `buttonName`), label and button, in screen order, and "unavailable" after
+  a disabled one. The host recognises such a value with `isPadButton`.
+- While the reader is open, and only then, the d-pad, A and B are the graph's as bare buttons,
+  mapped onto the reader's own keys: up and down are the lines, left and right the first and
+  last line (Home and End), A follows the line's reference (Enter), B goes back one level
+  (Escape) and, at the top, closes the reader and gives the buttons back to the game. Back + Y
+  inside the reader follows, as Space does there. Everything else stays the game's, and a
+  cursor the game moves anyway (the stick, a bumper) discards the reader, as a focus change
+  does on the keyboard.
+
+Back is a modifier now on followed screens, held back and given to the game when tapped alone,
+as it is in the world.
+
+The dialogue history has no cursor of the game's to follow, so its adapter marks the stop the
+pad may walk (`padBrowse = "history"`): the bare d-pad up and down move the graph's own cursor
+there, each line with its place, the last one repeated at the end. Once the d-pad has moved it,
+the game's unchanging focus no longer pulls it back to the newest line, until the screen
+changes.
+
+The world's describe (B + Y, and bare R3 in the d-pad layout) was looked at too. It speaks one
+line, the template's description or name, rather than a page, so it was left as it is.
+
+`tests/graph-follow-reader.lua` checks this against a simulated pad context: only the two Back
+chords while the reader is closed, the lines, a nested page and the way back, prompts, the
+history's d-pad, and nothing published on a keyboard screen or with the chords off. Not heard
+in the game yet: whether Back held back as a modifier costs any followed screen something it
+binds to Back (pinning a tooltip, `UIPinTooltip`), whether the world really publishes nothing
+over every followed screen (Active Search sits on the world HUD), and whether a tooltip owner
+resolves on the controller twins as it does on the keyboard pages.
+
+### Pinned tooltips and the game's own cards on the pad
+
+A pinned tooltip (`PinnedTooltips_c`) is a modal state of the game's over the page it was pinned
+on: R3 on the action radial (or Back there, above), Back on other pages. The panels adapter
+follows it as a generic panel with `documents`: the selected item of the `PinnedTooltips` list is
+the tooltip, read in the reader's own lines, and the d-pad walks them as a book's paragraphs;
+the terms it explains (`ChildTooltips`, a Grid `Container` each, where the game's d-pad goes) are
+the reader's links, not rows of their own. A pins the focused term, B removes one, `UIDelete`
+clears them.
+
+On the pad's pages the game opens and builds the focused element's tooltip itself: the page runs
+`ShowTooltipOnUIElementCommand` on its `FocusedElement`, the card's data (`TooltipExtender.Data`)
+exists about 0.1 s after the focus lands and the card is whole at about 0.4 s. The reader reads
+that card where it stands and never re-places, reopens or writes it: re-placing an open card
+closes it and empties its content binding, which is what left the level-up's spells reading "No
+tooltip" until it was found. A shared card (`CCSpellRefTooltip` on spell buttons) may hang on
+another element than the row but is bound to the row's `DataContext`; `associatedTip` in
+`a11y-tooltip-source.lua` accepts it. A card the game hides while its data is empty (an empty
+spell slot) is "No tooltip" at once.
+
+Whether the game opens the card on every followed screen is not known yet. Each request on a
+followed screen therefore logs once per outcome (`tooltip follow screen=... key=...`): "game card
+read", "reader opened" with whether the card was open and on the row, or "no card" with the
+reason. The live test decides from those lines where waiting for the game's card is enough.
+
+## Camp, rewards, trade, difficulty and the X menu on the controller (2026-12-03)
+
+The rest of the controller plan's screens are read in follow mode too. As before, nothing here
+has been heard in the game yet; `tests/graph-follow-screens.lua` covers them against trees with
+the game's XAML names, and asserts that no key is taken and nothing is pressed.
+
+Two of the twins keep the keyboard's x:Name again and are told by a control only the controller
+layout names: the camp (`MakeCamp`, by `MakeCampHolder`) and the difficulty screens
+(`DMSettings` by `StartGameButton`, `DMSettingsMoreInfo` by `CancelButton`). The new-game
+adapter used to refuse a `DMSettings` holding `StartGameButton` as a controller layout it could
+not drive; it now follows it, and `tests/graph-new-game.lua` says so.
+
+The item screens are read by the loot adapter, which already knew the item view models:
+
+- **Camp.** Read by the keyboard's camp reader (`a11y-graph-panels.lua`, `camp`), following the
+  game: the game's cursor walks `SuppliesView`; A picks a supply (`IsSelected`). The total
+  (`SelectedSuppliesAmount` of `RequiredPartySupplies`) and whether it buys a long rest, a row on
+  the keyboard, head the screen and the supplies on the pad, so a pick that changes the total
+  says it again with the supply, and a plain move says only the supply.
+- **Rewards**: one reader for both layouts, the keyboard's (`a11y-graph-panels.lua`, `reward`),
+  following the game on `RewardPanel_c`. What is received and what can be chosen are two groups;
+  a chosen item is "selected". On the keyboard the quest's description and the receiver are rows,
+  Enter presses the item's own button and Accept. On the pad, where the game's cursor never
+  reaches those rows, the quest's name and description are the title, the receiver heads the
+  items given, the game's own captions ("You receive", "Choose 0 of 1") name the groups, the game
+  presses everything, and the prompts carry their buttons (Accept is Y, UIEndTurn).
+- **Trade** (`Trade_c`). Read by the keyboard's trade reader (`a11y-graph-panels.lua`, `trade`),
+  following the game: the same groups and rows from the same `DCTrade`, each row bound to the
+  `SlotRoot` cell the game's cursor walks. Each item says its trade price (`TradePrice`, on both
+  devices now). The gold the keyboard lists as rows is out of reach of a cursor the game drives,
+  so on the pad it heads the screen (mode, both sides' gold, the price modifier) and each group:
+  the trader's goods with the trader's gold, each bag with the party's gold, the offers in barter
+  with the gold offered. Moving into a group says it, and a sale says the new gold with the cell.
+
+On the difficulty screen the game selects each preset as its focus reaches it, so the cursor
+stays on the one preset entry and says the new preset with its description as it changes. In
+custom mode the focused row is a Grid `Container` whose model is the row; its control stays
+disabled until the game focuses the row, so only the model says whether it can be changed. The
+"more information" popup is read whole on arrival with its prompt.
+
+The menu the pad opens on X is followed wherever it opens. A world object's menu belongs to
+`WorldContextMenu`'s `WorldContextEntity`: the host used to stand down while it was open; now it
+ranks the open menu above every other screen and the inventory adapter reads it. On a followed
+screen, an open `ContextMenu` on the widget's `FocusedElement` (or under it) is read before the
+screen. Either way the rows are labelled as for the Backspace menu, the row the game is on is
+the menu's `FocusElement`, and the title counts the choices ("Actions, 3"). Which of the two
+carried a menu is logged once per menu (`context menu open on ...`), because only the game can
+say where the pad's inventory menu lives.
+
+The loading screen's tips and the splash prompt are not graph screens, but they had the same
+hole the controller tutorials had: the game draws the button as a picture inside the sentence,
+and the rendered text skips it ("Verwende , um die Kamera zu drehen.", heard live). The startup
+reader now names the picture where it stands, with the tutorial adapter's
+`TutorialGraph.inputGlyphText`: the pad's button on the controller layout, the key's `Shortcut`
+on the keyboard one. A text without a picture is read exactly as before.
+
+## The keyboard panels on the controller (2026-12-03)
+
+The panels read by `a11y-graph-panels.lua` had no controller claim at all, and `PanelsGraph`
+was not among the host's followers. It is now, and its `M.CONTROLLER` lists the twins of its
+pages, read by the same readers (the pad is another input, not another product). Nothing here
+has been heard in the game yet; `tests/graph-follow-panels.lua` covers each against a tree with
+the game's XAML names, and asserts that no key is taken and nothing is pressed.
+
+- **Map** (`JournalMap_c`). No tabs on the pad; the region is `SubRegionName`. The waypoints
+  show only while Y (`WaypointBtn`) holds the list open: each is a focusable ContentControl
+  `Container`, and A travels there. A shut list is not "no waypoints discovered", so that line is
+  only said when the list is up and empty. Opening the list changes rows, not the screen: the
+  title is not said again. `OverviewMap_c` is not the map's pad form but a picture of the world
+  with one line and an OK button, and the keyboard has no reader for it either; left alone.
+- **Combining, inserting and learning** (`Combine_c`, `Insert_c`, `LearnSpells_c`). The
+  ingredients, the slots and the bag are icons: a list item with no text is named by its model
+  (a slot's item, or an item), and an empty slot is said as empty. The scrolls are not list
+  items but `LSNineSliceImage` rows named `Container`, inside an outer Grid of the same name, so a
+  pad row is matched by x:Name and class. The keyboard `Insert` page had no reader; it is read
+  generically now, like `Combine`.
+- **Illithid powers** (`TadpolePowersTree_c`). Each power is a Grid `Container` over an icon; it
+  is named by `Power.DisplayName` (else `Name`) of its `ls:VMTadpolePower`, with its `State`
+  (Hidden, Disabled, Enabled, Active in the XAML's own comment) said as locked, not reachable
+  yet, can be unlocked, unlocked. Which of the two names the model carries is not known yet.
+- **Sorting the bag** (`Sort_c`, ContextName `SortInventoryContext`) and **the surfaces**
+  (`ExamineSurfaces_c`, no ContextName) are controller-only. The sort list is not focusable and
+  the d-pad moves its selection, so with no `FocusedElement` the selected order is the cursor.
+- **The mod manager** (`ModBrowserHome_c`, `ModBrowserInstalled_c`, `ModBrowser_c`,
+  `AccountManagement_c`, and the splash and mod.io pages, which keep the keyboard's x:Name and
+  are told by `ModioPrivacyBtn` and `rootPanel`). Home's controller page lends its tabs as the
+  keyboard one does. On the installed list the focus sits on the row's `contentHolder` and the
+  switch is an `LSCheckBox` drawing an icon, so the row says on or off from `EnabledCurrent`. A
+  check box with its own caption (the policy page) is a tick box on both layouts now. The legacy
+  reader's mod manager pass (`MOD_SCREENS`, `modTick`, the card reader) went with it: the
+  graph reads the page, and the old reader was quiet under it anyway.
+- **The first start** (`Eula_c`, `SensitiveSettings_c`, `GammaCalibration_c`,
+  `HDRCalibration_c`). The keyboard pages came in with 0.7.1; their pad twins follow the same
+  readers. Two of them keep the keyboard's x:Name and are told by an element only they have:
+  the licence by its `Title`, the content choice by its `contentRoot`, which is why the host's
+  own twin list now takes a string claim as the adapters' lists do. Every button on them is a
+  prompt, so the licence is its title and its lines, then Accept on A, Scroll, the terms on X
+  and the privacy policy on Y. The content choice is an options page: its explanation joins the
+  title on the pad, since the game's cursor stands only on the switch. Gamma's slider steps by
+  0.01 between 0.5 and 1.5, and is no count: the pad says "1.01", not "1.01 of 1.5"; only a
+  slider that moves by whole steps (the splitter) says "of". While making these, two things
+  turned up on the keyboard side: the content choice's ContextName is `FirstTimeSetup`, which a
+  widget is known by before its x:Name, so the page was never claimed; and the keyboard HDR page
+  has no x:Name at all, so it is now known by its ContextName. All of this is offline only: the
+  pages show on a profile that has not accepted the licence (`ShowFirstTimeSetup` in
+  `config.lsf`), and the HDR page only with an HDR display.
+- **The party line** (`PartyLineActive_c`, ContextName `PartyLine`, from
+  `PlayerPortraitsActive_c.xaml`). LT opens it, the d-pad walks the portraits, A takes the one it
+  is on. A player who tried it on 2026-12-03 heard nothing at all, and the probes showed why: the
+  page was on the old reader's `HUD_WIDGETS`, put there so that the controller HUD would count as
+  the world, and so the open line was treated as part of the HUD the world speaks over. It
+  had never been read, on either device. The keyboard has no such page: its portraits are clicked
+  on the HUD. Each portrait is an `LSEntityObject` named `CharacterCore` whose model is the
+  character, and the game's focus is that element, so a row is bound to it and says the name,
+  health (or down, or dead), summon or follower, acting now, concentration with its spell, level
+  up, and chosen for grouping. The one in control is selected. The linked groups come from the
+  model's `Data.Players[].PartyGroups[].Characters[]`; with more than one, each is a stop and is
+  named when the cursor enters it. A summon or follower is not in those lists and goes with the
+  portrait before it. The page is claimed only while a portrait holds the focus, and its resting
+  twin `PartyLine_c` stays on the HUD list and is never read. `PartyLineActive_c` left the HUD
+  list, so while the line is open the old reader's scope is no longer the world and the world
+  layer stands aside, as it does for the radial. The line leaves the tree when it closes, and
+  the world comes back. Which pad buttons raise `GroupingSelect` and `GroupingSplit` is not in
+  the event table yet, so those two prompts are said without their button.
+
+On every followed panel the prompts (LSButtons with a `BoundEvent`) are listed with the pad
+button they raise, and the screen's context stays the same while it is up, so a row that changes
+is said as a row.
+
+Writing the test showed that every twin sharing a keyboard panel's ContextName fell to that
+panel: `P.find` hands back the first panel of a ContextName when no page matches, and the host
+asked the panels before the loot and inventory adapters. `Pickpocket_c`, `Trade_c`,
+`RewardPanel_c`, the controller camp, `SplitItem_c` and `Examine_c` were read by the keyboard's
+generic reading whenever `PanelsGraph` was loaded, which the earlier tests did not load. The host
+now leaves a twin another follower claims to that follower.
+
+Not claimed here, and why: `ModVerification_c` is the new-game adapter's already;
+`CharacterFullRespec_c` has a keyboard panel but belongs with the character screens;
+`Henchmen_c` carries the ContextName `CharacterCreation` and so would belong to the character
+adapter, which does not claim it yet; `SpellBook_c` and `Alchemy_c` (`AlchemyPanel_c.xaml`, ContextName `Alchemy`) are the
+pad's pages of the character panel, whose keyboard reading is the inventory adapter's, and
+should be followed there rather than read generically beside it.
+
+## Popups on the controller: the game-over box, reactions and the quick menu (2026-12-03)
+
+The pad's last popups are followed by the graph too, and the old reader's copies of them are
+gone.
+
+**The game-over box.** When the party fell on the pad (heard 2026-12-03), the game pushed
+`GameOverMessageBox`, whose widget is the same `MessageBox_c.xaml` the graph already followed
+over the save screens, and still the old pad reader read it, its sentence four times over. The
+graph had stood aside: the box opens over the controller HUD, which stays visible, and the
+portraits there are buttons. The host yields to an unknown interactive widget, in case it is a
+modal over the screen it found, and it did not know the portraits were HUD: the pad reader's
+`HUD_WIDGETS` lists the controller HUD by x:Name (`PartyLine_c`), while the host names widgets
+by ContextName (`PartyLine`). The host now looks a widget up by both names, and a message box
+(or the mod check) counts the HUD as HUD the way a dialogue or a loot window does: the game
+raises both as modal states, so nothing can be a modal over them. The box's text is collected
+once per sentence, however many TextBlocks carry it.
+
+**Reactions.** `ReactionDecisionPopup_c.xaml` shares the keyboard prompt's ContextName and view
+models, and the reaction adapter now reads both layouts from one table of their names: the pad's
+event is `EventRoot`, its call to choose `ReactionCTAText`, each reaction a `FocusableContent`
+button whose `VMInterruptDecision` says `Decision` "Use" once chosen (it is no toggle), and the
+spell being cast, `SourceSpell`, is a place of its own because the game's focus can rest there.
+The game's cursor is the widget's `FocusedElement`. The four prompts (Select, Confirm selection,
+Tooltips, Skip all) are captioned by their Tag and carry their buttons (Confirm is Y,
+`UITakeAll`). On the pad a choice or a prompt coming alive leaves the screen the same, so it is
+said as a state ("selected"), not as the prompt again.
+
+**The action radial.** The pad's actions come from the game's radial (`ActionRadials.xaml`,
+x:Name `ActionRadials`, ContextName `HotBar`), which the combat adapter follows: the game turns
+it with the stick and the bumpers, and the graph says the slot under the stick as the keyboard's
+action bar says a slot. `HotBarList.Tag` is the page the stick last moved on, its `ItemsSource`
+the twelve slots the wheel draws, and `ActionRadials.Tag` the slot under the stick, nil at rest.
+Between two slots the stick passes a moment with nothing under it; the radial is still open, so
+the last reading stands until the next slot instead of the screen closing and opening again, and
+it is the reading that stands, not the slot, which the game frees. The panel beside the wheel
+(`ActionButton`: name, description, why it cannot be used) is the radial's tooltip; Back pins it
+for the game (above). The radial is modal in the game's own state machine (`Controller.xaml`):
+the HUD around it stays visible, and none of it is taken for an overlay while it is open.
+
+**The quick menu and the variants fly-out.** The pad has two more wheels beside the action
+radial, and the combat adapter follows both the way it follows the radial. The quick menu
+(`ShortcutsMenu_c.xaml`) carries the main menu's ContextName, `GameMenu`, so only its x:Name
+(`shortcutsMenu`) tells it apart; its items are named by nothing but a Tag (`CharacterSheet`,
+`LongRest`, `Map`), and the game writes the caption and description of the one under the stick
+into `ActionTitle` and `Description` beside the wheel. So the item under the stick is said as the
+game captions it, and the others by the caption the game's own trigger would give them, from a
+table of their handles. A closed item (a long rest in a fight) is unavailable; the description,
+the supplies a long rest needs, and why saving is refused are the item's page for the tooltip
+reader. As on the radial, the last item stands while the stick is at rest. The prompts carry
+their buttons, Quickload held. The old pad reader read this menu as a second radial; it no
+longer does.
+
+The fly-out (`SelectionFlyOut_c.xaml`) is what the radial opens for a spell with variants
+(Chromatic Orb and its elements). It is ranked over the radial, titled by the spell it was
+opened from (`ParentControl`'s slot), and each variant is said as the radial says a slot, the
+cursor on `OptionsContainer.LocalFocus`.
+
+**A box that asks for a name.** `MessageBox_c` and the keyboard's `MessageBox` carry a text field
+(`MessageBoxTemplates`' `Input`) when the game asks for a name. The new-game adapter used to
+refuse such a box, and the old pad reader read it instead. It now reads the field with the box:
+on the keyboard it is typed into the way the save name popup's is (`nativeEdit`, the cursor
+starting there); on the pad the game types into it with its own keyboard, so the field is read
+with what it holds as part of the box said whole on arrival.
+
+`tests/graph-follow-popups.lua` covers the popups of this section against simulated trees.
+
+**What the old pad reader still reads.** The old reader (`a11y-pad.lua`, `readerTick`) speaks only
+where the graph does not, so every popup the graph follows on the pad made one of its passes
+dead. Each was checked against the graph's claims and is gone where the graph reads the screen on
+both devices:
+
+- the confirmation box (`messageBox`): the new-game adapter, `MessageBox_c` followed on the pad;
+- the world context menu (`contextTick`): the inventory adapter, `WorldContextMenu` while open;
+- the dice roll (`rollTick`): the dialogue adapter, `ActiveRoll` by `MainRollPanel` on the pad;
+- the tutorial modal (`tutorialTick`): the tutorial adapter, `ModalTutorial_c`;
+- the slot reader (`slotTick`): `Container_c` and `Trade_c` by the loot adapter, `CharacterPanel_c`
+  by the inventory adapter. Its "Taken:" line for an item lifted from a container had not been
+  heard since the graph began following those screens; the graph has no such line yet.
+
+The rest went the same way once the graph read their screens too: the keyboard camp is the
+panels adapter's (`MakeCamp`, "Supplies chosen: 12 of 40"), the pad's level-up and respec screens
+the character adapter's (`CharacterLevelUp_c`, `CharacterRespec_c`, `CharacterFullRespec_c`), the
+action radial is followed, and conversations, saves and the typing echo were the graph's earlier.
+So the old reader now keeps to the world (`readerTick` takes the "world" scope only): it is quiet
+on every screen, which also ends the moment, after a modal closed, when it read the screen the
+graph was about to attach and the graph then said it again. Its screen readers (`campTick`,
+`ccStepTick`, `radialTick`, `dialogueTick`, `saveTick`, `levelUpTick`, `budgetTick`, `editTick`)
+are removed. What stays is what the world and other modules use: the world pass (walk and stop
+checks, the scanner's rebuild, level, place, camera and quest watches, ambient subtitles, the
+saving notice, a raised tooltip), `findWidgets`, `readerScope`, `HUD_WIDGETS`, `contextPopup`,
+the journal book, and the speech and localisation helpers.

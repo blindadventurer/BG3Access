@@ -179,7 +179,8 @@ local campWidget = node("ls.UIWidget", { Name = "MakeCamp", ContextName = "MakeC
 canvas.children = { hotbar, campWidget }
 s = assert(Host.snapshot())
 check(s.key == "MakeCamp" and s.title == "Long rest" and s.initialKey == "button/AutoSelectBtn", "the camp opens on Auto-select")
-check(entry(s, "supplies").label == "Supplies chosen: 12 of 40", "how much is chosen against the need")
+check(entry(s, "supplies").label == "Supplies chosen: 12 of 40, not enough for a long rest",
+    "how much is chosen against the need, and what it buys")
 check(entry(s, "supply/br").label == "Bread, quantity 3, using 3" and entry(s, "supply/br").selected, "a chosen supply says so")
 local appleTip = Host.tooltip(s.context, "supply/ap")
 check(appleTip and #appleTip.lines > 0, "Space on a supply reads the game's own item tooltip")
@@ -219,7 +220,8 @@ check(entry(s, "travelError") and entry(s, "travelError").value == "InCombat", "
 check(s.back == "button/CloseButton", "Escape closes the map")
 local mapController = node("ls.UIWidget", { Name = "JournalMap_c", ContextName = "JournalMap" }, {})
 canvas.children = { hotbar, mapController }
-check(Host.snapshot() == nil, "the controller map page is left to the gamepad reader")
+local none, reason = Host.snapshot()
+check(none == nil and reason == "map opening", "the controller map page is followed (graph-follow-panels.lua), and empty it waits")
 canvas.children = {}
 
 -- Quest reward (RewardPanel.xaml) ----------------------------------------------------------
@@ -386,6 +388,21 @@ local hdrSliders = {}
 for _, row in ipairs(s.entries) do if row.role == "Slider" then hdrSliders[#hdrSliders + 1] = row end end
 check(#hdrSliders == 2 and hdrSliders[1].label == "Paper white" and hdrSliders[1].value == "200"
     and hdrSliders[2].label == "Contrast" and hdrSliders[2].value == "1", "each HDR slider is named by the line before it")
+-- The mod check before a save loads (ModVerification.xaml): a modal over the menus and the load
+-- list, the mods read as rows, Escape is Cancel.
+local modRow = node("ListBoxItem", {}, { textBlock("Some Mod") })
+local verification = node("ls.UIWidget", { Name = "ModVerification", ContextName = "ModVerification" }, {
+    textBlock("Mods changed", "Title"), textBlock("This save uses different mods.", "SubTitle"),
+    node("ListBox", { Name = "ModList" }, { modRow }),
+    button("StartGameButton", "Continue"), button("CancelButton", "Cancel") })
+local home = node("ls.UIWidget", { Name = "ModBrowserHome", ContextName = "ModBrowserHome" }, { button("BrowseButton", "Browse") })
+canvas.children = { verification, home }
+s = assert(Host.snapshot())
+check(s.key == "ModVerification" and s.modal, "the mod check is a modal in front of the mod manager")
+check(labels(s):find("Some Mod", 1, true) and labels(s):find("This save uses different mods.", 1, true),
+    "its explanation and the mods are read")
+check(entry(s, "button/StartGameButton").label == "Continue" and s.back == "button/CancelButton",
+    "Continue and Cancel are its actions, and Escape is Cancel")
 canvas.children = {}
 
 -- @next-panel

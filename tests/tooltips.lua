@@ -134,6 +134,64 @@ check(source.follow(uiRoot, target) ~= nil, "rendered contextual tooltip require
 uiRoot.children[2] = object({ Text = "Armour Class protects you.", Inlines = { span } })
 check(source.follow(uiRoot, target) == nil, "recreated parent nodes invalidate old paths")
 
+-- An open card the game itself hides, bound to the row's own data, will not fill by waiting:
+-- the level-up's empty spell slot (CCSpellRefTooltip collapses while Spell is null, 2026-12-03,
+-- tooltip-miss-1). A card still bound to another row's data may yet change, so it waits.
+local opener = Source.new({
+    read = function(o, p) return o.props[p] end, text = text,
+    children = function(o) return o.children end,
+    visible = function(o) return o.props.IsVisible ~= false and o.props.Visibility ~= "Collapsed" end,
+    openTooltip = function() return true end,
+}, T)
+local slotModel = object({})
+local slot = object({ DataContext = slotModel }, { object({ Text = "New spell!" }) })
+slot.props.ToolTip = object({ IsOpen = true, PlacementTarget = slot, Visibility = "Collapsed", DataContext = slotModel })
+local page, why = opener.control(slot, "New spell!")
+check(page == nil and why == "hidden by the game", "a card the game hides for this row answers at once: " .. tostring(why))
+slot.props.ToolTip.props.DataContext = object({})
+page, why = opener.control(slot, "New spell!")
+check(page == nil and why == "pending", "a hidden card still bound to another row is waited for")
+-- Hidden is not empty: the game holds a hotbar slot's card collapsed while it builds it, with the
+-- slot's action as its Content (ManagedTooltip; 2026-12-03 on the keyboard, Jump, Dip, Witch Bolt,
+-- Sleep and Thunderwave said "No tooltip" at once). Only a hidden card with nothing in it is none.
+slot.props.ToolTip.props.DataContext = slotModel
+slot.props.ToolTip.props.Content = slotModel
+page, why = opener.control(slot, "Jump")
+check(page == nil and why == "pending", "a hidden card that holds the row's value is waited for: " .. tostring(why))
+
+-- The pad builds a spell button's card itself when its cursor lands (ShowTooltipOnUIElementCommand),
+-- placed on something other than the button, bound to the button's data (2026-12-03,
+-- tooltip-watch-1..3: whole within 0.4 s, kept). That card is the row's; the reader must not take
+-- it over, which closed it and threw its data away. A card on another row that shares it is not.
+local spellRef = object({})
+local button = object({ DataContext = spellRef }, {})
+local anchor = object({})
+local gameCard = object({ IsOpen = true, PlacementTarget = anchor, DataContext = spellRef },
+    { object({ Text = "Ice Knife" }), object({ Text = "Throw a shard of ice." }) })
+button.props.ToolTip = gameCard
+local opened = 0
+local quiet = Source.new({
+    read = function(o, p) return o.props[p] end, text = text,
+    children = function(o) return o.children end,
+    visible = function(o) return o.props.IsVisible ~= false and o.props.Visibility ~= "Collapsed" end,
+    openTooltip = function() opened = opened + 1; return true end,
+}, T)
+local got = quiet.control(button, "Ice Knife")
+check(got and got.lines[#got.lines].text == "Throw a shard of ice." and opened == 0 and gameCard.props.PlacementTarget == anchor,
+    "the card the game built for this row is read where it stands, never taken over")
+local otherRow = object({ DataContext = spellRef, ToolTip = gameCard })
+gameCard.props.PlacementTarget = otherRow
+got = quiet.control(button, "Ice Knife")
+check(got == nil and opened == 1, "a shared card on another row with the same data is not this row's")
+
+-- The pad template prints the pin button's prompt above every pinnable card (uiHintContainer,
+-- "Untersuchen" in German, 2026-12-03). It is a picture of a button, not part of the card.
+local hint = object({ Name = "uiHintContainer" }, { object({ Text = "Examine" }) })
+local padCard = object({}, { hint, object({ Text = "Chromatic Orb" }), object({ Text = "Hurl a sphere of energy." }) })
+local read = source.capture(padCard, "Chromatic Orb", nil, true)
+check(read and #read.lines == 2 and read.lines[1].text == "Chromatic Orb",
+    "the pad's pin prompt is not read as a line of the card")
+
 -- A failed resolver still leaves Back available on the same page.
 local failed = T.reader(K, {
     translate = function(key, fallback) return fallback or key end, speak = function(s) said[#said + 1] = s end,

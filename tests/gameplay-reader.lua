@@ -30,9 +30,9 @@ A11y.realType = function(object) return object.Type end
 A11y.splitToString = function(kind) return kind, "" end
 A11y.kids = function(object) return object.children, #object.children end
 local Pad = assert(loadfile(root .. "/lua/a11y-pad.lua"))()
-local graphOwns, playing, dialogue, inventory = false, false, false, false
+local graphOwns, playing = false, false
 GraphUI = { owns = function() return graphOwns end }
-local calls = { dialogue = 0, inventory = 0, walk = 0, combat = 0, step = 0, stop = 0 }
+local calls = { walk = 0, combat = 0, step = 0, stop = 0 }
 Nav = {
     me = function() return playing and {} or nil end,
     listen = function() end,
@@ -43,11 +43,8 @@ Nav = {
     stopArmed = function() return true end,
     walking = true,
 }
-Pad.dialogueTick = function() calls.dialogue = calls.dialogue + 1; return dialogue end
-Pad.slotTick = function() calls.inventory = calls.inventory + 1; return inventory end
 Pad.accessibleTip = function() return {}, nil end
-for _, name in ipairs({ "subtitleTick", "bookTick", "tutorialTick", "rollTick", "contextTick", "messageBox",
-    "campTick", "radialTick", "ccStepTick" }) do Pad[name] = function() return nil end end
+for _, name in ipairs({ "subtitleTick", "campTick", "radialTick", "ccStepTick" }) do Pad[name] = function() return nil end end
 Pad.start()
 local function tick(count)
     for _ = 1, count or 1 do now = now + 16; fire("Tick") end
@@ -63,7 +60,7 @@ trap.forbidden = true
 local unknown = node("ls.UIWidget", { ContextName = "UnrelatedMenu", IsVisible = true }, { trap })
 canvas.children = { unknown }
 tick(40)
-check(#spoken == 0 and not Pad.readerInput and calls.dialogue == 0, "unsupported UI is silent and skips all legacy readers")
+check(#spoken == 0 and not Pad.readerInput, "unsupported UI is silent and skips all legacy readers")
 check(Pad.active() == nil, "review does not scan an arbitrary screen")
 check(not key("PAGEDOWN") and not key("RETURN"), "unknown screens keep both review and ordinary keys")
 for _, name in ipairs({ "MainMenu_c", "GameOptions", "KeybindingOptions", "SplashScreen", "LoadingScreen" }) do
@@ -83,19 +80,20 @@ tick()
 check(calls.step == 1, "world review command reaches navigation helper")
 check(not key("RETURN") and not key("A"), "ordinary keyboard keys are not suppressed to force controller UI")
 local container = node("ls.UIWidget", { Name = "Container_c", ContextName = "Container", IsVisible = true })
-canvas.children = { hud, container }; inventory = true
-local walked = calls.walk
+canvas.children = { hud, container }
+local walked, said = calls.walk, #spoken
 tick(30)
-check(calls.inventory > 0 and calls.walk == walked and Pad.screenUp, "inventory reader remains active and suspends world navigation")
+check(calls.walk == walked and #spoken == said and not Pad.readerInput,
+    "an open container suspends world navigation, and the old reader leaves it to the graph")
 local dialogueWidget = node("ls.UIWidget", { Name = "Dialogue_c", IsVisible = true })
-canvas.children = { hud, dialogueWidget }; dialogue = true
-local dialogueCalls = calls.dialogue
+canvas.children = { hud, dialogueWidget }
+local heard = #spoken
 tick(15)
-check(calls.dialogue > dialogueCalls, "dedicated dialogue reader remains active")
+check(#spoken == heard and not Pad.readerInput, "the old reader reads no conversation: the graph does")
 graphOwns = true
 tick()
 check(not Pad.readerInput and not key("PAGEDOWN"), "graph ownership releases legacy shortcuts")
-graphOwns = false; dialogue = false
+graphOwns = false
 canvas.children = { hud }; tick()
 key("PAGEDOWN")
 canvas.children = { hud, unknown }; tick()

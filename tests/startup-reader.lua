@@ -120,4 +120,31 @@ check(Startup.snapshot() == nil, "out-of-range index waits for the matching coll
 model.props.LoadingHints = { item1, item2 }
 hint2.props.Text = "ResStr_1234"
 check(Startup.snapshot() == nil, "model selection still requires rendered localized text")
+-- A tip with an input picture: the game's text leaves a hole where the picture stands (heard
+-- live: "Verwende , um die Kamera zu drehen."). The picture's input event names it: the pad's
+-- button on the controller layout, the key's Shortcut on the keyboard one.
+GraphHost = Host
+TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+TutorialGraph = assert(loadfile(root .. "/lua/a11y-graph-tutorial.lua"))()
+Pad = { PROMPT_BUTTON = { UIAccept = "A", UICancel = "B" } }
+local rotate = node("ls.InputEvent", { IEventID = "CameraRotateLeft", Shortcut = "Q" })
+local accept = node("ls.InputEvent", { IEventID = "UIAccept", Shortcut = "Enter" })
+local function glyph(event) return node("InlineUIContainer", { Child = node("ContentControl", { DataContext = event }) }) end
+hint2.props.Text = "Use , to rotate the camera."
+hint2.props.Inlines = { node("Run", { Text = "Use" }), glyph(accept), node("Run", { Text = ", to rotate the camera." }) }
+local data = node("UIData", { UIInputMethod = "Controller" })
+model.props.Data = data
+check(Startup.snapshot().text == "Use A, to rotate the camera.", "the controller tip names the pad's button in the picture's place: "
+    .. tostring(Startup.snapshot().text))
+data.props.UIInputMethod = "Keyboard"
+hint2.props.Inlines[2] = glyph(rotate)
+check(Startup.snapshot().text == "Use Q, to rotate the camera.", "the keyboard tip names the key")
+hint2.props.Inlines = nil
+check(Startup.snapshot().text == "Use , to rotate the camera.", "a text without pictures keeps the game's rendered Text")
+-- The controller splash prompt has no Text at all, only generated runs around the A picture.
+splash.props.DataContext.props.Data = node("UIData", { SkipSplashScreen = false, UIInputMethod = "Controller" })
+prompt.props.Text = nil
+prompt.props.Inlines = { node("Run", { Text = "Press" }), glyph(accept), node("Run", { Text = "to continue" }) }
+canvas.children = { splash }
+check(Startup.snapshot().text == "Press A to continue", "the controller splash prompt names its button")
 print(string.format("%d startup reader checks passed", checks))

@@ -211,6 +211,7 @@
   <content contentuid="BG3AccessGraphRoleSlider" version="1">ползунок</content>
   <content contentuid="BG3AccessGraphRoleString" version="1">заголовок</content>
   <content contentuid="BG3AccessGraphRoleTickBox" version="1">флажок</content>
+  <content contentuid="BG3AccessGridPlace" version="1">ряд [1], столбец [2]</content>
   <content contentuid="BG3AccessGuardian" version="1">Хранитель</content>
   <content contentuid="BG3AccessHalfMeleeWeaponDamage" version="1">половина урона оружия ближнего боя</content>
   <content contentuid="BG3AccessHalfOffHandWeaponDamage" version="1">половина урона оружия во второй руке</content>
@@ -343,6 +344,7 @@
   <content contentuid="BG3AccessNoObjectiveInSight" version="1">Задача не видна</content>
   <content contentuid="BG3AccessNoObjectsInThisCategory" version="1">В этой категории нет объектов</content>
   <content contentuid="BG3AccessNoPathToCursor" version="1">Пути к курсору нет</content>
+  <content contentuid="BG3AccessNoPrompts" version="1">Кнопок на экране нет</content>
   <content contentuid="BG3AccessNoRouteThere" version="1">Туда не пройти</content>
   <content contentuid="BG3AccessNoRouteThereItIsNoLongerHere" version="1">Туда не пройти: этого здесь больше нет</content>
   <content contentuid="BG3AccessNoRouteThereThatIsAnotherPlace" version="1">Туда не пройти: это другая локация</content>
@@ -654,6 +656,8 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Достопримечательности</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Неизведанное</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Объекты взаимодействия</content>
+  <content contentuid="BG3AccessWorldSettingpadChords" version="1">Сочетания кнопок геймпада</content>
+  <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Раскладка геймпада</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Скрывать обысканные пустые контейнеры и тела</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Радиус сканера</content>
@@ -669,6 +673,8 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Скольжение вдоль стен</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Звук стен</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">Данные видимости недоступны</content>
+  <content contentuid="BG3AccessWorldchords" version="1">только сочетания</content>
+  <content contentuid="BG3AccessWorlddpad" version="1">сканер на крестовине</content>
   <content contentuid="BG3AccessWorldabove" version="1">выше</content>
   <content contentuid="BG3AccessWorldall" version="1">все</content>
   <content contentuid="BG3AccessWorldallies" version="1">свои</content>
@@ -710,7 +716,11 @@
   <content contentuid="BG3AccessDialogue" version="1">Диалог</content>
   <content contentuid="BG3AccessDialogueReplies" version="1">Ответы</content>
   <content contentuid="BG3AccessDialogueActions" version="1">Действия в диалоге</content>
-  <content contentuid="BG3AccessDialogueBonuses" version="1">Бонусы</content>
+  <content contentuid="BG3AccessDialogueModifiers" version="1">Модификаторы</content>
+  <content contentuid="BG3AccessDialogueBonusesAdded" version="1">Добавленные бонусы</content>
+  <content contentuid="BG3AccessDialogueBonusesAvailable" version="1">Доступные бонусы</content>
+  <content contentuid="BG3AccessDialogueBonusSwapped" version="1">[1] заменён на [2]</content>
+  <content contentuid="BG3AccessDialogueBonusFrom" version="1">[1], от [2]</content>
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Проверка навыка</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Класс сложности [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Результат броска: [2]</content>
@@ -719,10 +729,12 @@
   <content contentuid="BG3AccessLootWeight" version="1">Вес: [1] кг</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Пусто</content>
   <content contentuid="BG3AccessLootActions" version="1">Действия</content>
+  <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
   <content contentuid="BG3AccessTutorialTitle" version="1">Обучение</content>
   <content contentuid="BG3AccessTutorialActions" version="1">Действия обучения</content>
   <content contentuid="BG3AccessTutorialPrevious" version="1">Предыдущая страница</content>
   <content contentuid="BG3AccessTutorialNext" version="1">Следующая страница</content>
+  <content contentuid="BG3AccessRestPanel" version="1">Отдых</content>
   <content contentuid="BG3AccessLoadGame" version="1">Загрузить игру</content>
   <content contentuid="BG3AccessSaveGame" version="1">Сохранить игру</content>
   <content contentuid="BG3AccessSaveName" version="1">Название сохранения</content>
@@ -733,6 +745,18 @@
   <content contentuid="BG3AccessSavePlaythrough" version="1">Прохождение</content>
   <content contentuid="BG3AccessSaveUnnamed" version="1">Сохранение без названия</content>
   <content contentuid="BG3AccessSavesEmpty" version="1">Сохранений нет</content>
+  <content contentuid="BG3AccessPadHold" version="1">удерживать [1]</content>
+  <content contentuid="BG3AccessTextField" version="1">текстовое поле</content>
+  <content contentuid="BG3AccessPadCameraBack" version="1">. Нажатие левого стика или левый курок возвращает камеру</content>
+  <content contentuid="BG3AccessPadLeftStickPress" version="1">Нажатие левого стика</content>
+  <content contentuid="BG3AccessPadRightStickPress" version="1">Нажатие правого стика</content>
+  <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessPadView" version="1">Кнопка просмотра</content>
+  <content contentuid="BG3AccessPadMenu" version="1">Кнопка меню</content>
+  <content contentuid="BG3AccessPadLeftTrigger" version="1">Левый триггер</content>
+  <content contentuid="BG3AccessPadRightTrigger" version="1">Правый триггер</content>
+  <content contentuid="BG3AccessPadLeftBumper" version="1">Левый бампер</content>
+  <content contentuid="BG3AccessPadRightBumper" version="1">Правый бампер</content>
   <content contentuid="BG3AccessSaveList" version="1">Сохранения</content>
   <content contentuid="BG3AccessJournalUpdated" version="1">обновлено</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Заданий нет</content>
@@ -742,6 +766,7 @@
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">Эта страница пока недоступна с клавиатуры</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Раздел</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
   <content contentuid="BG3AccessCombatActingNow" version="1">ходит сейчас</content>
@@ -807,6 +832,12 @@
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Не в бою</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Порядок ходов недоступен</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">провоцирует атаки по возможности</content>
+  <content contentuid="BG3AccessCombatEmptySlot" version="1">пусто</content>
+  <content contentuid="BG3AccessCombatVariants" version="1">Варианты</content>
+  <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Конец хода отменён</content>
+  <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Запрошен конец хода</content>
+  <content contentuid="BG3AccessCombatPadUsesA" version="1">На геймпаде готовое действие применяет кнопка A</content>
+  <content contentuid="BG3AccessCombatRadialPage" version="1">страница [1] из [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">осталось [1]</content>
   <content contentuid="BG3AccessCombatReaction" version="1">реакция</content>
   <content contentuid="BG3AccessCombatReady" version="1">доступно</content>
@@ -855,6 +886,14 @@
   <content contentuid="BG3AccessWalkableDown" version="1">проходимо, вниз [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">туман войны</content>
   <content contentuid="BG3AccessWorldCategoryexits" version="1">Выходы</content>
+  <content contentuid="BG3AccessSkillGranted" version="1">дано заранее</content>
+  <content contentuid="BG3AccessCampSuppliesCount" version="1">припасы: [1] из [2]</content>
+  <content contentuid="BG3AccessRewardPanel" version="1">Награды</content>
+  <content contentuid="BG3AccessTradeGold" version="1">ваше золото: [1], золото торговца: [2]</content>
+  <content contentuid="BG3AccessTradeOffers" version="1">вы предлагаете [1] золота, торговец предлагает [2] золота</content>
+  <content contentuid="BG3AccessTradePrice" version="1">[1] золота</content>
+  <content contentuid="BG3AccessTradeTraderOffer" version="1">Предложение торговца</content>
+  <content contentuid="BG3AccessContextMenuOpen" version="1">Действия: [1]</content>
   <content contentuid="BG3AccessWorldCategoryquests" version="1">Цели задания</content>
   <content contentuid="BG3AccessWorldquests" version="1">цель задания</content>
   <content contentuid="BG3AccessRouteLength" version="1">путь [1]</content>
@@ -976,4 +1015,21 @@
   <content contentuid="BG3AccessWayOut" version="1">выход</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">путь, которым вы пришли</content>
   <content contentuid="BG3AccessLeadsOutOfThisArea" version="1">ведёт из этой части местности</content>
+  <content contentuid="BG3AccessPanelRowState" version="1">[1], [2]</content>
+  <content contentuid="BG3AccessTadpolePowerHidden" version="1">закрыто</content>
+  <content contentuid="BG3AccessTadpolePowerUnreachable" version="1">пока недоступно</content>
+  <content contentuid="BG3AccessTadpolePowerAvailable" version="1">можно открыть</content>
+  <content contentuid="BG3AccessTadpolePowerActive" version="1">открыто</content>
+  <content contentuid="BG3AccessInsertItem" version="1">Вставить предмет</content>
+  <content contentuid="BG3AccessExamineSurfaces" version="1">Поверхности</content>
+  <content contentuid="BG3AccessPinnedTooltip" version="1">Закреплённая подсказка</content>
+  <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], доступно очков характеристик: [2]</content>
+  <content contentuid="BG3AccessPercentValue" version="1">[1] процентов</content>
+  <content contentuid="BG3AccessBookTitle" version="1">Книга: [1]</content>
+  <content contentuid="BG3AccessPickpocketDifficulty" version="1">Сложность: [1]</content>
+  <content contentuid="BG3AccessPartyDead" version="1">мёртв</content>
+  <content contentuid="BG3AccessPartySummon" version="1">призванное существо</content>
+  <content contentuid="BG3AccessPartyFollower" version="1">спутник</content>
+  <content contentuid="BG3AccessPartyChosenForGrouping" version="1">выбран для группы</content>
+  <content contentuid="BG3AccessPartyGroup" version="1">связанная группа [1]</content>
 </contentList>

@@ -90,6 +90,56 @@ M.defaults={
     bind("combatLogNewer","Combat log, newer line",{"L"},1,true),
     bind("aimDetails","Aiming details",{"O"}),
 }
+-- The pad (controller plan 5a): hold B for navigation, hold Back for information; a lone
+-- tap of either goes back to the game. Same action ids as the keys above. SDL controller
+-- button numbers; a chord is button + (modifier + 1) * 32, as the extender's PadInput
+-- encodes it. armed: the action taken instead while a combat action is readied.
+M.padButtons={A=0,B=1,X=2,Y=3,BACK=4,GUIDE=5,START=6,LEFTSTICK=7,RIGHTSTICK=8,
+    LEFTSHOULDER=9,RIGHTSHOULDER=10,DPAD_UP=11,DPAD_DOWN=12,DPAD_LEFT=13,DPAD_RIGHT=14}
+function M.padChord(button,modifier)
+    return assert(M.padButtons[button],button)+(modifier and assert(M.padButtons[modifier],modifier)+1 or 0)*32
+end
+-- plain: a bare button, taken only on the plain world HUD (no readied action, no radial).
+-- tap: the game's own button, handed back to it instead of an action.
+local function pad(id,modifier,button,armed) return {id=id,chord=M.padChord(button,modifier),armed=armed} end
+local function bare(id,button) return {id=id,chord=M.padChord(button),plain=true} end
+local function tap(modifier,button,gameButton) return {tap=gameButton,chord=M.padChord(button,modifier)} end
+-- Both layouts.
+M.pad={
+    pad("subcategoryNext","B","RIGHTSHOULDER"), pad("subcategoryPrevious","B","LEFTSHOULDER"),
+    pad("interactReview","B","A"), pad("describe","B","Y"),
+    pad("exits","B","X"), pad("objects","B","BACK"), pad("markers","B","LEFTSTICK"),
+    pad("settings","B","START"),
+    pad("where","BACK","A"), pad("position","BACK","B"),
+    pad("combatStatus","BACK","Y","aimDetails"), pad("combatOrder","BACK","X"),
+    pad("combatSummary","BACK","START"),
+    pad("combatLog","BACK","LEFTSHOULDER"), pad("combatLogNewer","BACK","RIGHTSHOULDER"),
+    pad("ping","BACK","RIGHTSTICK"),
+}
+-- The "Pad layout" setting. dpad (plan 5a, variant to test): the scanner on the bare d-pad,
+-- the game's short-range object cycle dropped; Jump and Sneak move under B. chords: every
+-- scanner step under B, the bare d-pad stays the game's.
+M.padLayouts={
+    dpad={
+        bare("previous","DPAD_LEFT"), bare("next","DPAD_RIGHT"),
+        bare("categoryPrevious","DPAD_UP"), bare("categoryNext","DPAD_DOWN"),
+        bare("describe","RIGHTSTICK"),
+        tap("B","DPAD_UP","DPAD_UP"), tap("B","DPAD_DOWN","DPAD_DOWN"),
+        pad("subcategoryPrevious","B","DPAD_LEFT"), pad("subcategoryNext","B","DPAD_RIGHT"),
+    },
+    chords={
+        pad("next","B","DPAD_DOWN"), pad("previous","B","DPAD_UP"),
+        pad("categoryNext","B","DPAD_RIGHT"), pad("categoryPrevious","B","DPAD_LEFT"),
+    },
+}
+function M.padFor(layout)
+    local out={}
+    for _,entry in ipairs(M.pad) do out[#out+1]=entry end
+    for _,entry in ipairs(M.padLayouts[layout] or M.padLayouts.dpad) do out[#out+1]=entry end
+    return out
+end
+-- Navigation settings on the pad: bare buttons stand for the keys the menu reads.
+M.padMenu={DPAD_UP="UP",DPAD_DOWN="DOWN",DPAD_LEFT="LEFT",DPAD_RIGHT="RIGHT",A="RETURN",B="ESCAPE"}
 function M.build(overrides)
     local result,map={},{}
     for _,entry in ipairs(M.defaults) do

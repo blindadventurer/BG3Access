@@ -261,8 +261,11 @@ message.children[#message.children] = nil
 check(Host.perform(snapshot.context, "button/2", "activate"), "cancel action is independently invokable")
 message.children[2].props.Text = "A different question"
 check(not Host.perform(snapshot.context, "button/1", "activate"), "changed dialog body rejects stale queued confirmation")
-message.children[#message.children + 1] = node("ls.LSTextBox", { Name = "Input" })
-check(Host.snapshot() == nil, "text-entry dialog yields until editing integration is implemented")
+message.children[#message.children + 1] = node("ls.LSTextBox", { Name = "Input", Text = "Camp" })
+local named = Host.snapshot()
+check(named and entry(named, "field").nativeEdit and entry(named, "field").value == "Camp" and named.initialKey == "field",
+    "a text-entry dialog is typed into as the save name popup is, starting in its field")
+message.children[#message.children] = nil
 canvas.children = { dm, node("ls.UIWidget", { Name = "UnknownModal" }, { button("Go", "Go") }) }
 check(Host.snapshot() == nil, "unknown interactive overlay still blocks new game actions")
 canvas.children = { dm, node("ls.UIWidget", { Name = "LoadingScreen" }) }
@@ -271,7 +274,9 @@ canvas.children = { dm }; dm.props.Name, dm.props.ContextName = "DMSettings_c", 
 check(Host.snapshot() == nil, "controller template is not driven as keyboard controls")
 dm.props.Name = "DMSettings"
 dm.children = { presetList, button("StartGameButton", "Start game"), button("CancelButton", "Back") }
-check(Host.snapshot() == nil, "actual shared-root controller layout is identified by its authored controls")
+local followed = Host.snapshot()
+check(followed and followed.follow and not entry(followed, "button/StartGameButton").activate,
+    "the shared-root controller layout is told by its authored controls and followed, never pressed")
 
 -- Character creation uses selection controls, not settings containers. Browsing
 -- must not call the native focus helper with a selectable container or target.
@@ -529,21 +534,6 @@ check(propertyReads[score].Text == 1 and propertyReads[score].Visibility == 1,
 score.props.Text = "18"
 check(entryLabel(Host.snapshot(), "Wisdom").value == "18", "the next snapshot never reuses cached property values")
 
--- The mod check before a save loads (ModVerification.xaml) reads as a confirmation.
-local modRow = node("ListBoxItem", {}, { node("TextBlock", { Text = "Some Mod" }) })
-local verification = node("ls.UIWidget", { Name = "ModVerification", ContextName = "ModVerification" }, {
-    node("TextBlock", { Name = "Title", Text = "Mods changed" }),
-    node("TextBlock", { Name = "SubTitle", Text = "This save uses different mods." }),
-    node("ListBox", { Name = "ModList" }, { modRow }),
-    button("StartGameButton", "Continue"), button("CancelButton", "Cancel") })
-canvas.children = { main, verification }
-local verified = assert(Host.snapshot())
-check(verified.modal and verified.title == "Mods changed", "the mod check is a modal titled by the game")
-check(entry(verified, "text/2").label == "This save uses different mods."
-    and entry(verified, "text/3").label == "Some Mod", "its explanation and the mods are read as text")
-check(entry(verified, "button/1").label == "Continue" and verified.back == "button/2",
-    "Continue and Cancel are its actions, and Escape is Cancel")
-
 -- Quit confirmation is the same game-owned MessageBox, even without CC or
 -- difficulty underneath it. Closing any modal must not announce a dying parent.
 canvas.children = { main, message }
@@ -567,7 +557,11 @@ check(Host.perform(quitSnapshot.context, "button/1", "activate") and clicks == q
     "confirmation Enter dispatches the real native button once")
 canvas.children = { cc }
 cc.props.Name = "CharacterCreation_c"
-check(Host.snapshot() == nil, "controller character creation is not driven through keyboard recipes")
+-- The controller root is followed (tests/graph-follow-character.lua), never driven by the keyboard recipe.
+local padSnapshot = Host.snapshot()
+check(padSnapshot ~= nil and (padSnapshot.follow and not padSnapshot.key:find("choice/", 1, true)
+    and not Host.perform(padSnapshot.context, padSnapshot.entries[1].key, "activate")),
+    "controller character creation is not driven through keyboard recipes")
 
 -- Guardian shares the appearance editor, but its tabs and unnamed race list
 -- must never resolve to the hidden player-character controls.

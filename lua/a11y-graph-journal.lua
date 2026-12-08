@@ -18,7 +18,13 @@
 --                         for a disabled item), QuestObjectiveTitle per objective (IsCompleted)
 --                         and DescriptionStep per step.
 --     btn                 Show on Map (ShowQuestOnMap), shown when the quest has map markers.
--- The JournalQuests_c controller page shares the ContextName and stays with the gamepad reader.
+-- Controller page JournalQuests_c.xaml (x:Name JournalQuests_c, the same ContextName and model),
+-- followed: the game drives it. Each tree row is one LSToggleButton ExpanderButton, both focus
+-- target and arrow; the widget's FocusedElement.DataContext is the game's cursor, and its change
+-- runs QuestsTreeViewSelectionChanged. Grid SidePanel shows the focused quest's ObjectivesList,
+-- whose objectives are ExpanderButtons too (A shows their steps). Tabs are the carousel ListBox
+-- Root (TabQuests...), the buttons prompts in ButtonHints. Hide Completed hides only finished
+-- main quests there, and the Archived filter does not exist.
 -- The tree virtualizes, so its order and expansion come from the view models (facts checked
 -- in ref/bg3 Game/Journal.lua, 2026-09-24); realized TreeViewItems are used to select and
 -- toggle, as a click does.
@@ -49,6 +55,12 @@ local TABS = {
 local TAB = {}
 for i, tab in ipairs(TABS) do TAB[tab.name] = i end
 local TOGGLES = { QuestCategoryExpander = true, Expander = true }
+M.CONTROLLER = { JournalQuests_c = true }
+-- The controller carousel's tabs and prompts, under the keyboard twin's keys where they match.
+local CONTROLLER_TABS = { TabQuests = "QuestsButton", TabInspiration = "InspirationButton",
+    TabDialogues = "DialoguesButton", TabTutorials = "TutorialsButton" }
+local CONTROLLER_PROMPTS = { ExpandBtn = "ExpandBtn", ShowOnMapBtn = "ShowOnMap", SelectBtn = "SelectBtn",
+    CompletedBtn = "chkHideCompleted", CloseBtn = "Close", BackBtn = "BackBtn" }
 
 function M.keyboard(widget, read)
     return M.WIDGETS[widget.name] == true and read(widget.object, "Name") == M.NAME
@@ -99,6 +111,7 @@ function M.new(host)
 
     function S.inspect(widget)
         local root = widget.object
+        local controller = M.CONTROLLER[tostring(read(root, "Name") or "")] == true
         local model = read(root, "DataContext")
         local player = model and read(model, "CurrentPlayer")
         if not player then return nil, "journal model unavailable" end
@@ -110,10 +123,27 @@ function M.new(host)
         local rows, owners, tree = {}, {}, nil
         local tabs, details, buttons = {}, {}, {}
         local inDetails = {}
+        local padTabs, prompts, objectives, inSide = {}, {}, {}, {}
         walk(root, function(object, _, parent)
             local kind, name = class(object), read(object, "Name")
             local owner = parent and owners[id(parent)]
             if parent and inDetails[id(parent)] then inDetails[id(object)] = true end
+            if controller then
+                if parent and inSide[id(parent)] then inSide[id(object)] = true end
+                if name == "SidePanel" then inSide[id(object)] = true end
+                if inSide[id(object)] and name == "ExpanderButton" then
+                    objectives[#objectives + 1] = { control = object, model = read(object, "DataContext") }
+                    return true
+                end
+                if CONTROLLER_TABS[name] and kind:find("ListBoxItem", 1, true) then
+                    padTabs[#padTabs + 1] = { name = name, object = object }
+                    return true
+                end
+                if CONTROLLER_PROMPTS[name] and kind:find("Button", 1, true) then
+                    prompts[#prompts + 1] = { name = name, object = object }
+                    return true
+                end
+            end
             if name == "QuestsTreeView" then tree = object end
             if kind:find("TreeViewItem", 1, true) then
                 local view = read(object, "DataContext")
@@ -128,7 +158,9 @@ function M.new(host)
                 if not owner.grid and parent and id(parent) == id(owner.container) and kind:find("Grid", 1, true) then
                     owner.grid = object
                 end
-                if TOGGLES[name] and not owner.toggle then owner.toggle = object; return true end
+                if (TOGGLES[name] or (controller and name == "ExpanderButton")) and not owner.toggle then
+                    owner.toggle = object; return true
+                end
                 return
             end
             if name == "QuestDetails" then inDetails[id(object)] = true; return end
@@ -175,12 +207,23 @@ function M.new(host)
                     { control = control })
             end
         end
+        -- The bumpers turn the carousel; the game's selected item is the page.
+        for _, tab in ipairs(padTabs) do
+            local label = host.label(tab.object)
+            if label then
+                add({ key = "tab/" .. CONTROLLER_TABS[tab.name], label = label, stop = "tabs",
+                    selected = read(tab.object, "IsSelected") == true or nil, activate = false }, { control = tab.object })
+            end
+        end
 
         -- The tree. Filters mirror the item style: the Archived list shows only finished
         -- quests; Hide Completed removes finished quests and categories with none in progress.
         local hide = read(player, "HideCompletedQuestsInCurrentList") == true
         local function hidden(view)
             local entry = item(view)
+            if controller then
+                return hide and entry ~= nil and read(entry, "IsDisabled") == true and read(entry, "IsMainQuest") == true
+            end
             if filter == "Archived" then
                 local main = read(view, "MainItem")
                 if main and read(main, "IsDisabled") == false then return true end
@@ -199,6 +242,7 @@ function M.new(host)
             return value == true
         end
         local firstKey
+        local byView = {}
         local function quest(view, parentKey, region, chain)
             local entry = item(view)
             local title = entry and text(read(entry, "Title"))
@@ -216,14 +260,16 @@ function M.new(host)
             path[#path + 1] = view
             local header = #subs > 0
             -- Enter shows the quest in the right panel; Right/Left open and close its sub-quests.
+            -- On the pad the selection is the cursor itself: never said as "selected".
             local fields = { key = parentKey .. "/" .. title, label = title, stop = "quests", region = region,
-                parent = parentKey, activate = true, selected = selected == id(view) or nil,
+                parent = parentKey, activate = not controller, selected = not controller and selected == id(view) or nil,
                 reason = #states > 0 and table.concat(states, ", ") or nil }
             if header then fields.expandable, fields.expanded = true, open end
             local key = add(fields,
                 { journal = true, quest = true, view = view, chain = path, rows = rows, tree = tree,
                   toggle = row and row.toggle, description = entry and describe(entry) })
             if selected == id(view) then snapshot.initialKey = key end
+            byView[id(view)] = key
             if open then for _, sub in ipairs(subs) do quest(sub, key, region, path) end end
         end
         for _, category in ipairs(list(player, "JournalItemContainers")) do
@@ -238,12 +284,13 @@ function M.new(host)
                 local open = expanded(category)
                 -- Each category is a zone headed by itself: Ctrl+Up/Down jumps between them.
                 local header = { key = "category/" .. name, label = name, stop = "quests", expandable = true,
-                    expanded = open, activate = row ~= nil and row.toggle ~= nil }
+                    expanded = open, activate = not controller and row ~= nil and row.toggle ~= nil }
                 local key = add(header, { journal = true, view = category, chain = { category }, rows = rows,
                     tree = tree, toggle = row and row.toggle })
                 header.region = key
                 firstKey = firstKey or key
                 if selected == id(category) then snapshot.initialKey = key end
+                byView[id(category)] = key
                 if open then for _, view in ipairs(visible) do quest(view, key, key, { category }) end end
             end
         end
@@ -263,7 +310,25 @@ function M.new(host)
                     { passive = true, control = detail.object })
             end
         end
-        if not selected and #details == 0 then
+        -- The side panel's objectives as the game draws them for the focused quest. A shows an
+        -- objective's steps; they are said with it while shown.
+        for i, objective in ipairs(objectives) do
+            local line = text(read(objective.model, "Description")) or host.label(objective.control)
+            if line then
+                local states, steps = {}, {}
+                if read(objective.model, "IsCompleted") == true then states[#states + 1] = text(COMPLETE) end
+                for _, step in ipairs(list(objective.model, "Steps")) do steps[#steps + 1] = text(read(step, "Description")) end
+                local open = read(objective.control, "IsChecked") == true
+                if open then for _, step in ipairs(steps) do states[#states + 1] = step end end
+                local key = add({ key = "objective/" .. i, label = line, stop = "objectives", role = "Text",
+                    expandable = #steps > 0 or nil, expanded = #steps > 0 and open or nil, activate = false,
+                    reason = #states > 0 and table.concat(states, ", ") or nil },
+                    { passive = true, control = objective.control,
+                      description = #steps > 0 and table.concat(steps, "\n") or nil })
+                if objective.model then byView[id(objective.model)] = key end
+            end
+        end
+        if not controller and not selected and #details == 0 then
             add({ key = "detail/none", label = text(NO_QUEST) or "No quest selected", stop = "objectives", role = "Text" },
                 { passive = true, control = root })
         end
@@ -283,7 +348,27 @@ function M.new(host)
             snapshot.back = add({ key = "button/Close", label = text(CLOSE) or "Close", stop = "actions",
                 activate = true }, { control = buttons.CloseButtonX })
         end
+        -- A prompt is pressed on the pad, never by the graph: its caption and its button.
+        for _, prompt in ipairs(prompts) do
+            local label = host.label(prompt.object)
+            if label and label:match("%S") then
+                local pad = host.promptValue(prompt.object)
+                local key = add({ key = "button/" .. CONTROLLER_PROMPTS[prompt.name], label = label, value = pad,
+                    stop = "actions", activate = false }, { passive = true, control = prompt.object })
+                if prompt.name == "CloseBtn" then snapshot.back = key end
+            end
+        end
         snapshot.initialKey = snapshot.initialKey or firstKey or snapshot.entries[1].key
+        if controller then
+            -- The game's cursor: the focused element's view model, a tree row or an objective.
+            local focused = read(root, "FocusedElement")
+            local key = focused and byView[id(read(focused, "DataContext"))]
+            if key then snapshot.focusKey, snapshot.focusSource = key, "FocusedElement"
+            elseif selected and byView[selected] then
+                snapshot.focusKey, snapshot.focusSource = byView[selected], "SelectedJournalItemView"
+            end
+            snapshot.noGameFocus = true
+        end
         return snapshot, bindings
     end
 
