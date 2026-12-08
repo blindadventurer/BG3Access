@@ -383,6 +383,7 @@ function M.new(host)
         if key == c.turnKey then return end
         c.turnKey = key
         if not key or key == "" then return end
+        c.turnSaidAt = host.time()
         if s.partyTurn and not s.myTurn then
             -- The selected character is done; the others' portraits are still active.
             say(F("CombatPartyTurn", "Your turn: %s", table.concat(s.acting, ", ")), false)
@@ -397,6 +398,31 @@ function M.new(host)
             local enemy = s.actingEnemy and (", " .. T("CombatEnemy", "enemy")) or ""
             say(F("CombatTurnOf", "%s's turn", first) .. enemy, false)
         end
+    end
+
+    -- The character the player steers (2026-12-05, the player's request). F1-F4, [ and ] or a
+    -- portrait click change it and a sighted player sees the portrait light up; here its name
+    -- is said. In a fight the game also selects whoever's turn begins, and the turn
+    -- announcement already names them, so a change that comes within a moment of a turn being
+    -- announced, before or after it, is not said again.
+    local SAME_MOMENT = 0.4
+    local STALE = 2
+    local function watchCharacter(s, now)
+        local id = s.actor and s.actor.id
+        if id and id ~= c.actorId then
+            -- The first character seen, when the game loads, is not news.
+            if c.actorId ~= nil then c.actorPending = { name = s.actor.name, at = now } end
+            c.actorId = id
+        end
+        local p = c.actorPending
+        if not p then return end
+        if now - p.at > STALE or c.turnSaidAt and math.abs(c.turnSaidAt - p.at) <= SAME_MOMENT then
+            c.actorPending = nil; return
+        end
+        -- Out of a fight there is no turn announcement to wait for.
+        if s.inCombat and now - p.at < SAME_MOMENT then return end
+        c.actorPending = nil
+        say(p.name)
     end
 
     -- Harm out of a fight (live 2026-12-01: a trap shot the whole party with fire for 25 s, no
@@ -561,6 +587,7 @@ function M.new(host)
                     end
                     c.endTurn, c.endTurnWho = s.endTurnRequested, who
                 elseif not s.inCombat then c.endTurn, c.endTurnWho = nil, nil end
+                watchCharacter(s, now)
             end
             watchHealth(now)
             if c.fighting then c.harm = nil end

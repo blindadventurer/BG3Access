@@ -185,12 +185,12 @@ function M.new()
     -- has ended its turn (TurnBased.IsActiveCombatTurn stays true then). Enemies come from
     -- TurnBased.
     function h.state()
-        local player, vm, entity = selected()
+        local player, vm, entity, uuid = selected()
         if not player then return nil end
         if not entity then return nil end
         local fighters = roster(entity)
         local s = { inCombat = fighters ~= nil, acting = {} }
-        s.actor = { name = nameOf(vm, entity), entity = entity, health = health(entity) }
+        s.actor = { id = uuid, name = nameOf(vm, entity), entity = entity, health = health(entity) }
         s.resources = resourcesOf(entity)
         if not fighters then return s end
         -- Y on the pad, Space on the keyboard: the turn ends once the party agrees.

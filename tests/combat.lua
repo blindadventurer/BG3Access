@@ -490,4 +490,35 @@ do
     for i = before + 1, #g.spoken do check(not g.spoken[i]:find("minus"), "in a fight the log speaks, not the health watch: " .. g.spoken[i]) end
 end
 
+-- The steered character (2026-12-05): its name is said when it changes (F1-F4, [ and ], a
+-- portrait click), not when the game loads, and in a fight not again when the turn
+-- announcement names it, whether the game selects the character before or after the turn.
+do
+    local g = fixture()
+    local function said(name) local n = 0; for _, t in ipairs(g.spoken) do if t == name then n = n + 1 end end; return n end
+    g.state.actor = { id = "tav", name = "Tav" }
+    g.tick()
+    check(#g.spoken == 0, "the character seen first is not announced: " .. tostring(g.spoken[1]))
+    g.state.actor = { id = "gale", name = "Gale" }; g.tick()
+    check(g.last() == "Gale" and #g.spoken == 1, "a switch out of a fight says who is steered now: " .. g.last())
+    g.tick()
+    check(#g.spoken == 1, "the same character is not said again")
+    g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true
+    g.state.actor = { id = "tav", name = "Tav" }
+    for _ = 1, 4 do g.tick() end
+    check(said("Tav") == 0 and g.last():find("^Your turn, Tav"), "a turn that selects the character names it once: " .. g.last())
+    g.state.actor = { id = "sh", name = "Shadowheart" }; g.tick()
+    g.state.acting = { "Shadowheart" }
+    for _ = 1, 4 do g.tick() end
+    check(said("Shadowheart") == 0 and g.last():find("^Your turn, Shadowheart"),
+        "a selection a moment before its turn is announced is not said twice: " .. g.last())
+    g.state.acting = { "Shadowheart", "Gale" }
+    for _ = 1, 4 do g.tick() end
+    local before = #g.spoken
+    g.state.actor = { id = "gale", name = "Gale" }; g.tick()
+    check(#g.spoken == before, "in a fight the name waits a moment for a turn announcement")
+    g.tick(); g.tick()
+    check(g.last() == "Gale" and #g.spoken == before + 1, "a switch within a shared turn says who is steered: " .. g.last())
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")
