@@ -83,6 +83,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   from #18 on (tell JeanStiletto). Pre-existing, not fixed by #16: the installer (setup.cpp)
   still writes inputconfig_p1.json from keyboard_1.json only, so a tester's pad can lose A, B
   and the d-pad. 41 tests pass; installed with `just install`.
+  JeanStiletto force-pushed #18-#21 during our test (2026-12-08 22:00 UTC): the rewrite adds
+  the pad's spellbook and bag/dialogue follow changes (5 files, +218). Only that delta was
+  applied, as merge 77ab377 with his tip as a parent, so GitHub shows all eight merged. That
+  delta passed the offline tests and is installed but was NOT in the player's live test.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
