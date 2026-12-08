@@ -566,6 +566,20 @@ check(h.resolve("chest",actor)==remembered,"a remembered object resolves for wal
 local noMemory=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
 check(noMemory,"with the setting off nothing out of sight is remembered")
+-- A body seen before is still a body once out of sight, and one searched and emptied stays
+-- done with (live 2026-12-03: the looted fisher came back as an unsearched container).
+do
+    local nav=_G.Nav
+    _G.Nav=setmetatable({lootOpened=function(e) return e.Loot and (e.Loot.Flags//2)%2==1 end,
+        bodyContentsOf=function(e) return e.bodyItems or {} end},{__index=nav})
+    lootBody.Loot={Flags=3}; lootBody.bodyItems={}
+    h.scan({0,0,0},10,actor,options)
+    local wasSeen=h.visible.lootBody; h.visible.lootBody=nil
+    local body; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="lootBody" then body=entry end end
+    check(body and body.remembered and body.kind=="corpses" and body.contents=="empty",
+        "a searched empty body out of sight stays an empty body, not an unsearched container")
+    h.visible.lootBody=wasSeen; lootBody.Loot=nil; lootBody.bodyItems=nil; _G.Nav=nav
+end
 -- Doors and ways out are kept even with the setting off (2026-12-01: the door out of a cave).
 h.scan({0,0,0},10,actor,{})
 local doorVisible=h.visible.door; h.visible.door=nil
@@ -620,6 +634,21 @@ check(h.act(actor,{0,0,2},item,false) and #actions==1,"action uses native contro
 local actionReport=h.diagnostics[#h.diagnostics]
 check(actionReport.kind=="controller-action" and actionReport.data.accepted and actionReport.data.target=="item"
     and reports["A11y/world-diagnostics.json"],"controller outcomes are saved with the freshly resolved target")
+-- A record the extender cannot write is kept with its detail, and the reason said once per kind
+-- (2026-12-04: every "command" record was lost in silence).
+do
+    local stringify,warn=Ext.Json.Stringify,Ext.Utils.PrintWarning
+    local warnings={}
+    Ext.Utils.PrintWarning=function(text) warnings[#warnings+1]=text end
+    Ext.Json.Stringify=function(t) if type(t.data)=="table" and t.data.state then error("unsupported value") end; return t end
+    h.diagnostic("command",{detail={action="move"},state={bad=true},actor={name="Player"}})
+    h.diagnostic("command",{detail={action="next"},state={bad=true}})
+    local kept=h.diagnostics[#h.diagnostics]
+    check(kept.kind=="command" and kept.cut and kept.data.detail.action=="next" and kept.data.state==nil,
+        "an unwritable record is kept with its detail")
+    check(#warnings==1 and warnings[1]:find("unsupported value",1,true),"and the reason is said once per kind: "..tostring(warnings[1]))
+    Ext.Json.Stringify,Ext.Utils.PrintWarning=stringify,warn
+end
 item.ClientItem={Template={Description={Handle={Handle="description"}}}}
 check(h.description({id="item"})=="Localized description","description uses game template localization")
 check(h.place({0,0,0})=="Localized place","place adapter returns localized text, not the authored row")

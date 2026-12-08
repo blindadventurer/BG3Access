@@ -113,6 +113,7 @@ function M.new(host)
                             binding = { control = object } }
                         local event = tostring(read(object, "BoundEvent") or "")
                         if not toggle and (read(object, "CommandParameter") == "CloseWidget" or id == "CancelBtn"
+                            or (dialog and id == "CancelButton")
                             or event == "UICancel" or event == "ToggleInGameMenu") then snapshot.back = key end
                     end
                 end

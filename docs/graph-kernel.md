@@ -780,8 +780,8 @@ game reports as unavailable.
 The view-model facts come from `ref/bg3` (`Game/Container.lua`, verified there on
 2026-09-24) and were checked against the current `Container.xaml` and
 `DataTemplates.xaml` on 2026-11-19. `tests/graph-loot.lua` covers the adapter against simulated objects;
-taking items in the running game still needs a live test. The controller panels
-(`Container_c`, `Loot_c`) remain with the legacy gamepad reader.
+taking items in the running game still needs a live test. The controller panel
+(`Container_c`) remains with the legacy gamepad reader; Patch 8 has no `Loot_c`.
 
 ## Save and load screens
 

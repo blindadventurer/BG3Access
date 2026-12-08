@@ -6,15 +6,18 @@ local SETTINGS = {
     AudioOptions = true, InterfaceOptions = true, AccessibilityOptions = true, KeybindingOptions = true,
     Options_c = true,
     -- The first start's content choice (SensitiveSettings.xaml): an Options list in the
-    -- options pages' OptionStyle, its explanation above it and NextButton (Continue).
-    SensitiveSettings = true,
+    -- options pages' OptionStyle, its explanation above it and NextButton (Continue). Its
+    -- ContextName is FirstTimeSetup, and a widget is known by its ContextName first.
+    FirstTimeSetup = true,
 }
 -- Options pages with their own header (the page's handle) and lines of text to read first.
 local SETTINGS_PAGES = {
-    SensitiveSettings = { title = "ha1984b50g30d8g4260ga883g62741ba046fc", fallback = "Explicit Content" },
+    FirstTimeSetup = { title = "ha1984b50g30d8g4260ga883g62741ba046fc", fallback = "Explicit Content" },
 }
 local MENUS = { MainMenu = true, MainMenu_c = true, GameMenu = true }
-local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true }
+-- ModVerification.xaml ("mods have changed", before a save loads or a game starts) is a
+-- confirmation like MessageBox: title and warnings as text, Continue and Cancel.
+local NEW_GAME = { DMSettings = true, DMSettingsMoreInfo = true, ModVerification = true }
 -- CharacterLevelUp: the keyboard level-up, built from the same CCLib_k parts.
 local CHARACTER = { CharacterCreation = true, CharacterCreation_c = true, CharacterLevelUp = true }
 local DIALOGUE = { Dialogue = true, Dialogue_c = true, DialogueHistory = true,
@@ -194,7 +197,7 @@ local function current()
     local all = widgets()
     local candidate, priority = nil, 0
     local function rank(widget)
-        if widget.name == "MessageBox" then return 10 end
+        if widget.name == "MessageBox" or widget.name == "ModVerification" then return 10 end
         -- A reaction interrupts everything, the combat HUD and a dialogue included.
         if reactionWidget(widget.name) then return reactionPresent(widget) and 9 or 0 end
         if widget.name == "DMSettingsMoreInfo" then return 9 end

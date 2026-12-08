@@ -39,14 +39,38 @@ function M.new()
         -- Keep user commands and their query results after the console closes.
         -- No per-tile writes: the cursor records a changed outcome or a heartbeat.
         local row={kind=kind,at=h.time(),data=data}
+        -- A field the extender cannot write lost the whole record, in silence: every "command"
+        -- record since the afternoon of 2026-12-04, so a live log could not tell which key was
+        -- pressed. Such a record is kept with its detail alone, and the reason is said once
+        -- per kind.
+        local ok,json=pcall(Ext.Json.Stringify,row)
+        if not ok then
+            h.diagnosticFaults=h.diagnosticFaults or {}
+            if not h.diagnosticFaults[kind] then
+                h.diagnosticFaults[kind]=true
+                soft(function() Ext.Utils.PrintWarning("[world-nav] "..kind.." record cut to its detail, the rest cannot be written: "..tostring(json)) end)
+            end
+            local short=type(data)=="table" and {detail=data.detail,actor=data.actor} or nil
+            row={kind=kind,at=row.at,data=short,cut=true}
+            ok,json=pcall(Ext.Json.Stringify,row)
+            if not ok then row={kind=kind,at=row.at,cut=true,fault=tostring(json)}; ok,json=pcall(Ext.Json.Stringify,row) end
+        end
         h.diagnostics=h.diagnostics or {}
         h.diagnostics[#h.diagnostics+1]=row
         while #h.diagnostics>100 do table.remove(h.diagnostics,1) end
-        soft(function()
-            local json=Ext.Json.Stringify(row)
-            if Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end
-            Ext.IO.SaveFile("A11y/world-diagnostics.json",Ext.Json.Stringify({rows=h.diagnostics}))
-        end)
+        soft(function() if ok and Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end end)
+        -- The file is written at most once a second: every record rewrote all hundred rows, twice
+        -- per key press (2026-12-07, the d-pad lag).
+        -- Each record is in the extender log at once; the file can miss the last second.
+        if not h.diagnosticWriteDue then
+            h.diagnosticWriteDue=true
+            local function write()
+                h.diagnosticWriteDue=nil
+                soft(function() Ext.IO.SaveFile("A11y/world-diagnostics.json",Ext.Json.Stringify({rows=h.diagnostics})) end)
+            end
+            local wait=Ext.Timer and Ext.Timer.WaitForRealtime
+            if not (wait and soft(function() wait(1000,write); return true end)) then write() end
+        end
     end
     function h.speak(text,interrupt) _G.Nav.say(text,interrupt) end
     -- The live test's journal (a11y-playtest); nothing when the module is not loaded.
@@ -461,11 +485,14 @@ function M.new()
             elseif components["eoc::item::PortalComponent"] or components.ItemPortal or components.LevelTransition
                 or components.Ladder then kind="exits"
             elseif components.Trap then kind="traps"
+            -- A character before an inventory: a body has one too, and read as a container it
+            -- waited for HasOpened, which a body never gets (live 2026-12-03: the fisher on the
+            -- beach, looted and empty, came back "container, not searched" once out of sight).
+            elseif components["ecl::Character"] or components.ClientCharacter then
+                kind=component(entity,"Death") and "corpses" or "neutrals"
             elseif components["eoc::inventory::OwnerComponent"] or components.InventoryOwner then kind="containers"
             elseif components.CanInteract or components.UseAction or breakable then kind="objects"
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
-            elseif components["ecl::Character"] or components.ClientCharacter then
-                kind=component(entity,"Death") and "corpses" or "neutrals"
             else return nil end
         end
         local name=_G.Nav.nameOf(entity) or h.translate("World" .. kind, kind)
@@ -505,6 +532,9 @@ function M.new()
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
             story=type(state)=="table" and state.story==true or nil,
             storyInside=type(state)=="table" and state.storyInside==true or nil,
+            -- One of the player's own party (the client's PartyMember, as partyHolds reads it),
+            -- not any ally: the player knows the party by name, an allied stranger they do not.
+            party=kind=="allies" and component(entity,"PartyMember")~=nil or nil,
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
             breakable=kind=="objects" and components.Health and components.CanBeTargeted
                 and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,

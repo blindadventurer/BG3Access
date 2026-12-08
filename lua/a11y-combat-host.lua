@@ -3,7 +3,7 @@
 --     (ActiveSlot, ActiveTask, HitChanceDesc, DamagePreviewWithResistances); commands
 --     UseSlotCommand(slot), ActionCancelCommand, TargetGameobjectCommand(character VM)
 --     (the last verified in ref/bg3 Game/Combat.lua, 2026-09-24).
---   CombatantsOverlay widget: Combatants[] (Order, CurrentCombatant = character VM with Name,
+--   CombatantsOverlay widget (ContextName Combatants): Combatants[] (Order, CurrentCombatant = character VM with Name,
 --     EntityUUID, IsCurrentTurn), CurrentCombat.
 --   Minimap widget: Data.CombatLog.EntryGroups[] (CtxTransText: Text template "[1] ...",
 --     Params[].Text) (ref/bg3 Game/CombatLog.lua, 2026-09-24).
@@ -124,7 +124,8 @@ function M.new()
     -- The fight comes from the character's own components (proven in a11y-nav's controller-era
     -- M.combat): CombatParticipant.CombatHandle is set while in a fight and its CombatState
     -- lists everyone; TurnBased.IsActiveCombatTurn says whose turn it is. Live 2026-11-20 the
-    -- CombatantsOverlay widget was not found during a fight, so it only lends its order.
+    -- CombatantsOverlay widget was not found during a fight: it was looked up by its x:Name, but
+    -- it names itself Combatants. It only lends its order.
     local function uuidOf(e) return soft(function() return tostring(e.Uuid.EntityUuid) end) end
     local function roster(me)
         local handle = soft(function() return me.CombatParticipant.CombatHandle end)
@@ -142,7 +143,7 @@ function M.new()
     end
     local function overlayOrder()
         local order = {}
-        for _, combatant in ipairs(list(dc("CombatantsOverlay"), "Combatants")) do
+        for _, combatant in ipairs(list(dc("Combatants"), "Combatants")) do
             local uuid = prop(prop(combatant, "CurrentCombatant"), "EntityUUID")
             if uuid then order[tostring(uuid)] = tonumber(prop(combatant, "Order")) end
         end
@@ -325,11 +326,20 @@ function M.new()
     local CLICK_HOLD = 1.0
     -- Diagnostic trace (A11y/combat-trace.txt): clicks and every combat log group as it appears
     -- or changes, with its depth and entry types, to see what an attack logs.
-    local traceRows = {}
+    local traceRows, traceDue = {}, false
     local function trace(line)
         traceRows[#traceRows + 1] = string.format("%.2f %s", h.time(), line)
         while #traceRows > 400 do table.remove(traceRows, 1) end
-        soft(function() Ext.IO.SaveFile("A11y/combat-trace.txt", table.concat(traceRows, "\n")) end)
+        -- Written at most once a second: a refilled log traced every line, each line rewriting
+        -- all four hundred (2026-12-07, the d-pad lag).
+        if traceDue then return end
+        traceDue = true
+        local function write()
+            traceDue = false
+            soft(function() Ext.IO.SaveFile("A11y/combat-trace.txt", table.concat(traceRows, "\n")) end)
+        end
+        local wait = Ext.Timer and Ext.Timer.WaitForRealtime
+        if not (wait and soft(function() wait(1000, write); return true end)) then write() end
     end
     h.trace = trace
     local function inject(pressed)

@@ -339,7 +339,7 @@ check(Host.perform(s.context, "button/AcceptBtn", "activate") and clicks[#clicks
 local explicitModel = node("ls.VMTickBoxSetting", { ListItemType = "TickBox", OptionType = "ExplicitContent",
     Text = "Explicit Content", Value = true, Enabled = true })
 local explicitToggle = node("ls.LSToggleButton", { Name = "TickBoxButton", DataContext = explicitModel, IsChecked = true })
-local sensitive = node("ls.UIWidget", { Name = "SensitiveSettings", DataContext = node("ls.DCSensitiveSettings", { Options = { explicitModel } }) }, {
+local sensitive = node("ls.UIWidget", { Name = "SensitiveSettings", ContextName = "FirstTimeSetup", DataContext = node("ls.DCSensitiveSettings", { Options = { explicitModel } }) }, {
     header("Explicit Content"), textBlock("This adventure contains mature and sensitive subject matter."),
     node("ListBox", { Name = "Options" }, { node("ListBoxItem", { DataContext = explicitModel }, { explicitToggle }) }),
     button("NextButton", "Continue", { CommandParameter = "OpenGammaCalibration" }) })
@@ -370,6 +370,22 @@ gamma.props.Value = 0.5
 s = assert(Host.snapshot())
 for _, row in ipairs(s.entries) do if row.role == "Slider" then gammaRow = row end end
 check(gammaRow.value == "0.5", "a round gamma value drops its trailing zero")
+-- HDRCalibration.xaml's root has no x:Name, only its ContextName; its second phase names each
+-- slider by the line before it.
+local paperwhite = node("Slider", { Value = 200, Minimum = 80, Maximum = 400, SmallChange = 10 })
+local contrast = node("Slider", { Value = 1, Minimum = 0.5, Maximum = 2, SmallChange = 0.05 })
+local hdrPage = node("ls.UIWidget", { ContextName = "HDRCalibration" }, {
+    textBlock("Adjust until the logo is barely visible."),
+    node("StackPanel", {}, { textBlock("Paper white"), paperwhite, textBlock("200") }),
+    node("StackPanel", {}, { textBlock("Contrast"), contrast }),
+    button("CancelButton", "Cancel", { Visibility = "Collapsed" }), button("AcceptButton", "Accept") })
+canvas.children = { hdrPage }
+s = assert(Host.snapshot())
+check(s.key == "HDRCalibration" and s.initialKey == "button/AcceptButton", "the HDR page is read by its ContextName and starts on Accept")
+local hdrSliders = {}
+for _, row in ipairs(s.entries) do if row.role == "Slider" then hdrSliders[#hdrSliders + 1] = row end end
+check(#hdrSliders == 2 and hdrSliders[1].label == "Paper white" and hdrSliders[1].value == "200"
+    and hdrSliders[2].label == "Contrast" and hdrSliders[2].value == "1", "each HDR slider is named by the line before it")
 canvas.children = {}
 
 -- @next-panel

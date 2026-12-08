@@ -71,6 +71,15 @@ corpses have their own subcategory under Characters and use the corpse sonar
 sound, and the neutral list holds only living characters. Corpses have no
 review shortcut yet; reach them with the category and subcategory keys.
 
+The player's own party (the client's `PartyMember` component) are allies the
+player already knows by name, and they walk with the cursor. A party member is
+said by name alone, without "allies"; an allied stranger keeps the word. The
+sonar leaves the party out unless the scanner is on Characters, all or allies,
+and never pings the controlled character itself, which stands at the cursor.
+The cursor's enter and leave sounds pass over the party in the same way.
+No entry repeats the kind its list is made of: inside the enemies subcategory,
+or on comma's review of allies, the kind word is left out.
+
 The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
 through the game's `ServerSightAggregatedData` to visible entity handles. Network
 peer identities and their local player slots are checked against character
@@ -198,7 +207,11 @@ and lower-floor routes still require live confirmation.
 `Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
 command, controller and cursor records, including path completion and endpoint
 checks, terrain rejection reasons and audio state. These distinguish input
-delivery and query results from actions actually completed in the game.
+delivery and query results from actions actually completed in the game. The file is written at
+most once a second; every record is in the extender log at once.
+A record with a field the extender cannot write is kept with its detail alone, marked `cut`,
+and a `[world-nav] ... record cut to its detail` warning names the reason once per kind. Before
+that, one such field lost every command record in silence (2026-12-04, afternoon on).
 
 ## Fog, rooms and exits, aligned with WrathAccess and WH40KRTAccess (2026-11-20)
 

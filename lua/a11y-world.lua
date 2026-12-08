@@ -101,6 +101,8 @@ function M.new(host,keys,audio,combat)
     end
     local function rebuild()
         n.view={}; local cat=categories[n.category]; local sub=cat.subs[n.subcategory]
+        -- The sonar plays the party only where the player is looking for it (a11y-world-audio).
+        n.partyAudible=cat.id=="characters" and (sub=="all" or sub=="allies")
         for _,item in ipairs(n.items) do
             -- A subcategory is one kind; "objects" and "hazards" are also category names that
             -- would take in every interactable or trap.
@@ -212,10 +214,13 @@ function M.new(host,keys,audio,combat)
         speak(lead(prefix,text))
         if t then n.audio.review(t,n) end
     end
-    local function describe(item,index,count,prefix)
+    -- listed: the kind the list being stepped through is made of (a subcategory, or comma's
+    -- allies); its name is not said again on every entry. Nor is "allies" on a party member.
+    local function describe(item,index,count,prefix,listed)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
         if item.questRow then return describeQuest(item,index,count,prefix) end
-        local text=item.name..", "..E(item.kind)
+        local text=item.name
+        if not item.party and item.kind~=listed then text=text..", "..E(item.kind) end
         -- Seen before and out of sight now: its place is where it was last seen.
         if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
         -- State in the game's own words (open/closed, locked, empty), before the position so
@@ -292,7 +297,7 @@ function M.new(host,keys,audio,combat)
         local position=1
         for i,id in ipairs(tour) do if id==index then position=i; break end end
         n.selected=index; n.tourAnchor=index
-        describe(present[index],position,#tour,prefix)
+        describe(present[index],position,#tour,prefix,group or categories[n.category].subs[n.subcategory])
     end
     -- Steps a category or subcategory, passing over the ones with nothing in range. When all
     -- are empty it stays where it was and says so.
@@ -968,7 +973,10 @@ function M.new(host,keys,audio,combat)
                     n.audio.cue(fog==false and "fog_enter" or "fog_exit",n.cursor,n.cursor,n.facing,n.config.volume)
                 end
                 if fog~=nil then n.inFog=fog==false end
-                local under=cursorItem(); local id=under and under.id
+                -- The party stands round the cursor wherever it starts: passing over it is as
+                -- quiet as its sonar (a11y-world-audio), unless the scanner is on Characters.
+                local under=cursorItem(); if under and under.party and not n.partyAudible then under=nil end
+                local id=under and under.id
                 if id~=n.underId then
                     n.audio.cue(id and "object_enter" or "object_exit",n.cursor,under and under.position or n.cursor,n.facing,n.config.volume)
                     n.underId=id

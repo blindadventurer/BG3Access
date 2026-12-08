@@ -71,21 +71,46 @@ if (-not (Test-Path -LiteralPath $profileDir)) {
     throw "no player profile at $profileDir - start the game once first"
 }
 
+# One of the game's default binding files from Engine.pak: keyboard_1.json or controller_1.json.
+function Get-DefaultBindings([string]$Name) {
+    if (-not $script:GameDir) { $script:GameDir = & (Join-Path $PSScriptRoot "find-game.ps1") }
+    if (-not $script:GameDir) { throw "game not found; pass -GameDir" }
+    if (-not $script:Divine) { $script:Divine = $env:BG3ACCESS_DIVINE }
+    if (-not $script:Divine -or -not (Test-Path -LiteralPath $script:Divine)) { $script:Divine = Join-Path $PSScriptRoot "lslib\Tools\Divine.exe" }
+    if (-not (Test-Path -LiteralPath $script:Divine)) { throw "no Divine.exe; pass -Divine" }
+    $pak = Join-Path $script:GameDir "Data\Engine.pak"
+    $cache = Join-Path $env:TEMP "bg3access-input"
+    & $script:Divine -g bg3 -a extract-package -s $pak -d $cache -x "PlayerProfiles/Eoc/$Name" | Out-Null
+    $defaults = Join-Path $cache "PlayerProfiles\Eoc\$Name"
+    if (-not (Test-Path -LiteralPath $defaults)) { throw "Engine.pak gave no PlayerProfiles/Eoc/$Name" }
+    return [System.IO.File]::ReadAllText($defaults)
+}
+
+# The game reads this file as the player's whole binding set, pad included (measured
+# 2026-12-02: a copy of keyboard_1.json alone left A, B and the d-pad doing nothing on every
+# controller screen). So a file this script writes from the defaults carries the controller
+# defaults as well, event by event, after the keyboard ones.
+function Add-PadBindings([string]$Text) {
+    $player = $Text | ConvertFrom-Json
+    $pad = (Get-DefaultBindings "controller_1.json") | ConvertFrom-Json
+    $added = 0
+    foreach ($property in $pad.PSObject.Properties) {
+        $current = $player.PSObject.Properties[$property.Name]
+        $list = @()
+        if ($current) { $list = @($current.Value) }
+        foreach ($binding in @($property.Value)) {
+            if ($list -notcontains $binding) { $list += $binding; $added++ }
+        }
+        $player | Add-Member -NotePropertyName $property.Name -NotePropertyValue ([object[]]$list) -Force
+    }
+    return @(($player | ConvertTo-Json -Depth 5), $added)
+}
+
 $existing = Test-Path -LiteralPath $target
 if ($existing) {
     $text = [System.IO.File]::ReadAllText($target)
 } else {
-    if (-not $GameDir) { $GameDir = & (Join-Path $PSScriptRoot "find-game.ps1") }
-    if (-not $GameDir) { throw "game not found; pass -GameDir" }
-    if (-not $Divine) { $Divine = $env:BG3ACCESS_DIVINE }
-    if (-not $Divine -or -not (Test-Path -LiteralPath $Divine)) { $Divine = Join-Path $PSScriptRoot "lslib\Tools\Divine.exe" }
-    if (-not (Test-Path -LiteralPath $Divine)) { throw "no Divine.exe; pass -Divine" }
-    $pak = Join-Path $GameDir "Data\Engine.pak"
-    $cache = Join-Path $env:TEMP "bg3access-input"
-    & $Divine -g bg3 -a extract-package -s $pak -d $cache -x "PlayerProfiles/Eoc/keyboard_1.json" | Out-Null
-    $defaults = Join-Path $cache "PlayerProfiles\Eoc\keyboard_1.json"
-    if (-not (Test-Path -LiteralPath $defaults)) { throw "Engine.pak gave no PlayerProfiles/Eoc/keyboard_1.json" }
-    $text = [System.IO.File]::ReadAllText($defaults)
+    $text = Get-DefaultBindings "keyboard_1.json"
 }
 
 $changed = @()
@@ -105,10 +130,17 @@ foreach ($event in $moves.Keys) {
 
 foreach ($line in $changed) { Write-Host "  $line" }
 foreach ($line in $missing) { Write-Host "  ! $line" }
-if ($changed.Count -eq 0) { Write-Host "vanilla keys already moved; nothing to write"; exit 0 }
+# Only a file this script made: one the game's keybinding screen wrote is the player's own.
+$padAdded = 0
+if (-not $existing -or (Test-Path -LiteralPath $marker)) {
+    $merged = Add-PadBindings $text
+    $text, $padAdded = $merged[0], $merged[1]
+    if ($padAdded -gt 0) { Write-Host "  $padAdded controller default bindings kept beside the keyboard ones" }
+}
+if ($changed.Count -eq 0 -and $padAdded -eq 0) { Write-Host "vanilla keys already moved; nothing to write"; exit 0 }
 if ($WhatIf) { Write-Host "(WhatIf: $target not written)"; exit 0 }
 
 if ($existing -and -not (Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $target -Destination $backup }
 if (-not $existing) { Set-Content -LiteralPath $marker -Value "created by tools\rebind-vanilla.ps1" -Encoding ASCII }
 [System.IO.File]::WriteAllText($target, $text, (New-Object System.Text.UTF8Encoding($false)))
-Write-Host "wrote $target ($($changed.Count) actions moved to Ctrl). Restart the game to load it."
+Write-Host "wrote $target ($($changed.Count) actions moved to Ctrl, $padAdded controller bindings added). Restart the game to load it."
