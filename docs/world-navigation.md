@@ -1154,3 +1154,38 @@ character steered by a controller (2026-11-30), where it was judged functional. 
 "changes" mode on this port was heard in the game on 2026-12-03 (the pitch step above); the
 whistle, the unexplored and edge sounds and `SampleTile` are still to be heard.
 
+## Who the scanner lists: what the party sees, and the minimap (2026-12-08)
+
+The scanner listed what the controlled character had in its own line of sight: the engine's
+viewshed of that one character (`SightEntityViewshed`, read in `a11y-world-server.lua`). A
+sighted player has more than that on screen. Every party member's sight shows, and the minimap
+shows the people around whether or not anyone has a line to them. Two things were measured
+before this changed.
+
+Whose sight. Over 160 party turns, logged from the game's own `Saw` events (mostly the bandits
+under the chapel, a few on the Nautiloid and at the Grove gate; Osiris sends them only for some
+story characters), the acting character saw 42 percent of the enemies, another party member
+alone saw 29 percent, and nobody in the party the rest. In 78 of the 160 turns, every second one, an enemy
+stood that only a companion saw. Switching characters made the enemy appear and disappear,
+which a sighted player never sees. So the scanner now takes the viewshed of every party member
+on the level (`DB_PartyMembers`), and the rules that hide things from it apply to all of it.
+
+The minimap. Its rule was read from `bg3_dx11.exe` (Patch 8, `gui::WorldMapMarkerSystem`): a
+character gets a marker when it is on the party's level and within any party member's `Sight`
+(18.5 m for the heroes), measured in three dimensions, all around and with no line of sight;
+and not when it is dead, ambushing, invisible, sneaking, or standing in a room the party has
+not uncovered (the same flag that fades it out on screen). Party members always show, with an
+arrow at the map's edge when they are outside it. Held against the game's own markers in play,
+that reading agreed on 1,658 of 2,050 lines; the rest were dead goblins without a marker (as the
+rule says), traders, whose marker shows at any distance, markers arriving a second or three
+after a load, and jitter at 17 to 19 m. The scanner had left out, for one, the Grove's children
+on the ledge 7 m above the square: the game put them on the minimap and often on screen, and
+no line of sight ever reached them.
+
+So the scanner now reads the people from the minimap's own markers, from the HUD data context
+the quest markers come from (`WorldMap.Markers`, each with its `GameObject`'s `EntityUUID`), and
+offers them as seen: `CharacterEnemy`, `CharacterFriendly`, `CharacterNeutral`, `Trader` and
+`CharacterParty`. A trader counts only within the controlled character's sight range, since its
+marker shows at any distance. What the server has already sided keeps its side. The party's
+own markers came last (2026-12-10): without them a member no one else could see dropped out of
+the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
