@@ -147,6 +147,21 @@ Osi.IsInvisible=function(id) return id=="upper" and 1 or 0 end
 local unseen=Server.snapshot(player,65536,1)
 check(unseen and not unseen.entities.upper,"an invisible enemy is left out of sight")
 Osi.IsInvisible=nil
+-- What the party sees, not only the controlled character (2026-12-08): a companion's viewshed on
+-- the same level adds to the snapshot, one on another level does not, and the hiding rules hold
+-- for it all.
+local companion=entity("companion",{60,0,0},{["ecl::Character"]=true})
+companion.SightEntityViewshed={Viewshed={"companionSees-sight"}}
+local wanderer=entity("wanderer",{90,0,0},{["ecl::Character"]=true}); wanderer.Level={LevelName="B"}
+wanderer.SightEntityViewshed={Viewshed={"wandererSees-sight"}}
+aggregate.ServerSightAggregatedData.Entities["companionSees-sight"]={Entity=entity("companionSees",{70,0,0},{["ecl::Item"]=true})}
+aggregate.ServerSightAggregatedData.Entities["wandererSees-sight"]={Entity=entity("wandererSees",{95,0,0},{["ecl::Item"]=true})}
+Osi.DB_PartyMembers={Get=function() return {{"player"},{"companion"},{"wanderer"}} end}
+local shared=Server.snapshot(player,65536,1)
+check(shared and shared.entities.companionSees=="visible" and shared.entities.item=="visible",
+    "a companion's sight on this level joins the controlled character's")
+check(not shared.entities.wandererSees,"a party member on another level adds nothing")
+Osi.DB_PartyMembers=nil
 check(snapshot.states.lootBody and snapshot.states.lootBody.storyInside and not snapshot.states.lootBody.story
     and snapshot.entities.lootBody=="corpses","server marks a body holding a story item with the game's own flag")
 check(not snapshot.states.bareBody and not (snapshot.states.chest and snapshot.states.chest.storyInside),
@@ -529,6 +544,32 @@ local journal=h.readJournal(mapNode)
 check(#journal==2 and journal[1].title=="hquest" and journal[1].main and journal[1].objectives[1].handle=="hfind"
     and journal[1].objectives[1].done and not journal[1].objectives[2].done,
     "the HUD's journal gives the open quests with their objectives, earliest first; finished quests are left out")
+-- The people on the minimap, by entity (2026-12-08): a character marker with its GameObject's
+-- EntityUUID joins the sight snapshot with the marker's side; a trader only within sight range;
+-- what the server already sided keeps its side.
+local peopleNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({Markers={
+    uiObject({Type="CharacterNeutral",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000001"})}),
+    uiObject({Type="CharacterEnemy",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000002"})}),
+    uiObject({Type="Trader",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000003"})}),
+    uiObject({Type="Trader",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000004"})}),
+    uiObject({Type="CharacterParty",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000005"})}),
+    uiObject({Type="CharacterNeutral"})}})})})})
+local people=h.readMinimapPeople(peopleNode)
+check(#people==4 and people[1].kind=="neutrals" and people[2].kind=="enemies" and people[3].trader,
+    "the minimap's people are read by entity with the marker's side; the party and markers without an entity are left out")
+entity("aaaaaaaa-0000-0000-0000-000000000003",{3,0,0},{["ecl::Character"]=true})
+entity("aaaaaaaa-0000-0000-0000-000000000004",{80,0,0},{["ecl::Character"]=true})
+local realMarkers=h.questMarkers
+h.questMarkers=function() end
+h.questCache={at=h.time(),scene=h.scene,list={},people=people}
+local merged={entities={["aaaaaaaa-0000-0000-0000-000000000001"]="allies"},sightRange=18.5}
+h.addMinimapPeople(merged)
+check(merged.entities["aaaaaaaa-0000-0000-0000-000000000001"]=="allies"
+    and merged.entities["aaaaaaaa-0000-0000-0000-000000000002"]=="enemies",
+    "minimap people join the sight snapshot, and what the server sided keeps its side")
+check(merged.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and not merged.entities["aaaaaaaa-0000-0000-0000-000000000004"],
+    "a trader's marker counts only within sight range")
+h.questMarkers=realMarkers
 h.questCache={at=h.time(),scene=h.scene,list=quests,journal=journal}
 _G.QuestData={oh={hreach="ESC_Reach",hfree="RES_Free"},obj={ESC_Reach={"ESC"},RES_Free={"RES"}},
     q={ESC={"hquest","MainQuest"},RES={"hrescue","MainQuest"}},cat={MainQuest={10}}}
