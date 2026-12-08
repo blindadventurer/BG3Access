@@ -72,9 +72,23 @@ Why an action cannot be used comes from the game (the preview's reason, the curs
 
 On the pad the game's own target cycle is the list. Each d-pad step to a new target is said by
 the world layer exactly as period says it, preview included; a target that stays is not said
-again. The game's cursor text is not read on the pad any more: the game rewrites it by itself
-when a turn begins and after every action ("Main hand attack, 75%"), and reading it cut the
-combat log short (heard on December 3).
+again unless a press asked for it. The cycle offers what the party sees, as a sighted player
+sees it, while the scanner lists what the acting character sees; a target the scanner does not
+hold is read from the creature itself (`targetItem` in the world host, its side from the combat
+host), with place, health and the one preview, but no place in a list. Before, those were said
+by name alone (2026-12-04: Barton named bare 43 times in one fight); they are logged as
+`target-outside-scanner`. The cycle holds only what the readied action may target in
+reach (the spell's `CycleConditions`; Mage Armour: allies without armour within 1.5 m), so it
+can hold one target or none. A press of previous or next target (d-pad left, right) is said in
+one place only. While the cycle holds more than one, that is the game's target change: the game
+moves its target a few frames after the press, and reading on the press said the old target
+before the new one (heard 2026-12-04, every name twice). A cycle that cannot change is said on
+the press itself, by the game's own count of what it holds (`SelectableObjects`): its one
+target again, the one the game hovers when it keeps no selection, or "No target" when it holds
+none. That is the pad's general rule for a press that moves nothing (`docs/graph-kernel.md`,
+follow mode). The game's cursor text is not read on the pad: the game rewrites it by itself when a
+turn begins and after every action ("Main hand attack, 75%"), and reading it cut the combat log
+short (heard 2026-12-03).
 
 ## Movement
 
@@ -149,6 +163,76 @@ Final keys must be checked against world navigation (L is taken) and the game de
 - End turn stays the game's Space. Optional: with an action or bonus action left, warn once
   and require a second press.
 
+## On the pad
+
+The pad is another input to the same fight, not another fight: what the keyboard says, the
+pad says, from the same code. Checked live on 2026-12-03 unless said otherwise.
+
+- The fight is read from whichever HUD widget is up (the pad's HUD has no `HotBar`). Turns
+  ("Your turn: Shadowheart. Shadowheart: action, bonus action, reaction, 9 m movement";
+  "Intellect devourer's turn, enemy"), the combat log and an end-turn request are said as on
+  the keyboard. Turns have one source, the game's turn state read here: the game's own turn and
+  fight-start banners (notification types `CombatTurn`, `CombatStarted`) are left out of the
+  notices reader, which said each of our turns a second time ("Your turn. Lae'zel"). One of
+  ours acting before the HUD lists the party in turn is not said until the list fills; it had
+  been said as another's turn ("Lae'zel's turn") and never corrected (2026-12-04).
+- Actions come from the game's own radial, not from the Tab screen: the graph follows the slot
+  under the stick, the spell variants fly-out and the quick menu on the view button, with the
+  tooltip in the reader on Back (`docs/graph-kernel.md`). Choosing a slot is announced as a
+  readied action is on the keyboard: "Aiming Fire Bolt". The radial is titled by its page, the
+  bar the shoulder buttons turn to, in the name the keyboard bar gives it ("Common", the class's
+  name, "Items"), with its place: "Cleric, page 2 of 3". It is not called "Radial menu", and an
+  empty slot says nothing: the game plays its own sounds for both, and the words came before
+  every slot of a fight, 115 times, and 36 empty slots as "empty" (2026-12-05).
+- Targets are the game's own d-pad cycle, each said as period says it, preview included (see
+  Targeting). A is the game's own confirm, where Enter and I are on the keyboard. A target the
+  game will not take, it refuses in silence, so the A says the game's reason, as I does ("Path
+  is interrupted!", "Can't reach destination"). Heard missing on 2026-12-04: Charge, Sneak
+  Attack and Sleep pressed again and again with nothing said. The A that picks the action on
+  the radial does not count; it aims at the character itself.
+- The reaction prompt is followed in the graph.
+- The keys that answer sit under a held Back: Back + Y status (R; the aim breakdown, O, while
+  aiming), Back + X turn order (Shift+R), Back + Start the summary (U), Back + LB / RB the log
+  (L / Shift+L). End turn is the game's Y, cancel it the game's B.
+
+Moving in a fight is not moving out of one. Out of a fight the left stick walks the character:
+the running task is `MoveController`, and the camera's `SelectMode` is off. In a fight the game
+never runs `MoveController`. On our turn `SelectMode` is on, the stick moves the game's own
+selector over the ground, the preview task is `MoveTo` with its cost, and the character stays
+where it is until A, when `MoveTo` runs and it walks. On an enemy's turn `SelectMode` goes off
+again. So the stick is the pad's first Backspace, the plan, and A its second, the walk.
+
+The pad's cursor follows that selector on our turn (the camera's look-at point), so the stick
+plays the wall tones and sonar as W, A, S, D do. The camera is read every 0.2 s, so the cursor
+counts as moving until it has stood still for 0.45 s; then the keyboard's resting line is said
+once, "Path length, Remaining movement", in place of the game's cursor text; resting on the
+character itself asks for no path, as there is nowhere to walk (the game finds no route to the
+ground it stands on, which was said as "No path to cursor", 2026-12-04). Readying an action
+or picking a target makes the game jump its selector onto the creature; as the keyboard's cursor
+stays put while period and comma choose, the pad's does not follow while an action is readied.
+
+The game moves that spot by itself as well: onto whoever acts, back to the character when our
+turn begins, onto the target after an action. Each of those was said as if the stick had moved
+it, the character and "No path to cursor" over the turn and the combat log (heard 2026-12-03
+and 12-04). So the cursor follows the spot always but speaks only for a move the left stick
+made, from the push until it has rested after the stick is let go (`Pad.leftStickPushed`, past
+the walk-cancelling dead zone). A move the game made alone is logged once as
+`pad-follow-quiet`. Out of a fight the pan mode keeps the same rule. The keyboard's cursor never
+follows the camera and is moved only by its keys, so it had nothing to change.
+
+B and a flick of the left stick step the cursor one cell, the keyboard's Shift+W, A, S, D, with
+the same readout (`docs/world-navigation.md`, "On the pad"). A stepped cursor stays where it was
+stepped until the game's own spot, its d-pad target or the character moves. In a fight, on our
+turn, the game's hover is put on the stepped cell (the combat host's aim override, as B + X
+uses it), so the game's own A acts there: walks there, or casts a readied action at it. After a
+step the resting path line follows the cell readout instead of cutting it off, on the keyboard
+too. The steps are `pad-step` records in the world diagnostics.
+
+Still to compare by ear, since the pad has no Tab screen: what the screen gives that the pad's
+HUD and radials may not. Spell slots and other resources (R names action, bonus action,
+reaction and movement only), reactions on or off, Flee, casting at a higher level, the weapon
+set and the light source.
+
 ## Data and commands (live, 2026-11-20)
 
 `HotBar` widget, `gui::DCHotBar` data context:
@@ -190,6 +274,15 @@ melee, damage 2-7, one observable damage preview. The physical pointer played no
 `aim(nil)` and `ActionCancelCommand` the task returned to MoveTo. The override stays in Lua.
 The write must skip dead targets' character slot (corpses use `DeadCharacter`, as in ActAt).
 
+**Native since 2026-12-03.** The hover a hit writes is built in one place, `WorldAction.h`
+(`ClassifyHit`, `PlaceHover`, `AimHover`), and `Ext.Navigation.WriteHover(point, entity)` writes
+it for the frame; the Lua post-update calls it and keeps only the timing (what is aimed, and
+until when). The kind matters: an item is 1, a corpse 2, a living character 0, as ActAt has it.
+A Lua copy that knew only dead or alive wrote an item as a living character when the object
+menu (B + X, Shift+I) aimed at one, and the game then hung in its own update. Unlike ActAt,
+WriteHover leaves the controller's `Selection` as it is; whether the pad's X wants the
+selection set instead of the hover is still to hear.
+
 ## Using an action (live 2026-11-20)
 
 Installing the client Spell task does not attack: `ActAt` on the aimed imp chose task type 4
@@ -209,7 +302,11 @@ Tried and failed, live 2026-11-20: an SDL `SDL_MOUSEBUTTONDOWN`/`UP` pair pushed
 
 Hovering a creature or a body makes the game preview its default attack in `ActiveSlot` with
 `SlotIndex` -1; a slot readied from a bar has its real index (0 and up). Only the latter is
-"aiming". Lae'zel's ranged attack used by I on 2026-11-20 hit (5 piercing) and killed; two
+"aiming". The pad's radial, though, readies the main-hand and ranged attacks into slot -1 as
+well (2026-12-04: nothing was said, the HUD counted as plain, and A went to the scanner, so the
+attack never reached the target while Charge, chosen the same way, did). The radial tells the
+combat host which action the stick is on; slot -1 holding that action within two seconds is
+readied, and stays so while the game keeps it. Lae'zel's ranged attack used by I on 2026-11-20 hit (5 piercing) and killed; two
 earlier attacks (Hamstring Shot, Fire Bolt) logged only their "uses" line, cause unknown.
 
 Fight state, turns and the roster come from the character's components

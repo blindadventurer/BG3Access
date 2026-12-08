@@ -371,7 +371,14 @@ function M.new(host)
         return false
     end
 
-    local function announceTurn(s)
+    local PARTY_WAIT = 1
+    local function announceTurn(s, now)
+        -- Our turn is said from the party's own list, once the game has filled it; a list still
+        -- empty after a second (a party member the player does not steer) is not waited for.
+        if s.partyPending then
+            c.partyWaitFrom = c.partyWaitFrom or now
+            if now - c.partyWaitFrom < PARTY_WAIT then return end
+        else c.partyWaitFrom = nil end
         local key = s.inCombat and table.concat(s.acting or {}, "|") or nil
         if key == c.turnKey then return end
         c.turnKey = key
@@ -542,7 +549,18 @@ function M.new(host)
                     c.turnKey = nil; c.plan = nil; c.partial = nil; c.goal = nil
                     say(T("CombatEnds", "Combat over"), false)
                 end
-                announceTurn(s)
+                announceTurn(s, now)
+                -- What the end-turn button shows: requested (Y, Space), or taken back while the
+                -- turn is still ours. Its end is the next turn's announcement, not a cancel. The
+                -- button is the selected character's: picking another in a shared turn is no change.
+                local who = s.actor and (s.actor.entity or s.actor.name)
+                if s.inCombat and s.endTurnRequested ~= nil then
+                    if c.endTurn ~= nil and c.endTurnWho == who and s.endTurnRequested ~= c.endTurn then
+                        if s.endTurnRequested then say(T("CombatEndTurnRequested", "End turn requested"), false)
+                        elseif s.myTurn then say(T("CombatEndTurnCancelled", "End turn cancelled"), false) end
+                    end
+                    c.endTurn, c.endTurnWho = s.endTurnRequested, who
+                elseif not s.inCombat then c.endTurn, c.endTurnWho = nil, nil end
             end
             watchHealth(now)
             if c.fighting then c.harm = nil end
@@ -586,6 +604,12 @@ function M.new(host)
     function c.chose(spell, name)
         if type(spell) ~= "string" or spell == "" then return end
         c.chosen = { spell = spell, name = name or spell, at = host.time() }
+    end
+    -- The pad's A on the game's own target (a11y-world): the game's reason when it will not.
+    function c.padConfirm()
+        if not c.armed or notMyTurn() then return end
+        local p = host.preview()
+        if p and p.canExecute == false then say(previewText(p, false)) end
     end
     function c.stop() clearAim(); c.armed = nil; c.chosen = nil; c.plan = nil end
     function c.status()

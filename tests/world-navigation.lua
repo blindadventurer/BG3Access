@@ -298,12 +298,29 @@ check(not Keys.build({move={Keys.chord("RETURN")}}),"conflicting binding rejecte
 -- The pad's own target (the game's d-pad cycle) is said with the keyboard's period line.
 do
     -- Period's line, with the kind: the game's d-pad cycle mixes kinds, period's list does not.
-    local kb=fixture(); kb.key("PERIOD"); local keyboardLine=kb.spoken[#kb.spoken]:gsub("^Upper, ","Upper, enemies, ")
+    -- Without period's place in the list: the game picked it, nobody stepped through a category.
+    local kb=fixture(); kb.key("PERIOD"); local periodLine=kb.spoken[#kb.spoken]
+    local keyboardLine=periodLine:gsub("^Upper, ","Upper, enemies, "):gsub(", %d+ of %d+$","")
+    check(keyboardLine~=periodLine:gsub("^Upper, ","Upper, enemies, "),"period's line counts its place: "..periodLine)
     local p=fixture(); local before=#p.spoken
     check(p.nav.describeEntity("upper")==true and p.spoken[#p.spoken]==keyboardLine and #p.spoken==before+1,
-        "the pad's target is said as period says it, with its kind: "..tostring(p.spoken[#p.spoken]).." / "..tostring(keyboardLine))
+        "the pad's target is said as period says it, with its kind and no place: "..tostring(p.spoken[#p.spoken]).." / "..tostring(keyboardLine))
     check(p.nav.selected=="upper","the pad's target becomes the scanner's selection")
-    check(p.nav.describeEntity("nobody")==false,"a target the scanner does not hold is left to the caller")
+    check(p.nav.describeEntity("nobody")==false,"a target the host cannot read at all is left to the caller")
+    -- One the scanner does not hold (another of the party sees it, 2026-12-04: far enemies by
+    -- name alone) is said whole from the creature, with its kind, and aimed for the one preview.
+    local reviewed={}
+    local far=fixture({review=function(item) reviewed[#reviewed+1]=item.id end,action=function() return false end})
+    far.host.targetItem=function(e)
+        if e~="far" then return nil end
+        return {id="far",entity="far",name="Barton",kind="enemies",position={0,0,20},visible=true,health="13 of 18"}
+    end
+    local farBefore=#far.spoken
+    check(far.nav.describeEntity("far")==true and #far.spoken==farBefore+1,"a target outside the scanner is said once")
+    local farLine=far.spoken[#far.spoken] or ""
+    check(farLine:find("^Barton, enemies, ")~=nil and farLine:find("20.0 metres",1,true)~=nil and farLine:find("13 of 18",1,true)~=nil
+        and farLine:find("health 13 of 18$")~=nil,"with kind, place and health, and no place in a list: "..farLine)
+    check(#reviewed==1 and reviewed[1]=="far","and handed to the fight once, for its preview")
     -- The world layer itself follows the game's target on the pad (actor.target), once per target.
     local t=fixture(); t.host.entityName=function(e) return "Name of "..tostring(e) end
     local function target(id) t.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,target=id}) end
@@ -316,6 +333,71 @@ do
     check(t.spoken[#t.spoken]=="Name of nobody","a target the scanner does not hold is named by the game")
     target(nil); t.tick(); target("nobody"); t.tick()
     check(t.spoken[#t.spoken]=="Name of nobody" and #t.spoken==count+3,"the same target after none is said again")
+    -- Walking with the left stick out of a fight, the party following: a new target is named
+    -- without its earcon; standing still, or a fight's cursor, keeps it (2026-12-07).
+    local w=fixture()
+    local function reviews() local k=0; for _,c in ipairs(w.cues) do if c.name:find("^review_") then k=k+1 end end; return k end
+    local function walk(fields)
+        local a={context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false}
+        for k,v in pairs(fields) do a[k]=v end
+        w.actor(a)
+    end
+    walk({}); w.tick(); local cuesBefore,saidBefore=reviews(),#w.spoken
+    walk({stick=true,target="upper"}); w.tick()
+    check(#w.spoken==saidBefore+1 and reviews()==cuesBefore,"walking with the stick, the new target is said without its earcon")
+    walk({target="upper"}); w.tick(1)
+    walk({target="door",position={0,0,0.5}}); w.tick()
+    check(#w.spoken==saidBefore+2 and reviews()==cuesBefore,"the character still on its way counts as walking")
+    w.tick(1); w.tick(); walk({target="upper",position={0,0,0.5}}); w.tick()
+    check(#w.spoken==saidBefore+3 and reviews()==cuesBefore+1,"standing still, the target's earcon is back")
+    walk({stick=true,aim={0,0,4},target="door",position={0,0,0.5}}); w.tick()
+    check(reviews()==cuesBefore+2,"a panned camera searching with the stick keeps the earcon")
+    walk({stick=true,combat=true,target="upper",position={0,0,0.5}}); w.tick()
+    check(reviews()==cuesBefore+3,"so does a fight's cursor")
+    -- Previous or next target (d-pad left, right) is said once: by the game's target change
+    -- when its cycle holds more than one, on the press itself when it cannot change (2026-12-04:
+    -- every name was heard twice, the old one on the press, the new one a few frames later).
+    local c=fixture(); c.host.entityName=function(e) return "Name of "..tostring(e) end
+    local serial,button=0,nil
+    c.host.padNavPress=function() return serial,button end
+    local function pad(fields)
+        local a={context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,armed="Mage Armour"}
+        for k,v in pairs(fields) do a[k]=v end
+        c.actor(a)
+    end
+    local function press(b) serial,button=serial+1,b end
+    -- A cycle of one (Mage Armour by Gale, only hovered) says its one target on the press.
+    pad({hovered="upper",selectable=1}); c.tick(); local said=#c.spoken
+    press("DPadRight"); c.tick()
+    check(#c.spoken==said+1 and c.spoken[#c.spoken]==keyboardLine,"a cycle of one says its one target on the press: "..tostring(c.spoken[#c.spoken]))
+    c.tick(); c.tick()
+    check(#c.spoken==said+1,"and only once")
+    pad({selectable=0}); press("DPadLeft"); c.tick()
+    check(c.spoken[#c.spoken]=="No target","an empty cycle says so: "..tostring(c.spoken[#c.spoken]))
+    -- A cycle of several: nothing on the press, the new target when the game moves to it.
+    pad({target="upper",selectable=6}); c.tick(); said=#c.spoken
+    press("DPadRight"); c.tick(); c.tick()
+    check(#c.spoken==said,"in a cycle of several the press says nothing while the game's target stays")
+    pad({target="nobody",selectable=6}); c.tick(); c.tick()
+    check(#c.spoken==said+1 and c.spoken[#c.spoken]=="Name of nobody","the game's new target is said once: "..tostring(c.spoken[#c.spoken]))
+    said=#c.spoken
+    press("DPadDown"); c.tick(); c.tick()
+    check(#c.spoken==said,"d-pad down (the game's examine) is no step of the cycle")
+    pad({target="upper",armed=false}); c.tick(); said=#c.spoken; press("DPadRight"); c.tick(); c.tick()
+    check(#c.spoken==said,"with nothing readied the d-pad is not the target cycle")
+    -- The game's A with an action readied asks the fight for the game's refusal, but not the A
+    -- that picked the action on the radial (it aims at the character itself).
+    local confirms=0
+    local p=fixture({action=function() return false end,padConfirm=function() confirms=confirms+1 end})
+    local function padA(fields)
+        local a={context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,armed="Charge"}
+        for k,v in pairs(fields) do a[k]=v end
+        p.actor(a); p.tick()
+    end
+    padA({radials=true,confirm=true}); padA({confirm=true})
+    check(confirms==0,"the A that picks the action on the radial asks nothing")
+    padA({}); padA({confirm=true})
+    check(confirms==1,"the A on a target with the action readied asks for the game's refusal")
     local kb2=fixture(); local n2=#kb2.spoken
     kb2.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,target="upper"}); kb2.tick()
     check(#kb2.spoken==n2,"on the keyboard the game's target is not followed")
@@ -613,7 +695,7 @@ do
     for _,layout in ipairs({"dpad","chords"}) do
         local seen,layers,bare={},{},{}
         for _,entry in ipairs(Keys.padFor(layout)) do
-            check(entry.tap and Keys.padButtons[entry.tap] or ids[entry.id] and (not entry.armed or ids[entry.armed]),
+            check(entry.tap and Keys.padButtons[entry.tap] or entry.step or ids[entry.id] and (not entry.armed or ids[entry.armed]),
                 layout..": pad chord "..tostring(entry.id or entry.tap).." runs an existing keyboard action or a game button")
             check(not seen[entry.chord],layout..": pad chord "..tostring(entry.id or entry.tap).." is unique"); seen[entry.chord]=true
             local modifier=entry.chord//32-1
@@ -623,14 +705,14 @@ do
                 layers[modifier]=(layers[modifier] or 0)+1
             end
         end
-        check(layers[Keys.padButtons.BACK]==8,layout..": eight information chords")
+        check(layers[Keys.padButtons.BACK]==9,layout..": nine information chords (markers among them)")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==13,"chords only: thirteen navigation chords and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==21,"chords only: thirteen navigation chords, eight flicks and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==13,"scanner on d-pad: thirteen B chords, Jump and Sneak among them")
+            check(layers[b.B]==21,"scanner on d-pad: thirteen B chords, Jump and Sneak among them, and eight flicks")
         end
     end
     -- Scanner on the d-pad, the default.
@@ -663,6 +745,14 @@ do
     d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false}); d.tick()
     check(not published(d,"DPAD_LEFT") and not published(d,"DPAD_UP") and not published(d,"RIGHTSTICK") and published(d,"DPAD_UP","B"),
         "readied action or unknown HUD: the bare d-pad and R3 are the game's, the chords stay")
+    -- With an action readied, bare up and down stay the scanner's, so the game's own (Jump, and
+    -- Examine on a held down) stays under B (2026-12-04: Examine opened unasked); left and right
+    -- are the game's target cycle. On the radial all are the game's.
+    d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour"}); d.tick()
+    check(published(d,"DPAD_UP") and published(d,"DPAD_DOWN") and not published(d,"DPAD_LEFT") and not published(d,"RIGHTSTICK")
+        and published(d,"DPAD_UP","B"),"aiming: bare up and down are the scanner's, left and right the game's")
+    d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour",radials=true}); d.tick()
+    check(not published(d,"DPAD_UP") and not published(d,"DPAD_DOWN"),"on the radial the bare d-pad is the game's")
     -- Chords only.
     local keyed,padded=fixture(),fixture()
     padded.nav.config.padLayout="chords"; padded.tick()
@@ -703,10 +793,182 @@ do
     pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,aim={6,0,0},yaw=180})
     pan.tick()
     check(pan.nav.status().cursor[1]==0 and pan.nav.status().facing==180,"in a fight the view swings on its own: the cursor stays the character")
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,2},stick=true})
+    pan.tick()
     pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,2}})
-    pan.tick(); pan.tick(0.5)
+    pan.tick(0.5)
     local said=pan.spoken[#pan.spoken] or ""
     check(said:find("Door",1,true),"panning onto an object names it when the view settles: "..said)
+    -- In a fight, on our turn, the cursor follows the game's selector, and the path is said
+    -- once, when the stick rests, as when the keyboard's cursor settles.
+    local sel=fixture()
+    sel.route({reached=true,cost=4,straight=true})
+    local function fighter(selector,stick)
+        sel.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector=selector,stick=stick,movement=9,yaw=0})
+    end
+    fighter({0,0,1}); sel.tick()
+    local before=#sel.spoken
+    for z=2,4 do fighter({0,0,z},true); sel.tick(0.2) end
+    fighter({0,0,4})
+    local paths=0
+    for i=before+1,#sel.spoken do if sel.spoken[i]:find("Path length",1,true) then paths=paths+1 end end
+    check(sel.nav.status().cursor[3]==4 and paths==0,"in a fight the cursor follows the selector, quiet while it moves")
+    sel.tick(0.2); sel.tick(0.3)
+    said=sel.spoken[#sel.spoken] or ""
+    check(said=="Path length, 4.0 metres, Remaining movement, 9.0 metres","the path is said when the selector rests: "..said)
+    sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
+    fighter(nil); sel.tick()
+    check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
+    -- Resting on the character itself asks for no path: the game has no route to the ground it
+    -- stands on, and that was said as "No path to cursor" (heard 2026-12-04).
+    local me=fixture()
+    me.items[#me.items+1]={id="me",entity="player",name="Player",kind="allies",party=true,position={0,0,0},visible=true}
+    me.route({reached=false})
+    local function rest(z)
+        me.actor({context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector={0,0,z},stick=true,movement=9,yaw=0})
+    end
+    rest(3); me.tick(); me.tick(0.5); local mark=#me.spoken
+    rest(0); me.tick(); me.tick(0.5)
+    local onSelf={}
+    for i=mark+1,#me.spoken do onSelf[#onSelf+1]=me.spoken[i] end
+    check(#onSelf>0 and not table.concat(onSelf," / "):find("No path",1,true),
+        "resting on the character asks for no path: "..table.concat(onSelf," / "))
+    -- Back from the keyboard, a stick pushed before is forgotten: the game's own glide is not said.
+    local back=fixture({action=function() return false end})
+    back.route({reached=true,cost=3,straight=true})
+    local function backAt(z,stick,keyboard)
+        back.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=keyboard or false,
+            selector={0,0,z},stick=stick,movement=9,yaw=0})
+    end
+    backAt(0); back.tick(); backAt(3,true); back.tick()
+    backAt(3,nil,true); back.tick()
+    local before=#back.spoken
+    backAt(6); back.tick(); back.tick(0.5)
+    check(#back.spoken==before,"back on the pad, a glide the stick did not make is not said: "..tostring(back.spoken[#back.spoken]))
+    -- Aiming, the game jumps its selector onto the target it picks: the cursor stays where it
+    -- was, as the keyboard's does while period chooses, and nothing is said for the jump.
+    local aimCombat={action=function() return false end}
+    local am=fixture(aimCombat)
+    am.route({reached=true,cost=3,straight=true})
+    local function selectorAt(z,stick)
+        am.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector={0,0,z},stick=stick,movement=9,yaw=0})
+    end
+    selectorAt(0); am.tick(); selectorAt(3,true); am.tick(); selectorAt(3); am.tick(0.5)
+    local heard=#am.spoken
+    aimCombat.armed={name="Sacred Flame"}
+    selectorAt(8); am.tick(); am.tick(0.5)
+    check(am.nav.status().cursor[3]==3 and #am.spoken==heard,"aiming: the selector's jump moves no cursor and says nothing")
+    aimCombat.armed=nil
+    am.tick(); am.tick(0.5)
+    check(am.nav.status().cursor[3]==8 and #am.spoken==heard,"the action done, the cursor joins the selector without a word")
+    selectorAt(10,true); am.tick(); selectorAt(10); am.tick(0.5)
+    check((am.spoken[#am.spoken] or ""):find("^Path length"),"and the stick is followed and heard again")
+    -- The game moves its spot by itself: onto whoever acts, back to the character when our turn
+    -- begins. The cursor goes along without a word (heard 2026-12-04: the character and "No
+    -- path to cursor" over the turn and the combat log).
+    heard=#am.spoken
+    for z=9,1,-2 do selectorAt(z); am.tick(0.2) end
+    am.tick(0.5)
+    check(am.nav.status().cursor[3]==1 and #am.spoken==heard,"a move the stick did not make is followed without a word")
+    selectorAt(4,true); am.tick(); selectorAt(4); am.tick(0.5)
+    check(#am.spoken==heard+1 and (am.spoken[#am.spoken] or ""):find("^Path length"),"the stick's next move is said again")
+    -- B and a flick of the left stick: one step of Shift+W, A, S, D, said the same way.
+    local kb,fl=fixture(),fixture()
+    fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0})
+    fl.tick(); kb.tick()
+    local kbBefore,flBefore=#kb.spoken,#fl.spoken
+    kb.key("W",1); fl.button("FLICK_UP","B")
+    check(fl.spoken[flBefore+1]~=nil and fl.spoken[flBefore+1]==kb.spoken[kbBefore+1],
+        "B + flick up says the cell as Shift+W does: "..tostring(fl.spoken[flBefore+1]))
+    check(near(fl.nav.status().cursor[3],1.524) and near(kb.nav.status().cursor[3],1.524),"and steps the cursor one cell forward")
+    fl.button("FLICK_UP_RIGHT","B")
+    check(near(fl.nav.status().cursor[1],1.524) and near(fl.nav.status().cursor[3],3.048),"a diagonal flick steps one cell each way")
+    fl.tick(0.5)
+    check(near(fl.nav.status().cursor[3],3.048),"the stepped cursor stays while the game's spot stays put")
+    fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0,aim={6,0,0}})
+    fl.tick()
+    check(fl.nav.status().cursor[1]==6,"moving the view takes the cursor back to the game's spot")
+    -- In a fight on our turn the game's hover is put on the stepped cell, so the game's A acts
+    -- there; the path follows the cell readout instead of cutting it off.
+    local st=fixture(); local hover,interrupts={}, {}
+    st.host.aimPoint=function(p) hover[#hover+1]=p or false end
+    st.host.speak=function(s,interrupt) st.spoken[#st.spoken+1]=s; interrupts[#st.spoken]=interrupt end
+    st.route({reached=true,cost=1.5,straight=true})
+    local function turn(selector,position)
+        st.actor({context="A/player",position=position or {0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector=selector,movement=9,yaw=0})
+    end
+    turn({0,0,0}); st.tick(); st.tick(0.5)
+    local stBefore=#st.spoken
+    st.button("FLICK_RIGHT","B"); st.tick(0.1)
+    check(hover[#hover] and near(hover[#hover][1],1.524),"a flick in a fight puts the game's hover on the stepped cell")
+    local last=st.spoken[#st.spoken] or ""
+    check(#st.spoken==stBefore+2 and last:find("^Path length") and interrupts[#st.spoken]==false and interrupts[#st.spoken-1]==true,
+        "the cell is said, then the path after it: "..last)
+    turn({0,0,0},{1.5,0,0}); st.tick()
+    check(hover[#hover]==false and st.nav.status().cursor[1]==0,"once the character walks, the hover and the cursor go back to the game")
+    -- A screen over the world (a reaction, a dialogue) ends the stepped aim too.
+    turn({0,0,0}); st.tick(); st.tick(0.5)
+    st.button("FLICK_RIGHT","B"); st.tick(0.1)
+    check(hover[#hover] and near(hover[#hover][1],1.524),"stepped again")
+    st.actor(nil); st.tick()
+    local count=#hover; st.tick()
+    check(hover[count]==false and #hover==count,"a screen taking the world away gives the hover back, once")
+    -- The object's menu aims at the object, so a stepped cell lets go first.
+    turn({0,0,0}); st.tick(); st.tick(0.5)
+    st.button("FLICK_RIGHT","B"); st.tick(0.1)
+    st.host.contextMenu=function() return true end
+    st.nav.action("menuReview")
+    check(hover[#hover]==false,"the object's menu drops the stepped cell's aim")
+    -- B + L3 is the keyboard's Home: the cursor to the scanner item. In a fight the game's hover
+    -- goes a metre short of it, so the game's own A walks there (A on an ally does nothing);
+    -- out of a fight the cursor only jumps, as Home does, and nothing walks.
+    local wk=fixture(); local wkHover={}
+    wk.host.aimPoint=function(p) wkHover[#wkHover+1]=p or false end
+    for i=#wk.items,1,-1 do wk.items[i]=nil end
+    wk.items[1]={id="ally",entity="ally",name="Ally",kind="allies",position={0,0,5},visible=true}
+    wk.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+        selector={0,0,0},movement=9,yaw=0})
+    wk.tick(); wk.tick(0.5); wk.nav.action("next")
+    wk.button("LEFTSTICK","B"); wk.tick(0.1)
+    local aimed=wkHover[#wkHover]
+    check(aimed and near(aimed[3],4) and near(wk.nav.status().cursor[3],4),"B + L3 in a fight puts the game's hover a metre short of the item")
+    check(table.concat(wk.spoken," / "):find("Cursor on Ally",1,true),"and says the cursor is on it")
+    wk.tick(0.5)
+    check(near(wk.nav.status().cursor[3],4) and wkHover[#wkHover]==aimed,"the cursor stays while the game's spot stays put")
+    wk.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+        selector={2,0,0},movement=9,yaw=0}); wk.tick()
+    check(wkHover[#wkHover]==false,"moving the stick gives the hover back to the game")
+    local hoverCount=#wkHover
+    wk.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0}); wk.tick()
+    wk.button("LEFTSTICK","B"); wk.tick(0.1)
+    check(near(wk.nav.status().cursor[3],5) and #wkHover==hoverCount and #wk.acted==0,"out of a fight the cursor only jumps onto the item")
+    -- In a fight, ground at the item the game cannot walk to (an enemy on a gallery above)
+    -- gives the end of the game's own route instead, said as the nearest reachable point.
+    local up=fixture(); local upHover={}
+    up.host.aimPoint=function(p) upHover[#upHover+1]=p or false end
+    up.host.reach=function(_,to,_,target)
+        if target=="archer" then return {reached=true,cost=6,destination={0,0,3}} end
+        return {reached=false}
+    end
+    for i=#up.items,1,-1 do up.items[i]=nil end
+    up.items[1]={id="archer",entity="archer",name="Archer",kind="enemies",position={0,0,7},visible=true}
+    up.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+        selector={0,0,0},movement=9,yaw=0})
+    up.tick(); up.tick(0.5); up.nav.action("next")
+    up.button("LEFTSTICK","B"); up.tick(0.1)
+    check(near(up.nav.status().cursor[3],2) and near(upHover[#upHover][3],2),
+        "B + L3 on an enemy out of reach aims at the end of the game's route, a metre short")
+    check(table.concat(up.spoken," / "):find("nearest reachable point",1,true),"and says it is the nearest reachable point")
+    up.host.reach=function() return {reached=false} end
+    up.button("LEFTSTICK","B"); up.tick(0.1)
+    check(table.concat(up.spoken," / "):find("Cursor on Archer, no route",1,true),"with no route at all it says so: "..up.spoken[#up.spoken])
+    local markersChord
+    for _,entry in ipairs(Keys.padFor("dpad")) do if entry.id=="markers" then markersChord=entry.chord end end
+    check(markersChord==Keys.padChord("LEFTSTICK","BACK"),"markers moved to Back + L3")
     -- Back + Y: status, or the aiming details while an action is readied.
     local calls={}
     local combat={action=function(id) calls[#calls+1]=id; return true end}

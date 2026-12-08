@@ -11,6 +11,11 @@ local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
 -- "помощь" and "проводник", the player's name for it, 2026-11-28).
 local QUEST_HELP={"off","hints","guide","lead"}
+-- How long the pad's cursor must stand still to count as settled (its readings are 0.2 s apart).
+local PAD_SETTLE=0.45
+-- How far short of a scanner item the pad's cursor stands in a fight (B + L3), so the game's A
+-- walks there instead of acting on the item.
+local PAD_SHORT=1
 local categories={
     {id="all",label="Everything",subs={"all"}},
     -- The game's own quest markers (what its map draws), at any distance.
@@ -224,7 +229,7 @@ function M.new(host,keys,audio,combat)
     end
     -- listed: the kind the list being stepped through is made of (a subcategory, or comma's
     -- allies); its name is not said again on every entry. Nor is "allies" on a party member.
-    local function describe(item,index,count,prefix,listed)
+    local function describe(item,index,count,prefix,listed,noCue)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
         if item.questRow then return describeQuest(item,index,count,prefix) end
         local text=item.name
@@ -249,7 +254,7 @@ function M.new(host,keys,audio,combat)
         if item.breakable then text=text..", "..T("Breakable", "can be broken") end
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
-        speak(lead(prefix,text)); n.audio.review(item,n)
+        speak(lead(prefix,text)); if not noCue then n.audio.review(item,n) end
         if combat then combat.review(item) end
     end
     local function browse(dir,group,prefix,scanned)
@@ -307,27 +312,30 @@ function M.new(host,keys,audio,combat)
         n.selected=index; n.tourAnchor=index
         describe(present[index],position,#tour,prefix,group or categories[n.category].subs[n.subcategory])
     end
-    -- A creature the game itself has targeted (the pad's d-pad cycle), said with the very line
-    -- and preview the keyboard's period and comma give it, its place counted in its own kind.
-    -- False when the scanner does not hold it, so the caller can say it another way.
-    function n.describeEntity(entity)
+    -- A creature the game itself has targeted (the pad's d-pad cycle), said with the line and
+    -- preview the keyboard's period and comma give it, without their place in a list: the game
+    -- picked it, nobody stepped through a category, and walking with the left stick the place
+    -- was heard over and over as the party came by ("Wyll, 3 of 4", 2026-12-07). One the
+    -- scanner does not hold (another of the party sees it) is said the same way from the
+    -- creature itself. False when even that fails, so the caller can say it another way.
+    -- noCue: no earcon for the way there (the left stick walking, n.padWalking).
+    function n.describeEntity(entity,noCue)
         if entity==nil or not n.actor then return false end
         refresh(host.time(),true)
         local key=tostring(entity); local found
         for _,item in ipairs(n.items) do if item.entity~=nil and tostring(item.entity)==key then found=item; break end end
         if not found then
             -- A searched, empty one is out of the list but not out of reach: the pad's target
-            -- passing over it says it is empty, without a place in a list it is not in.
+            -- passing over it says it is empty.
             for _,item in ipairs(n.looted or {}) do
-                if item.entity~=nil and tostring(item.entity)==key then describe(item); return true end
+                if item.entity~=nil and tostring(item.entity)==key then describe(item,nil,nil,nil,nil,noCue); return true end
             end
-            return false
+            local item=host.targetItem and host.targetItem(entity)
+            if not item then return false end
+            diagnose("target-outside-scanner",{id=item.id,name=item.name,kind=item.kind})
+            describe(item,nil,nil,nil,nil,noCue); return true
         end
-        local list,index={},nil
-        for _,item in ipairs(n.items) do
-            if itemMatches(item,found.kind) then list[#list+1]=item; if item==found then index=#list end end
-        end
-        n.selected=found.id; describe(found,index,#list)
+        n.selected=found.id; describe(found,nil,nil,nil,nil,noCue)
         return true
     end
     -- Steps a category or subcategory, passing over the ones with nothing in range. When all
@@ -363,6 +371,19 @@ function M.new(host,keys,audio,combat)
     local function release()
         host.release(); if host.padRelease then host.padRelease() end
         n.held={}; n.wasMoving=false; n.stepAt=0; n.serial=n.serial+1
+    end
+    -- A flick-stepped cell aims the game's hover each frame while it holds (a11y-combat-host
+    -- aimPoint); whatever ends it gives the hover back to the game.
+    local function dropPadAim()
+        if n.padOwn and n.padOwn.aim and host.aimPoint then host.aimPoint(nil) end
+        n.padOwn=nil
+    end
+    -- Leaving the pad, everything it was following goes with it, so nothing carries over to its
+    -- next use: a stick still counted as steering, a readied action or a press not yet weighed.
+    local function forgetPad()
+        dropPadAim()
+        n.padTargetKey=nil; n.padFrom=nil; n.padWalkedAt=nil; n.padWalking=nil
+        n.padSteering=nil; n.padMovedAt=nil; n.padReadied=nil; n.padPressSeen=nil
     end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
@@ -775,6 +796,14 @@ function M.new(host,keys,audio,combat)
                 -- (2026-11-28: on the captive's pod, 2.3 m above its floor, Backspace said "no
                 -- path"). The scanner then searches around where the party will stand.
                 local spot=not item.questMarker and groundNear(item.position)
+                -- In a fight the spot must be one the game can walk to: an enemy on a gallery
+                -- above the party had ground under it, out of reach, and the game's A said "Not
+                -- reachable" (2026-12-04, Torgga). The end of the game's own route is taken then.
+                local fight=n.actor and n.actor.combat
+                if spot and fight then
+                    local route=reach(n.actor.position,spot,n.actor.entity)
+                    if not (route and route.reached) then spot=nil end
+                end
                 local gap
                 if not spot and n.actor then
                     local route=reach(n.actor.position,item.position,n.actor.entity,item.entity,item.near or 3)
@@ -784,15 +813,39 @@ function M.new(host,keys,audio,combat)
                 end
                 n.cursor=spot or groundNear(item.position) or copy(item.position); n.audio.lastHeight=nil
                 n.lastScan=-math.huge
+                -- On the pad the cursor is the layer's own until the stick or the camera moves,
+                -- as after a flick (padStep). In a fight the game's hover goes there too, so the
+                -- game's own A walks to it, as Backspace does: a metre short of the item, on the
+                -- character's side, since A on the item itself is its action (none on an ally).
+                local actor=n.actor
+                if actor and actor.keyboard==false then
+                    if actor.combat and actor.selector and host.aimPoint then
+                        local from=actor.position
+                        local dx,dz=from[1]-n.cursor[1],from[3]-n.cursor[3]
+                        local d=math.sqrt(dx*dx+dz*dz)
+                        if d>0.05 then
+                            local short=math.min(PAD_SHORT,d)
+                            local near={n.cursor[1]+dx/d*short,n.cursor[2],n.cursor[3]+dz/d*short}
+                            n.cursor=surface(near,1.5) or near
+                        end
+                    end
+                    n.padOwn={at=copy(n.padAt or actor.position),target=actor.target,from=copy(actor.position)}
+                    if actor.combat and actor.selector and host.aimPoint then
+                        n.padOwn.aim=copy(n.cursor); host.aimPoint(n.padOwn.aim)
+                    end
+                    diagnose("pad-cursor-to-target",{item=item.name,cursor=copy(n.cursor),aim=n.padOwn.aim~=nil})
+                end
                 local text=F("CursorOnTarget", "Cursor on %s", item.name)
                 if gap and gap>1 then text=text..", "..F("NearestReachable", "nearest reachable point, %s from it", length(gap))
-                elseif not spot and item.questMarker then text=text..", "..T("NoRoute", "no route") end
+                elseif not spot and (item.questMarker or fight) then text=text..", "..T("NoRoute", "no route") end
                 speak(text)
             else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
         elseif id=="menuReview" then
             local item=selected()
+            -- The object's menu aims at the object; a stepped cell's aim would take it over.
+            dropPadAim()
             if not item then speak(T("NothingSelected", "Nothing selected"))
             elseif not host.contextMenu or not host.contextMenu(item) then speak(T("GameMenuUnavailable", "Game menu unavailable")) end
         elseif id=="guide" then guideWalk()
@@ -861,6 +914,54 @@ function M.new(host,keys,audio,combat)
             if matches(group,"all") and (characterKinds[group] or objectKinds[group] or group=="markers" or group=="unexplored" or group=="exits") then browse(previous and -1 or 1,group) end
         end
     end
+    -- One cell of the cursor grid (dx right, dz forward, turned to the facing's 45-degree
+    -- sector), with WrathAccess's cell readout. Held step keys repeat it; on the pad, B and a
+    -- flick of the left stick give exactly one.
+    local function step(dx,dz,now)
+        local r=math.floor((n.facing+22.5)/45)*45*math.pi/180
+        dx,dz=dx*math.cos(r)+dz*math.sin(r),-dx*math.sin(r)+dz*math.cos(r)
+        local from=n.cursor
+        local intended={from[1]+dx*n.config.step,from[2],from[3]+dz*n.config.step}
+        intended[1]=n.gridOrigin[1]+math.floor((intended[1]-n.gridOrigin[1])/n.config.step+0.5)*n.config.step
+        intended[3]=n.gridOrigin[3]+math.floor((intended[3]-n.gridOrigin[3])/n.config.step+0.5)*n.config.step
+        local ground=surface(intended,10)
+        n.stepFrom=copy(from)
+        n.cursor=ground or intended; n.lastMoveStepped=true
+        refresh(now,true)
+        -- WrathAccess's cell readout: where from the party; the ground; fog; what is here.
+        local parts={spatial(n.cursor,n.actor.position)}
+        local floor,fogged=host.surface(n.cursor)
+        if not floor then parts[#parts+1]=T("NotWalkable", "not walkable")
+        else
+            local dy=floor[2]-n.stepFrom[2]
+            if dy<-0.6 then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
+            elseif dy>0.15 then parts[#parts+1]=F("WalkableUp", "walkable, up %s", length(dy))
+            elseif dy<-0.15 then parts[#parts+1]=F("WalkableDown", "walkable, down %s", length(-dy))
+            else parts[#parts+1]=T("Walkable", "walkable") end
+        end
+        if fogged or host.fogAt and host.fogAt(n.cursor)==false then parts[#parts+1]=T("FogOfWar", "fog of war") end
+        local names={}
+        for _,item in ipairs(n.items) do
+            if math.abs(n.cursor[2]-item.position[2])<0.8 and distance(n.cursor,item.position)<=math.max(n.config.step/2,math.min(2.5,item.radius or 0.7)) then
+                names[#names+1]=item.name
+            end
+        end
+        if #names>0 then parts[#parts+1]=table.concat(names,", ") end
+        speak(table.concat(parts,"; "))
+        return not same(from,n.cursor)
+    end
+    -- B and a flick of the left stick (the extender's PadInput): one step of Shift+W, A, S, D.
+    -- On the pad the cursor is otherwise the game's: a stepped cursor stays while the game's
+    -- own spot, its d-pad target and the character stay put. In a fight on our turn the game's
+    -- hover is put on it, so the game's A acts there, as Enter does on the keyboard.
+    local function padStep(dx,dz)
+        if not n.actor or n.overlay=="off" then return end
+        local now=host.time()
+        n.padOwn=n.padOwn or {at=copy(n.padAt or n.cursor),target=n.actor.target,from=copy(n.actor.position)}
+        if step(dx,dz,now) then n.padStepped=true end
+        if n.actor.combat and n.actor.selector and host.aimPoint then n.padOwn.aim=copy(n.cursor); host.aimPoint(n.padOwn.aim) end
+        diagnose("pad-step",{step={dx,dz},cursor=copy(n.cursor),aim=n.padOwn.aim~=nil})
+    end
     local function movement(dt,now)
         if n.overlay=="off" then return false end
         local held=n.held
@@ -876,51 +977,23 @@ function M.new(host,keys,audio,combat)
         local dz=(held[secondary and "stepForward" or "forward"] and 1 or 0)-(held[secondary and "stepBackward" or "backward"] and 1 or 0)
         if dx==0 and dz==0 then n.stepAt=0; return false end
         local stepped=(n.overlay=="steps")~=not not secondary
-        if stepped and now<n.stepAt then return true end
-        local r=(stepped and math.floor((n.facing+22.5)/45)*45 or n.facing)*math.pi/180
+        if stepped then
+            if now<n.stepAt then return true end
+            n.stepAt=now+(n.stepAt==0 and 0.35 or 0.1)
+            return step(dx,dz,now)
+        end
+        local r=n.facing*math.pi/180
         dx,dz=dx*math.cos(r)+dz*math.sin(r),-dx*math.sin(r)+dz*math.cos(r)
-        local scale=stepped and n.config.step or n.config.speed*dt/math.sqrt(dx*dx+dz*dz)
+        local scale=n.config.speed*dt/math.sqrt(dx*dx+dz*dz)
         local from=n.cursor
         local intended={from[1]+dx*scale,from[2],from[3]+dz*scale}
-        if stepped then
-            n.stepAt=now+(n.stepAt==0 and 0.35 or 0.1)
-            intended[1]=n.gridOrigin[1]+math.floor((intended[1]-n.gridOrigin[1])/n.config.step+0.5)*n.config.step
-            intended[3]=n.gridOrigin[3]+math.floor((intended[3]-n.gridOrigin[3])/n.config.step+0.5)*n.config.step
-            local ground=surface(intended,10)
-            n.stepFrom=copy(from)
-            n.cursor=ground or intended
-        else
-            local traced=host.trace(from,intended)
-            -- A blocked diagonal carries on along whichever axis is free (WrathAccess).
-            if traced and same(traced,from) and dx~=0 and dz~=0 then
-                traced=host.trace(from,{intended[1],from[2],from[3]})
-                if same(traced,from) then traced=host.trace(from,{from[1],from[2],intended[3]}) end
-            end
-            n.cursor=traced or from
+        local traced=host.trace(from,intended)
+        -- A blocked diagonal carries on along whichever axis is free (WrathAccess).
+        if traced and same(traced,from) and dx~=0 and dz~=0 then
+            traced=host.trace(from,{intended[1],from[2],from[3]})
+            if same(traced,from) then traced=host.trace(from,{from[1],from[2],intended[3]}) end
         end
-        if stepped then
-            refresh(now,true)
-            -- WrathAccess's cell readout: where from the party; the ground; fog; what is here.
-            local parts={spatial(n.cursor,n.actor.position)}
-            local ground,fogged=host.surface(n.cursor)
-            if not ground then parts[#parts+1]=T("NotWalkable", "not walkable")
-            else
-                local dy=ground[2]-n.stepFrom[2]
-                if dy<-0.6 then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
-                elseif dy>0.15 then parts[#parts+1]=F("WalkableUp", "walkable, up %s", length(dy))
-                elseif dy<-0.15 then parts[#parts+1]=F("WalkableDown", "walkable, down %s", length(-dy))
-                else parts[#parts+1]=T("Walkable", "walkable") end
-            end
-            if fogged or host.fogAt and host.fogAt(n.cursor)==false then parts[#parts+1]=T("FogOfWar", "fog of war") end
-            local names={}
-            for _,item in ipairs(n.items) do
-                if math.abs(n.cursor[2]-item.position[2])<0.8 and distance(n.cursor,item.position)<=math.max(n.config.step/2,math.min(2.5,item.radius or 0.7)) then
-                    names[#names+1]=item.name
-                end
-            end
-            if #names>0 then parts[#parts+1]=table.concat(names,", ") end
-            speak(table.concat(parts,"; "))
-        end
+        n.cursor=traced or from; n.lastMoveStepped=false
         return not same(from,n.cursor)
     end
     local function publish()
@@ -944,9 +1017,11 @@ function M.new(host,keys,audio,combat)
                 n.padLayout,n.padmap=n.config.padLayout,{}
                 for _,entry in ipairs(keys.padFor(n.padLayout)) do n.padmap[entry.chord]=entry end
             end
-            -- Bare buttons only on the plain world HUD: aiming, the d-pad is the game's target cycle.
+            -- Bare buttons only on the plain world HUD: aiming, d-pad left and right are the game's
+            -- target cycle. Up and down stay ours while an action is readied (not on the radial).
+            local aiming=n.actor.armed and not n.actor.radials
             for chord,entry in pairs(n.padmap) do
-                if not entry.plain or n.actor.plain then pads[#pads+1]=chord end
+                if not entry.plain or n.actor.plain or (entry.aiming and aiming) then pads[#pads+1]=chord end
             end
         end
         n.padContext="pad/"..n.context
@@ -964,7 +1039,8 @@ function M.new(host,keys,audio,combat)
                 else
                     local entry=n.padmap and n.padmap[chord]
                     local id=entry and (entry.armed and combat and combat.armed and entry.armed or entry.id)
-                    if entry and entry.tap then
+                    if entry and entry.step then padStep(entry.step[1],entry.step[2])
+                    elseif entry and entry.tap then
                         local ok=host.padTap and host.padTap(keys.padButtons[entry.tap])
                         diagnose("pad-tap",{button=entry.tap,chord=chord,accepted=ok==true})
                     elseif id then n.action(id); diagnose("pad-command-result",{action=id,chord=chord}) end
@@ -977,11 +1053,11 @@ function M.new(host,keys,audio,combat)
         local actor=host.context()
         if not actor then
             if n.actor then release(); n.audio.stop() end
-            n.actor=nil; n.menu=nil; n.lastTime=nil; return
+            forgetPad(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
         end
         local now=host.time()
         if not n.actor or actor.context~=n.actor.context then
-            release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
+            release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
         if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
         -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
@@ -989,27 +1065,92 @@ function M.new(host,keys,audio,combat)
         -- way the camera does (controller plan 5a).
         local padMoved=false
         if actor.keyboard==false then
-            -- Not in a fight: the game swings the view onto whoever acts there.
-            local aim=not actor.combat and actor.aim or nil
+            -- Not the view in a fight: the game swings it onto whoever acts there. But on our
+            -- turn the game's selector is up, moved by the left stick, and A walks to it: the
+            -- cursor follows it, as W, A, S, D move the keyboard's (2026-12-03).
+            local aim=actor.combat and actor.selector or not actor.combat and actor.aim or nil
             local at=aim and (surface(aim,3) or aim) or actor.position
-            if not same(n.cursor,at) then
-                padMoved=aim~=nil and distance(n.cursor,at)>=0.05
+            -- A flick-stepped cursor is given back when the game's spot, its d-pad target or the
+            -- character moves, or our turn's selector goes.
+            local own=n.padOwn
+            if own and (distance(own.at,at)>=0.05 or own.target~=actor.target or distance(own.from,actor.position)>=0.5
+                or own.aim and not (actor.combat and actor.selector)) then
+                dropPadAim()
+            elseif own and own.aim and host.aimPoint then host.aimPoint(own.aim) end
+            n.padAt=copy(at)
+            -- Aiming, the game jumps its selector onto the target it picks; the keyboard's cursor
+            -- stays where it was while period and comma choose, so the pad's does too.
+            local aiming=actor.combat and combat and combat.armed~=nil
+            -- The cursor follows the camera's spot always, but speaks only for a move the left
+            -- stick made: from the push until it has rested after the stick is let go. The game
+            -- moves that spot by itself too (onto whoever acts, back to the character, onto the
+            -- target after an action), and those moves would be said over the turn and the log.
+            if actor.stick then n.padSteering=true end
+            if not n.padOwn and not aiming and not same(n.cursor,at) then
+                padMoved=aim~=nil and n.padSteering==true and distance(n.cursor,at)>=0.05
+                -- Each glide the game made on its own is logged once, where it began.
+                if not padMoved and aim~=nil and distance(n.cursor,at)>=0.05 then
+                    if now-(n.padQuietAt or -math.huge)>=PAD_SETTLE then
+                        diagnose("pad-follow-quiet",{from=copy(n.cursor),to=copy(at),combat=actor.combat==true})
+                    end
+                    n.padQuietAt=now
+                end
                 n.cursor=copy(at); n.audio.lastHeight=nil
             end
+            if padMoved then n.padMovedAt=now; n.lastMoveStepped=false
+            elseif n.padSteering and not actor.stick and (n.padMovedAt==nil or now-n.padMovedAt>=PAD_SETTLE) then
+                n.padSteering=nil
+            end
             if actor.yaw then n.facing=actor.yaw end
+            -- Walking with the left stick out of a fight moves and looks at once, and the party
+            -- follows: the game's target passes from one companion to the next, and their earcons
+            -- would play over the walk. The stick pushed with the camera on the
+            -- character, or the character still on its way, counts as walking, until it has stood
+            -- PAD_SETTLE. A panned camera or a fight's cursor searching a world that stands still
+            -- keeps its earcons.
+            local walking=not actor.combat and (actor.stick and actor.aim==nil
+                or n.padFrom~=nil and distance(n.padFrom,actor.position)>=0.02)
+            n.padFrom=copy(actor.position)
+            if walking then n.padWalkedAt=now end
+            n.padWalking=n.padWalkedAt~=nil and now-n.padWalkedAt<PAD_SETTLE
             -- The game's own target cycle (the d-pad): each new target is said as period and
             -- comma say a creature, with the combat preview after it, and nothing while it stays.
             -- What the game writes under its cursor is not read: the game rewrites it by itself
-            -- at the start of a turn and after every action, which cut the combat log off
-            -- (2026-12-03), where the keyboard speaks only what the player moved to.
+            -- at the start of a turn and after every action, which would cut the combat log off.
             local key=actor.target~=nil and tostring(actor.target) or nil
-            if key~=n.padTargetKey then
+            local moved=key~=n.padTargetKey
+            if moved then
                 n.padTargetKey=key
-                if actor.target~=nil and not n.describeEntity(actor.target) then
+                if actor.target~=nil and not n.describeEntity(actor.target,n.padWalking) then
                     speak(host.entityName and host.entityName(actor.target) or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target"))
                 end
             end
-        else n.padTargetKey=nil end
+            -- A press of previous or next target (d-pad left, right) is said by the target change
+            -- above, and only there, whenever the game's cycle holds more than one: the game
+            -- moves its target a few frames after the press, so reading on the press would say
+            -- the old target first. A cycle that cannot change
+            -- is said on the press itself, by the game's own count of what it holds: none is
+            -- "no target", and one already held is said again (the pad's general rule, as
+            -- a11y-graph-nav on screens). Out of a fight that one target may be only hovered,
+            -- with no Selection (Mage Armour by Gale).
+            -- The game's A on its target with an action readied: a target the game will not take
+            -- is refused in silence, so the game's reason is said, as I says it on the keyboard.
+            -- Only once the action has stood readied with the radial shut a tick: the A that
+            -- picks it on the radial aims at the character itself.
+            if actor.confirm and n.padReadied==actor.armed and combat and combat.padConfirm then combat.padConfirm() end
+            n.padReadied=not actor.radials and actor.armed or nil
+            local serial,button
+            if host.padNavPress then serial,button=host.padNavPress() end
+            if serial and serial~=n.padPressSeen then
+                local fresh=n.padPressSeen~=nil
+                n.padPressSeen=serial
+                local current=actor.target or actor.hovered
+                if fresh and actor.armed and not moved and (button=="DPadLeft" or button=="DPadRight") then
+                    if actor.selectable==0 then speak(T("CombatNoTarget", "No target"))
+                    elseif actor.selectable==1 and current~=nil then n.describeEntity(current) end
+                end
+            end
+        else forgetPad() end
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
             -- Switched off from the pad's own settings: nothing could close them then.
@@ -1059,7 +1200,12 @@ function M.new(host,keys,audio,combat)
             end
         end
         if n.enabled and not n.menu then
-            local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved
+            -- The pad's cursor is the camera's, read every 0.2 s: it counts as moving until it
+            -- has stood still a little longer, so what settling says comes once, when the stick
+            -- rests, and not after every reading (only once was heard, 2026-12-03).
+            local padGliding=n.padMovedAt~=nil and now-n.padMovedAt<PAD_SETTLE
+            local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved or padGliding or n.padStepped==true
+            n.padStepped=nil
             local attempting=n.held.forward or n.held.backward or n.held.left or n.held.right
                 or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
             local outcome=attempting and (moved and "moving" or "blocked") or "idle"
@@ -1099,10 +1245,15 @@ function M.new(host,keys,audio,combat)
                 local item=cursorItem()
                 if item and item.id~=n.settledId then describe(item) end
                 n.settledId=item and item.id
-                if n.actor.combat then
+                -- Resting on the character itself is no place to walk to: the game finds no
+                -- route to the ground it stands on, which was said as "No path to cursor"
+                -- (heard 2026-12-04).
+                if n.actor.combat and not (item and item.id==n.actor.id) then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
+                    -- After a step it follows the cell readout instead of cutting it off.
                     speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
-                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"))
+                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"),
+                        not n.lastMoveStepped)
                 end
             end
             -- "While moving" includes pressing against a wall, so the cue

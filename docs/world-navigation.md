@@ -257,7 +257,15 @@ does.
 Hold B:
 - A: act on the review target (I). X: the game's menu for it (Shift+I). Y: describe.
 - RB / LB: next / previous subcategory.
-- R3: exits (V). Back: objects (M). L3: markers. Start: navigation settings.
+- R3: exits (V). Back: objects (M). Start: navigation settings.
+- L3: the cursor to the review target (Home). In a fight the game's hover goes there too, a
+  metre short of it on the character's side, so the game's own A walks there as Backspace does
+  (A on the target itself is its action, and there is none on an ally). Out of a fight the
+  cursor only jumps; nothing walks. A move of the stick or the camera gives it back to the game.
+  In a fight the ground at the target must be ground the game can walk to; when it is not (an
+  enemy on a gallery above the party, 2026-12-04: the game's A said "Not reachable" at Torgga),
+  the cursor takes the end of the game's own route, said as the nearest reachable point, or
+  "no route".
 - A flick of the left stick: one cell of the cursor in that direction, as Shift with a movement
   key, given when the stick comes back to the middle; held out, it repeats as a held key does.
   While B holds the stick, the game is shown it centred.
@@ -265,7 +273,7 @@ Hold B:
 Hold Back:
 - A: where am I. B: position. Y: status, or while aiming the hit chance and damage. X: turn
   order. Start: fight summary. LB / RB: combat log older / newer. R3: ping the review target's
-  route.
+  route. L3: markers.
 
 On followed screens Back means something else: Back alone opens the tooltip reader, Back + X
 says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md`).
@@ -273,7 +281,9 @@ says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md
 Two layouts, the "Pad layout" setting:
 - dpad (default): the scanner on the bare d-pad (left / right the previous / next object, up /
   down the category), describe on bare R3, the subcategory on B + d-pad left / right; the game's
-  Jump and Sneak move to B + d-pad up / down. Bare buttons are taken only on the plain world HUD.
+  Jump and Sneak move to B + d-pad up / down. Bare buttons are taken only on the plain world HUD,
+  except up and down, which stay the scanner's while an action is readied (not on the radial):
+  left and right are then the game's target cycle, and the game's own up and down stay under B.
 - chords: every scanner step under B with the d-pad, and the bare d-pad stays the game's.
 
 "Pad chords" in the settings turns all of it off; the pad is then the game's alone.
@@ -286,6 +296,15 @@ its eye or, when that cannot be read, from its rotation. "Keep the camera facing
 default, both devices) holds the camera north as Mazzle's Whispering Eye does, so the stick, the
 listener and the wall tones' four directions mean the compass; turned off, the camera gets back the
 turning speeds it had.
+
+The game's own target on the pad (its d-pad cycle, and what it picks by itself as the character
+walks) is said with period's line, kind included, but without period's "3 of 4": that place
+belongs to stepping through a category, and the game's pick is not one. Walking with the left
+stick out of a fight, the camera on the character, moves and looks at once, and the party
+following passes the game's target from one companion to the next; each was heard with its place
+and its review earcon over the whole walk (2026-12-07). While the stick walks, and until the
+character has stood still for the pad's settle time, a new target is named without the earcon.
+A panned camera or a fight's cursor searches a world that stands still and keeps it.
 
 ## Fog, rooms and exits, aligned with WrathAccess and WH40KRTAccess (2026-11-20)
 

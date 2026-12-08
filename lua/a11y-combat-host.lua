@@ -114,8 +114,25 @@ function M.new()
     local function team(entity) return soft(function() return tostring(entity.TurnBased.CombatTeam) end) end
     local function isPartyEntity(entity) return soft(function() return entity.PartyMember end) ~= nil end
 
+    -- The shared player view model. Every HUD widget's DataContext carries CurrentPlayer; the
+    -- controller HUD has no HotBar, so the Minimap (x:Name kept on both HUDs) and the
+    -- controller's ActionResources_c stand in (controller plan, combat-world B).
+    local PLAYER_WIDGETS = { "HotBar", "Minimap", "ActionResources_c" }
+    local function currentPlayer()
+        for _, name in ipairs(PLAYER_WIDGETS) do
+            local player = prop(dc(name), "CurrentPlayer")
+            if player then return player end
+        end
+    end
+    -- The pad: the game steers the hover and uses the action itself (A); the layer's aim
+    -- override and click are keyboard machinery and would fight it. The device is the world
+    -- layer's (any key returns it to the keyboard), not the graph's, which waits for an arrow.
+    local function padMode()
+        return soft(function() return not Ext.Navigation.CanOwnInput() and Ext.Graph.CanOwnPad() end) == true
+    end
+
     local function selected()
-        local player = prop(dc("HotBar"), "CurrentPlayer")
+        local player = currentPlayer()
         local vm = prop(player, "SelectedCharacter")
         local entity, uuid = entityOf(vm)
         return player, vm, entity, uuid
@@ -151,6 +168,15 @@ function M.new()
     end
     local function active(e) return soft(function() return e.TurnBased.IsActiveCombatTurn end) == true end
     local function isEnemy(e, mine) return not isPartyEntity(e) and team(e) ~= mine end
+    -- Which side a creature is on, in the scanner's kinds, for one the world scanner does not hold
+    -- (a11y-world-host targetItem): ours, an enemy in this fight, or neither.
+    function h.relation(e)
+        if isPartyEntity(e) then return "allies" end
+        local _, _, me = selected()
+        local mine = me and team(me)
+        if mine and team(e) and isEnemy(e, mine) then return "enemies" end
+        return "neutrals"
+    end
     local function entityName(e) return _G.Nav.nameOf(e) or h.translate("CombatSomeone", "someone") end
 
     -- nil while the HUD is hidden (game menu, map): a fight does not end because a menu opened.
@@ -159,14 +185,19 @@ function M.new()
     -- has ended its turn (TurnBased.IsActiveCombatTurn stays true then). Enemies come from
     -- TurnBased.
     function h.state()
-        if not widget("HotBar") then return nil end
         local player, vm, entity = selected()
+        if not player then return nil end
         if not entity then return nil end
         local fighters = roster(entity)
         local s = { inCombat = fighters ~= nil, acting = {} }
         s.actor = { name = nameOf(vm, entity), entity = entity, health = health(entity) }
         s.resources = resourcesOf(entity)
         if not fighters then return s end
+        -- Y on the pad, Space on the keyboard: the turn ends once the party agrees.
+        local pcp = prop(vm, "PlayerCharacterProperties")
+        local requested = prop(pcp, "EndTurnRequested")
+        if requested == nil then requested = prop(player, "EndTurnRequested") end
+        if type(requested) == "boolean" then s.endTurnRequested = requested end
         local inTurn = list(prop(player, "UIData"), "CurrentPartyCharactersInTurn")
         for _, cvm in ipairs(inTurn) do
             if prop(cvm, "IsCurrentTurn") == true then s.acting[#s.acting + 1] = nameOf(cvm, (entityOf(cvm))) end
@@ -179,6 +210,9 @@ function M.new()
                 if active(e) then
                     s.acting[#s.acting + 1] = entityName(e)
                     if isEnemy(e, mine) then s.actingEnemy = true end
+                    -- One of ours acts, but the HUD's list of the party in turn is still empty:
+                    -- it fills a moment later, and the turn is said from it.
+                    if isPartyEntity(e) then s.partyPending = true end
                 end
             end
         end
@@ -220,18 +254,42 @@ function M.new()
         return best
     end
 
+    -- What the stick points at on the pad's radial (a11y-graph-combat), and the radial's action
+    -- the game holds in slot -1 (see h.armed). The radial is read every 100 ms while open, so a
+    -- pick is as old as the radial's closing: A readies it at once, while B closes the radial and
+    -- the game fills slot -1 only once the selector reaches a creature.
+    local RADIAL_PICK = 0.5
+    local radialPick, radialArmed
+    function h.radialPointed(spell, name)
+        if type(spell) ~= "string" or spell == "" then return end
+        radialPick = { spell = spell, name = name, at = h.time() }
+    end
+
     -- The readied action: { key, name } (the slot and its level), or nil. from: the
     -- CurrentPlayer of another HUD widget (the controller HUD has no HotBar).
     function h.armed(from)
-        local player = from or prop(dc("HotBar"), "CurrentPlayer")
-        local slot = prop(prop(player, "UIData"), "ActiveSlot")
-        if not slot then return nil end
-        -- Hovering a creature or a body makes the game preview its default attack in a slot that
-        -- is not on any bar (SlotIndex -1, live 2026-11-20). Only a slot the player readied counts.
-        if tonumber(prop(slot, "SlotIndex")) == -1 then return nil end
+        local player = from or currentPlayer()
+        local ui = prop(player, "UIData")
+        local slot = prop(ui, "ActiveSlot")
+        if not slot then
+            if ui then radialArmed = nil end
+            return nil
+        end
         local content = prop(slot, "Content")
         local name = text(prop(content, "Name")) or h.translate("CombatAction", "action")
         local id = tostring(prop(content, "PrototypeID") or name)
+        -- Hovering a creature or a body makes the game preview its default attack in a slot that
+        -- is not on any bar (SlotIndex -1, live 2026-11-20). Only a slot the player readied counts.
+        -- The pad's radial readies the main-hand and ranged attacks into that same slot (live
+        -- 2026-12-04: aiming was never said and A went to the scanner). So slot -1 counts when it
+        -- holds what the radial pointed at a moment ago, and for as long as the game keeps it.
+        if tonumber(prop(slot, "SlotIndex")) == -1 then
+            local pick = radialPick
+            local picked = pick and h.time() - pick.at <= RADIAL_PICK and (pick.spell == id or pick.name == name)
+            if radialArmed ~= id and not picked then radialArmed = nil; return nil end
+            radialArmed = id
+            if picked then radialPick = nil end
+        else radialArmed = nil end
         return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name, spell = id,
             targeting = tostring(prop(content, "TargetingType") or "") }
     end
@@ -246,7 +304,7 @@ function M.new()
         return out
     end
     function h.preview()
-        local player = prop(dc("HotBar"), "CurrentPlayer")
+        local player = currentPlayer()
         local ui = prop(player, "UIData")
         if not ui then return nil end
         local task, hit, damage = prop(ui, "ActiveTask"), prop(ui, "HitChanceDesc"), prop(ui, "DamagePreviewWithResistances")
@@ -266,38 +324,26 @@ function M.new()
 
     -- The hover override. The game rebuilds the hover from the physical pointer in the
     -- PickingHelper system each frame; writing after it makes the preview, and a click,
-    -- name the aimed creature. Mirrors ActAt's hit construction (ClientNavigation.inl).
+    -- name the aimed creature or object. The fork builds the hover as ActAt does
+    -- (Ext.Navigation.WriteHover, WorldAction.h): an item, a corpse and a living character
+    -- are three kinds of hit, and a hit of the wrong kind hangs the game.
     -- aimTarget is an entity or a point ({x, y, z}); aimUntil ends a temporary aim (a click
     -- with nothing aimed before).
     local aimTarget, aimIsPoint, aimUntil, aimSub
     local function writeAim()
-        local ph = Ext.ClientUI.GetPickingHelper(1)
-        if not ph or not ph.Activated or not aimTarget then return end
+        if not aimTarget then return end
         if aimUntil and h.time() > aimUntil then
-            aimTarget, aimUntil = nil, nil; ph.TargetOverride = nil; return
+            aimTarget, aimUntil = nil, nil
+            local ph = Ext.ClientUI.GetPickingHelper(1)
+            if ph then ph.TargetOverride = nil end
+            return
         end
         local entity = not aimIsPoint and aimTarget or nil
         local p = aimIsPoint and aimTarget or _G.Nav.positionOf(entity); if not p then return end
-        local inner = ph.Inner
-        inner.Position = p; inner.WorldPosition = p; inner.PlaceablePosition = p; inner.SceneryPosition = p
-        inner.Normal = { 0, 1, 0 }; inner.WorldNormal = { 0, 1, 0 }
-        inner.PlaceableNormal = { 0, 1, 0 }; inner.SceneryNormal = { 0, 1, 0 }
-        inner.PlaceableObject = entity; inner.PlaceableEntity = entity
-        inner.field_154_Flags = inner.field_154_Flags | 1
-        local dead = entity and soft(function() return entity.Death end) ~= nil
-        for i = 1, 2 do
-            local hit = inner.Inner[i]
-            hit.GameObject = entity; hit.Item = nil
-            if not entity then
-                hit.Character = nil; hit.Tooltip = nil; hit.DeadCharacter = nil; hit.Flags = 0
-            elseif dead then
-                hit.DeadCharacter = entity; hit.DeadCharacterPosition = p; hit.Character = nil; hit.Tooltip = nil; hit.Flags = 2
-            else
-                hit.Character = entity; hit.Tooltip = entity; hit.CharacterPosition = p; hit.TooltipPosition = p
-                hit.DeadCharacter = nil; hit.Flags = 0
-            end
-        end
-        ph.TargetOverride = p
+        if not (Ext.Navigation and Ext.Navigation.WriteHover) then error("no hover in this extender build") end
+        local ok, reason = Ext.Navigation.WriteHover(p, entity)
+        -- Inactive picking (a menu over the world) is the game's, not a fault.
+        if not ok and reason ~= "picking helper inactive" then error(reason) end
     end
     local function setAim(target, isPoint, untilTime)
         if target ~= aimTarget and _G.GraphHost and _G.GraphHost.blackbox then
@@ -316,7 +362,16 @@ function M.new()
             soft(function() Ext.ClientUI.GetPickingHelper(1).TargetOverride = nil end)
         end
     end
-    function h.aim(entity) setAim(entity, false, nil) end
+    -- On the pad the game aims; only an entity aim left from the keyboard goes, never the
+    -- stepped cursor's point below.
+    function h.aim(entity)
+        if not padMode() then setAim(entity, false, nil)
+        elseif aimTarget and not aimIsPoint then setAim(nil, false, nil) end
+    end
+    -- The pad's stepped cursor in a fight (a11y-world, B + a stick flick): the hover names the
+    -- point until it is taken back, so the game's own A acts there, as the click does for Enter
+    -- on the keyboard and the hover does for B + X. Clearing leaves an entity aim alone.
+    function h.aimPoint(point) if point or aimIsPoint then setAim(point, point ~= nil, nil) end end
 
     -- Using an action is the player's left click (live 2026-11-20: installing the Spell task
     -- through ActAt left it ready and unused; an SDL mouse button event was ignored). The hover
@@ -349,6 +404,7 @@ function M.new()
         return ok
     end
     local function click(target, isPoint)
+        if padMode() then return false, h.translate("CombatPadUsesA", "On the pad, A uses the readied action") end
         if not Ext.Input or not Ext.Input.InjectRawInput then return false, "no click injection in this extender build" end
         soft(function()
             local a, p = h.armed(), h.preview()
@@ -376,14 +432,14 @@ function M.new()
         setAim(entity, false, h.time() + CLICK_HOLD)
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
-                if pad then soft(function() return Ext.Graph.TapPad(2) end)
+                if pad then soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons.X) end)
                 elseif inject(true, "right2") then Ext.OnNextTick(function() inject(false, "right2") end) end
             end)
         end)
         return true
     end
     -- A short hover with nothing readied, so the game previews its default attack.
-    function h.hover(entity) if entity then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
+    function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
     function h.useOn(entity)
         if not entity then return false end
         return click(entity, false)

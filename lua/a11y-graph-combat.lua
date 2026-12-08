@@ -254,7 +254,12 @@ function M.new(ui)
                 row.label = ""
             end
             snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
-            if isPointed(slot) then snapshot.focusKey = row.key end
+            if isPointed(slot) then
+                snapshot.focusKey = row.key
+                -- A goes to the game here; the host learns what it readies (CombatHost.armed).
+                local host = content and _G.WorldUI and _G.WorldUI.combatHost
+                if host then host.radialPointed(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name"))) end
+            end
         end
         if #snapshot.entries == 0 then return nil, "radial empty" end
         snapshot.focusSource = "ActionRadials.Tag"

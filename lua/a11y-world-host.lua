@@ -92,6 +92,10 @@ end
 -- The game's pan mode (left stick click): the look-at point is off the character. Hysteresis,
 -- so the camera's own lag behind a walking character never counts as a pan.
 local PAN_ON,PAN_OFF,CAMERA_EVERY=3,1.5,0.2
+-- How the character stands on the pad, sampled once a second and logged when it changes: the
+-- running and previewed task, the camera's modes and whether the character moved. A player
+-- who cannot walk shows up as the state that held (heard 2026-12-03: stuck after a Jump).
+local MOVEMENT_EVERY,MOVED=1,0.05
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -313,7 +317,17 @@ function M.new()
     end
     -- The game's own name for an entity, for one the scanner does not hold.
     function h.entityName(entity) return entity and _G.Nav.nameOf(entity) or nil end
+    -- The last d-pad press, counted by the graph host for every reader that follows the game.
+    function h.padNavPress()
+        local graph=_G.GraphHost
+        if graph and graph.padNavPress then return graph.padNavPress() end
+    end
     function h.context()
+        -- An A counts only if it came while the world was read: one pressed on a screen or in
+        -- dialogue is taken here, before any of them returns.
+        local confirmSerial=_G.Pad and _G.Pad.confirmSerial
+        local pressedA=confirmSerial~=nil and h.confirmSeen~=nil and confirmSerial~=h.confirmSeen
+        h.confirmSeen=confirmSerial
         local function blocked(reason)
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
             h.reason=reason; return nil
@@ -352,6 +366,27 @@ function M.new()
             end
             h.pan=pan; aim=pan and camera.aim or nil; yaw=camera.yaw
         elseif h.pan then h.diagnostic("pan-mode",{pan=false,reason=keyboard and "keyboard" or "camera unreadable"}); h.pan=false end
+        -- In a fight, on our turn, the game's selector is up (SelectMode): the left stick moves
+        -- the look-at point over the ground and A walks there. The stick never walks the
+        -- character in a fight (movement-state, 2026-12-03: no MoveController in the fight).
+        local selector=camera and camera.fields and camera.fields.SelectMode=="true" and camera.aim or nil
+        if not keyboard and (not h.movementAt or h.time()-h.movementAt>=MOVEMENT_EVERY) then
+            h.movementAt=h.time()
+            local controller=soft(function() return entity.ClientCharacter.InputController end)
+            local function taskType(name) return soft(function() local t=controller[name]; return t and tostring(t.TaskType) end) or "none" end
+            local last=h.movementAtPosition
+            local moved=last~=nil and ((p[1]-last[1])^2+(p[3]-last[3])^2)^0.5>MOVED
+            h.movementAtPosition=copy(p)
+            local fields=camera and camera.fields or {}
+            local state={running=taskType("RunningTask"),preview=taskType("PreviewTask"),moving=moved,
+                cameraMode=fields.CameraMode,selectMode=fields.SelectMode,targetMode=fields.TargetMode,pan=h.pan==true}
+            local key=""
+            for _,name in ipairs({"running","preview","moving","cameraMode","selectMode","targetMode","pan"}) do key=key..tostring(state[name]).."|" end
+            if key~=h.movementKey then
+                h.movementKey=key; state.character=copy(p)
+                h.diagnostic("movement-state",state)
+            end
+        end
         local flags=soft(function() return tostring(entity.ClientCharacter.Flags) end) or ""
         if flags:find("InDialog",1,true) then return blocked("character in dialogue") end
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
@@ -370,15 +405,31 @@ function M.new()
         -- On the pad, the creature or object the game's own target cycle (the d-pad) has
         -- selected: GetPickingHelper(1).Selection.field_0_Entity, its place in the cycle in
         -- field_8_TurnOrder (read live by the old reader since 2026-08).
-        local target
+        local target,hovered,selectable,confirm
         if not keyboard then
-            target=soft(function()
+            local pick=soft(function()
                 local ph=Ext.ClientUI.GetPickingHelper(1)
-                return ph and ph.Selection and ph.Selection.field_0_Entity
-            end)
+                if not ph then return nil end
+                local out={target=ph.Selection and ph.Selection.field_0_Entity}
+                -- While an action is readied: what the game hovers (out of a fight the cycle
+                -- stayed empty while the d-pad was pressed, 2026-12-04).
+                if hud.armed then
+                    out.selectable=#ph.SelectableObjects
+                    local hover=ph.Inner.Inner[1]
+                    out.hovered=hover.Character or hover.Item
+                end
+                return out
+            end) or {}
+            target=pick.target
+            -- What the game hovers while an action is readied: a cycle of one holds its target
+            -- there, with no Selection (Mage Armour by Gale, 2026-12-04); a11y-world says it.
+            hovered=pick.hovered
+            selectable=pick.selectable
+            -- The game's A with an action readied, for a11y-world to say a refusal.
+            confirm=pressedA and hud.armed and true or nil
         end
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,plain=plain,aim=aim,yaw=yaw,target=target,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).
@@ -699,6 +750,23 @@ function M.new()
             breakable=kind=="objects" and components.Health and components.CanBeTargeted
                 and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,
             health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
+    end
+    -- The game's own target (the pad's d-pad cycle), made a scanner item when the scanner does
+    -- not hold it. The scanner lists what the acting character sees; the game offers whatever
+    -- the party sees, as a sighted player sees it, so far enemies were said by name alone, with
+    -- no place, health or preview (2026-12-04). Its side comes from the fight (a11y-combat-host).
+    function h.targetItem(entity)
+        local id=entity and uuid(entity)
+        if not id then return nil end
+        local kind=h.visible[id]
+        if not kind then
+            local seen=record(entity,id,"visible")
+            if not seen then return nil end
+            local combat=_G.WorldUI and _G.WorldUI.combatHost
+            kind=seen.kind=="neutrals" and combat and combat.relation and soft(function() return combat.relation(entity) end) or seen.kind
+            if kind==seen.kind then return seen end
+        end
+        return record(entity,id,kind)
     end
     function h.resolve(id,actor)
         local marker=h.markers[id]
@@ -1827,6 +1895,11 @@ function M.new()
         local ok,detail=api.ActAt(h.actor.entity,fresh.position,fresh.entity,false,true)
         h.diagnostic("controller-inspect",{accepted=ok,reason=detail,target=fresh.id})
         return ok
+    end
+    -- The pad's stepped cursor in a fight, named to the game's hover (a11y-combat-host).
+    function h.aimPoint(point)
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        if combat and combat.aimPoint then combat.aimPoint(point) end
     end
     -- The game's menu for the review target, through the combat host's aim override.
     function h.contextMenu(item)

@@ -70,6 +70,23 @@ table.remove(f.queued, 3); f.state.partyTurn = nil
 f.state.acting = { "Imp" }; f.state.myTurn = false; f.state.actingEnemy = true
 f.tick()
 check(f.queued[3] == "Imp's turn, enemy", "another combatant's turn: " .. tostring(f.queued[3]))
+-- One of ours acts before the HUD lists the party in turn (2026-12-04): nothing until it does,
+-- then our turn, said once, as ours.
+do
+    local p = fixture(); p.tick()
+    p.state.inCombat = true; p.state.acting = { "Imp" }; p.state.actingEnemy = true; p.tick()
+    local said = #p.queued
+    p.state.acting = { "Lae'zel" }; p.state.actingEnemy = nil; p.state.partyPending = true; p.tick()
+    check(#p.queued == said, "one of ours acting before the party's list fills is not said yet: " .. tostring(p.queued[#p.queued]))
+    p.state.partyPending = nil; p.state.myTurn = true; p.state.actor.name = "Lae'zel"; p.tick()
+    check(#p.queued == said + 1 and p.queued[#p.queued]:find("^Your turn, Lae'zel"), "then it is said as our turn: " .. tostring(p.queued[#p.queued]))
+    -- A list that never fills is waited for a second, no longer.
+    p.state.acting = { "Imp" }; p.state.myTurn = false; p.state.actingEnemy = true; p.tick()
+    said = #p.queued
+    p.state.acting = { "Minthara" }; p.state.actingEnemy = nil; p.state.partyPending = true; p.tick()
+    p.clock = p.clock + 1.5; p.tick()
+    check(#p.queued == said + 1 and p.queued[#p.queued]:find("Minthara", 1, true), "a party turn the list never shows is said after a second: " .. tostring(p.queued[#p.queued]))
+end
 
 -- The combat log: the first read is a baseline; new lines queue in order.
 f.tick()
@@ -108,10 +125,17 @@ check(f.combat.action("interactReview", { item = imp }) and #f.used == 0 and f.l
 f.state.myTurn = true; f.state.actingEnemy = false; f.state.acting = { "Tav" }
 check(f.combat.action("interactReview", { item = imp }) and #f.used == 0 and f.last() == "Out of range",
     "I with a refused preview says the game's reason and does not click: " .. f.last())
+-- The pad's A on the game's own target says the game's reason; a target it takes says nothing.
+local before = #f.spoken
+f.combat.padConfirm()
+check(#f.spoken == before + 1 and f.last() == "Out of range", "the pad's A on a refused target gives the game's reason: " .. f.last())
 local refused = f.preview -- restored for the attack checks below
 f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {} }
 check(f.combat.action("interactReview", { item = imp }) and f.used[1] == "IMP",
     "I uses the readied action on the aimed creature")
+before = #f.spoken
+f.combat.padConfirm()
+check(#f.spoken == before, "the pad's A on a target the game takes adds nothing")
 check(f.last() == "Main Hand Attack on Imp", "use is confirmed: " .. f.last())
 check(f.aimed[#f.aimed] == "IMP" and f.combat.status().aim == "Imp", "the aim stays for another attack")
 local imp2 = { id = "imp2", entity = "IMP2", name = "Imp 2", kind = "enemies" }
@@ -310,6 +334,89 @@ do
         "the turn order comes from the overlay found by its ContextName, not from initiative")
 end
 
+-- The controller HUD has no HotBar: the player comes from the Minimap (or ActionResources_c).
+do
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local function widget(name, context, data)
+        return { Type = "ls::UIWidget", GetProperty = function(_, key)
+            return ({ Name = name, ContextName = context, DataContext = data })[key] end }
+    end
+    local fight = { CombatState = { Participants = {} } }
+    local me = { Uuid = { EntityUuid = "tav" }, TurnBased = { CombatTeam = "1", IsActiveCombatTurn = true },
+        CombatParticipant = { CombatHandle = fight, Flags = "CanFight", InitiativeRoll = 10 } }
+    fight.CombatState.Participants[1] = me
+    local pcp = { EndTurnRequested = true }
+    local slotContent = vm({ Name = "Fire Bolt", PrototypeID = "Projectile_FireBolt", SpellSlotLevel = 0 })
+    local uiData = { ActiveSlot = vm({ SlotIndex = 3, Content = slotContent }), CurrentPartyCharactersInTurn = {} }
+    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav", Name = "Tav", PlayerCharacterProperties = vm(pcp) }),
+        UIData = vm(uiData) })
+    local children = { widget("Minimap", nil, vm({ CurrentPlayer = player })) }
+    local root = { Type = "Canvas", VisualChildrenCount = #children, VisualChild = function(_, i) return children[i] end }
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    local subscribed, keyboardMode, postUpdate, hovers = 0, false, nil, {}
+    local picking = { Activated = true }
+    _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return uuid == "tav" and me or nil end,
+        OnSystemPostUpdate = function(_, fn) subscribed = subscribed + 1; postUpdate = fn; return 1 end, Unsubscribe = function() end },
+        ClientUI = { GetPickingHelper = function() return picking end },
+        Navigation = { WriteHover = function(p, e) hovers[#hovers + 1] = { p = p, e = e }; return true, "hover written" end,
+            CanOwnInput = function() return keyboardMode end },
+        Utils = { PrintError = function(line) error(line) end },
+        -- The graph's own flag stays on the pad until an arrow, Enter, Tab or Space: the world's
+        -- device (Ext.Navigation.CanOwnInput) is the one that counts.
+        Graph = { IsKeyboardMode = function() return false end, CanOwnPad = function() return true end },
+        Input = { InjectRawInput = function() error("no click on the pad") end }, StaticData = { GetAll = function() return {} end } }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, positionOf = function() return { 1, 2, 3 } end }
+    local h = module("a11y-combat-host").new()
+    local state = h.state()
+    check(state and state.inCombat and state.actor.name == "Tav", "the fight is read from the Minimap's player on the controller HUD")
+    check(state.endTurnRequested == true, "the end-turn request is read from the character")
+    local armed = h.armed()
+    check(armed and armed.name == "Fire Bolt", "the readied action is read without a HotBar")
+    h.aim(me)
+    check(subscribed == 0, "on the pad the layer never installs its aim override over the game's own hover")
+    local ok, reason = h.useOn(me)
+    check(not ok and reason == "On the pad, A uses the readied action", "on the pad the layer's click is refused, saying why")
+    keyboardMode = true
+    h.aim(me); check(subscribed == 1, "the keyboard still installs its aim override, though the graph still counts the pad")
+    postUpdate()
+    check(#hovers == 1 and hovers[1].e == me and hovers[1].p[3] == 3,
+        "each frame the fork builds the hover for the aimed entity, at its position (one rule with ActAt)")
+    h.aimPoint({ 4, 5, 6 }); postUpdate()
+    check(hovers[2].e == nil and hovers[2].p[1] == 4, "a point is aimed with no entity")
+    -- On the pad, a d-pad target said (h.aim) leaves the flick cell's point aimed.
+    keyboardMode = false
+    h.aim(me); postUpdate()
+    check(hovers[3] and hovers[3].e == nil and hovers[3].p[1] == 4, "on the pad an entity aim leaves the stepped point in place")
+    keyboardMode = true
+    _G.Ext, _G.Nav = saved.Ext, saved.Nav
+end
+-- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
+do
+    local g = fixture()
+    g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.state.endTurnRequested = false
+    g.tick(); g.tick()
+    local n = #g.queued
+    g.state.endTurnRequested = true; g.tick()
+    check(g.queued[n + 1] == "End turn requested", "an end-turn request is announced: " .. tostring(g.queued[n + 1]))
+    g.state.endTurnRequested = false; g.tick()
+    check(g.queued[n + 2] == "End turn cancelled", "taking it back is announced: " .. tostring(g.queued[n + 2]))
+    g.state.endTurnRequested = true; g.tick()
+    g.state.endTurnRequested = false; g.state.myTurn = false; g.state.acting = { "Imp" }; g.state.actingEnemy = true; g.tick()
+    check(g.queued[#g.queued] == "Imp's turn, enemy", "the turn passing is not called a cancel: " .. tostring(g.queued[#g.queued]))
+end
+-- In a shared turn the button is the selected character's: picking another whose request differs
+-- is no cancel.
+do
+    local g = fixture()
+    g.state.inCombat = true; g.state.acting = { "Tav", "Lae'zel" }; g.state.myTurn = true
+    g.state.actor = { name = "Lae'zel", health = { hp = 10, max = 10 } }; g.state.endTurnRequested = false
+    g.tick(); g.tick()
+    g.state.endTurnRequested = true; g.tick()
+    local n = #g.queued
+    g.state.actor = { name = "Tav", health = { hp = 10, max = 10 } }; g.state.endTurnRequested = false; g.tick()
+    local said = table.concat(g.queued, " | ", n + 1)
+    check(not said:find("cancelled", 1, true), "switching characters is not called a cancel: " .. said)
+end
 for _, name in ipairs({ "a11y-combat-host", "a11y-graph-combat" }) do
     check(loadfile(root .. "/lua/" .. name .. ".lua") ~= nil, "parse " .. name)
 end

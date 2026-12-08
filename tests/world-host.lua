@@ -566,6 +566,19 @@ check(h.resolve("chest",actor)==remembered,"a remembered object resolves for wal
 local noMemory=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
 check(noMemory,"with the setting off nothing out of sight is remembered")
+-- The game's own target that the acting character does not see (another of the party does,
+-- 2026-12-04: far enemies said by name alone): read from the creature, its side from the fight.
+do
+    local far=entity("far",{0,0,20},{["ecl::Character"]=true})
+    _G.WorldUI={combatHost={relation=function(e) return e==far and "enemies" or "neutrals" end}}
+    local row=h.targetItem(far)
+    check(row and row.id=="far" and row.kind=="enemies" and row.position[3]==20,"a target outside sight is an enemy item: "..tostring(row and row.kind))
+    _G.WorldUI=nil
+    row=h.targetItem(far)
+    check(row and row.kind=="neutrals","without the fight's side it is a stranger")
+    check(h.targetItem(nil)==nil,"no entity, no item")
+    entities.far=nil
+end
 -- A body seen before is still a body once out of sight, and one searched and emptied stays
 -- done with (live 2026-12-03: the looted fisher came back as an unsearched container).
 do
@@ -709,9 +722,38 @@ _G.WorldUI={combatHost=module("a11y-combat-host").new()}
 check(padHost.context().plain==true,"the plain world HUD, read from the Minimap's player")
 uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Attack"})})
 check(padHost.context().plain==true,"the game's hover preview (slot -1) is not a readied action")
+-- The pad's radial readies the main-hand attack into slot -1 too (live 2026-12-04).
+local combatHost=_G.WorldUI.combatHost
+uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Main Hand Attack",PrototypeID="Target_MainHandAttack"})})
+combatHost.radialPointed("Target_MainHandAttack","Main Hand Attack")
+check(padHost.context().plain==false and padHost.status().hud.armed=="Main Hand Attack","slot -1 holding what the radial pointed at is readied")
+local hudPlayer=minimap.props.DataContext:GetProperty("CurrentPlayer")
+now=now+5000; local kept=combatHost.armed(hudPlayer); now=now-5000
+check(kept and kept.name=="Main Hand Attack","and stays readied while the game keeps it, long after the radial")
+uiData.ActiveSlot=nil; check(padHost.context().plain==true,"gone once the game drops it")
+uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Main Hand Attack",PrototypeID="Target_MainHandAttack"})})
+now=now+5000; local later=combatHost.armed(hudPlayer); now=now-5000
+check(later==nil,"the same attack later in slot -1, with no radial pick, is the hover preview again")
+combatHost.radialPointed("Target_RangedAttack","Ranged Attack")
+check(padHost.context().plain==true,"a radial pick of another action does not ready the hovered attack")
+uiData.ActiveSlot=nil; padHost.context()
+-- Pointed at on the radial, then the radial shut with B: the game's hover preview a second later
+-- on a creature is not the attack readied.
+combatHost.radialPointed("Target_MainHandAttack","Main Hand Attack"); now=now+1000
+uiData.ActiveSlot=vm({SlotIndex=-1,Content=vm({Name="Main Hand Attack",PrototypeID="Target_MainHandAttack"})})
+local unpicked=combatHost.armed(hudPlayer); now=now-1000
+check(unpicked==nil,"a radial closed without a choice readies nothing")
+uiData.ActiveSlot=nil
 uiData.ActiveSlot=vm({SlotIndex=2,Content=vm({Name="Fire Bolt",PrototypeID="Projectile_FireBolt"})})
 local aiming=padHost.context()
 check(aiming.plain==false and padHost.status().hud.reason=="action readied" and padHost.status().hud.armed=="Fire Bolt","a readied action: not plain")
+-- The game's A with an action readied: counted once, and only when pressed while the world is read.
+_G.Pad.confirmSerial=_G.Pad.confirmSerial or 0; padHost.context()
+_G.Pad.confirmSerial=_G.Pad.confirmSerial+1
+check(padHost.context().confirm==true,"an A with an action readied is the game's A")
+check(padHost.context().confirm==nil,"and is taken once")
+_G.Pad.editing=true; _G.Pad.confirmSerial=_G.Pad.confirmSerial+1; padHost.context(); _G.Pad.editing=nil
+check(padHost.context().confirm==nil,"an A pressed while something else had the pad is not taken later")
 uiData.ActiveSlot=nil; uiData.AreRadialsOpen=true
 check(padHost.context().plain==false and padHost.status().hud.reason=="radial open","the radial open: not plain")
 uiData.AreRadialsOpen=false; check(padHost.context().plain==true,"closing the radial makes it plain again")
@@ -741,6 +783,16 @@ check(padHost.context().aim,"a pan only ends close to the character (hysteresis)
 camera.Camera.Controller.LookAt={1,0,0}; now=now+300
 local back=padHost.context()
 check(back.aim==nil and padHost.status().pan==false and lastPan().data.pan==false,"back on the character ends the pan")
+-- How the character stands, logged when it changes: the camera's select mode turning on shows.
+local function movementRows() local rows={}; for _,row in ipairs(padHost.diagnostics) do if row.kind=="movement-state" then rows[#rows+1]=row end end; return rows end
+now=now+1100; padHost.context()
+local before=#movementRows()
+check(before>=1 and movementRows()[before].data.running=="none","the pad's movement state is logged")
+now=now+1100; padHost.context()
+check(#movementRows()==before,"an unchanged state is not logged again")
+camera.GameCameraBehavior.SelectMode=true; now=now+1100; padHost.context()
+local rows=movementRows()
+check(#rows==before+1 and rows[#rows].data.selectMode=="true","a change of the camera's select mode is logged")
 -- North up: the active camera is held facing north with its turning stopped, and gets its
 -- turning speeds back when the setting is turned off.
 local b=camera.GameCameraBehavior

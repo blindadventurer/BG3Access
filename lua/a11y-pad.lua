@@ -75,6 +75,7 @@ M.raw = {}
 M.log = {}
 M.subs = {}
 M.lastPad = nil
+M.confirmSerial = 0     -- A presses, counted, for the world host to tell the game's A (a11y-world-host)
 M.navSerial, M.navButton = 0, nil -- the last d-pad press, counted (navPress)
 M.speakPad = false      -- learning mode: name every button as it is pressed
 M.unknown = {}
@@ -195,6 +196,10 @@ M.AXIS_QUIET_MS = 1000
 M.axisNames = {}
 M.lastAxis = nil
 M.stopSent = nil
+-- Whether each axis of the left stick is pushed past the dead zone right now (a11y-world: the
+-- pad's cursor speaks for a move the stick made, not for the camera moving by itself).
+M.leftStick = {}
+function M.leftStickPushed() return M.leftStick.LeftX == true or M.leftStick.LeftY == true end
 
 local function axisName(e)
     local a = soft(function() return e.Axis end)
@@ -217,6 +222,8 @@ local function onAxis(e)
     -- brought back, so the dead zone means the same thing either way.
     local v = tonumber(soft(function() return e.Value end)) or 0
     if math.abs(v) > 1.5 then v = v / 32767 end
+    -- A stick let go comes back through the dead zone, so its axis reads as released.
+    if name == "LeftX" or name == "LeftY" then M.leftStick[name] = math.abs(v) >= M.AXIS_DEAD end
     if math.abs(v) < M.AXIS_DEAD then return end
     M.lastAxis = { name = name, value = v, t = now() }
 
@@ -251,10 +258,11 @@ local function onPad(eventName)
         local name = buttonName(e) or "?"
         local down = pressed(e)
         M.lastPad = { event = eventName, button = name, pressed = down, t = now() }
-        -- A d-pad press, counted for the readers that follow the game (a11y-graph-nav): one the
-        -- game answers without moving its focus is said again.
-        if eventName == "ControllerButtonInput" and down == true and name:find("^DPad") then
-            M.navSerial, M.navButton = M.navSerial + 1, name
+        if eventName == "ControllerButtonInput" and down == true then
+            -- A d-pad press, counted for the readers that follow the game (a11y-graph-nav and
+            -- a11y-world): one the game answers without moving its focus is said again.
+            if name:find("^DPad") then M.navSerial, M.navButton = M.navSerial + 1, name end
+            if name == "A" then M.confirmSerial = M.confirmSerial + 1 end
         end
         if eventName == "ControllerAxisInput" then
             soft(function() onAxis(e) end)

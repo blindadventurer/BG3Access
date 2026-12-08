@@ -123,7 +123,13 @@ check(snapshot.back and entry(snapshot, snapshot.back).label == "Close", "Escape
 check(Host.perform(snapshot.context, snapshot.back, "activate") and activated[#activated] == close, "Close activates")
 
 -- Notifications are spoken when they appear, and again only after they went away.
-local notices = Notices.new({ ui = Host.ui, time = Host.time, log = Host.log,
+-- The reader's own "[notices]" lines are collected; anything else logged is a failure.
+local logged = {}
+local function noticesLog(line)
+    if type(line) == "string" and line:find("[notices]", 1, true) == 1 then logged[#logged + 1] = line; return end
+    error(line)
+end
+local notices = Notices.new({ ui = Host.ui, time = Host.time, log = noticesLog,
     speak = function(line, interrupt) spoken[#spoken + 1] = { text = line, interrupt = interrupt } end,
     root = function() return canvas end, available = function() return true end })
 local function pass() now = now + 300; notices.tick() end
@@ -148,6 +154,22 @@ banner.props.Visibility = "Collapsed"
 count = #spoken
 pass()
 check(#spoken == count, "a collapsed banner is silent")
+-- The turn and fight-start banners are the combat module's to say (2026-12-04: each turn twice).
+banner.props.Visibility = nil
+local function shown(kind, ...)
+    return node("Control", { DataContext = node("ls.VMNotification", { Type = kind }) }, { ... })
+end
+banner.children = { shown("ls::NotificationType::CombatTurn", text("Your turn"), text("Lae'zel")) }
+pass()
+check(#spoken == count, "the turn banner is left to the combat module: " .. last())
+banner.children = { shown("CombatStarted", text("Fight!")) }
+pass()
+check(#spoken == count, "so is the fight's start")
+banner.children = { shown("JournalUpdate", text("Quest updated")) }
+pass()
+check(last() == "Quest updated" and #spoken == count + 1, "other banners are still read: " .. last())
+banner.children = {}
+pass()
 
 -- Ambient subtitles and overhead texts: only what is visible on screen.
 banner.props.Visibility = nil
@@ -164,6 +186,8 @@ local presenter = node("ContentPresenter", {}, { node("Canvas", {}, {
     node("StackPanel", {}, { barks, messages, damages, target, rolls }) }) })
 local overhead = node("ls.UIWidget", { Name = "OverheadInfo", ContextName = "Overheads" }, { node("Grid", {}, {
     subtitleGrid, node("ItemsControl", {}, { presenter }) }) })
+local options = node("ls.UIOptions", { ShowSubtitles = true })
+overhead.props.DataContext = node("ls.DCOverheads", { CurrentPlayer = node("P", { UIOptions = options }) })
 local activeDialogue = node("ls.VMDialogue", { BodyText = "" })
 local dialogueModel = node("ls.DCDialogue", { CurrentPlayer = node("P", { SelectedCharacter = node("C", {
     PlayerCharacterProperties = node("PCP", { ActiveDialogue = activeDialogue }) }) }) })
@@ -226,4 +250,37 @@ barks.children = {}
 subtitleText.props.Text, subtitleGrid.props.Opacity = "Lae'zel: Keep up.", 1
 pass()
 check(last() == "Lae'zel: Keep up." and #spoken == count + 2, "the controller subtitle is spoken")
+
+-- Talk follows the game's Subtitles option, which the game ties to the dialogue window alone
+-- and not to the chatter it draws overhead (2026-12-07); the rest overhead is read either way.
+local function wasLogged(how, line)
+    for _, entry in ipairs(logged) do
+        if entry == "[notices] subtitles off, unsaid (" .. how .. "): " .. line then return true end
+    end
+end
+options.props.ShowSubtitles = false
+subtitleText.props.Text = "Lae'zel: Move."
+local function line(kind, s)
+    return node("ContentPresenter", { DataContext = node("ls.OverheadMessage", { Type = "ls::OverheadMessageType::" .. kind }) },
+        { node("Grid", {}, { text(s, "TextContent") }) })
+end
+barks.children = { line("DialogueNPC", "Grmpf."), line("Dialogue", "We must find Halsin.") }
+messages.children = { message("Sneaking") }
+count = #spoken
+pass()
+check(last() == "Sneaking" and #spoken == count + 1, "subtitles off: only the status message is spoken: " .. last())
+check(wasLogged("subtitle", "Lae'zel: Move.") and wasLogged("DialogueNPC", "Grmpf.")
+    and wasLogged("Dialogue", "We must find Halsin."), "the unsaid talk is logged, the party's banter too")
+local loggedBefore = #logged
+pass()
+check(#logged == loggedBefore, "talk still showing is logged once")
+messages.children = { message("Sneaking"), line("Status", "Hidden"), line("DialogueNPC", "Help me!") }
+pass()
+check(last() == "Hidden" and #spoken == count + 2 and wasLogged("DialogueNPC", "Help me!"),
+    "talk is known by its type wherever it shows; a status line is still read: " .. last())
+options.props.ShowSubtitles = true
+barks.children, messages.children = { line("Dialogue", "Over here.") }, { message("Sneaking") }
+pass()
+check(last():find("Over here.", 1, true) and last():find("Lae'zel: Move.", 1, true) and not last():find("Sneaking", 1, true),
+    "subtitles on: talk is spoken again, the status message still showing is not repeated: " .. last())
 print("graph-tutorial: " .. checks .. " checks passed")
