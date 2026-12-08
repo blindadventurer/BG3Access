@@ -1426,13 +1426,13 @@ navigation settings menu (`padMenu`): there is no second button table.
 - While the reader is open, and only then, the d-pad, A and B are the graph's as bare buttons,
   mapped onto the reader's own keys: up and down are the lines, left and right the first and
   last line (Home and End), A follows the line's reference (Enter), B goes back one level
-  (Escape) and, at the top, closes the reader and gives the buttons back to the game. Back + Y
+  (Escape) and, at the top, closes the reader and gives the buttons back to the game. Back
   inside the reader follows, as Space does there. Everything else stays the game's, and a
   cursor the game moves anyway (the stick, a bumper) discards the reader, as a focus change
   does on the keyboard.
 
-Back is a modifier now on followed screens, held back and given to the game when tapped alone,
-as it is in the world.
+Back is a modifier now on followed screens, held back as it is in the world; its lone tap is
+the reader's.
 
 The dialogue history has no cursor of the game's to follow, so its adapter marks the stop the
 pad may walk (`padBrowse = "history"`): the bare d-pad up and down move the graph's own cursor
@@ -1441,10 +1441,17 @@ the game's unchanging focus no longer pulls it back to the newest line, until th
 changes.
 
 The world's describe (B + Y, and bare R3 in the d-pad layout) was looked at too. It speaks one
-line, the template's description or name, rather than a page, so it was left as it is.
+line, the template's description or name, rather than a page, and so does X on the keyboard;
+the pad gets no more than the keyboard, so it was left as it is.
+
+The action radial takes its reader page from the panel the game draws beside the wheel
+(`ActionButton`: the name, the description, why it cannot be used), and keeps the last slot
+while the stick passes between two, so the wheel is not announced as opened again before every
+slot. A conversation followed on the pad arrives as quietly as on the keyboard: no screen title
+on each new line, only the replies as the game's highlight moves.
 
 `tests/graph-follow-reader.lua` checks this against a simulated pad context: only the two Back
-chords while the reader is closed, the lines, a nested page and the way back, prompts, the
+chords and bare Back while the reader is closed, the lines, a nested page and the way back, prompts, the
 history's d-pad, and nothing published on a keyboard screen or with the chords off. Not heard
 in the game yet: whether Back held back as a modifier costs any followed screen something it
 binds to Back (pinning a tooltip, `UIPinTooltip`), whether the world really publishes nothing

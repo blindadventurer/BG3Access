@@ -658,6 +658,7 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Interessante Orte</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unerforscht</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interaktive Objekte</content>
+  <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Kamera nach Norden ausgerichtet halten</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Controller-Kombinationen</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Controller-Belegung</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Durchsuchte leere Behälter und Leichen ausblenden</content>

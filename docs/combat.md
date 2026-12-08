@@ -70,6 +70,12 @@ Why an action cannot be used comes from the game (the preview's reason, the curs
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
 - Later: for area spells, period cycles the best aiming spots (most enemies, fewest allies).
 
+On the pad the game's own target cycle is the list. Each d-pad step to a new target is said by
+the world layer exactly as period says it, preview included; a target that stays is not said
+again. The game's cursor text is not read on the pad any more: the game rewrites it by itself
+when a turn begins and after every action ("Main hand attack, 75%"), and reading it cut the
+combat log short (heard on December 3).
+
 ## Movement
 
 First Backspace plans: "Reachable, costs 6 of 9 m, 3 left." Second Backspace on the same spot

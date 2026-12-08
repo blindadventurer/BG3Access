@@ -40,6 +40,7 @@ local function fixture(combat,savedConfig)
         cue=function(name,gain,pan,pitch) cues[#cues+1]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         audioActive=function() end,stopAudio=function() end,tone=function() end}
+    function host.keepNorth(enabled) host.north=enabled end
     local nav=Core.new(host,Keys,Audio,combat)
     local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics,pad=pad,marks=marks}
     function f.button(button,modifier)
@@ -294,10 +295,37 @@ f.unhold(); f.key("A",3); check(f.nav.enabled,"focus can be restored")
 f.actor(nil); f.tick(); check(not f.nav.status().active,"menu/loading/no actor releases world ownership")
 local list,map=Keys.build(); check(list and map and not map[Keys.chord("SPACE")],"Space keeps vanilla gameplay semantics")
 check(not Keys.build({move={Keys.chord("RETURN")}}),"conflicting binding rejected")
+-- The pad's own target (the game's d-pad cycle) is said with the keyboard's period line.
+do
+    -- Period's line, with the kind: the game's d-pad cycle mixes kinds, period's list does not.
+    local kb=fixture(); kb.key("PERIOD"); local keyboardLine=kb.spoken[#kb.spoken]:gsub("^Upper, ","Upper, enemies, ")
+    local p=fixture(); local before=#p.spoken
+    check(p.nav.describeEntity("upper")==true and p.spoken[#p.spoken]==keyboardLine and #p.spoken==before+1,
+        "the pad's target is said as period says it, with its kind: "..tostring(p.spoken[#p.spoken]).." / "..tostring(keyboardLine))
+    check(p.nav.selected=="upper","the pad's target becomes the scanner's selection")
+    check(p.nav.describeEntity("nobody")==false,"a target the scanner does not hold is left to the caller")
+    -- The world layer itself follows the game's target on the pad (actor.target), once per target.
+    local t=fixture(); t.host.entityName=function(e) return "Name of "..tostring(e) end
+    local function target(id) t.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,target=id}) end
+    target(nil); t.tick(); local count=#t.spoken
+    target("upper"); t.tick()
+    check(#t.spoken==count+1 and t.spoken[#t.spoken]==keyboardLine,"a new d-pad target is said with the period line: "..tostring(t.spoken[#t.spoken]))
+    t.tick(); t.tick(0.5)
+    check(#t.spoken==count+1,"a target that stays is not said again")
+    target("nobody"); t.tick()
+    check(t.spoken[#t.spoken]=="Name of nobody","a target the scanner does not hold is named by the game")
+    target(nil); t.tick(); target("nobody"); t.tick()
+    check(t.spoken[#t.spoken]=="Name of nobody" and #t.spoken==count+3,"the same target after none is said again")
+    local kb2=fixture(); local n2=#kb2.spoken
+    kb2.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,target="upper"}); kb2.tick()
+    check(#kb2.spoken==n2,"on the keyboard the game's target is not followed")
+end
 local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight","reachable route plays original review cue")
 check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
 a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")
 check(a.loops[0].name=="walltones/1/north" and a.loops[4].name=="up","original wall and slope assets selected")
+check(a.host.north==true,"the camera is kept facing north by default")
+a.nav.config.northUp=false; a.nav.tick(); check(a.host.north==false,"northUp false lets the camera turn")
 local wall=fixture(); wall.nav.config.walls="moving"; wall.block(true); wall.hold("W")
 wall.tick(0.1)
 check(wall.loops[0].gain>0,"while-moving wall tones remain audible when a held movement key hits a wall")
@@ -597,12 +625,12 @@ do
         end
         check(layers[Keys.padButtons.BACK]==8,layout..": eight information chords")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==12,"chords only: twelve navigation chords and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==13,"chords only: thirteen navigation chords and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==12,"scanner on d-pad: twelve B chords, Jump and Sneak among them")
+            check(layers[b.B]==13,"scanner on d-pad: thirteen B chords, Jump and Sneak among them")
         end
     end
     -- Scanner on the d-pad, the default.
@@ -617,6 +645,13 @@ do
     d.button("DPAD_RIGHT","B")
     check((d.spoken[#d.spoken] or ""):find("enemies"),"B + d-pad right is the next subcategory: "..tostring(d.spoken[#d.spoken]))
     d.button("RIGHTSTICK"); check(d.spoken[#d.spoken]=="Upper","bare R3 describes the review target")
+    -- B + X and Shift+I: the game's own menu for the review target, the same command.
+    local menus={}; d.host.contextMenu=function(item) menus[#menus+1]=item.id; return true end
+    k.host.contextMenu=d.host.contextMenu
+    d.button("X","B"); k.key("I",1)
+    check(menus[1]=="upper" and menus[2]==k.nav.selected,"B + X and Shift+I open the game's menu for the review target")
+    d.host.contextMenu=function() return false end
+    d.button("X","B"); check(d.spoken[#d.spoken]=="Game menu unavailable","a refused menu says so")
     local spoken=#d.spoken
     d.button("DPAD_UP","B"); d.button("DPAD_DOWN","B")
     check(d.pad.taps[1]==Keys.padButtons.DPAD_UP and d.pad.taps[2]==Keys.padButtons.DPAD_DOWN and #d.spoken==spoken,
@@ -655,6 +690,23 @@ do
     check(onPad.spoken[#onPad.spoken]~=before,"d-pad down moves through the settings")
     onPad.button("B")
     check(not onPad.nav.status().settings and onPad.spoken[#onPad.spoken]=="Navigation settings closed","B closes them")
+    -- The saved off switch reaches the extender when the layer starts, before any character.
+    local switched
+    Core.new(setmetatable({loadConfig=function() return {padChords=false} end,padEnabled=function(on) switched=on end},
+        {__index=onPad.host}),Keys,Audio)
+    check(switched==false,"pad chords switched off in the settings are off from the start")
+    -- The game's pan mode: the cursor is the camera's look-at point, the listener faces its way.
+    local pan=fixture()
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={6,0,0},yaw=90})
+    pan.tick()
+    check(pan.nav.status().cursor[1]==6 and pan.nav.status().facing==90,"in pan mode the cursor is the camera's aim and the listener its yaw")
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,aim={6,0,0},yaw=180})
+    pan.tick()
+    check(pan.nav.status().cursor[1]==0 and pan.nav.status().facing==180,"in a fight the view swings on its own: the cursor stays the character")
+    pan.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,2}})
+    pan.tick(); pan.tick(0.5)
+    local said=pan.spoken[#pan.spoken] or ""
+    check(said:find("Door",1,true),"panning onto an object names it when the view settles: "..said)
     -- Back + Y: status, or the aiming details while an action is readied.
     local calls={}
     local combat={action=function(id) calls[#calls+1]=id; return true end}

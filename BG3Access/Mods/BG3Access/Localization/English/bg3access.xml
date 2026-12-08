@@ -237,6 +237,7 @@
   <content contentuid="BG3AccessInspectReviewTarget" version="1">Inspect review target</content>
   <content contentuid="BG3AccessInspectTargetUnderCursor" version="1">Inspect target under cursor</content>
   <content contentuid="BG3AccessInspectionUnavailable" version="1">Inspection unavailable</content>
+  <content contentuid="BG3AccessGameMenuUnavailable" version="1">Game menu unavailable</content>
   <content contentuid="BG3AccessInstalledOff" version="1">installed, off</content>
   <content contentuid="BG3AccessInstalledOn" version="1">installed, on</content>
   <content contentuid="BG3AccessIntelligenceSavingThrow" version="1">Intelligence saving throw</content>
@@ -616,6 +617,7 @@
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Inspect review target</content>
   <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Interact at cursor</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Interact with review target</content>
+  <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Game menu for review target</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Move cursor left</content>
   <content contentuid="BG3AccessWorldBindingmarkers" version="1">Review points of interest</content>
   <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">Review previous point of interest</content>
@@ -656,6 +658,7 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Points of interest</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Unexplored</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Interactables</content>
+  <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Keep the camera facing north</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Pad chords</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Pad layout</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>

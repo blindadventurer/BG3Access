@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,questHelp="hints",
-    rememberSeen=true,marks=true,bindings={}}
+    rememberSeen=true,marks=true,bindings={},northUp=true}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -70,6 +70,9 @@ function M.new(host,keys,audio,combat)
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
     if n.config.padLayout~="dpad" and n.config.padLayout~="chords" then n.config.padLayout="dpad" end
     n.overlay=n.config.primary
+    -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
+    -- when the layer starts, not only once the world first has a character.
+    if host.padEnabled then n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled) end
     n.bindings,n.keymap=keys.build(n.config.bindings)
     if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
     n.padMenu={}
@@ -619,6 +622,7 @@ function M.new(host,keys,audio,combat)
         {key="step",label="Cursor step size",delta=0.3048,min=0.15,max=5},
         {key="units",label="Distance units",values={"metres","feet"}},
         {key="wallSlide",label="Slide along walls",boolean=true},
+        {key="northUp",label="Keep the camera facing north",boolean=true},
         {key="walls",label="Wall tones",values={"off","moving","continuous"}},
         {key="sonar",label="Sonar",values={"off","moving","continuous"}},
         {key="slope",label="Slope tone",boolean=true},
@@ -722,7 +726,7 @@ function M.new(host,keys,audio,combat)
                 end})
             if handled then
                 -- A game command can replace what the input context is about.
-                if id=="interactReview" or id=="interactCursor" or id=="move" then release() end
+                if id=="interactReview" or id=="interactCursor" or id=="move" or id=="menuReview" then release() end
                 return
             end
         end
@@ -787,6 +791,10 @@ function M.new(host,keys,audio,combat)
             else speak(T("NothingSelected", "Nothing selected")) end
         elseif id=="move" then walk()
         elseif id=="interactReview" then interact(selected())
+        elseif id=="menuReview" then
+            local item=selected()
+            if not item then speak(T("NothingSelected", "Nothing selected"))
+            elseif not host.contextMenu or not host.contextMenu(item) then speak(T("GameMenuUnavailable", "Game menu unavailable")) end
         elseif id=="guide" then guideWalk()
         elseif id=="stopWalk" then stopWalk()
         elseif id=="interactCursor" then
@@ -975,10 +983,33 @@ function M.new(host,keys,audio,combat)
         if not n.actor or actor.context~=n.actor.context then
             release(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
         else n.actor=actor end
-        -- On the pad the cursor is the character: the layer moves no cursor of its own there.
-        if actor.keyboard==false and not same(n.cursor,actor.position) then
-            n.cursor=copy(actor.position); n.audio.lastHeight=nil
-        end
+        if host.keepNorth then host.keepNorth(n.config.northUp~=false) end
+        -- On the pad the layer moves no cursor of its own: the cursor is where the game's camera
+        -- looks in its pan mode (left stick click), else the character; the listener faces the
+        -- way the camera does (controller plan 5a).
+        local padMoved=false
+        if actor.keyboard==false then
+            -- Not in a fight: the game swings the view onto whoever acts there.
+            local aim=not actor.combat and actor.aim or nil
+            local at=aim and (surface(aim,3) or aim) or actor.position
+            if not same(n.cursor,at) then
+                padMoved=aim~=nil and distance(n.cursor,at)>=0.05
+                n.cursor=copy(at); n.audio.lastHeight=nil
+            end
+            if actor.yaw then n.facing=actor.yaw end
+            -- The game's own target cycle (the d-pad): each new target is said as period and
+            -- comma say a creature, with the combat preview after it, and nothing while it stays.
+            -- What the game writes under its cursor is not read: the game rewrites it by itself
+            -- at the start of a turn and after every action, which cut the combat log off
+            -- (2026-12-03), where the keyboard speaks only what the player moved to.
+            local key=actor.target~=nil and tostring(actor.target) or nil
+            if key~=n.padTargetKey then
+                n.padTargetKey=key
+                if actor.target~=nil and not n.describeEntity(actor.target) then
+                    speak(host.entityName and host.entityName(actor.target) or T("h036798aag09c4g43abg9d5dg1e2c5153d973", "target"))
+                end
+            end
+        else n.padTargetKey=nil end
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
             -- Switched off from the pad's own settings: nothing could close them then.
@@ -1028,7 +1059,7 @@ function M.new(host,keys,audio,combat)
             end
         end
         if n.enabled and not n.menu then
-            local moved=movement(tapped and math.max(dt,1/60) or dt,now)
+            local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved
             local attempting=n.held.forward or n.held.backward or n.held.left or n.held.right
                 or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
             local outcome=attempting and (moved and "moving" or "blocked") or "idle"
@@ -1079,7 +1110,10 @@ function M.new(host,keys,audio,combat)
             n.wasMoving=moved; n.audio.tick(n,now,moved or not not attempting)
         else n.audio.stop() end
     end
-    function n.stop() release(); n.audio.stop(); n.actor=nil; n.menu=nil end
+    function n.stop()
+        release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil
+        if host.keepNorth then host.keepNorth(false) end
+    end
     function n.status() return {active=n.actor~=nil and n.enabled,keyboard=n.actor~=nil and n.actor.keyboard~=false,cursor=n.cursor and copy(n.cursor),selected=n.selected,
         facing=n.facing,overlay=n.overlay,items=#n.items,settings=n.menu~=nil,scanAvailable=n.scanAvailable,
         category=categories[n.category].id,subcategory=categories[n.category].subs[n.subcategory],

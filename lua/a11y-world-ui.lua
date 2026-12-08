@@ -46,12 +46,14 @@ function M.stop()
     if M.combat then pcall(M.combat.stop); M.combat=nil end
     M.host=nil; M.combatHost=nil; M.error=nil; M.combatError=nil
 end
--- Owning means the keyboard. On the pad the world only reads, and the game's own
--- target and cursor speech (a11y-pad) carries on.
+-- Owning means the keyboard. On the pad the world only reads: the game's camera and its
+-- d-pad target, said as the keyboard says them.
 function M.owns()
     local state=M.nav and M.nav.status()
     return state and state.active and state.keyboard or false
 end
+-- The game's camera pan mode on the pad (a11y-world-host): the view is off the character on purpose.
+function M.panning() return M.host~=nil and M.host.pan==true end
 function M.status()
     local state=M.nav and M.nav.status() or {active=false}
     state.game=M.host and M.host.status(); state.error=M.error

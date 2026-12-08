@@ -237,6 +237,7 @@
   <content contentuid="BG3AccessInspectReviewTarget" version="1">Осмотреть выбранный объект</content>
   <content contentuid="BG3AccessInspectTargetUnderCursor" version="1">Осмотреть объект под курсором</content>
   <content contentuid="BG3AccessInspectionUnavailable" version="1">Осмотр недоступен</content>
+  <content contentuid="BG3AccessGameMenuUnavailable" version="1">Меню игры недоступно</content>
   <content contentuid="BG3AccessInstalledOff" version="1">установлен, выключен</content>
   <content contentuid="BG3AccessInstalledOn" version="1">установлен, включён</content>
   <content contentuid="BG3AccessIntelligenceSavingThrow" version="1">спасбросок Интеллекта</content>
@@ -616,6 +617,7 @@
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Осмотреть выбранный объект</content>
   <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Взаимодействовать под курсором</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Взаимодействовать с выбранным объектом</content>
+  <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Меню игры для выбранного объекта</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Курсор влево</content>
   <content contentuid="BG3AccessWorldBindingmarkers" version="1">Выбрать достопримечательность</content>
   <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">Выбрать предыдущую достопримечательность</content>
@@ -656,6 +658,7 @@
   <content contentuid="BG3AccessWorldCategorymarkers" version="1">Достопримечательности</content>
   <content contentuid="BG3AccessWorldCategoryunexplored" version="1">Неизведанное</content>
   <content contentuid="BG3AccessWorldCategoryobjects" version="1">Объекты взаимодействия</content>
+  <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Держать камеру направленной на север</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Сочетания кнопок геймпада</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Раскладка геймпада</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Скрывать обысканные пустые контейнеры и тела</content>

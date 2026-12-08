@@ -47,6 +47,51 @@ local function plainHud(widgets,entity)
     elseif armed then info.reason="action readied" end
     return info.reason==nil,info
 end
+-- The game's camera, from the camera entity's own components (docs/camera-model.md; no picking
+-- helper: a crash on 2026-12-02 came while one was read during a pan). LookAt and the eye are
+-- the render controller's (ls::CameraComponent); TargetCurrent and the flags are the game
+-- camera's (ecl::GameCameraBehavior), logged so a live run can tell which of them marks the pan.
+local function vec(v)
+    local x,y,z=soft(function() return v[1] end),soft(function() return v[2] end),soft(function() return v[3] end)
+    if type(x)=="number" and type(y)=="number" and type(z)=="number" and x==x and y==y and z==z then return {x,y,z} end
+end
+-- The active game camera; a level can hold others (a cutscene's), so the first is only a fallback.
+local function activeCamera()
+    local first
+    for _,c in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("GameCameraBehavior") end) or {}) do
+        first=first or c
+        if soft(function() return c.Camera.Active end) then return c,true end
+    end
+    return first,false
+end
+local function readCamera()
+    local e=activeCamera()
+    local b=e and soft(function() return e.GameCameraBehavior end)
+    if not b then return nil end
+    local controller=soft(function() return e.Camera.Controller end)
+    local eye=controller and vec(soft(function() return controller.WorldTransform.Translate end))
+    local look=controller and vec(soft(function() return controller.LookAt end))
+    local target=vec(soft(function() return b.TargetCurrent end))
+    local out={aim=look or target,eye=eye,look=look,target=target,fields={},entity=e}
+    for _,name in ipairs({"PlayerInControl","CameraMode","TargetMode","SelectMode","AtLeashLimit","IsMoving","RotationY","Distance"}) do
+        local value=soft(function() return b[name] end)
+        if value~=nil then out.fields[name]=type(value)=="number" and value or tostring(value) end
+    end
+    out.fields.FollowTarget=soft(function() return b.FollowTarget end)~=nil
+    -- The render controller's eye reads 0,0,0 on the pad (every read on 2026-12-03); a yaw
+    -- from it is the bearing of the world origin, a steady 51 degrees on WLD_Main_A, and
+    -- turned the wall tones' four directions against the stick. The camera's own RotationY is
+    -- the view yaw plus 45 (Whispering Eye's north-up), so it stands in for an unread eye.
+    if eye and (eye[1]~=0 or eye[2]~=0 or eye[3]~=0) and look then
+        local dx,dz=look[1]-eye[1],look[3]-eye[3]
+        if dx*dx+dz*dz>0.01 then out.yaw=(math.atan(dx,dz)*180/math.pi)%360 end
+    end
+    if not out.yaw and type(out.fields.RotationY)=="number" then out.yaw=(out.fields.RotationY-45)%360 end
+    return out
+end
+-- The game's pan mode (left stick click): the look-at point is off the character. Hysteresis,
+-- so the camera's own lag behind a walking character never counts as a pan.
+local PAN_ON,PAN_OFF,CAMERA_EVERY=3,1.5,0.2
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -110,8 +155,12 @@ function M.new()
     -- Pad chords (the extender's PadInput). Absent on an older extender: no pad then.
     local pad=Ext.Graph and Ext.Graph.SetPadContext and Ext.Graph
     if pad then
-        function h.padPublish(context,chords) return pad.SetPadContext(context,chords) end
-        function h.padRelease() pad.ResetPad() end
+        -- One pad context for the whole layer: while a graph screen speaks (a followed controller
+        -- screen, its tooltip reader) the pad is the graph's, and the world neither publishes
+        -- nor resets, or the two would clear each other every tick.
+        local function graphSpeaks() return _G.GraphUI and _G.GraphUI.speaks and _G.GraphUI.speaks() or false end
+        function h.padPublish(context,chords) if graphSpeaks() then return false end return pad.SetPadContext(context,chords) end
+        function h.padRelease() if not graphSpeaks() then pad.ResetPad() end end
         function h.padPoll() return pad.PollPad() end
         function h.padEnabled(enabled) pad.SetPadEnabled(enabled) end
         function h.padTap(button) return pad.TapPad and pad.TapPad(button) or false end
@@ -219,6 +268,51 @@ function M.new()
             end
         end)
     end
+    -- North up, as Mazzle's Whispering Eye keeps it (Client/Navigation/_Init.lua face_north):
+    -- the game camera held facing north and its turning stopped, every frame it accepts
+    -- input. The stick and the screen then mean the compass, the listener that follows the
+    -- camera on the pad stays north, and the wall tones' four directions stay put. RotationY 45
+    -- is the view along +Z, north on the journal map. Cutscene and dialogue cameras take no
+    -- input and are left alone. Turned off, the camera gets back the turning speeds it had.
+    local function restoreTurning()
+        local e,speeds=h.northCamera,h.northSpeeds
+        if e and speeds then
+            pcall(function() local b=e.GameCameraBehavior; b.XRotationSpeed=speeds[1]; b.XRotationSpeedMouse=speeds[2] end)
+        end
+        h.northCamera,h.northSpeeds=nil,nil
+    end
+    function h.keepNorth(enabled)
+        if not enabled then restoreTurning(); return end
+        local now=h.time()
+        local e=h.northCamera
+        if not e or not soft(function() return e.Camera.Active end) then
+            if e==nil and now-(h.northLookedAt or -math.huge)<1 then return end
+            h.northLookedAt=now
+            local found,active=activeCamera()
+            e=active and found or nil
+            if e~=h.northCamera then
+                -- The speeds before the first write: those are the ones to give back, to the
+                -- camera left behind too.
+                restoreTurning()
+                h.northCamera=e
+                h.northSpeeds=e and soft(function()
+                    local b=e.GameCameraBehavior
+                    return {b.XRotationSpeed,b.XRotationSpeedMouse}
+                end) or nil
+            end
+            if not e then return end
+        end
+        if not soft(function() return e.Camera.AcceptsInput end) then return end
+        local ok,err=pcall(function()
+            local b=e.GameCameraBehavior
+            b.RotationY=45; b.XRotationSpeed=0; b.XRotationSpeedMouse=0
+        end)
+        if not ok and h.northError~=tostring(err) then
+            h.northError=tostring(err); h.diagnostic("north-up",{error=h.northError})
+        end
+    end
+    -- The game's own name for an entity, for one the scanner does not hold.
+    function h.entityName(entity) return entity and _G.Nav.nameOf(entity) or nil end
     function h.context()
         local function blocked(reason)
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
@@ -242,6 +336,22 @@ function M.new()
         local plain,hud=plainHud(widgets,entity)
         if plain~=h.plain or hud.reason~=(h.hud and h.hud.reason) then h.diagnostic("pad-hud",{plain=plain,hud=hud}) end
         h.plain,h.hud=plain,hud
+        -- On the pad: the camera gives the listener's facing and, panned, the cursor.
+        local camera,aim,yaw
+        if not keyboard then
+            local now=h.time()
+            if not h.cameraAt or now-h.cameraAt>=CAMERA_EVERY then h.cameraAt=now; h.camera=soft(readCamera) end
+            camera=h.camera
+        end
+        if camera and camera.aim then
+            local dx,dz=camera.aim[1]-p[1],camera.aim[3]-p[3]
+            local away=math.sqrt(dx*dx+dz*dz)
+            local pan=away>(h.pan and PAN_OFF or PAN_ON)
+            if pan~=(h.pan==true) then
+                h.diagnostic("pan-mode",{pan=pan,distance=away})
+            end
+            h.pan=pan; aim=pan and camera.aim or nil; yaw=camera.yaw
+        elseif h.pan then h.diagnostic("pan-mode",{pan=false,reason=keyboard and "keyboard" or "camera unreadable"}); h.pan=false end
         local flags=soft(function() return tostring(entity.ClientCharacter.Flags) end) or ""
         if flags:find("InDialog",1,true) then return blocked("character in dialogue") end
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
@@ -257,8 +367,18 @@ function M.new()
             h.storyItems=nil; h.storyRequestedAt=nil
         end
         local combat=component(entity,"CombatParticipant")
+        -- On the pad, the creature or object the game's own target cycle (the d-pad) has
+        -- selected: GetPickingHelper(1).Selection.field_0_Entity, its place in the cycle in
+        -- field_8_TurnOrder (read live by the old reader since 2026-08).
+        local target
+        if not keyboard then
+            target=soft(function()
+                local ph=Ext.ClientUI.GetPickingHelper(1)
+                return ph and ph.Selection and ph.Selection.field_0_Entity
+            end)
+        end
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,plain=plain,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,plain=plain,aim=aim,yaw=yaw,target=target,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).
@@ -1708,6 +1828,15 @@ function M.new()
         h.diagnostic("controller-inspect",{accepted=ok,reason=detail,target=fresh.id})
         return ok
     end
+    -- The game's menu for the review target, through the combat host's aim override.
+    function h.contextMenu(item)
+        local fresh=h.resolve(item.id,h.actor)
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        if not fresh or not fresh.entity or not combat or not combat.contextMenu then return false end
+        local ok,reason=combat.contextMenu(fresh.entity)
+        h.diagnostic("context-menu",{accepted=ok,reason=reason,target=fresh.id})
+        return ok
+    end
     function h.place(point)
         if not h.surface(point) then return h.translate("LocationUnknown", "Location unknown") end
         local name=soft(function() return _G.Nav.placeOf({pos=point}) end)
@@ -1729,7 +1858,7 @@ function M.new()
             taskReady=task and soft(function() return task.Ready end),
             taskFlags=task and soft(function() return tostring(task.Flags) end),
             newTaskStarted=soft(function() return controller.IsNewTaskStarted end)}
-        return {plainHud=h.plain,hud=h.hud,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
+        return {plainHud=h.plain,hud=h.hud,pan=h.pan,camera=h.camera,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
             terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
             rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
             audio={running=running,error=err},action=action}
