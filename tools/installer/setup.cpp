@@ -24,7 +24,8 @@
 // switches the mod on in modsettings.lsx; asks to accept Larian's mod policy in
 // PlayerProfiles\Public\config.lsf (the game loads no mod without it); moves the game
 // actions whose keys the mod takes onto Ctrl+key in inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when
-// the player has no such file); offers --skip-launcher in Steam's launch options, or for a
+// the player has no such file, with the pad's defaults beside them, as the game takes the file
+// for pad and keyboard alike); offers --skip-launcher in Steam's launch options, or for a
 // copy outside Steam a desktop shortcut that starts the game without the launcher. All of it
 // is written to Script Extender\A11y\install.txt so removal puts back exactly what changed.
 //
@@ -867,6 +868,67 @@ static bool SwapBinding(std::string& s, const std::string& action, const std::st
         return true;
     }
     return false;
+}
+
+// The game reads inputconfig_p1.json as the player's whole binding set, pad included: a copy
+// of keyboard_1.json alone leaves A, B and the d-pad doing nothing on every controller screen
+// (measured 2026-12-02, the same fix in tools/rebind-vanilla.ps1). So the controller defaults
+// (controller_1.json, "Event": [ "c:a", ... ]) are added event by event after the keyboard
+// ones; a binding already there is not added twice, and an event with none adds nothing.
+// Returns how many bindings were added.
+// Where an action's own list is ("Action": [ ... ]), found as SwapBinding finds it: lb and rb
+// are its brackets. False when the file has no list for the action.
+static bool ActionList(const std::string& s, const std::string& action, size_t& lb, size_t& rb) {
+    std::string q = "\"" + action + "\"";
+    for (size_t p = 0; (p = s.find(q, p)) != std::string::npos; p += q.size()) {
+        size_t c = s.find_first_not_of(" \t\r\n", p + q.size());
+        if (c == std::string::npos || s[c] != ':') continue;
+        lb = s.find_first_not_of(" \t\r\n", c + 1);
+        if (lb == std::string::npos || s[lb] != '[') continue;
+        rb = s.find(']', lb);
+        return rb != std::string::npos;
+    }
+    return false;
+}
+
+// Whether the action's list holds the binding (with its quotes: "\"c:a\"").
+static bool HasBinding(const std::string& s, const std::string& action, const std::string& binding) {
+    size_t lb = 0, rb = 0;
+    if (!ActionList(s, action, lb, rb)) return false;
+    size_t at = s.find(binding, lb);
+    return at != std::string::npos && at < rb;
+}
+
+static int AddPadBindings(std::string& s, const std::string& pad) {
+    int added = 0;
+    for (size_t pos = 0; (pos = pad.find('"', pos)) != std::string::npos;) {
+        size_t nameEnd = pad.find('"', pos + 1);
+        if (nameEnd == std::string::npos) break;
+        std::string action = pad.substr(pos + 1, nameEnd - pos - 1);
+        size_t c = pad.find_first_not_of(" \t\r\n", nameEnd + 1);
+        size_t lb = c == std::string::npos ? c : pad.find_first_not_of(" \t\r\n", c + 1);
+        if (c == std::string::npos || pad[c] != ':' || lb == std::string::npos || pad[lb] != '[') { pos = nameEnd + 1; continue; }
+        size_t rb = pad.find(']', lb);
+        if (rb == std::string::npos) break;
+        std::vector<std::string> bindings;
+        for (size_t q = pad.find('"', lb); q != std::string::npos && q < rb;) {
+            size_t e = pad.find('"', q + 1);
+            if (e == std::string::npos || e > rb) break;
+            bindings.push_back(pad.substr(q, e - q + 1));  // with its quotes
+            q = pad.find('"', e + 1);
+        }
+        pos = rb + 1;
+        for (const std::string& b : bindings) {
+            size_t plb = 0, prb = 0;
+            if (!ActionList(s, action, plb, prb)) { JsonSet(s, action, "[ " + b + " ]"); ++added; continue; }
+            if (HasBinding(s, action, b)) continue;
+            size_t last = s.find_last_not_of(" \t\r\n", prb - 1);
+            if (last == plb) s.insert(plb + 1, " " + b);
+            else s.insert(last + 1, ", " + b);
+            ++added;
+        }
+    }
+    return added;
 }
 
 // ---------------------------------------------------------------- finding the game
@@ -1948,7 +2010,35 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
         report += T(L"\n- не удалось прочитать клавиши игры, действия игры на клавишах мода не перенесены: ",
                     L"\n- could not read the game's keys, the game's actions on the mod's keys were not moved: ") + keysErr;
     } else {
-        std::string after = keys;
+        // The pad's defaults go into a file this installer makes or made, and into one whose
+        // UIAccept has lost the pad's A, which is the damage itself: such a file came from
+        // keyboard_1.json alone (an earlier setup, whose record went with an uninstall; that
+        // file has only the free camera's pad bindings), and the pad then accepts nothing. A
+        // file the player set up keeps A on UIAccept and is left as it is.
+        std::string withPad = keys;
+        int padAdded = 0;
+        if (!haveFile || created || !HasBinding(keys, "UIAccept", "\"c:a\"")) {
+            std::string pad;
+            std::wstring padErr;
+            if (PakFile(p.data + L"\\Engine.pak", "PlayerProfiles/Eoc/controller_1.json", pad, padErr))
+                padAdded = AddPadBindings(withPad, pad);
+            else
+                report += T(L"\n- не удалось прочитать кнопки геймпада игры: ", L"\n- could not read the game's pad buttons: ") + padErr;
+            Log(L"pad bindings added: " + std::to_wstring(padAdded));
+        }
+        // Written alone when the Ctrl question below is declined or has nothing to move.
+        auto writePad = [&]() {
+            if (padAdded == 0) return;
+            std::wstring padErr;
+            if (haveFile && !Backup(p.inputs, p.inputs + kBackupSuffix)) padErr = L"backup";
+            else if (WriteText(p.inputs, withPad, padErr)) {
+                if (!haveFile) created = true;
+                padErr.clear();
+            }
+            report += padErr.empty() ? T(L"\n- кнопки геймпада по умолчанию добавлены к клавишам игры", L"\n- the pad's default buttons added beside the game's keys")
+                                     : T(L"\n- не удалось добавить кнопки геймпада: ", L"\n- could not add the pad's buttons: ") + padErr;
+        };
+        std::string after = withPad;
         std::vector<std::string> now;
         for (const KeyMove& m : kKeyMoves)
             if (SwapBinding(after, m.action, std::string("\"key:") + m.key + "\"", std::string("\"ctrl+key:") + m.key + "\""))
@@ -1967,12 +2057,16 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
                 }
                 report += keysErr.empty() ? T(L"\n- действия игры на клавишах мода перенесены на Ctrl", L"\n- the game's actions on the mod's keys moved to Ctrl")
                                           : T(L"\n- не удалось перенести клавиши: ", L"\n- could not move the keys: ") + keysErr;
+                if (keysErr.empty() && padAdded > 0)
+                    report += T(L"\n- кнопки геймпада по умолчанию добавлены к клавишам игры", L"\n- the pad's default buttons added beside the game's keys");
             } else {
                 report += T(L"\n- клавиши игры не изменены: часть действий игры будет срабатывать вместе с командами мода",
                             L"\n- the game's keys unchanged: some game actions fire together with the mod's commands");
+                writePad();
             }
         } else {
             report += T(L"\n- клавиши игры уже настроены для мода", L"\n- the game's keys are already set for the mod");
+            writePad();
         }
     }
     for (const std::string& a : moved) record += "key=" + a + "\r\n";

@@ -131,6 +131,7 @@ Check (Test-Path "$app\Script Extender\A11y\audio\world\compass_north.wav") 'sou
 $keys = Read-Text "$profile\inputconfig_p1.json"
 Check ($keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $keys -match '"UICopy": \[ "ctrl\+key:c" \]' -and $keys -match '"CameraCenter": \[ "key:home" \]') 'keys moved to Ctrl from the game defaults, others untouched'
 Check ($null -ne ($keys | ConvertFrom-Json)) 'inputconfig_p1.json parses'
+Check ($keys -match '"UIAccept": \[[^\]]*"c:a"' -and $keys -match '"UIAccept": \[[^\]]*"key:') "the pad's defaults kept beside the keyboard's (A still accepts)"
 Check ((Read-Text "$steam\userdata\123\config\localconfig.vdf") -match '"LaunchOptions"\s+"--skip-launcher"') 'Steam launch option --skip-launcher'
 Check ($record -match 'steamlaunch=123\|' -and $record -match 'keysfile=created' -and $record -match 'json=ScriptExtenderUpdaterConfig.json\|DebugLoadSE\|false') 'record holds what to undo'
 $doc = Read-Config
@@ -184,6 +185,21 @@ Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DWrite.dll\|[
 $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 Check ((Get-FileHash "$G\bin\DWrite.dll").Hash -eq '69352751162BF7E2ADCD6F8BA2EED38AB4A150A605926D2CC44EB650E188EC31') 'the loader that was there stays'
 Check (-not (Test-Path "$G\bin\ScriptExtenderUpdaterConfig.json")) 'config we made is gone'
+
+Write-Host 'a keyboard-only key file left by an earlier setup, and a player''s own:'
+$keys = Read-Text "$profile\inputconfig_p1.json"
+$keyboardOnly = [regex]::Replace($keys, ',?\s*"c:[^"]*"', '')
+[IO.File]::WriteAllText("$profile\inputconfig_p1.json", $keyboardOnly)
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+$keys = Read-Text "$profile\inputconfig_p1.json"
+Check ($keys -match '"UIAccept": \[[^\]]*"c:a"' -and $null -ne ($keys | ConvertFrom-Json)) "a file with no pad binding gets the pad's defaults back, and parses"
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+$own = [regex]::Replace((Read-Text "$profile\inputconfig_p1.json"), '"UICancel": \[[^\]]*\]', '"UICancel": [ "key:escape" ]')
+[IO.File]::WriteAllText("$profile\inputconfig_p1.json", $own)
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+$keys = Read-Text "$profile\inputconfig_p1.json"
+Check ($keys -match '"UICancel": \[ "key:escape" \]') "a file that keeps A on UIAccept is the player's: a pad binding taken out stays out"
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 
 Check (-not (Test-Path "$T\desktop")) 'a Steam copy gets no desktop shortcut'
 
