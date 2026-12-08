@@ -71,14 +71,18 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;
   #18+ need his glos-access/bg3se #2 and #3) and mojsior #14 (ZDSR without braille, needs
   glos-access/bg3se#1) and #15 (say the steered character). The player chose: merge all into
-  ours for a live test, then hand everything to Alex. All eight are merged LOCALLY in branch
-  `test/incoming-prs` (not on GitHub, not pushed); #15 conflicted with #20 in the combat
-  modules (both kept); the SE submodule points at a local merge commit f81e454d (JeanStiletto's
-  132d743 + mojsior's c4d38a01, branch test/incoming-prs in external/bg3se, exists only here).
+  ours for a live test, then hand everything to Alex. All eight were merged in branch
+  `test/incoming-prs`; #15 conflicted with #20 in the combat modules (both kept); the SE
+  submodule points at merge commit f81e454d (JeanStiletto's 132d743 + mojsior's c4d38a01),
+  pushed to glos-access/bg3se as branch `bg3access-main` (Alex's SE main and SE PRs #1-#3
+  left for him). The player's live test 2026-12-09 (keyboard and pad): all works, no crash;
+  logs clean. Merged into our main on the player's word the same day. Next: hand to Alex.
+  Later (the player's "потом"): pad chords for the quest guide (Delete), stop, follow quest
+  and plain move (Backspace), e.g. on the triggers under B / Back.
   Our fix on top: a German handle BG3AccessWorldchanges with no English twin broke check-lang
   from #18 on (tell JeanStiletto). Pre-existing, not fixed by #16: the installer (setup.cpp)
   still writes inputconfig_p1.json from keyboard_1.json only, so a tester's pad can lose A, B
-  and the d-pad. 41 tests pass; installed with `just install`. Waiting for the live test.
+  and the d-pad. 41 tests pass; installed with `just install`.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
