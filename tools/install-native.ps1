@@ -22,7 +22,8 @@ $hostModuleRoot = Join-Path $GameDir 'Data\Mods\GustavX'
 
 if (Get-Process bg3, bg3_dx11 -ErrorAction SilentlyContinue) { throw 'Close BG3 before installing.' }
 foreach ($file in @($runtime, $prism, $pak, (Join-Path $bin 'DWrite.dll'), (Join-Path $bin 'bg3.exe'),
-    (Join-Path $localizationSource 'English\bg3access.xml'), (Join-Path $localizationSource 'Russian\bg3access.xml'))) {
+    (Join-Path $localizationSource 'English\bg3access.xml'), (Join-Path $localizationSource 'Russian\bg3access.xml'),
+    (Join-Path $localizationSource 'German\bg3access.xml'))) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Required file missing: $file" }
 }
 if (Test-Path -LiteralPath $graft) {

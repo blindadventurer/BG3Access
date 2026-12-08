@@ -2,7 +2,9 @@
 .SYNOPSIS
     Validate native localization resources and stable Lua message references.
 .DESCRIPTION
-    English/Russian XML must have the same unique handles and argument numbers.
+    English and Russian XML must have the same unique handles and argument numbers.
+    German follows English: a German handle English lacks, or different argument numbers, is an
+    error; an English handle German lacks only warns, since the English is spoken in its place.
     Every static mod-owned Lua reference must exist in the native resources.
     Original game handles are resolved by BG3 and excluded from mod coverage.
 #>
@@ -13,10 +15,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $root 'BG3Access\Mods\BG3Access\Localization'
 $all = @{}
 $errors = [Collections.Generic.List[string]]::new()
+$untranslated = [Collections.Generic.List[string]]::new()
 function Get-Arguments([string]$Text) {
     @([regex]::Matches($Text, '\[(\d+)\]') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) -join ','
 }
-foreach ($language in @('English', 'Russian')) {
+foreach ($language in @('English', 'Russian', 'German')) {
     [xml]$xml = Get-Content -LiteralPath (Join-Path $source "$language\bg3access.xml") -Raw -Encoding UTF8
     $entries = @{}
     foreach ($entry in $xml.contentList.content) {
@@ -30,12 +33,17 @@ foreach ($language in @('English', 'Russian')) {
     $all[$language] = $entries
 }
 $english = $all.English
-foreach ($handle in $english.Keys) {
-    if (-not $all.Russian.ContainsKey($handle)) { $errors.Add("Missing Russian handle: $handle"); continue }
-    if ((Get-Arguments $english[$handle]) -ne (Get-Arguments $all.Russian[$handle])) { $errors.Add("Different argument numbers: $handle") }
-}
-foreach ($handle in $all.Russian.Keys) {
-    if (-not $english.ContainsKey($handle)) { $errors.Add("Missing English handle: $handle") }
+foreach ($language in @('Russian', 'German')) {
+    foreach ($handle in $english.Keys) {
+        if (-not $all[$language].ContainsKey($handle)) {
+            if ($language -eq 'German') { $untranslated.Add($handle) } else { $errors.Add("Missing $language handle: $handle") }
+            continue
+        }
+        if ((Get-Arguments $english[$handle]) -ne (Get-Arguments $all[$language][$handle])) { $errors.Add("$language different argument numbers: $handle") }
+    }
+    foreach ($handle in $all[$language].Keys) {
+        if (-not $english.ContainsKey($handle)) { $errors.Add("Missing English handle for ${language}: $handle") }
+    }
 }
 $references = @{}
 $files = @(Get-ChildItem -LiteralPath (Join-Path $root 'lua') -Filter '*.lua') +
@@ -70,5 +78,8 @@ foreach ($match in [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'lua
 if ($errors.Count) {
     $errors | Sort-Object -Unique | ForEach-Object { Write-Host $_ -ForegroundColor Red }
     exit 1
+}
+if ($untranslated.Count) {
+    Write-Host ("German lacks {0} handle(s), spoken in English until translated: {1}" -f $untranslated.Count, (($untranslated | Sort-Object) -join ', ')) -ForegroundColor Yellow
 }
 Write-Host ("Native localization OK: {0} matching English/Russian handles, {1} static mod references, numbered arguments match." -f $english.Count, $references.Count)
