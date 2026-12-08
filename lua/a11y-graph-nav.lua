@@ -38,6 +38,7 @@ function M.new(host, K, T, P)
     end
 
     local function makeRender()
+        n.buildProblem = nil
         local snapshot = n.snapshot
         if not snapshot then return nil end
         local b = K.newBuilder(n.state)
@@ -81,7 +82,11 @@ function M.new(host, K, T, P)
             end
         end
         for _ = 1, #groups do b:endGroup() end
-        return b:build()
+        -- The builder says why it refused a screen (a key made twice); the detach line carries it,
+        -- where "empty graph" alone hid the keyboard book's two close buttons (2026-12-08).
+        local render, problem = b:build()
+        n.buildProblem = problem
+        return render
     end
 
     local function entryFor(key)
@@ -309,7 +314,9 @@ function M.new(host, K, T, P)
         end
         n.snapshot = snapshot
         n.context = snapshot.context .. "/" .. n.serial
-        if not n.graph:rerender() or not n.graph:current() then detach("empty graph"); return end
+        if not n.graph:rerender() or not n.graph:current() then
+            detach(n.buildProblem and ("empty graph: " .. n.buildProblem) or "empty graph"); return
+        end
         if snapshot.follow then
             -- The game owns the cursor on a controller screen; the graph sits where its focus is,
             -- unless the pad has walked the graph's own cursor on a screen with none (padBrowse).

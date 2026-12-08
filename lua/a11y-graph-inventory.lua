@@ -51,6 +51,20 @@
 --                         FocusableContent of InteractableObjectsList, one per
 --                         CurrentPlayer.UIData.InteractableObjects entry (Name, Count,
 --                         IsContainer, HasLoot, HasBeenOpened, HasIllegalInteraction).
+--   SpellBook_c.xaml       x:Name SpellBook_c, no ContextName: the pad's spellbook, a screen of its
+--                         own where the keyboard has a page of the character panel. Navigation is
+--                         the ListBox of the character's books (the bumpers turn it), its Label the
+--                         shown one's name (the class, Illithid Powers, Common Actions). In
+--                         GeneralPanel each group is an Expander (ExpanderButtonTemplateSpellBook:
+--                         the LSToggleButton ExpanderButton, its Title and the prepared count) over
+--                         EntryRoot cells, DataContext the ls:VMCharacterAction: prepared spells,
+--                         always prepared, then the cantrip, spell-level and action groups
+--                         (ExpanderButtonFeatures, named for their level), metamagic and passives.
+--                         InfoPanel's CastAbilityContainer, SpellDCContainer and SpellAttackContainer
+--                         take the focus and show a value with no caption. PreparePanel, shown by
+--                         X (UICreate), lays PreparedSpellsList over PreparableSpellGroups, whose
+--                         cells mark a prepared spell by Activated. Prompts in ButtonHints and
+--                         LearnSpellsButton, captioned by their Tag.
 --
 -- The context menu the pad opens on X is followed wherever it opens, read the way the Backspace
 -- menu is: the open ls:ContextMenu of the focused element (or under it) on a followed screen, or
@@ -63,7 +77,7 @@ M.WIDGETS = { Alchemy = true }
 M.NAME = "CharacterPanel"
 -- A number ranks the screen above the one it opens over (the split box over a bag).
 -- WorldContextMenu is followed only while its menu is open; the host ranks it then.
-M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true,
+M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true, SpellBook_c = true,
     WorldContextMenu = true }
 -- Parts of the panel that hold nothing the graph reads, and no element the game's focus lands on:
 -- their subtrees are never walked. The keyboard's info panel and paperdoll; on the pad the 3D
@@ -73,7 +87,7 @@ M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true,
 local UNREAD = { CharacterInfoPanel = true, CSPaperdoll = true, PaperDollGrid = true }
 -- The followed screens that change only when the player acts (a11y-graph-host settledScreen):
 -- while the pad is still, a scan there reads only the game's focus, not every bag again.
-M.SETTLED = { CharacterPanel_c = true }
+M.SETTLED = { CharacterPanel_c = true, SpellBook_c = true }
 
 local PAGES = {
     { name = "InventoryToggleButton", handle = "h091222a8ga54fg4ac6g862dg4b260b2c37f0", panel = "CharacterSheetPage" },
@@ -134,6 +148,15 @@ local SHEET_ROWS = { EntryRoot = true, FocusableContent = true, ExperienceBarRoo
     MeleeText = true, MeleeTextOffHand = true, RangedText = true, RangedTextOffHand = true }
 -- The reactions page's "Ask" switch caption (InterruptPanelTemplate, CharacterSheetTemplates_k).
 local REACTION_ASK = "h0b717014gd250g44ccg9653g68b111f2fefb"
+-- The pad spellbook's words: its name and the prepare overlay's title (SpellBook_c.xaml), and the
+-- names of the three values under the portrait, which the page shows without a caption: its own
+-- tooltip's (Spellcasting Ability) and the character sheet's (DataTemplates.xaml, IDString
+-- SpellDifficultyCheck and SpellAttackBonus).
+local SPELLBOOK = "h15329947gc691g4323gac0fge3fbcecb92d9"
+local PREPARE_SPELLS = "h23ac2ed9g60c8g4d02gaedag5f37282cd1a5"
+local SPELL_VALUES = { CastAbilityContainer = { "h3289692bg0388g4f68gad45g82b8fd0ffbf8", "Spellcasting Ability" },
+    SpellDCContainer = { "h1eb444a8g4504g4584g8848g63dbed07edee", "Spell Save DC" },
+    SpellAttackContainer = { "h78fc0f9agc230g4fb0g954egc7dc99ff702f", "Spell Attack" } }
 local MENU_WAIT = 1000 -- ms a requested context menu may take to open
 
 function M.keyboard(widget, read)
@@ -496,6 +519,98 @@ function M.new(host)
         return snapshot, bindings
     end
 
+    -- SpellBook_c: the shown book's groups and spells, the three values under the portrait and the
+    -- prompts; while X has the prepare overlay up, the overlay alone, which covers the page.
+    local function spellbook(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local player = model and read(model, "CurrentPlayer")
+        local character = player and read(player, "SelectedCharacter")
+        if not character then return nil, "spellbook model unavailable" end
+        local book, preparing, prompts, values = nil, false, {}, {}
+        local rows, inOverlay, groups = { page = {}, overlay = {} }, {}, {}
+        walk(root, function(object, _, parent)
+            local name, kind = read(object, "Name"), class(object)
+            if UNREAD[name] then return true end
+            local up = parent and id(parent)
+            if up and inOverlay[up] then inOverlay[id(object)] = true end
+            local group = up and groups[up]
+            if group then groups[id(object)] = group end
+            -- The overlay is walked only while it is shown (the walk skips what is collapsed).
+            if name == "PreparePanel" then preparing = true; inOverlay[id(object)] = true end
+            local list = inOverlay[id(object)] and rows.overlay or rows.page
+            if name == "Navigation" then
+                local label = find(object, function(o) return read(o, "Name") == "Label" end, 120)
+                book = label and host.renderedText(label)
+                return true
+            end
+            if SPELL_VALUES[name] then values[#values + 1] = { object = object, name = SPELL_VALUES[name] }; return true end
+            -- A group: the level groups (ExpanderButtonFeatures) name the level their spells share.
+            if kind == "Expander" or kind:match("%.Expander$") then
+                groups[id(object)] = { expander = object, levels = name == "ExpanderButtonFeatures" }
+                return
+            end
+            -- Checked before the prompts: a focused header takes UIAccept as its BoundEvent.
+            if name == "ExpanderButton" and group then list[#list + 1] = { object = object, header = group }; return true end
+            if name == "EntryRoot" then list[#list + 1] = { object = object, group = group }; return true end
+            local row = prompt(object, name)
+            if row then prompts[#prompts + 1] = row; return true end
+        end, 30000, 128)
+        local person = text(read(character, "Name"))
+        local named = text(SPELLBOOK) or "Spellbook"
+        local title = preparing and (text(PREPARE_SPELLS) or "Prepare spells")
+            or (book and host.format("InventoryPanelTitle", "%s, %s", named, book) or named)
+        if person then title = host.format("InventoryPanelTitle", "%s, %s", title, person) end
+        -- Another book (the bumpers) or the overlay is another screen, said with its title.
+        local context = table.concat({ widget.name, id(root), id(model), id(character), tostring(book),
+            preparing and "prepare" or "page" }, ":")
+        local snapshot, bindings, add, addPrompts = followSnapshot(preparing and "SpellbookPrepare" or "Spellbook",
+            title, context)
+        snapshot.stopTitles.spells = host.translate("SpellbookSpells", "Spells")
+        snapshot.stopTitles.prepared = host.translate("SpellbookPreparedList", "Prepared spells")
+        for i, row in ipairs(preparing and rows.overlay or rows.page) do
+            if row.header then
+                local found = words(row.object, 120)
+                if #found > 0 then
+                    row.header.key = add({ key = "group/" .. i, label = table.concat(found, ", "), stop = "spells",
+                        expandable = true, expanded = read(row.header.expander, "IsExpanded") ~= false },
+                        { control = row.object })
+                end
+            else
+                local action = read(row.object, "DataContext")
+                local name = action and text(read(action, "Name"))
+                if name then
+                    local parts, level = { name }, tonumber(read(action, "SpellSlotLevel"))
+                    if level and level > 0 and not (row.group and row.group.levels) then
+                        parts[#parts + 1] = host.format("SpellbookLevel", "level %s", level)
+                    end
+                    -- Marked in the groups; the overlay's own list holds nothing else.
+                    if preparing and row.group and read(action, "Activated") == true then
+                        parts[#parts + 1] = host.translate("SpellbookPrepared", "prepared")
+                    end
+                    -- The overlay's own list of prepared spells stands in no group.
+                    add({ key = "spell/" .. tostring(read(action, "PrototypeID") or name), label = table.concat(parts, ", "),
+                        stop = (preparing and not row.group) and "prepared" or "spells",
+                        parent = row.group and row.group.key or nil },
+                        { control = row.object, model = action, findTooltip = tooltipFinder(row.object) })
+                end
+            end
+        end
+        if not preparing then
+            for _, value in ipairs(values) do
+                local found = words(value.object, 60)
+                if #found > 0 then
+                    add({ key = "value/" .. value.name[2], label = host.format("InventorySlotItem", "%s: %s",
+                        text(value.name[1]) or value.name[2], table.concat(found, " ")), stop = "values" },
+                        { control = value.object })
+                end
+            end
+        end
+        addPrompts(prompts)
+        if #snapshot.entries == 0 then return nil, "spellbook opening" end
+        return snapshot, bindings
+    end
+
     -- ActiveSearch: what is in reach, in the game's order.
     local function search(widget)
         local root = widget.object
@@ -601,6 +716,7 @@ function M.new(host)
         if screen then
             local name = read(widget.object, "Name")
             if name == "ActiveSearch" then return search(widget) end
+            if name == "SpellBook_c" then return spellbook(widget) end
             return panel(widget)
         end
         local root = widget.object

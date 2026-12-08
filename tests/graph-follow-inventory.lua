@@ -539,6 +539,80 @@ tick()
 check(not Nav.speaks(), "the graph stands down when Active Search closes")
 Nav.stop()
 
+-- SpellBook_c: the pad's spellbook, its own screen. Groups are Expanders (ExpanderButton, Title and
+-- the prepared count) over EntryRoot cells whose DataContext is the spell; the level groups are
+-- ExpanderButtonFeatures. The three values under the portrait have no caption on screen. X lays
+-- PreparePanel over the page, its own prepared list over the groups, Activated on a prepared spell.
+do
+    local function spell(name, level) return node("ls.VMCharacterAction", { Name = name, PrototypeID = name, SpellSlotLevel = level }) end
+    local function cellOf(action) return node("ContentControl", { Name = "EntryRoot", DataContext = action }) end
+    local function group(name, cells, ...)
+        local header = node("ls.LSToggleButton", { Name = "ExpanderButton" }, { text(...), text(select(2, ...)) })
+        return node("Expander", { Name = name, IsExpanded = true }, { header, node("ItemsControl", {}, cells) }), header
+    end
+    local missile, shield, sleep = spell("Magic Missile", 1), spell("Shield", 1), spell("Sleep", 1)
+    local preparedCell, missileCell, shieldCell = cellOf(missile), cellOf(missile), cellOf(shield)
+    local preparedGroup, preparedHeader = group("ManuallyPreparedTitle", { preparedCell }, "Prepared Spells", "1/4")
+    local levelGroup = group("ExpanderButtonFeatures", { missileCell, shieldCell }, "Level 1 Spells")
+    local dc = node("ContentControl", { Name = "SpellDCContainer" }, { text("14", "SpellDC") })
+    local overlayMissile, overlaySleep = cellOf(missile), cellOf(sleep)
+    local overlay = node("Border", { Name = "PreparePanel", Visibility = "Collapsed" }, {
+        node("ItemsControl", { Name = "PreparedSpellsList" }, { overlayMissile }),
+        (group("ExpanderButtonFeatures", { cellOf(missile), overlaySleep }, "Level 1 Spells")) })
+    local gale = node("ls.Character", { Name = "Gale" })
+    local book = node("ls.UIWidget", { Name = "SpellBook_c",
+        DataContext = node("ls.DCSpellBook", { CurrentPlayer = node("ls.VMPlayer", { SelectedCharacter = gale }) }) }, {
+        node("ListBox", { Name = "Navigation" }, { text("Wizard", "Label") }),
+        node("Grid", { Name = "PaperDollGrid" }, { text("Should not be read") }),
+        node("DockPanel", { Name = "GeneralPanel" }, { text("Spellbook", "PanelTitle"), preparedGroup, levelGroup }),
+        node("StackPanel", { Name = "InfoPanel" }, { dc }),
+        overlay,
+        node("StackPanel", { Name = "ButtonHints" }, { prompt("ToggleListView", "List view", "UISwitchView"),
+            prompt("CloseButton", "Close", "UICancel", { CommandParameter = "CloseWidget" }) }) })
+    book.props.FocusedElement = missileCell
+    canvas.children = { hotbar, book }
+    keyboardMode = false
+    local s = assert(Host.snapshot())
+    local function labelled(label) for _, row in ipairs(s.entries) do if row.label == label then return row end end end
+    check(s.follow and s.key == "Spellbook" and s.focusKey == labelled("Magic Missile").key,
+        "the pad's spellbook is followed onto the spell the game's cursor is on, even where its spell stands twice")
+    check(has(s.title, "Wizard") and has(s.title, "Gale"), "its title names the book and the character: " .. s.title)
+    check(labelled("Prepared Spells, 1/4") and labelled("Prepared Spells, 1/4").expandable
+        and labelled("Level 1 Spells").expandable, "each group is a header with its count")
+    check(labelled("Magic Missile, tr:SpellbookLevel") or labelled("Magic Missile, level 1"),
+        "outside a level group a spell says its level")
+    check(labelled("Shield") and labelled("Shield").parent == labelled("Level 1 Spells").key,
+        "inside a level group a spell is its name alone, under its group")
+    check(labelled("tr:h1eb444a8g4504g4584g8848g63dbed07edee: 14") or labelled("Spell Save DC: 14"),
+        "a value under the portrait is said with its name")
+    check(entry(s, "button/CloseButton").value == "B", "closing is the game's B")
+    for _, row in ipairs(s.entries) do check(not has(row.label, "Should not be read"), "the paper doll is not read") end
+    book.props.FocusedElement = preparedHeader
+    s = assert(Host.snapshot())
+    check(s.focusKey == labelled("Prepared Spells, 1/4").key, "a group's header takes the cursor")
+    -- X: the prepare overlay, over the page.
+    overlay.props.Visibility = "Visible"
+    missile.props.Activated = true
+    book.props.FocusedElement = overlaySleep
+    s = assert(Host.snapshot())
+    check(s.key == "SpellbookPrepare" and s.focusKey == labelled("Sleep").key, "the overlay is its own screen, on the spell in focus")
+    check(labelled("Magic Missile, tr:SpellbookLevel") or labelled("Magic Missile, level 1"),
+        "the overlay's prepared list says the level")
+    check((labelled("Magic Missile, tr:SpellbookPrepared") or labelled("Magic Missile, prepared")) ~= nil,
+        "a prepared spell in a group is marked prepared")
+    check(not labelled("Shield") and not labelled("tr:h1eb444a8g4504g4584g8848g63dbed07edee: 14"),
+        "the page beneath the overlay is not read")
+    spoken, driven, published = {}, {}, nil
+    Nav.start(); tick()
+    check(has(last(), "Sleep"), "opening says the spell in focus: " .. last())
+    check(published == nil and #driven == 0, "the spellbook takes no keys and presses nothing")
+    Nav.stop()
+    -- Closed, in keyboard mode, as Active Search above leaves it for the keyboard checks below.
+    canvas.children = { hotbar }
+    keyboardMode = true
+    Host.snapshot()
+end
+
 -- The keyboard path is unchanged: the keyboard twins still wait for a keyboard key, and an
 -- unadapted keyboard screen with a shared ContextName is not taken for its twin.
 keyboardMode = false

@@ -228,11 +228,22 @@ Nav.stop(); Nav.start(); tick()
 check(has(last(), "Book: Sea Shanties for Umberlee") and has(last(), "And we row!") and has(last(), "1 of 3"),
     "opening says the title and the first paragraph with its place: " .. last())
 check(quiet(), "the book takes no key of the game's and drives nothing")
-canvas.children = { hotbar, bookPage("Book", { prompt("BookCloseBtn", "Close", nil, { CommandParameter = "CloseWidget" }) }) }
+-- Book.xaml closes from its cross and from the dark surround (ModalClose), both CloseWidget.
+canvas.children = { hotbar, bookPage("Book", { prompt("ModalClose", "Close", nil, { CommandParameter = "CloseWidget" }),
+    prompt("BookCloseBtn", "Close", nil, { CommandParameter = "CloseWidget" }) }) }
 keyboardMode = true
 snapshot = assert(Host.snapshot())
 check(not snapshot.follow and snapshot.key == "Book" and snapshot.initialKey == "book/1" and snapshot.back == "close",
     "the keyboard book opens on its first paragraph and Escape closes it")
+local closes = 0
+for _, row in ipairs(snapshot.entries) do if row.key == "close" then closes = closes + 1 end end
+check(closes == 1, "the book's two close buttons are one Close")
+spoken = {}
+Nav.stop(); Nav.start(); tick()
+check(has(last(), "And we row!"), "the keyboard book is read, not left unbuilt (2026-12-08): " .. last())
+-- The pad screens below start from a graph that took no keys.
+Nav.stop(); Nav.start()
+published, driven = nil, {}
 keyboardMode = false
 canvas.children = { hotbar, dialogue }
 

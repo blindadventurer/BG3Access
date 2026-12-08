@@ -151,8 +151,12 @@ function M.new(ui)
         local bindings, signature = {}, { token(widget.name), token(root), token(model) }
         local inputEnabled = read(root, "HasInputEnabled") ~= false and read(root, "IsEnabled") ~= false
             and (not roll or read(model, "CanRespondToCommands") ~= false)
+        -- A page can hold one control twice: the keyboard book closes from its cross and from the
+        -- dark surround (Book.xaml BookCloseBtn and ModalClose, both CloseWidget), and the pad
+        -- book has two PickupBtn (Book_c.xaml). The first stands; a key made twice leaves the
+        -- whole screen unbuilt (2026-12-08: the keyboard book was silent, "empty graph").
         local function add(key, label, stop, binding, enabled)
-            if not label then return end
+            if not label or bindings[key] then return end
             local row = { key = key, label = label, stop = stop, role = binding.passive and "Text" or "Button",
                 enabled = enabled ~= false, activate = not binding.passive and not controller, speechRole = false,
                 speechPosition = stop == "replies" or stop == "history" or stop == "book" }
