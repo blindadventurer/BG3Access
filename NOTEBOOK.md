@@ -87,6 +87,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   the pad's spellbook and bag/dialogue follow changes (5 files, +218). Only that delta was
   applied, as merge 77ab377 with his tip as a parent, so GitHub shows all eight merged. That
   delta passed the offline tests and is installed but was NOT in the player's live test.
+- 2026-12-10, released v0.8.0 on the player's word (main = 2a1b54a, pushed to origin and upstream,
+  tag on both; release on blindadventurer/BG3Access with zip, Setup.exe 1.3, the 0.7.2 BG3Access-
+  diagnostic.bat). Contents: all of #14-#21 plus installer 1.3, which fixes the setup.cpp pad gap
+  above: a key file it makes gets controller_1.json's defaults beside the keyboard's, and a file
+  an earlier version made (keysfile=created) is repaired on update; the player's own file is left
+  alone. 41 tests and 47 test-setup checks pass; `Setup.exe /check` found and unpacked 0.8.0 from
+  GitHub. Not checked in the game: a tester's fresh install with a pad. A Discord announcement
+  (RU/EN) was drafted for the player to post.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
