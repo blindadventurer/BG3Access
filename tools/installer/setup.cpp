@@ -54,6 +54,7 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include <algorithm>
 #include <cstring>
 #include <cstdint>
 
@@ -62,7 +63,7 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.2";
+static const wchar_t kSetupVersion[] = L"1.3";
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
@@ -867,6 +868,76 @@ static bool SwapBinding(std::string& s, const std::string& action, const std::st
         return true;
     }
     return false;
+}
+
+// A binding file's entries in file order: "Action": [ "binding", ... ]. Strings are kept raw,
+// escapes included, so writing them back changes nothing. False when the text is not that shape.
+using Bindings = std::vector<std::pair<std::string, std::vector<std::string>>>;
+static bool ParseBindings(const std::string& s, Bindings& out) {
+    auto str = [&s](size_t& i, std::string& v) {  // at the opening quote; leaves i after the closing one
+        size_t e = i + 1;
+        while (e < s.size() && s[e] != '"') e += s[e] == '\\' ? 2 : 1;
+        if (e >= s.size()) return false;
+        v = s.substr(i + 1, e - i - 1);
+        i = e + 1;
+        return true;
+    };
+    const char* ws = " \t\r\n";
+    size_t i = s.find_first_not_of(ws);
+    if (i == std::string::npos || s[i] != '{') return false;
+    ++i;
+    for (;;) {
+        i = s.find_first_not_of(" \t\r\n,", i);
+        if (i == std::string::npos) return false;
+        if (s[i] == '}') return true;
+        std::string name;
+        if (s[i] != '"' || !str(i, name)) return false;
+        i = s.find_first_not_of(ws, i);
+        if (i == std::string::npos || s[i] != ':') return false;
+        i = s.find_first_not_of(ws, i + 1);
+        if (i == std::string::npos || s[i] != '[') return false;
+        ++i;
+        std::vector<std::string> list;
+        for (;;) {
+            i = s.find_first_not_of(" \t\r\n,", i);
+            if (i == std::string::npos) return false;
+            if (s[i] == ']') { ++i; break; }
+            std::string v;
+            if (s[i] != '"' || !str(i, v)) return false;
+            list.push_back(v);
+        }
+        out.emplace_back(name, list);
+    }
+}
+
+// The game reads inputconfig_p1.json as the player's whole binding set, pad included (measured
+// 2026-12-02: keyboard_1.json alone left A, B and the d-pad doing nothing on every controller
+// screen), so a file made from the keyboard defaults gets the controller defaults as well,
+// action by action after the keyboard ones, as tools\rebind-vanilla.ps1 does. Returns how many
+// bindings were added; 0 and `keys` untouched when either text is not a binding file.
+static int AddPadBindings(std::string& keys, const std::string& pad) {
+    Bindings k, c;
+    if (!ParseBindings(keys, k) || !ParseBindings(pad, c)) { Log(L"pad bindings: a binding file was not understood"); return 0; }
+    int added = 0;
+    for (const auto& entry : c) {
+        auto it = std::find_if(k.begin(), k.end(), [&](const auto& e) { return e.first == entry.first; });
+        if (it == k.end()) {
+            k.emplace_back(entry.first, std::vector<std::string>());
+            it = k.end() - 1;
+        }
+        for (const std::string& b : entry.second)
+            if (std::find(it->second.begin(), it->second.end(), b) == it->second.end()) { it->second.push_back(b); ++added; }
+    }
+    if (added == 0) return 0;
+    std::string r = "{\r\n";
+    for (size_t n = 0; n < k.size(); ++n) {
+        r += "  \"" + k[n].first + "\": [";
+        for (size_t b = 0; b < k[n].second.size(); ++b) r += (b ? ", \"" : " \"") + k[n].second[b] + "\"";
+        r += k[n].second.empty() ? "]" : " ]";
+        r += n + 1 < k.size() ? ",\r\n" : "\r\n";
+    }
+    keys = r + "}\r\n";
+    return added;
 }
 
 // ---------------------------------------------------------------- finding the game
@@ -1948,6 +2019,26 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
         report += T(L"\n- не удалось прочитать клавиши игры, действия игры на клавишах мода не перенесены: ",
                     L"\n- could not read the game's keys, the game's actions on the mod's keys were not moved: ") + keysErr;
     } else {
+        // Only a file this installer makes or made gets the pad defaults: one the game's
+        // keybinding screen wrote is the player's own.
+        int padAdded = 0;
+        if (!haveFile || created) {
+            std::string pad;
+            std::wstring padErr;
+            if (PakFile(p.data + L"\\Engine.pak", "PlayerProfiles/Eoc/controller_1.json", pad, padErr))
+                padAdded = AddPadBindings(keys, pad);
+            else
+                Log(L"pad bindings not read: " + padErr);
+            Log(L"pad bindings added: " + std::to_wstring(padAdded));
+        }
+        // A file made by an earlier version without the pad's bindings: repaired as it stands.
+        if (haveFile && padAdded > 0) {
+            std::wstring padErr;
+            if (WriteText(p.inputs, keys, padErr))
+                report += T(L"\n- кнопки геймпада возвращены в файл клавиш игры", L"\n- the gamepad's buttons are back in the game's key file");
+            else
+                Log(L"pad bindings not written: " + padErr);
+        }
         std::string after = keys;
         std::vector<std::string> now;
         for (const KeyMove& m : kKeyMoves)

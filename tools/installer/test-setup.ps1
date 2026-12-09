@@ -131,6 +131,7 @@ Check (Test-Path "$app\Script Extender\A11y\audio\world\compass_north.wav") 'sou
 $keys = Read-Text "$profile\inputconfig_p1.json"
 Check ($keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $keys -match '"UICopy": \[ "ctrl\+key:c" \]' -and $keys -match '"CameraCenter": \[ "key:home" \]') 'keys moved to Ctrl from the game defaults, others untouched'
 Check ($null -ne ($keys | ConvertFrom-Json)) 'inputconfig_p1.json parses'
+Check ($keys -match '"UIAccept": \[ "key:kp_enter", "key:return", "c:a" \]' -and $keys -match '"ToggleInfo": \[[^\]]*"c:dpad_Down"') 'the pad defaults kept beside the keyboard ones'
 Check ((Read-Text "$steam\userdata\123\config\localconfig.vdf") -match '"LaunchOptions"\s+"--skip-launcher"') 'Steam launch option --skip-launcher'
 Check ($record -match 'steamlaunch=123\|' -and $record -match 'keysfile=created' -and $record -match 'json=ScriptExtenderUpdaterConfig.json\|DebugLoadSE\|false') 'record holds what to undo'
 $doc = Read-Config
@@ -138,9 +139,13 @@ Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Val
 Check ((Test-Path "$profile\config.lsf.before-bg3access") -and $record -match 'modpolicy=accepted') 'config.lsf backed up, the record says so'
 
 Write-Host 'update (reinstall):'
+# A key file an earlier installer made from the keyboard defaults alone: the update gives it the pad back.
+[IO.File]::WriteAllText("$profile\inputconfig_p1.json", ($keys -replace ',? "c:[^"]*"', ''))
 [IO.File]::WriteAllText("$app\Script Extender\A11y\seen.json", '{}')
 $log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
 Check (($log | Select-String '^answer: 201').Count -eq 1) 'offers update or reinstall'
+$keys = Read-Text "$profile\inputconfig_p1.json"
+Check ($keys -match '"UIAccept": \[ "key:kp_enter", "key:return", "c:a" \]' -and $keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $null -ne ($keys | ConvertFrom-Json)) 'a key file without the pad gets it back, Ctrl moves kept'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'still one entry'
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DebugLoadSE\|false') 'remembers the original value'
 Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'backup not overwritten'
@@ -179,7 +184,7 @@ Remove-Item "$G\bin\ScriptExtenderUpdaterConfig.json"
 [IO.File]::WriteAllText("$profile\inputconfig_p1.json", $keys.Replace('"ToggleMap": [ "key:m" ]', '"ToggleMap": [ "key:f12" ]'))
 $log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
 $keys = Read-Text "$profile\inputconfig_p1.json"
-Check ($keys -match '"ToggleMap": \[ "key:f12" \]' -and $keys -match '"ToggleSneak": \[ "ctrl\+key:c" \]') "the player's own key left alone"
+Check ($keys -match '"ToggleMap": \[ "key:f12" \]' -and $keys -match '"ToggleSneak": \[ "ctrl\+key:c"[,\s]') "the player's own key left alone"
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DWrite.dll\|[0-9a-f]+\|keep') 'same loader marked to stay'
 $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 Check ((Get-FileHash "$G\bin\DWrite.dll").Hash -eq '69352751162BF7E2ADCD6F8BA2EED38AB4A150A605926D2CC44EB650E188EC31') 'the loader that was there stays'
