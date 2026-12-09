@@ -2560,7 +2560,12 @@ function M.new()
     end
     function h.scan(center,range,actor,options)
         h.scanParts=nil
-        if h.time()-h.sightAt>1.2 then return nil end
+        -- No list without a fresh answer from the server's sight ("World visibility
+        -- unavailable"). Heard three times in the fight of 2026-12-09, each after world ticks of
+        -- 160 to 340 ms (the room build) or a change of character: the slow tick's log line says
+        -- how old the answer was, to tell a late answer from one never asked for.
+        local age=h.time()-h.sightAt
+        if age>1.2 then h.scanParts=age<1e6 and string.format("sight %.1f s old",age) or "no sight answer yet"; return nil end
         local watch=h.stopwatch(); local part=watch.part
         local out={}; local surfaces={}; h.surfaces={}; h.markers={}
         for id in pairs(h.visible) do
