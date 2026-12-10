@@ -682,6 +682,7 @@
   <content contentuid="BG3AccessWorldall" version="1">all</content>
   <content contentuid="BG3AccessWorldallies" version="1">allies</content>
   <content contentuid="BG3AccessWorldbelow" version="1">below</content>
+  <content contentuid="BG3AccessWorldchanges" version="1">changes</content>
   <content contentuid="BG3AccessWorldcharacters" version="1">characters</content>
   <content contentuid="BG3AccessWorldcontainers" version="1">containers</content>
   <content contentuid="BG3AccessWorldcontinuous" version="1">continuous</content>

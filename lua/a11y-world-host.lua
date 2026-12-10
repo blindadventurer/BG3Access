@@ -806,6 +806,71 @@ function M.new()
         Ext.Level.ReleasePath(path)
         return ok and reached==true
     end
+    -- The change-only wall radar (a11y-world-radar) at a point: the AI grid's floor heights
+    -- and tile flags, answered for a second, and the game's pathfinder for its simulated walk,
+    -- started at the walk's own point. One poll spends at most 12 ms of routes after its first
+    -- walk, and no route searches further than 500 (Mazzle_Lib's horizon for distance checks;
+    -- a route to a goal it could not reach searched up to 20 ms).
+    function h.radar(point,facing)
+        local R=_G.WorldRadar
+        if not R or not h.actor then return nil end
+        local now=h.time()
+        local s=h.radarState
+        if not s or s.scene~=h.scene or s.actor~=h.actor.id then
+            s={scene=h.scene,actor=h.actor.id,radar=R.new({stepHeight=h.actor.stepHeight}),heights={},flags={},sweptAt=now}
+            h.radarState=s
+        end
+        local cell=s.radar.config.cell
+        local function tile(v) return R.tileCentre(v,cell) end
+        local grid={}
+        function grid.heights(x,z)
+            local key=tile(x)..","..tile(z); local c=s.heights[key]
+            if not c or now-c.at>1 then c={at=now,value=soft(function() return Ext.Level.GetHeightsAt(tile(x),tile(z)) end)}; s.heights[key]=c end
+            return c.value
+        end
+        function grid.flags(x,y,z)
+            local key=tile(x)..","..tile(z)..","..string.format("%.1f",y); local c=s.flags[key]
+            if not c or now-c.at>1 then
+                local info=soft(function() return Ext.Level.GetTileDebugInfo({tile(x),y,tile(z)}) end)
+                local value
+                -- The extender answers from one shared tile record; a tile far from the asked
+                -- height is a stale answer, not this tile.
+                if info and math.abs((soft(function() return info.MaxHeight end) or y)-y)<1 then
+                    value={}
+                    for _,flag in ipairs(soft(function() return info.Flags end) or {}) do value[tostring(flag)]=true end
+                    if hazardous[tostring(soft(function() return info.GroundSurface end))]
+                        or hazardous[tostring(soft(function() return info.CloudSurface end))] then value.Danger=true end
+                end
+                c={at=now,value=value}; s.flags[key]=c
+            end
+            return c.value
+        end
+        local began=now
+        local nav={routes=0}
+        function nav.exhausted() return h.time()-began>0.012 end
+        function nav.path(from,to)
+            nav.routes=nav.routes+1
+            local path=Ext.Level.BeginPathfindingImmediate(h.actor.entity,to)
+            if not path then return nil end
+            local ok,nodes=pcall(function()
+                path.SearchHorizon=500; path.CloseEnoughMin=0; path.CloseEnoughMax=0.25
+                path.SourceOriginal=from; path.SourceAdjusted=from
+                if Ext.Level.FindPath(path)~=true or path.DestinationReached~=true then return nil end
+                local out={}; for _,node in ipairs(path.Nodes) do out[#out+1]=copy(node.Position) end
+                return out
+            end)
+            Ext.Level.ReleasePath(path)
+            return ok and nodes or nil
+        end
+        local events=s.radar.poll(grid,nav,point,facing,now)
+        if now-s.sweptAt>5 then
+            for _,cache in ipairs({s.heights,s.flags}) do for key,c in pairs(cache) do if now-c.at>5 then cache[key]=nil end end end
+            s.sweptAt=now
+        end
+        s.lastPoll={at=now,ms=(h.time()-began)*1000,routes=nav.routes,readings=s.radar.describe()}
+        return events
+    end
+    function h.radarReset() if h.radarState then h.radarState.radar.reset() end end
     -- The game's explored layer, re-read at most twice a second (about 20 KB per read).
     function h.shroud()
         local now=h.time()
@@ -1934,7 +1999,7 @@ function M.new()
         return {plainHud=h.plain,hud=h.hud,pan=h.pan,camera=h.camera,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
             terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
             rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
-            audio={running=running,error=err},action=action}
+            audio={running=running,error=err},action=action,radar=h.radarState and h.radarState.lastPoll}
     end
     return h
 end

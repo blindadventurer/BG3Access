@@ -65,6 +65,7 @@ local ORDER = {
     { name = "a11y-world", global = "WorldCore" },
     { name = "a11y-world-frontier", global = "WorldFrontier" },
     { name = "a11y-world-rooms", global = "WorldRooms" },
+    { name = "a11y-world-radar", global = "WorldRadar" },
     { name = "a11y-world-host", global = "WorldHost" },
     { name = "a11y-combat", global = "CombatCore" },
     { name = "a11y-combat-host", global = "CombatHost" },

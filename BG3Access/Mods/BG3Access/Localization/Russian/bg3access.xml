@@ -682,6 +682,7 @@
   <content contentuid="BG3AccessWorldall" version="1">все</content>
   <content contentuid="BG3AccessWorldallies" version="1">свои</content>
   <content contentuid="BG3AccessWorldbelow" version="1">ниже</content>
+  <content contentuid="BG3AccessWorldchanges" version="1">при изменениях</content>
   <content contentuid="BG3AccessWorldcharacters" version="1">персонажи</content>
   <content contentuid="BG3AccessWorldcontainers" version="1">контейнеры</content>
   <content contentuid="BG3AccessWorldcontinuous" version="1">непрерывно</content>

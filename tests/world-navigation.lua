@@ -452,6 +452,14 @@ check(allyPings(3)==0,"the player's own character never pings")
 party.key("PAGEDOWN",1)
 check(party.spoken[#party.spoken]:find("Upper",1,true)~=nil and party.spoken[#party.spoken]:find("Upper, enemies",1,true)==nil,
     "the enemies subcategory does not repeat enemies: "..tostring(party.spoken[#party.spoken]))
+-- The change-only radar is the fourth wall-tone mode (a11y-world-radar, tests/world-radar.lua).
+local modes=fixture(); local heard={}
+for _=1,4 do modes.key("F1",3); heard[#heard+1]=modes.nav.config.walls end
+check(table.concat(heard,",")=="off,moving,changes,continuous","Ctrl+Shift+F1 turns continuous off in one press and passes changes on the way back")
+check(modes.spoken[#modes.spoken-1]=="Wall tones, changes","the changes mode is announced")
+local sonar=fixture(); local sonarHeard={}
+for _=1,3 do sonar.key("F2",3); sonarHeard[#sonarHeard+1]=sonar.nav.config.sonar end
+check(table.concat(sonarHeard,",")=="off,moving,continuous","the sonar cycle has no changes mode")
 local Fixture=assert(loadfile(root.."/tests/localization-fixture.lua"))()
 local ru=Fixture.read(root,"Russian")
 for _,entry in ipairs(Keys.defaults) do check(type(ru["BG3AccessWorldBinding"..entry.id])=="string","Russian binding label: "..entry.label) end

@@ -37,7 +37,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Ctrl+comma / Ctrl+period | Browse the next walkable surface above / below |
 | Semicolon | Ping the review target's route |
 | Ctrl+Shift+O | Cycle continuous cursor, cell cursor and overlay off |
-| Ctrl+Shift+F1 / Ctrl+Shift+F2 | Cycle wall tones / sonar: off, while moving, continuous |
+| Ctrl+Shift+F1 / Ctrl+Shift+F2 | Cycle wall tones: off, while moving, continuous, changes / sonar: off, while moving, continuous |
 | Shift+F1 / Shift+F2, held | Play wall tones / sonar while held |
 | Y / apostrophe | Request game examination of review / cursor target |
 | Tab | Open the action bar (combat HUD, `docs/combat.md`) |
@@ -657,3 +657,48 @@ game's own map is explored in the current save (the shroud grid, checked live on
 Nautiloid: visited places explored, the Dead Thrall's corridor and the helm not), so another
 playthrough of the same level does not inherit them. Tests cover both; in play the binding
 and settings are confirmed, the lists themselves are not yet heard.
+## Wall tones that sound only when the way changes (2026-12-02)
+
+"Changes" is a fourth wall-tone mode (Ctrl+Shift+F1 after continuous, or the Wall tones row in
+settings). The four directions of the wall tones, ahead, behind, right and left of the listener,
+stay; what changes is when they sound. Each direction answers one question about the cursor: can
+a body walk on this way, and what stops it? A direction sounds once when that answer flips and
+the flip has held for a little travel, and is silent otherwise. Gliding down a corridor or
+standing still is quiet; a side opening, a wall ahead, a door, an edge or fire is heard once.
+Holding Shift+F1 still plays the continuous tones.
+
+The rules are Diablo II Resurrected Access's radar, which found the same trouble with continuous
+tones: its own were off by default, and a first version sounding every change of distance gave
+538 cues in ten minutes. A wall, door, edge or hazard must hold for 0.5 m of travel, an
+opening for 1 m (the narrowest real passage measured on the Nautiloid's floor), or 0.1 s once
+the cursor stands still. Backing away from a wall is not an opening, so walking at it again
+warns again. After leaving a corridor, the way just come through is taken as read once. A
+direction opens at most every half second; blockers never wait. A small obstacle standing alone,
+a pillar or crate at most 2.5 m across with floor all round it, has its own lighter cue.
+
+What a direction reaches is measured as a body, not a ray: a lane 1.5 m wide on the AI grid,
+through which a body of one tile must fit, so a half-metre slit is not an opening and a one-metre
+doorway is. Within the lane, grimdark's simulated walk asks the game's pathfinder how far pushing
+that way carries a body, step by step from the walk's own point. A wall the body would slide
+along, or a pillar it would be steered round, is therefore open. A straight walkable step asks
+no route. After a poll's first walk, routes stop once 12 ms have been spent, and each route
+searches no further than 500 (Mazzle_Lib's horizon). Reach 2 m or less is blocked, 3 m or more
+open, and between the two the last answer stands. A hazard is any surface of the hazard scanner's
+list; on the walker's own line it warns from 4 m and is never called open. The pathfinder routes
+round fire and over drops, so fire on the line, an edge or a door stands as the lane sees it.
+
+Walls and openings are a 0.18 s burst of that direction's own wall tone, an opening a fifth
+higher, and a small obstacle a shorter burst. A door is the door earcon, an edge `down` and a
+hazard `hazard-zone`. Each is panned as its direction's tone, quieter the further away the way
+ends or opens, and behind is pitched lower as well as quieter. A `radarSounds` table in
+`world-navigation.json` (keys `wall`, `small`, `open`, `door`, `edge`, `hazard`) can name any
+other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
+over silently.
+
+The decision is `a11y-world-radar.lua` and makes no game calls; `h.radar` in the host gives it
+the AI grid's heights and tile flags (answered for a second) and the pathfinder, and
+`tests/world-radar.lua` runs it on drawn maps. It follows a point: the exploration cursor now,
+and any other point, such as a camera's aim, needs only a different argument. The thresholds
+come from a workspace prototype of ours, walked seven times on the Nautiloid with a character
+steered by a controller, where it was judged functional. This port to the cursor and the
+layer's own mixer has not yet been heard in the game.

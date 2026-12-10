@@ -1,7 +1,13 @@
 -- Altered BG3 port of Wrath Access's sonar, wall and slope feedback.
 local M={}
+-- The wall tones' "changes" mode (a11y-world-radar): each verdict and the sound it makes.
+-- "tone" is a short burst of that direction's own wall tone, an opening a fifth higher; the
+-- others are the layer's earcons. A world-navigation.json "radarSounds" table overrides any.
+local radarSounds={wall="tone",small="tone",open="tone",door="door",edge="down",hazard="hazard-zone"}
+local burstLength={wall=0.18,small=0.07,open=0.18}
 function M.new(host)
-    local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},wallDistances={}}
+    local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},
+        wallDistances={},nextRadar=0,radarQueue={},bursts={}}
     local sounds={enemies="units-enemy",allies="units-ally",neutrals="units-neutral",corpses="loot-corpse",doors="door",
         containers="loot-chest",items="loot-single",objects="mechanism",exits="transition",
         hazards="hazard-zone",traps="trap",markers="unknown",unexplored="unknown",quests="buff-zone",marks="loot-stash"}
@@ -26,6 +32,18 @@ function M.new(host)
     end
     function a.stop()
         host.audioActive(false); host.stopAudio(); a.lastHeight=nil; a.slope=0
+        a.radarQueue={}; a.bursts={}; if host.radarReset then host.radarReset() end
+    end
+    -- One radar verdict, panned like the wall tone of its direction, quieter the further the
+    -- way ends or opens, and lower behind (D2R tells front from back by pitch).
+    local function radarCue(e,cfg,dir,now)
+        local i=e.index
+        local reach=math.max(0.5,e.reading and e.reading.reach or 1)
+        local gain=cfg.volume*0.5/(1+reach/3)*(i==2 and 0.55 or 1)
+        local pitch=i==2 and 0.84 or 1
+        local name=type(cfg.radarSounds)=="table" and type(cfg.radarSounds[e.kind])=="string" and cfg.radarSounds[e.kind] or radarSounds[e.kind]
+        if name=="tone" then a.bursts[i]={untilAt=now+burstLength[e.kind],gain=gain,pitch=pitch*(e.kind=="open" and 1.5 or 1)}
+        else host.cue(name,gain*1.3,dir[3],pitch) end
     end
     function a.tick(state,now,moving)
         local cfg=state.config
@@ -34,6 +52,7 @@ function M.new(host)
         if not enabled then a.lastHeight=nil; return end
         local cursor=state.cursor
         local wall=(cfg.walls=="continuous" or cfg.walls=="moving" and moving or state.held.holdWalls)
+        local changes=cfg.walls=="changes" and not wall
         local radians=state.facing*math.pi/180
         local directions={{math.sin(radians),math.cos(radians),0},
             {-math.sin(radians),-math.cos(radians),0},{math.cos(radians),-math.sin(radians),1},
@@ -55,9 +74,29 @@ function M.new(host)
             end
             local distance=a.wallDistances[i]
             a.wallGains[i]=distance and math.max(0,1-distance/cfg.wallRange)^2*cfg.volume*0.4*(i==2 and 0.55 or 1) or 0
-            host.loop(i-1,"walltones/1/"..({"north","south","east","west"})[i],wall and a.wallGains[i] or 0,dir[3],1)
+            local burst=changes and a.bursts[i]; if burst and now>=burst.untilAt then burst=nil end
+            host.loop(i-1,"walltones/1/"..({"north","south","east","west"})[i],wall and a.wallGains[i] or burst and burst.gain or 0,dir[3],burst and burst.pitch or 1)
         end
         if measure then a.lastWalls=now; a.wallsOn=wall; a.wallsFacing=state.facing; a.wallsRange=cfg.wallRange; a.wallsAt={cursor[1],cursor[2],cursor[3]} end
+        -- "changes": a poll 50 ms after the last, at the cursor; the cues of one poll 50 ms
+        -- apart, most urgent first. Leaving the mode forgets the verdicts, so returning to it
+        -- starts silently.
+        if changes and host.radar then
+            if now>=a.nextRadar then
+                local delay=0
+                for _,e in ipairs(host.radar(cursor,state.facing) or {}) do
+                    if radarSounds[e.kind] then a.radarQueue[#a.radarQueue+1]={at=now+delay,event=e}; delay=delay+0.05 end
+                end
+                a.nextRadar=host.time()+0.05
+            end
+            while a.radarQueue[1] and now>=a.radarQueue[1].at do
+                local e=table.remove(a.radarQueue,1).event
+                radarCue(e,cfg,directions[e.index],now)
+            end
+        elseif a.radarOn then
+            a.radarQueue={}; a.bursts={}; if host.radarReset then host.radarReset() end
+        end
+        a.radarOn=changes
         if cfg.slope and a.lastHeight then
             local dy=cursor[2]-a.lastHeight
             if math.abs(dy)>0.001 and math.abs(dy)<3 then

@@ -909,4 +909,27 @@ do
     check(third.rooms[0].id==3,"the southern room keeps its number after a reload")
     Ext.IO.LoadFile=load
 end
+-- The change-only wall radar's game side: tile flags and the layer's hazard surfaces become
+-- the radar's grid, and its walk asks the pathfinder from the walk's own point, with a horizon.
+do
+    _G.WorldRadar=module("a11y-world-radar")
+    local radarHost=module("a11y-world-host").new(); radarHost.context()
+    local heights,info=Ext.Level.GetHeightsAt,Ext.Level.GetTileDebugInfo
+    Ext.Level.GetHeightsAt=function() return {0} end
+    Ext.Level.GetTileDebugInfo=function(p)
+        local wall=p[3]>1 and p[3]<1.5 and math.abs(p[1])<1
+        return {MaxHeight=0,Flags=wall and {"WalkBlock"} or {},GroundSurface=p[1]<-1.5 and "Fire" or "None",CloudSurface="None"}
+    end
+    local events=radarHost.radar({0.25,0,0.25},0)
+    local silent=#events>0; for _,e in ipairs(events) do if e.kind~="first" then silent=false end end
+    check(silent,"the radar's first poll at the cursor is silent")
+    local state=radarHost.radarState
+    check(state.flags["0.25,1.25,0.0"].value.WalkBlock and state.radar.config.stepHeight==radarHost.actor.stepHeight,
+        "tile flags and the character's step height reach the radar")
+    check(state.flags["-1.75,0.25,0.0"] and state.flags["-1.75,0.25,0.0"].value.Danger,"a hazardous surface is a radar hazard")
+    check(path.SearchHorizon==500 and type(path.SourceOriginal)=="table" and #path.SourceOriginal==3,"walk routes start at the walk's point with a search horizon")
+    check(radarHost.status().radar and radarHost.status().radar.routes>0,"status reports the radar's last poll")
+    radarHost.radarReset(); check(radarHost.radarState.radar.state[1]==nil,"a reset forgets every verdict")
+    Ext.Level.GetHeightsAt,Ext.Level.GetTileDebugInfo=heights,info; _G.WorldRadar=nil
+end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

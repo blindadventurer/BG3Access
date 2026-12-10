@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,questHelp="hints",
-    rememberSeen=true,marks=true,bindings={},northUp=true}
+    rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -64,7 +64,8 @@ function M.new(host,keys,audio,combat)
         n.config[key]=type(value)=="number" and value==value and math.max(bounds[1],math.min(bounds[2],value)) or defaults[key]
     end
     for _,key in ipairs({"walls","sonar"}) do
-        if n.config[key]~="off" and n.config[key]~="moving" and n.config[key]~="continuous" then n.config[key]="continuous" end
+        if n.config[key]~="off" and n.config[key]~="moving" and n.config[key]~="continuous"
+            and not (key=="walls" and n.config[key]=="changes") then n.config[key]="continuous" end
     end
     if n.config.primary~="continuous" and n.config.primary~="steps" then n.config.primary="continuous" end
     -- Saved before the helper existed: "Story item hints" off becomes helper off.
@@ -644,7 +645,8 @@ function M.new(host,keys,audio,combat)
         {key="units",label="Distance units",values={"metres","feet"}},
         {key="wallSlide",label="Slide along walls",boolean=true},
         {key="northUp",label="Keep the camera facing north",boolean=true},
-        {key="walls",label="Wall tones",values={"off","moving","continuous"}},
+        -- "changes": a11y-world-radar sounds a direction only when its way opens or closes.
+        {key="walls",label="Wall tones",values={"off","moving","changes","continuous"}},
         {key="sonar",label="Sonar",values={"off","moving","continuous"}},
         {key="slope",label="Slope tone",boolean=true},
         {key="volume",label="Navigation audio volume",delta=0.1,min=0,max=1},
@@ -903,7 +905,10 @@ function M.new(host,keys,audio,combat)
             n.audio.stop(); speak(T("NavigationOverlay", "Navigation overlay")..", "..E(n.overlay))
         elseif id=="wallMode" or id=="sonarMode" then
             local key=id=="wallMode" and "walls" or "sonar"
-            n.config[key]=n.config[key]=="off" and "moving" or n.config[key]=="moving" and "continuous" or "off"
+            -- "changes" sits before "continuous", so continuous still turns off in one press.
+            n.config[key]=n.config[key]=="off" and "moving"
+                or key=="walls" and n.config[key]=="moving" and "changes"
+                or (n.config[key]=="moving" or n.config[key]=="changes") and "continuous" or "off"
             save(); speak((id=="wallMode" and T("WallTones", "Wall tones") or T("Sonar", "Sonar"))..", "..E(n.config[key]))
         elseif id=="turnStepLeft" or id=="turnStepRight" then
             n.facing=((math.floor(n.facing/45)+(id=="turnStepLeft" and -1 or 1))*45)%360

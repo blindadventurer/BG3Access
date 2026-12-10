@@ -1,0 +1,164 @@
+local root=assert(arg[1]); local function module(name) return assert(loadfile(root.."/lua/"..name..".lua"))() end
+local R,Audio=module("a11y-world-radar"),module("a11y-world-audio")
+local checks=0
+local function check(ok,message) checks=checks+1; assert(ok,message) end
+local function has(list,item) for _,v in ipairs(list) do if v==item then return true end end return false end
+local function count(list,item) local n=0; for _,v in ipairs(list) do if v==item then n=n+1 end end return n end
+-- Drawn maps, one character per 0.5 m tile, top row north: "." floor, "#" wall, "D" closed
+-- door, "v" floor 1 m lower, " " no floor, "F" floor the layer reports as a hazard.
+local function drawn(rows)
+    local cells,R0={},#rows
+    for r,line in ipairs(rows) do for c=1,#line do cells[((c-1)*0.5+0.25)..","..((R0-r)*0.5+0.25)]=line:sub(c,c) end end
+    local g={}
+    function g.heights(x,z) local ch=cells[x..","..z]; if not ch or ch==" " then return nil end return {ch=="v" and -1 or 0} end
+    function g.flags(x,_,z)
+        local ch=cells[x..","..z]; if not ch or ch==" " then return nil end
+        if ch=="#" then return {WalkBlock=true} elseif ch=="D" then return {DoorItemBlock=true} elseif ch=="F" then return {Danger=true} end
+        return {}
+    end
+    function g.at(c,r) return {(c-1)*0.5+0.25,0,(R0-r)*0.5+0.25} end
+    return g
+end
+-- Run from tile (c1,r1) to (c2,r2) at 3.75 m/s, a poll every 50 ms, then ten polls standing.
+-- The sounding events as "kind direction".
+local function run(radar,g,c1,r1,c2,r2,t0,nav,facing)
+    local a,b=g.at(c1,r1),g.at(c2,r2)
+    local d=math.sqrt((b[1]-a[1])^2+(b[3]-a[3])^2)
+    local steps=math.max(1,math.ceil(d/(3.75*0.05)))
+    local heard,all,t={},{},t0 or 0
+    for i=0,steps+10 do
+        local f=math.min(1,i/steps)
+        for _,e in ipairs(radar.poll(g,nav,{a[1]+(b[1]-a[1])*f,0,a[3]+(b[3]-a[3])*f},facing or 0,t)) do
+            all[#all+1]=e
+            if e.kind~="first" and e.kind~="held" and e.kind~="mark" then heard[#heard+1]=e.kind.." "..e.dir end
+        end
+        t=t+0.05
+    end
+    return heard,all,t
+end
+local band={probeShape="band"}
+-- A corridor 1.5 m wide running north to an end wall, a doorway east halfway, a closed door west.
+local corridor=drawn({
+    "################","####...#########","###D...#########","###D...#########","####...#########",
+    "####............","####............","####...#########","####...#########","####...#########",
+    "####...#########","####...#########","####...#########","####...#########","####...#########","####...#########"})
+do
+    local radar=R.new(band)
+    local events=radar.poll(corridor,nil,corridor.at(6,15),0,0)
+    local silent=true; for _,e in ipairs(events) do if e.kind~="first" then silent=false end end
+    check(#events==4 and silent,"the first poll takes four silent readings")
+    local S=radar.state
+    check(S[1].confirmed=="open" and S[3].confirmed=="wall" and S[4].confirmed=="wall","in the corridor ahead is open, both sides walls: "..radar.describe())
+end
+do
+    local radar=R.new(band)
+    local heard=run(radar,corridor,6,15,6,2)
+    check(has(heard,"open east") and has(heard,"wall east"),"the side doorway opens, then closes again: "..table.concat(heard,", "))
+    check(has(heard,"door west"),"the closed door sounds as a door")
+    check(count(heard,"wall north")==1,"the end wall sounds once, not on every step")
+    local back=run(radar,corridor,6,2,6,14,100)
+    check(not has(back,"open north"),"backing away from the end wall is not an opening (D2R's Frontier)")
+    local again=run(radar,corridor,6,14,6,2,200)
+    check(has(again,"wall north"),"walking at the same wall again warns again")
+    check(#run(R.new(band),corridor,6,10,6,10)==0,"standing still in the corridor is silent")
+end
+do
+    local ledge=drawn({"........vvvv","........vvvv","........vvvv","........vvvv","........vvvv"})
+    check(has(run(R.new(band),ledge,1,3,7,3),"edge east"),"a metre drop ahead sounds as an edge")
+end
+do
+    -- A half-metre slit is no opening; a one-metre doorway is (D2R: a band and a body).
+    local walls=drawn({"##############","###...########","###...########","###...........","###...........",
+        "###...########","###...########","###...########","###...........","###...########",
+        "###...########","###...########","###...########"})
+    check(count(run(R.new(band),walls,5,13,5,2),"open east")==1,"only the doorway sounds open, not the slit")
+end
+do
+    local fire={"####.....####","####.....####","####FFFFF####","####FFFFF####"}
+    for _=1,14 do fire[#fire+1]="####.....####" end
+    local g=drawn(fire)
+    check(has(run(R.new(band),g,7,18,7,6),"hazard north"),"a band of fire ahead sounds as a hazard")
+    local radar=R.new(band); radar.poll(g,nil,g.at(7,10),0,0)
+    check(radar.state[1].confirmed=="hazard","fire 3.25 m ahead is a hazard at once, never open")
+end
+do
+    local hall={}
+    for r=1,15 do hall[r]=(r>=5 and r<=9) and "..........##........" or "...................." end
+    local g=drawn(hall)
+    local p=g.at(11,5)
+    check(R.smallObstacle(g,p[1],p[3],0,R.config()),"a lone 1 m pillar is a small obstacle")
+    local heard=run(R.new(band),g,9,12,9,1)
+    check(has(heard,"small east") and not has(heard,"wall east"),"passing it sounds the small-obstacle cue: "..table.concat(heard,", "))
+end
+do
+    -- The cone (grimdark's simulated walk): a wall ahead with the way on 1 m to the side is
+    -- slid round; a dead end stays a wall; open floor asks the pathfinder nothing.
+    local jog={"####.....#####","####.....#####","####.....#####","####.....#####","####.....#####","####.....#####",
+        "####.....#####","####.....#####","#######..#####","####.....#####","####.....#####","####.....#####"}
+    local g=drawn(jog); local cfg=R.config(); local nav=R.gridNav(g,cfg)
+    local p=g.at(6,11); local north=R.directions(0)[1]
+    local lane,walk=R.probe(g,p,north,cfg),R.walk(nav,g,p,north,cfg)
+    check(lane.reach<=cfg.blockedAt and walk.reach>=cfg.openAt,string.format("the cone slides round a jog the lane calls a wall (%.1f, %.1f m)",lane.reach,walk.reach))
+    local radar=R.new(); radar.poll(g,nav,p,0,0)
+    check(radar.state[1].confirmed=="open","the radar reads the jog as open")
+    local long={}; for k=1,16 do long[k]="####....####" end
+    local lg=drawn(long); local straight=R.walk(R.gridNav(lg,cfg),lg,lg.at(6,16),north,cfg)
+    check(straight.reach>=cfg.openAt and straight.routes==0,"a straight open way costs no route")
+    local fireHall={}
+    for r=1,12 do fireHall[r]=(r==6 or r==7) and ".......FF......." or "................" end
+    local fg=drawn(fireHall); local fire=R.new(); fire.poll(fg,R.gridNav(fg,cfg),fg.at(8,10),0,0)
+    check(fire.state[1].confirmed=="hazard","with the cone, fire ahead still reads as fire")
+    -- Running at an end wall with the time spent by any route: the wall ahead still warns a
+    -- metre before it, since the way there is straight and costs no route.
+    local dead={"##########"}; for k=2,18 do dead[k]="####....##" end
+    local dg=drawn(dead); local dnav=R.gridNav(dg,cfg); local spent=false; local path=dnav.path
+    dnav.path=function(...) spent=true; return path(...) end
+    dnav.exhausted=function() return spent end
+    local runner,face,at=R.new(),dg.at(6,1)[3]-0.25
+    for k=0,60 do
+        spent=false
+        local p0=dg.at(6,18); local z=p0[3]+k*0.26
+        if z>face-0.3 then break end
+        for _,e in ipairs(runner.poll(dg,dnav,{p0[1],0,z},0,k*0.075)) do if e.kind=="wall" and e.index==1 and not at then at=face-z end end
+    end
+    check(at and at>=1.0,"a wall straight ahead warns at least a metre before it")
+end
+do
+    -- The listener's frame: facing east, ahead is east and the corridor's side walls are behind
+    -- and ahead. Turning starts over silently, as a jump of the cursor does.
+    local radar=R.new(band)
+    radar.poll(corridor,nil,corridor.at(6,15),0,0)
+    local turned=radar.poll(corridor,nil,corridor.at(6,15),90,0.05)
+    local silent=true; for _,e in ipairs(turned) do if e.kind~="first" then silent=false end end
+    local S=radar.state
+    check(silent and S[1].dir.dx>0.99 and S[1].confirmed=="wall" and S[4].confirmed=="open","turning to face east takes the new frame silently: "..radar.describe())
+    local jumped=radar.poll(corridor,nil,corridor.at(6,2),90,0.1)
+    silent=true; for _,e in ipairs(jumped) do if e.kind~="first" then silent=false end end
+    check(silent,"a jump of the cursor is taken silently")
+end
+do
+    -- The sound: "changes" polls the host's radar at the cursor and plays each verdict panned
+    -- as its direction's wall tone; walls and openings as bursts of that tone, others as cues.
+    local clock,loops,cues,asked,resets=0,{},{},0,0
+    local scripted={{kind="wall",index=3,dir="east",reading={reach=1}},{kind="door",index=4,dir="west",reading={reach=1.5}},
+        {kind="open",index=2,dir="south",reading={reach=4}}}
+    local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,
+        loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch} end,
+        cue=function(name,gain,pan,pitch) cues[#cues+1]={name=name,gain=gain,pan=pan,pitch=pitch} end,
+        radar=function(point,facing) asked=asked+1; local e=scripted; scripted={}; return e end,
+        radarReset=function() resets=resets+1 end}
+    local a=Audio.new(host)
+    local state={enabled=true,overlay="continuous",config={walls="changes",sonar="off",slope=false,volume=0.6,wallRange=4.572,sonarRange=12},
+        cursor={0,0,0},facing=0,held={},items={}}
+    local function tick() clock=clock+0.02; a.tick(state,clock,false) end
+    for _=1,8 do tick() end
+    check(asked>=1,"changes mode asks the radar at the cursor")
+    check(loops[2].gain>0 and loops[2].pan==1 and loops[2].name=="walltones/1/east","a wall to the right is a burst of the right wall tone")
+    check(#cues==1 and cues[1].name=="door" and cues[1].pan==-1,"a door to the left is the door cue, panned left")
+    check(loops[1].gain>0 and loops[1].pitch<1.5 and loops[1].pitch>1,"an opening behind is the behind tone a fifth up, lowered for behind")
+    for _=1,20 do tick() end
+    check(loops[2].gain==0 and loops[1].gain==0,"the bursts are short; nothing sounds continuously")
+    state.config.walls="continuous"; tick()
+    check(resets==1,"leaving changes mode forgets the verdicts")
+end
+print("world-radar: "..checks.." checks passed")
