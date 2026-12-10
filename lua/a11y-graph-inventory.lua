@@ -167,6 +167,11 @@ function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
     local S = {}
     local menuRequest -- { key, deadline }: the entry whose context menu Backspace asked for
+    -- How many menus were opened, so a menu opened again is a new one, whoever closed the last:
+    -- a menu Backspace asked for, found open; the world's one menu, each time it is seen open
+    -- after the host saw it closed (S.worldMenuClosed). Counting the menus the layer left kept
+    -- one the game closed, and the next Shift+I opened on its old entry (2026-12-10).
+    local menusOpened, worldMenuOpen = 0, false
     local function id(object) return tostring(object) end
     local function now() return host.time and host.time() or 0 end
     local function enum(value)
@@ -256,9 +261,12 @@ function M.new(host)
     end
     -- The open context menu as its own screen: a title per IsTitle entry, the entries, Close.
     local function menuSnapshot(widget, menu, title, ownerKey)
-        -- Every menu is new: it opens on its first entry, not where the last menu was left.
+        -- Every menu is new: it opens on its first entry, not where the last menu was left. The
+        -- game keeps one menu element for the world's objects, so its id and owner alone named
+        -- each Shift+I menu the same, and it opened on the entry the last one was left on,
+        -- mostly Close (2026-12-10, four of seven); the count of menus opened tells them apart.
         local snapshot = { key = "InventoryMenu", title = title, entries = {}, stopTitles = {}, resetFocus = true,
-            context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) }
+            context = widget.name .. ":menu:" .. id(menu) .. ":" .. tostring(ownerKey) .. ":" .. menusOpened }
         local bindings = {}
         for _, row in ipairs(menuRows(menu)) do
             local item, label, heading, enabled = row.item, row.label, row.heading, row.enabled
@@ -652,6 +660,7 @@ function M.new(host)
         local menu = entity and read(entity, "ContextMenu")
         if menu and read(menu, "IsOpen") == true then return menu end
     end
+    function S.worldMenuClosed() worldMenuOpen = false end
     function S.followMenu(widget)
         local root, menu, source = widget.object, nil, nil
         if read(root, "Name") == "WorldContextMenu" then
@@ -705,7 +714,8 @@ function M.new(host)
         -- arrows did nothing), so the graph drives it as it drives Backspace's menu.
         if read(widget.object, "Name") == "WorldContextMenu" then
             local menu = worldMenu(widget.object)
-            if not menu then return nil, "world context menu closed" end
+            if not menu then worldMenuOpen = false; return nil, "world context menu closed" end
+            if not worldMenuOpen then worldMenuOpen, menusOpened = true, menusOpened + 1 end
             local choices = 0
             for _, row in ipairs(menuRows(menu)) do if not row.heading then choices = choices + 1 end end
             local snapshot, bindings = menuSnapshot(widget, menu, host.format("ContextMenuOpen", "Actions, %s", choices), "world")
@@ -781,6 +791,7 @@ function M.new(host)
             if not menuRequest or menuRequest.key ~= key then return nil end
             local menu = openMenu(ownerObject)
             if menu then
+                if not menuRequest.opened then menusOpened = menusOpened + 1 end
                 menuRequest.opened = true
                 return menuSnapshot(widget, menu, title, key)
             end

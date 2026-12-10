@@ -293,6 +293,20 @@ key(nav, "ESCAPE")
 check(cells[1].menu.props.IsOpen == false, "Escape closes the menu")
 now = now + 2000
 tick(nav); tick(nav)
+-- The same menu element opened again, as the game's one menu for world objects is, is a new
+-- menu too: left on Close, it opens on its first entry again.
+key(nav, "BACKSPACE")
+tick(nav)
+key(nav, "END")
+key(nav, "ESCAPE")
+now = now + 2000
+tick(nav); tick(nav)
+key(nav, "BACKSPACE")
+tick(nav)
+check(last():find("Drink (Tav)", 1, true), "the same menu opened again starts on its first entry: " .. last())
+key(nav, "ESCAPE")
+now = now + 2000
+tick(nav); tick(nav)
 gameHandles = true
 
 -- Equipment: Enter shows the available equipment, a screen of its own until closed.

@@ -32,6 +32,7 @@ local function reactionWidget(name) return _G.ReactionGraph and _G.ReactionGraph
 -- Trade, camp, map and the other model-read panels (a11y-graph-panels.lua).
 local panelFor -- defined with the adapters below
 local tutorialPresent -- defined with the adapters below
+local worldMenuClosed -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
 local inventoryWidget -- needs read, defined with it below
 local lootWidget -- needs read, defined with it below
@@ -438,7 +439,12 @@ local function current()
     local candidate, priority = nil, 0
     local function rank(widget)
         -- An open world menu is in front of everything; the game drives it, the graph follows.
-        if widget.name == "WorldContextMenu" then return worldMenuOpen(widget) and 11 or 0 end
+        -- Seen closed, by the game or the layer, it is told to the menu's reader, so the next
+        -- opening is a new menu.
+        if widget.name == "WorldContextMenu" then
+            if worldMenuOpen(widget) then return 11 end
+            worldMenuClosed(); return 0
+        end
         local declared = followRank(widget)
         if declared then return declared end
         if characterTwin(widget) then return 4 end
@@ -622,6 +628,7 @@ local function tutorialAdapterFor()
     return tutorialAdapter
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
+worldMenuClosed = function() if inventoryAdapter then inventoryAdapter.worldMenuClosed() end end
 local function characterAdapterFor()
     if not characterAdapter then
         if not _G.CharacterGraph then return nil end
