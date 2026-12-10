@@ -223,6 +223,16 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     the creature's place. A zone chosen in the bar, not readied, is clicked once the game's
     preview is that zone at that place (its target within 1 m, or that way within 10 degrees),
     not on the creature, which it never names: every chosen zone was refused (2026-12-10).
+  - A throw outlines the object thrown too; it sits in the thrower's inventory and is left out
+    (it was said as "catches Spiked Bulb", 2026-12-10). An object that bursts when it breaks
+    is previewed by the game with its template's own Throw action radius (`OnUsePeaceActions`,
+    `FallbackPreviewRadius`, 4 m for the Spiked Bulb, whose destruction casts
+    `Projectile_SpikedBulb` with `ExplodeRadius` 4). The throw's own outline does not hold that
+    burst: the bulb missed the ettercap, broke, and hit three of the party with only the bulb
+    said. So for such an object everyone in the fight (the party, out of one) within that
+    radius of where the flight ends is caught as well, said first with the reach: "bursts, 4 m,
+    hits allies: Astarion, Wyll, Gale, catches Ettercap". The aimed creature is named there too
+    (a miss still bursts beside it), and so is a party member down at 0 HP.
   - What a spell leaves on the ground is not said: in the game's spell data the surface is as
     large as the blast or smaller in 145 of 150 spells with both, and the player knows the spell.
 - Later: for area spells, period cycles the best aiming spots (most enemies, fewest allies).
