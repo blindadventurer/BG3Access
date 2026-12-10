@@ -44,6 +44,7 @@ local function fixture(spellsOn)
         openHud = function() f.hud = f.hud + 1; return true end,
         position = function() return f.position end,
         firingSpot = function() return f.firing end,
+        shot = function() return f.shot end,
         previewFrom = function(target, spell, point, base)
             f.askedFrom = { target = target, spell = spell, point = point }
             return f.fromThere
@@ -149,7 +150,19 @@ check(f.askedFrom.target == "IMP" and f.askedFrom.spell == "Projectile_MainHandA
 f.position = { 2, 0, 0 }; f.tick(0.3)
 f.combat.review(imp); f.tick(0.2)
 check(f.last() == "85% to hit, 2 to 7 damage", "once the character has moved the planned spot is gone: " .. f.last())
-f.fromThere, f.position, f.armed.spell = nil, nil, nil
+-- What blocks the shot replaces the game's "Path is interrupted!": a thing in the way by name,
+-- else the metres to the cut-off point and how far up.
+f.position = { 0, 0, 0 }
+f.preview = { canExecute = false, info = { "Path is interrupted!" }, hit = 30, min = 2, max = 7 }
+f.shot = { interrupted = true, blockers = { "Crate" }, finish = { 3, 2, 0 } }
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "blocked by Crate, 30% to hit, 2 to 7 damage", "the thing in the way, in place of the game's line: " .. f.last())
+f.shot = { interrupted = true, blockers = {}, finish = { 3, 2, 0 } }
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "blocked, 3 m, 2 m higher, 30% to hit, 2 to 7 damage", "a wall or ledge by distance and height: " .. f.last())
+f.shot = { interrupted = false, blockers = {}, finish = { 3, 2, 0 } }
+f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {} }
+f.fromThere, f.position, f.armed.spell, f.shot = nil, nil, nil, nil
 do
     local turn = { acting = f.state.acting, myTurn = f.state.myTurn, actingEnemy = f.state.actingEnemy }
     f.position = { 0, 0, 0 }; f.combat.planSpot({ 5, 0, 5 })

@@ -1065,4 +1065,6 @@
   <content contentuid="BG3AccessCombatFiringSpot" version="1">Schussposition [1]</content>
   <content contentuid="BG3AccessCombatHigher" version="1">[1] höher</content>
   <content contentuid="BG3AccessCombatLower" version="1">[1] tiefer</content>
+  <content contentuid="BG3AccessCombatBlockedAt" version="1">blockiert, [1]</content>
+  <content contentuid="BG3AccessCombatBlockedBy" version="1">blockiert von [1]</content>
 </contentList>
