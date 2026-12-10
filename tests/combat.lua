@@ -443,8 +443,10 @@ do
         return ({ Name = "Minimap", DataContext = vm({ Data = vm({ CombatLog = vm({ EntryGroups = groups }) }) }) })[key] end }
     local root = { Type = "Canvas", VisualChildrenCount = 1, VisualChild = function() return minimap end }
     local saved = { Ext = _G.Ext }
+    local loca = { hef4a8757g53eag4970gbb6cga7b2da0c21fe = "[1] was spotted by [2] in a clearly lit area.",
+        h9b3fc3a8gde15g4893gadd4gbd074ae2bd0f = "[1] was spotted by [2] in a lightly obscured area due to [3]." }
     _G.Ext = { UI = { GetRoot = function() return root end }, Utils = { MonotonicTime = function() return 1000 end },
-        IO = { SaveFile = function() end } }
+        IO = { SaveFile = function() end }, Loca = { GetTranslatedString = function(h) return loca[h] or "" end } }
     local h = module("a11y-combat-host").new()
     local seen = h.logSince(nil)
     check(seen == 3, "the log's baseline is its length")
@@ -467,6 +469,18 @@ do
     groups[#groups + 1] = entry("Mari used Ranged Attack.")
     count, fresh = h.logSince(count)
     check(#fresh == 1 and fresh[1] == "Mari used Ranged Attack.", "a line after the refill is read")
+    -- The game builds a spotted line from the entry itself; its group has no text (live 2026-12-06).
+    local function spotted(props)
+        props.SpottedParam, props.SpotterParam = vm({ Text = "Astarion" }), vm({ Text = "Dead Warrior" })
+        local e = vm(props); e.Type = "ls.VMStealthSpottedEntry"
+        return vm({ CtxTransText = vm({ Text = "" }), Entries = { e } })
+    end
+    groups[#groups + 1] = spotted({})
+    groups[#groups + 1] = spotted({ StatusParam = vm({ Text = "Darkness" }) })
+    count, fresh = h.logSince(count)
+    check(#fresh == 2 and fresh[1] == "Astarion was spotted by Dead Warrior in a clearly lit area."
+        and fresh[2] == "Astarion was spotted by Dead Warrior in a lightly obscured area due to Darkness.",
+        "a spotted entry is read from its own template: " .. table.concat(fresh, " / "))
     -- An empty first parameter leaves no separator at the start (". Kampfrunde 2", live 2026-12-06).
     groups[#groups + 1] = vm({ CtxTransText = vm({ Text = "[1]. Round [2]", Params = { vm({ Text = "" }), vm({ Text = "2" }) } }), Entries = {} })
     count, fresh = h.logSince(count)
@@ -539,6 +553,9 @@ do
     g.tick(); g.tick(); g.tick()
     check(g.spoken[before + 1] == "Tav: minus 3, 2 of 12 health" and #g.spoken == before + 1,
         "the same status and the same source are not repeated at once: " .. tostring(g.spoken[before + 1]) .. " (" .. (#g.spoken - before) .. ")")
+    g.lines[8] = "Tav was spotted by Goblin in a clearly lit area."; g.kinds[8] = "ls.VMStealthSpottedEntry"
+    g.tick()
+    check(g.spoken[#g.spoken] == "Tav was spotted by Goblin in a clearly lit area.", "being spotted while sneaking is said: " .. tostring(g.spoken[#g.spoken]))
     g.state.inCombat = true; g.party[1].health = { hp = 1, max = 12 }
     before = #g.spoken
     g.tick(); g.tick(); g.tick()

@@ -522,12 +522,32 @@ function M.new()
 
     -- The combat log as plain lines (Data.CombatLog on the shared player view model).
     local function groups() return list(prop(prop(dc("Minimap"), "Data"), "CombatLog"), "EntryGroups") end
+    -- Entries whose text the game's own XAML builds from the entry itself, as its DataTemplate in
+    -- MainUI Library/Tooltips.xaml does; their group carries no text. ls:VMStealthSpottedEntry
+    -- (live 2026-12-06: Astarion spotted twice in the dead warriors' fight, both lines dropped):
+    -- the clearly lit sentence; lightly obscured, the darkvision one; with a status or a passive,
+    -- "due to" it. The template's triggers in its order, a later one winning.
+    local function entryText(entry)
+        if tostring(soft(function() return entry.Type end) or "") ~= "ls.VMStealthSpottedEntry" then return nil end
+        local function p(name) return prop(entry, name) end
+        local handle, third = "hef4a8757g53eag4970gbb6cga7b2da0c21fe", nil
+        if tostring(p("ObscuredState") or "") == "LightlyObscured" then handle = "hec64a614gf5d4g42feg9790gae378a29395a" end
+        if p("StatusParam") ~= nil then handle, third = "h9b3fc3a8gde15g4893gadd4gbd074ae2bd0f", p("StatusParam") end
+        if p("PassiveParam") ~= nil then handle, third = "h9b3fc3a8gde15g4893gadd4gbd074ae2bd0f", p("PassiveParam") end
+        return handle, { p("SpottedParam"), p("SpotterParam"), third }
+    end
     local function render(group)
         local ctx = prop(group, "CtxTransText")
         local template = tostring(prop(ctx, "Text") or "")
+        local params = list(ctx, "Params")
+        if template == "" then
+            local entries = list(group, "Entries")
+            local own, ownParams
+            if entries[1] then own, ownParams = entryText(entries[1]) end
+            if own then template, params = own, ownParams end
+        end
         if template:find("^h%x+g%x+g") then template = soft(function() return Ext.Loca.GetTranslatedString(template) end) or "" end
         if template == "" then return nil end
-        local params = list(ctx, "Params")
         local line = template:gsub("%[(%d+)%]", function(n)
             local p = params[tonumber(n)]
             return p and tostring(prop(p, "Text") or "") or ""

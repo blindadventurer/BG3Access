@@ -520,8 +520,8 @@ function M.new(host)
         for _, line in ipairs(h.statuses or {}) do say(line, false) end
     end
     -- The log out of a fight: checks the party rolls by itself and the remark after one (the
-    -- game's warning of a trap is such a remark, shown as text only), harmful statuses, falling
-    -- and death. Damage itself is said from health (flushHarm); its first line naming an
+    -- game's warning of a trap is such a remark, shown as text only), a party member spotted
+    -- while sneaking, harmful statuses, falling and death. Damage itself is said from health (flushHarm); its first line naming an
     -- attacker (one that does not begin with a party member's name) gives the source.
     local function quietLog(now, fresh, kinds)
         local worldActive = not host.worldActive or host.worldActive()
@@ -534,6 +534,8 @@ function M.new(host)
                     say(line, false)
                     if host.danger and host.danger(now) then say(T("HarmWalkStopped", "Walk stopped"), false) end
                 end
+            elseif kind:find("StealthSpotted", 1, true) then
+                if mentionsParty(line) then say(line, false) end
             elseif kind:find("AutomaticDialog", 1, true) then
                 if worldActive and now - (c.rollAt or -math.huge) <= REMARK_AFTER_ROLL then say(line, false) end
             elseif kind:find("HitDamaged", 1, true) then
