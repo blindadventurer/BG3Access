@@ -68,6 +68,11 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   both apply), in the game's own words; the reasons only in O. It had been left out, and a 20%
   ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
 - O: full breakdown (base chance, each advantage, disadvantage and modifier, damage range).
+- Shift+Semicolon (Ö on a German keyboard, the key right of L everywhere; B + left trigger on the
+  pad), Rogue Trader Access's threat key: who can attack the planned spot on their next turn,
+  else where the character stands, by name and in turn order: "Melee: Andorn, Haseid. Ranged:
+  Mari", or "No enemy can reach". The same check as the safe tock below, by name; the ranged
+  half is the same estimate.
 - The planned spot (Rogue Trader Access's "desired position"). In a fight, with an action
   readied or not (since 2026-12-06), where the cursor comes to rest within the movement left (the pad's stick, W, A, S, D) or where
   the first Backspace plants a move is the planned spot. While it stands, a target's preview is

@@ -452,8 +452,28 @@ function M.new(host)
         say(lines[nextIndex])
     end
 
+    -- Who can attack the planned spot on their next turn, else the character's own: the safe
+    -- tock's answer by name (Rogue Trader Access's threat key), in turn order, melee first.
+    local function threat()
+        local s = host.state()
+        if not s or not s.inCombat then say(T("CombatNotInCombat", "Not in combat")); return end
+        local point = c.spot and c.spot.point or (host.position and host.position())
+        if not point or not host.safeAt then say(T("CombatThreatUnknown", "Reach unknown")); return end
+        local _, rows = host.safeAt(point)
+        local melee, ranged = {}, {}
+        for _, row in ipairs(rows or {}) do
+            if row.melee then melee[#melee + 1] = row.name elseif row.ranged then ranged[#ranged + 1] = row.name end
+        end
+        if #melee == 0 and #ranged == 0 then say(T("CombatThreatNone", "No enemy can reach")); return end
+        local parts = {}
+        if #melee > 0 then parts[#parts + 1] = F("CombatThreatMelee", "Melee: %s", table.concat(melee, ", ")) end
+        if #ranged > 0 then parts[#parts + 1] = F("CombatThreatRanged", "Ranged: %s", table.concat(ranged, ", ")) end
+        say(table.concat(parts, ". "))
+    end
+
     -- Returns true when the key was handled here (the world then does nothing more).
     function c.action(id, ctx)
+        if id == "combatThreat" then threat(); return true end
         if id == "combatStatus" then status(); return true end
         if id == "combatOrder" then order(); return true end
         if id == "combatSummary" then summary(); return true end

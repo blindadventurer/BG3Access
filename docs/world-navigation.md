@@ -36,6 +36,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Shift plus a review shortcut | Review the previous entry in that group |
 | Ctrl+comma / Ctrl+period | Browse the next walkable surface above / below |
 | Semicolon | Ping the review target's route |
+| Shift+Semicolon (Ö on a German keyboard) | In a fight: who can reach the planned spot next turn, else the character |
 | Ctrl+Shift+O | Cycle continuous cursor, cell cursor and overlay off |
 | Ctrl+Shift+F1 / Ctrl+Shift+F2 | Cycle wall tones: off, while moving, continuous, changes / sonar: off, while moving, continuous |
 | Shift+F1 / Shift+F2, held | Play wall tones / sonar while held |
@@ -334,6 +335,9 @@ Hold B:
 - A: act on the review target (I). X: the game's menu for it (Shift+I). Y: describe.
 - RB / LB: next / previous subcategory.
 - R3: exits (V). Back: objects (M). Start: navigation settings.
+- Left trigger: in a fight, who can reach the planned spot (Shift+Semicolon). The triggers are
+  chord buttons through the fork too (virtual buttons 22 and 23, pulled past half); one the
+  layer takes is shown to the game at rest until it is let go.
 - L3: the cursor to the review target (Home). In a fight the game's hover goes there too, a
   metre short of it on the character's side, so the game's own A walks there as Backspace does
   (A on the target itself is its action, and there is none on an ally). Out of a fight the

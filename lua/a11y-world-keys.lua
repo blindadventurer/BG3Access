@@ -90,6 +90,9 @@ M.defaults={
     bind("combatLog","Combat log, older line",{"L"},0,true),
     bind("combatLogNewer","Combat log, newer line",{"L"},1,true),
     bind("aimDetails","Aiming details",{"O"}),
+    -- Beside the ping, on the key right of L (Semicolon on US layouts, Ö on German ones), as
+    -- Rogue Trader Access's threat key.
+    bind("combatThreat","Who can reach the spot",{"SEMICOLON"},1),
 }
 -- The pad (controller plan 5a): hold B for navigation, hold Back for information; a lone
 -- tap of either goes back to the game. Same action ids as the keys above. SDL controller
@@ -97,6 +100,8 @@ M.defaults={
 -- encodes it. armed: the action taken instead while a combat action is readied.
 M.padButtons={A=0,B=1,X=2,Y=3,BACK=4,GUIDE=5,START=6,LEFTSTICK=7,RIGHTSTICK=8,
     LEFTSHOULDER=9,RIGHTSHOULDER=10,DPAD_UP=11,DPAD_DOWN=12,DPAD_LEFT=13,DPAD_RIGHT=14,
+    -- The triggers, axes in SDL, as the extender's PadInput gives them: TriggerFirst 22.
+    LEFTTRIGGER=22,RIGHTTRIGGER=23,
     -- Left stick flicks under a held modifier, given when the stick comes back to the middle
     -- (the extender's PadInput: FlickFirst 24, eight directions clockwise from up).
     FLICK_UP=24,FLICK_UP_RIGHT=25,FLICK_RIGHT=26,FLICK_DOWN_RIGHT=27,
@@ -118,7 +123,7 @@ M.pad={
     pad("subcategoryNext","B","RIGHTSHOULDER"), pad("subcategoryPrevious","B","LEFTSHOULDER"),
     pad("interactReview","B","A"), pad("describe","B","Y"),
     pad("menuReview","B","X"), pad("exits","B","RIGHTSTICK"), pad("objects","B","BACK"), pad("reviewToCursor","B","LEFTSTICK"),
-    pad("settings","B","START"),
+    pad("settings","B","START"), pad("combatThreat","B","LEFTTRIGGER"),
     pad("where","BACK","A"), pad("position","BACK","B"),
     pad("combatStatus","BACK","Y","aimDetails"), pad("combatOrder","BACK","X"),
     pad("combatSummary","BACK","START"),

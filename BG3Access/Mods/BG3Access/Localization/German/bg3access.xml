@@ -1067,4 +1067,9 @@
   <content contentuid="BG3AccessCombatLower" version="1">[1] tiefer</content>
   <content contentuid="BG3AccessCombatBlockedAt" version="1">blockiert, [1]</content>
   <content contentuid="BG3AccessCombatBlockedBy" version="1">blockiert von [1]</content>
+  <content contentuid="BG3AccessCombatThreatUnknown" version="1">Reichweite unbekannt</content>
+  <content contentuid="BG3AccessCombatThreatNone" version="1">Kein Gegner kann hinkommen</content>
+  <content contentuid="BG3AccessCombatThreatMelee" version="1">Nahkampf: [1]</content>
+  <content contentuid="BG3AccessCombatThreatRanged" version="1">Fernkampf: [1]</content>
+  <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Wer die Stelle erreicht</content>
 </contentList>

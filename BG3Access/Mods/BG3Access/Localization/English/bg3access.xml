@@ -1067,4 +1067,9 @@
   <content contentuid="BG3AccessCombatLower" version="1">[1] lower</content>
   <content contentuid="BG3AccessCombatBlockedAt" version="1">blocked, [1]</content>
   <content contentuid="BG3AccessCombatBlockedBy" version="1">blocked by [1]</content>
+  <content contentuid="BG3AccessCombatThreatUnknown" version="1">Reach unknown</content>
+  <content contentuid="BG3AccessCombatThreatNone" version="1">No enemy can reach</content>
+  <content contentuid="BG3AccessCombatThreatMelee" version="1">Melee: [1]</content>
+  <content contentuid="BG3AccessCombatThreatRanged" version="1">Ranged: [1]</content>
+  <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Who can reach the spot</content>
 </contentList>
