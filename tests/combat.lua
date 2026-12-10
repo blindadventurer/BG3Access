@@ -467,6 +467,10 @@ do
     groups[#groups + 1] = entry("Mari used Ranged Attack.")
     count, fresh = h.logSince(count)
     check(#fresh == 1 and fresh[1] == "Mari used Ranged Attack.", "a line after the refill is read")
+    -- An empty first parameter leaves no separator at the start (". Kampfrunde 2", live 2026-12-06).
+    groups[#groups + 1] = vm({ CtxTransText = vm({ Text = "[1]. Round [2]", Params = { vm({ Text = "" }), vm({ Text = "2" }) } }), Entries = {} })
+    count, fresh = h.logSince(count)
+    check(#fresh == 1 and fresh[1] == "Round 2", "a round line starts with its words: " .. tostring(fresh[1]))
     _G.Ext = saved.Ext
 end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
