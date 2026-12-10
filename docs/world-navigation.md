@@ -1,5 +1,7 @@
 # World navigation
 
+The players' key list is [keys.md](keys.md); this page is the design.
+
 This is an altered port of WotR-access's exploration cursor, review scanner,
 keyboard controls and navigation audio. It requires the BG3Access native Script
 Extender build, both updated bootstraps, Lua modules and the sound assets.
@@ -24,7 +26,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Ctrl+Page Down / Ctrl+Page Up | Next / previous scanner category |
 | Shift+Page Down / Shift+Page Up | Next / previous subcategory |
 | Home or slash | Move exploration cursor to the review target |
-| K or keypad 5 / Shift+K | Read cursor / character position |
+| K / Shift+K | Read cursor / character position |
 | I / Enter / Backspace | Act on review target / act at cursor / move to cursor |
 | Shift+I | Open the game's own menu for the review target |
 | C | Recenter cursor on the controlled character |

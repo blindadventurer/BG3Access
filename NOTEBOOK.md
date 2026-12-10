@@ -95,6 +95,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   alone. 41 tests and 47 test-setup checks pass; `Setup.exe /check` found and unpacked 0.8.0 from
   GitHub. Not checked in the game: a tester's fresh install with a pad. A Discord announcement
   (RU/EN) was drafted for the player to post.
+- 2026-12-10, players complained the README was uninformative. Rewritten for players in English
+  and Russian (README.md, README.ru.md): what it does, requirements, installer, update and
+  removal, first steps, known problems, reporting, thanks. Full key lists docs/keys.md and
+  docs/keys.ru.md, checked against lua/a11y-world-keys.lua, the combat and graph code and the
+  localization labels. The developer part moved to docs/development.md. Thanks: Wrath Access is
+  Bradley Renshaw's (now Darkvision, bradjrenshaw/darkvision-wotr), not Alex's; WH40KRTAccess
+  is alex19EP's. Not confirmed: whether the name field typing bug is still there (listed as a
+  known problem). Keep all four player pages in step when keys or the installer change.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
