@@ -231,7 +231,23 @@ function M.new(host)
         if far and left <= 0.5 then
             say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return
         end
+        -- The walk toward it is planned by the first press and walked by the second, as a move
+        -- beyond reach is (planMove): a press meant for an action the game had just used up
+        -- walked Gale 8.5 m toward a spider 38 m away by its route (2026-12-09). The plan is for
+        -- this enemy, this turn and this spot; any of them changed, the next press plans again.
         if far then
+            local from = ctx and ctx.from
+            local key = table.concat({ tostring(pending.entity), tostring(c.turnKey),
+                from and string.format("%.1f/%.1f/%.1f", from[1], from[2], from[3]) or "-" }, "|")
+            if c.approach ~= key then
+                local point, budget = c.partialPoint(route, ctx, left)
+                if not point then say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return end
+                c.approach = key
+                say(F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
+                    metres(route.cost), metres(budget), metres(math.max(0, route.cost - budget))))
+                return
+            end
+            c.approach = nil
             local ok, text = c.movePart(ctx, route, left, pending.name)
             if ok then c.keepGoal(ctx, pending.position, pending.name, pending.entity) end
             say(text); return
@@ -305,7 +321,7 @@ function M.new(host)
             name or T("CombatGoal", "the goal"), metres(math.max(0, route.cost - budget)))
     end
     -- Through fields: the attack, above, is declared before these.
-    c.movePart, c.keepGoal = movePart, keepGoal
+    c.movePart, c.keepGoal, c.partialPoint = movePart, keepGoal, partialPoint
 
     -- The planned spot (Rogue Trader Access's "desired position"; docs/combat.md, "Targeting"):
     -- where the cursor came to rest in a fight with nothing readied (the pad's stick, W, A, S, D)

@@ -337,12 +337,17 @@ g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.ti
 local imp3 = { id = "imp3", entity = "IMP3", name = "Imp 3", kind = "enemies", position = { 0, 0, 15 } }
 local approach = {}
 g.preview = { canExecute = false, info = { "Out of range" } }
-g.combat.action("interactReview", { item = imp3, from = { 0, 0, 0 }, routeTo = far.routeTo, ground = function(p) return p end,
-    walkTo = function(p) approach[#approach + 1] = p; return true end })
+local toImp3 = { item = imp3, from = { 0, 0, 0 }, routeTo = far.routeTo, ground = function(p) return p end,
+    walkTo = function(p) approach[#approach + 1] = p; return true end }
+g.combat.action("interactReview", toImp3)
+g.tick(0.2); g.tick(0.02)
+check(#g.used == 0 and #approach == 0 and g.last() == "Too far, 15 m. This turn 8.7 m of the way, 6.3 m still to go",
+    "the first I on an enemy beyond reach plans the walk toward it and walks nothing: " .. g.last())
+g.combat.action("interactReview", toImp3)
 g.tick(0.2); g.tick(0.02)
 check(#g.used == 0 and #approach == 1 and math.abs(approach[1][3] - 8.7) < 0.01
     and g.last() == "Moving 8.7 m toward Imp 3, 6.3 m still to go",
-    "I on an enemy beyond reach walks this turn's part toward it and uses nothing: " .. g.last())
+    "the second walks this turn's part toward it and uses nothing: " .. g.last())
 -- No movement left and the enemy beside: the game's preview says it can attack, so it does,
 -- even though the approach route is a few centimetres long (live 2026-11-30).
 do
