@@ -402,6 +402,19 @@ do
     k.combat.chose("Zone_Cleave", "Cleave"); k.clock = k.clock + 61; k.tick(0.25)
     check(not k.combat.status().armed, "a choice older than a minute is forgotten")
 end
+-- An action chosen in the bar and then shown readied by the game is one action, said once
+-- (heard 2026-12-09: "Aiming Hold Person" twice for every choice); the game's record takes over.
+do
+    local k = fixture()
+    k.tick(1)
+    k.combat.chose("Target_HoldPerson", "Hold Person", 2); k.tick(0.25)
+    local said = #k.spoken
+    k.armed = { key = "Target_HoldPerson/2", name = "Hold Person", spell = "Target_HoldPerson" }; k.tick(0.25)
+    check(#k.spoken == said and k.last() == "Aiming Hold Person", "the game's readied action is the choice, not said again: " .. k.last())
+    check(k.combat.status().armed == "Hold Person", "and stays readied as the game's")
+    k.armed = { key = "Target_HoldPerson/3", name = "Hold Person", spell = "Target_HoldPerson" }; k.tick(0.25)
+    check(#k.spoken == said + 1, "another level of it is another action")
+end
 -- A breakable object is aimed at and struck like a creature (a cage's weak bottom, 2026-11-30).
 local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
 g.tick(2); g.combat.review(bottom)

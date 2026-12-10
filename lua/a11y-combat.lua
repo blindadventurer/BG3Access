@@ -971,14 +971,20 @@ function M.new(host)
             -- interaction). It is clicked only when the game's preview is that action (useOnAim).
             -- Once the game shows that choice readied, the game owns it.
             if armed and c.chosen and armed.spell == c.chosen.spell then c.chosen = nil end
+            -- A choice carries the key the game gives the same action once it shows it readied
+            -- (host.armed: the spell and its slot level), so the game's own record takes its
+            -- place as the same action, unsaid (heard 2026-12-09: every action chosen in the bar
+            -- was announced twice, first as the choice, then as the game's).
             if not armed and c.chosen then
                 if now - c.chosen.at <= CHOSEN_FOR then
-                    armed = { key = c.chosen.spell .. "/chosen", name = c.chosen.name, spell = c.chosen.spell, chosen = true }
+                    armed = { key = c.chosen.key, name = c.chosen.name, spell = c.chosen.spell, chosen = true }
                 else c.chosen = nil end
             end
             local before = c.armed
             if armed and not before and c.hoverUntil and now < c.hoverUntil then armed = nil end
-            if armed and (not before or before.key ~= armed.key) then
+            if armed and before and before.key == armed.key then
+                c.armed = armed
+            elseif armed then
                 c.armed = armed
                 c.plan = nil; c.areaSaid = nil
                 -- A readied action previews itself; the walk's hover is given back.
@@ -1047,9 +1053,10 @@ function M.new(host)
         end
     end
 
-    function c.chose(spell, name)
+    -- level: the slot's SpellSlotLevel, as host.armed keys the action the game shows readied.
+    function c.chose(spell, name, level)
         if type(spell) ~= "string" or spell == "" then return end
-        c.chosen = { spell = spell, name = name or spell, at = host.time() }
+        c.chosen = { spell = spell, name = name or spell, at = host.time(), key = spell .. "/" .. tostring(level or "") }
     end
     -- The pad's A on the game's own target (a11y-world): the game's reason when it will not.
     function c.padConfirm()
