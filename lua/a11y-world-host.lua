@@ -842,8 +842,8 @@ function M.new()
         if not hidden then return nil end
         local ok,own,why=pcall(api.SightAt,me,point)
         local out={light=ok and type(own)=="table" and tonumber(own.Obscurity) or nil,watchers={}}
-        -- Each answer is logged for the first live test: the light here beside the game's own
-        -- value where the character stands (Darkness.Obscurity), and every creature's reply.
+        -- Logged when the answer changes: the light here beside the game's own value where the
+        -- character stands (Darkness.Obscurity), and every creature's reply.
         local log={point=point,light=out.light,lightReason=not out.light and tostring(ok and why or own) or nil,
             standing=soft(function() return me.Darkness.Obscurity end),watchers={}}
         for _,item in ipairs(items or {}) do
@@ -859,7 +859,10 @@ function M.new()
                 else log.watchers[#log.watchers+1]={name=item.name,reason=tostring(fine and reason or r)} end
             end
         end
-        h.diagnostic("stealth-at",log)
+        local said={tostring(out.light)}
+        for _,w in ipairs(out.watchers) do said[#said+1]=w.name..(w.inSight and "+" or "-") end
+        local key=table.concat(said,"|")
+        if key~=h.stealthLogged then h.stealthLogged=key; h.diagnostic("stealth-at",log) end
         return out
     end
     -- A target can stand where nobody walks: live 2026-11-30, a quest character 160 m away

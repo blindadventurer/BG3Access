@@ -466,11 +466,15 @@ function M.new(host)
     end
     -- Our own check from the point the game's answer is for, beside the game's, for the log: the
     -- two must agree, or one of them is wrong. The game's CanExecute also counts the walk to its
-    -- firing spot ("not enough movement"), ours only the cast from there.
+    -- firing spot ("not enough movement"), ours only the cast from there. Our side asks the
+    -- extender up to three times, so it is asked once for each creature, action and point.
+    local crossAsked = {}
     local function crossCheck(a, r)
         if a.from == "planned" or not (r and r.preview and a.point and c.aim and c.armed) then return nil end
         if type(c.armed.spell) ~= "string" or not host.previewFrom then return nil end
-        local q = host.previewFrom(c.aim.entity, c.armed.spell, a.point, nil)
+        local key = string.format("%s|%s|%.1f %.1f %.1f", tostring(c.aim.entity), c.armed.spell, a.point[1], a.point[2], a.point[3])
+        if crossAsked.key ~= key then crossAsked = { key = key, q = host.previewFrom(c.aim.entity, c.armed.spell, a.point, nil) } end
+        local q = crossAsked.q
         if not q then return nil end
         local game = { valid = r.preview.canExecute, hit = r.preview.hit, blocked = r.shot and r.shot.interrupted }
         local ours = { valid = q.canExecute and not (q.shot and q.shot.interrupted), hit = q.hit,
