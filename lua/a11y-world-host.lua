@@ -811,6 +811,7 @@ function M.new()
     -- started at the walk's own point. One poll spends at most 12 ms of routes after its first
     -- walk, and no route searches further than 500 (Mazzle_Lib's horizon for distance checks;
     -- a route to a goal it could not reach searched up to 20 ms).
+    local RADAR_SLOW_MS=25
     function h.radar(point,facing)
         local R=_G.WorldRadar
         if not R or not h.actor then return nil end
@@ -868,7 +869,14 @@ function M.new()
             for _,cache in ipairs({s.heights,s.flags}) do for key,c in pairs(cache) do if now-c.at>5 then cache[key]=nil end end end
             s.sweptAt=now
         end
-        s.lastPoll={at=now,ms=(h.time()-began)*1000,routes=nav.routes,readings=s.radar.describe()}
+        -- The readings are described only when the status is read, not on every poll. A poll that
+        -- runs long is reported, at most every five seconds, with what it spent.
+        local ms=(h.time()-began)*1000
+        s.lastPoll={at=now,ms=ms,routes=nav.routes}
+        if ms>RADAR_SLOW_MS and now-(s.slowAt or -math.huge)>5 then
+            s.slowAt=now
+            h.diagnostic("radar-slow-poll",{ms=ms,routes=nav.routes})
+        end
         return events
     end
     function h.radarReset() if h.radarState then h.radarState.radar.reset() end end
@@ -2000,7 +2008,9 @@ function M.new()
         return {plainHud=h.plain,hud=h.hud,pan=h.pan,camera=h.camera,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
             terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
             rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
-            audio={running=running,error=err},action=action,radar=h.radarState and h.radarState.lastPoll}
+            audio={running=running,error=err},action=action,radar=h.radarState and h.radarState.lastPoll
+                and {at=h.radarState.lastPoll.at,ms=h.radarState.lastPoll.ms,routes=h.radarState.lastPoll.routes,
+                    readings=h.radarState.radar.describe()}}
     end
     return h
 end
