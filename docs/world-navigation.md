@@ -1002,6 +1002,11 @@ portraits (`DisablePortraitIndicator`), then "concentration" and the spell it ho
 sighted player saw both at a glance. Each status is logged once (`creature-status`) with the name
 it was said under, or false when it was left out, so a status said that the panel does not show
 can be found.
+Since the effects are said, a downed creature's state comes from them alone: the game's own
+status (`DOWNED`, "Sterbend"), and the word of ours from its 0 is no longer said beside it. With
+both, Astarion was heard as "Sterbend, Bedroht, Sterbend" (2026-12-10). The same holds for the
+party list and for R, which say the effects too; the turn order and the harm report, which say
+none, keep the word.
 When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
 drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the

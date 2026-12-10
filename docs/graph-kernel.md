@@ -1658,7 +1658,8 @@ the game's XAML names, and asserts that no key is taken and nothing is pressed.
   had never been read, on either device. The keyboard has no such page: its portraits are clicked
   on the HUD. Each portrait is an `LSEntityObject` named `CharacterCore` whose model is the
   character, and the game's focus is that element, so a row is bound to it and says the name,
-  health (or down, or dead), its effects by name (`StatusEffects`, the icons the portrait shows;
+  health (or dead; down, the game's own status among the effects names it, since 2026-12-10),
+  its effects by name (`StatusEffects`, the icons the portrait shows;
   since 2026-12-09), summon or follower, acting now, concentration with its spell, level
   up, and chosen for grouping. The one in control is selected. The linked groups come from the
   model's `Data.Players[].PartyGroups[].Characters[]`; with more than one, each is a stop and is
