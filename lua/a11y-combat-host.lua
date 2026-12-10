@@ -1178,8 +1178,8 @@ function M.new()
                 if type(event) == "function" then
                     local ok, done, detail = pcall(event)
                     trace(what .. " " .. tostring(ok and detail or done))
-                    if not (ok and done) then h.speak(h.translate("InspectionUnavailable", "Inspection unavailable")) end
-                    if settled then settled(ok and done == true) end
+                    if settled then settled(ok and done == true)
+                    elseif not (ok and done) then h.speak(h.translate("InspectionUnavailable", "Inspection unavailable")) end
                     return
                 end
                 local function fire(pressed)
@@ -1246,10 +1246,95 @@ function M.new()
         local ok, done = pcall(Ext.Graph.RunCommand, input)
         return ok and done == true, ok and (done and "ExamineCommand run" or "ExamineCommand refused") or tostring(done)
     end
+    -- The game's own menu for the entity offers Examine where the cursor card's key does not:
+    -- over the character the player steers, the game turns that binding off ("control
+    -- disabled", 2026-12-10, Gale and Wyll; Shift+I then Examine opened the sheet). The menu's
+    -- rows are generated with no name, so its Examine row is known by the game's own text for
+    -- it: every handle the game words "Examine" with (German "Untersuchen", the ten of them).
+    -- Each row's ActionId is logged, so the row can later be known by that instead.
+    local EXAMINE_TEXTS = { "h31fbe6d9gc4b7g41f3ga286g3210717f2b7e", "h3d8bec47g2aaeg4a01g93d0g7c71f53649db",
+        "h643a42d9gfd0dg47acg9f36g171bfea81458", "h6d98e597g8452g4f8fg9c7ag90bc09a2bf23",
+        "h8b5b44cbga269g48b7g8525g7327bbf70376", "ha001833fgff11g4c00ga023g52757dbb4b17",
+        "haef840d6g59ecg44b1gaea9g6a5e582e2e1e", "hafde27eeg294dg41c9g9aa1g5d5f2be9afea",
+        "hc173e425geb02g4f20ga119g2cf1bd75643b", "hea6761cfgf10bg4bc0gb9abge1fa137da09a" }
+    local MENU_WAIT = 1.0
+    -- The open menu of WorldContextMenu.xaml's WorldContextEntity, and its rows (MenuItems).
+    local function worldMenuRows()
+        local root = h.findWidget("WorldContextMenu")
+        local queue, head, entity = { root }, 1, nil
+        while not entity and head <= #queue and head <= 256 do
+            local el = queue[head]; head = head + 1
+            if el then
+                if text(prop(el, "Name")) == "WorldContextEntity" then entity = el
+                else
+                    for i = 1, (soft(function() return el.VisualChildrenCount end) or 0) do
+                        queue[#queue + 1] = soft(function() return el:VisualChild(i) end)
+                    end
+                end
+            end
+        end
+        local menu = entity and prop(entity, "ContextMenu")
+        if not menu or prop(menu, "IsOpen") ~= true then return nil end
+        local rows
+        queue, head, rows = { menu }, 1, {}
+        while head <= #queue and head <= 4000 do
+            local el = queue[head]; head = head + 1
+            if el then
+                if tostring(soft(function() return el.Type end) or ""):find("MenuItem", 1, true) then rows[#rows + 1] = el
+                else
+                    for i = 1, (soft(function() return el.VisualChildrenCount end) or 0) do
+                        queue[#queue + 1] = soft(function() return el:VisualChild(i) end)
+                    end
+                end
+            end
+        end
+        return rows
+    end
+    local function examineThroughMenu(entity)
+        local opened, why = h.contextMenu(entity)
+        if not opened then return false, why end
+        local wanted = {}
+        for _, handle in ipairs(EXAMINE_TEXTS) do
+            local s = text(handle)
+            if s then wanted[s] = true end
+        end
+        local deadline = h.time() + MENU_WAIT
+        local function look()
+            local rows = worldMenuRows()
+            if not rows or #rows == 0 then
+                if h.time() < deadline then Ext.OnNextTick(look); return end
+                trace("examine menu did not open")
+                h.speak(h.translate("InspectionUnavailable", "Inspection unavailable"))
+                return
+            end
+            local seen = {}
+            for _, row in ipairs(rows) do
+                local header = prop(row, "Header")
+                local label = text(prop(header, "Header"))
+                seen[#seen + 1] = tostring(label) .. "=" .. tostring(prop(header, "ActionId"))
+                if label and wanted[label] and prop(row, "IsEnabled") ~= false then
+                    local ok, done = pcall(Ext.Graph.RunCommand, row)
+                    trace("examine through the menu: " .. table.concat(seen, ", ") .. "; run " .. tostring(ok and done))
+                    if ok and done then return end
+                end
+            end
+            trace("examine through the menu: no Examine row in " .. table.concat(seen, ", "))
+            h.speak(h.translate("InspectionUnavailable", "Inspection unavailable"))
+        end
+        Ext.OnNextTick(look)
+        return true
+    end
     function h.examine(entity)
         if not entity then return false end
         if padMode() then return false, "the pad examines with the game's own d-pad down" end
-        return fireOn(entity, false, runExamine, nil, "examine")
+        return fireOn(entity, false, runExamine, nil, "examine", function(ok)
+            if ok then return end
+            local started, why = examineThroughMenu(entity)
+            if not started then
+                trace("examine through the menu refused: " .. tostring(why))
+                h.speak(h.translate("InspectionUnavailable", "Inspection unavailable"))
+            end
+        end)
     end
     -- A short hover with nothing readied, so the game previews its default attack.
     function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
