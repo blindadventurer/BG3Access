@@ -126,6 +126,17 @@ short (heard 2026-12-03).
 First Backspace plans: "Reachable, costs 6 of 9 m, 3 left." Second Backspace on the same spot
 walks (to be replaced by plain left/right clicks, see the world-click rework). No time limit between presses.
 
+A planned walk that would provoke attacks of opportunity says so after the route, queued:
+"provokes attacks of opportunity". The answer is the game's own move preview, the
+`ActiveTask.AoOWarning` behind the "Provokes Attack of Opportunity" line on a sighted player's
+cursor (`CursorText.xaml`): on the keyboard the hover names the planned spot as a resting mouse
+would (`previewWalk` in the combat host), on the pad the game's cursor already stands there. So
+the player hears exactly what the game shows, and nothing when the game shows nothing; which
+exemptions (Disengage, hiding, an enemy without its reaction) that flag already honours is being
+read from the game, not assumed. Rogue Trader Access names the enemy on its plant
+line; the game's flag does not, so neither do we yet. A 4.4 m walk past Andorn drew one with no
+warning (2026-12-05), which is why it is there.
+
 Beyond this turn's movement (2026-11-28, the player's request), the move goes as far as the
 movement allows along the game's own route:
 

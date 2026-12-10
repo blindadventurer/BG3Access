@@ -7,7 +7,7 @@ local function check(ok, message) checks = checks + 1; assert(ok, message) end
 -- A fake game: the state, the readied action and the preview are plain tables.
 local function fixture(spellsOn)
     local f = { spellsOn = spellsOn, cast = {}, clock = 0, spoken = {}, queued = {}, aimed = {}, used = {}, cancelled = 0, hud = 0,
-        lines = {}, kinds = {}, logCount = 0 }
+        lines = {}, kinds = {}, logCount = 0, walks = {} }
     f.state = { inCombat = false, acting = {}, actor = { name = "Tav", health = { hp = 20, max = 30 } },
         resources = { action = 1, bonus = 1, reaction = 1, movement = 9 } }
     f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {},
@@ -30,6 +30,7 @@ local function fixture(spellsOn)
         useOn = function(entity) f.used[#f.used + 1] = entity; return true end,
         useSpellOn = f.spellsOn and function(spell, entity) f.cast[#f.cast + 1] = { spell = spell, entity = entity }; return true end or nil,
         useAt = function(point) f.used[#f.used + 1] = point; return true end,
+        previewWalk = function(point) f.walks[#f.walks + 1] = point or false end,
         cancel = function() f.cancelled = f.cancelled + 1; f.armed = nil; return true end,
         logSince = function(seen)
             local fresh, kinds = {}, {}
@@ -355,6 +356,37 @@ check(f.last() == "enemies: 1, your side: 1, nearest Imp, 4 m", "U: " .. f.last(
 check(f.combat.action("combatHud") and f.hud == 1, "Tab opens the action bar")
 f.state.inCombat = false; f.tick()
 check(f.queued[#f.queued] == "Combat over", "the end of a fight is announced")
+
+-- A planned walk is shown to the game as a resting cursor would be; when the game's move
+-- preview says it provokes attacks of opportunity, that follows the route, queued.
+do
+    local p = fixture(); p.tick()
+    p.state.inCombat = true; p.state.myTurn = true; p.state.acting = { "Tav" }; p.tick()
+    local walks = p.walks
+    p.preview = { task = true, aoo = true, info = {} }
+    local ctx = { cursor = { 3, 0, 4 }, route = function() return { reached = true, cost = 5 } end }
+    check(p.combat.action("move", ctx) and p.last() == "Reachable, costs 5 m, 4 m left after", "the plan is said first: " .. p.last())
+    check(walks[1] and walks[1][1] == 3, "the planned spot is shown to the game")
+    local said = #p.queued
+    p.tick(0.05)
+    check(#p.queued == said, "the warning waits for the game's preview")
+    p.tick(0.1)
+    check(p.queued[#p.queued] == "provokes attacks of opportunity", "the game's warning follows, queued: " .. tostring(p.queued[#p.queued]))
+    p.tick(0.3)
+    check(#p.queued == said + 1, "and is said once")
+    p.combat.clearSpot()
+    check(walks[#walks] == false, "giving the spot up gives the hover back")
+    -- No warning from the game, nothing said.
+    p.preview = { task = true, aoo = false, info = {} }
+    p.combat.planSpot({ 6, 0, 1 }); p.tick(0.2)
+    check(#p.queued == said + 1, "a walk the game does not warn about adds nothing")
+    -- With an action readied the walk is not previewed; readying one gives the hover back.
+    p.armed = { key = "Target_MainHandAttack/0", name = "Main Hand Attack" }; p.tick(0.3)
+    check(walks[#walks] == false, "readying an action gives the walk's hover back")
+    local count = #walks
+    p.combat.planSpot({ 7, 0, 1 })
+    check(#walks == count, "with an action readied the spot is not previewed as a walk")
+end
 
 -- The bindings build without conflicts and the world hands combat keys over.
 local list, map = Keys.build()

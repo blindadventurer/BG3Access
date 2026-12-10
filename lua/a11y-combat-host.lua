@@ -479,7 +479,7 @@ function M.new()
             -- Unfilled templates ("[1]") are the game's own formatting, not text.
             if t and not t:find("%[%d+%]") then info[#info + 1] = t end
         end
-        return { canExecute = prop(task, "CanExecute"), lethal = prop(task, "LethalOutcome") == true,
+        return { task = task ~= nil, canExecute = prop(task, "CanExecute"), lethal = prop(task, "LethalOutcome") == true,
             aoo = prop(task, "AoOWarning") == true, info = info,
             hit = tonumber(prop(hit, "TotalHitChance")), base = tonumber(prop(hit, "BaseHitChance")),
             advantages = strings(hit, "Advantages"), disadvantages = strings(hit, "Disadvantages"),
@@ -538,6 +538,21 @@ function M.new()
     -- point until it is taken back, so the game's own A acts there, as the click does for Enter
     -- on the keyboard and the hover does for B + X. Clearing leaves an entity aim alone.
     function h.aimPoint(point) if point or aimIsPoint then setAim(point, point ~= nil, nil) end end
+    -- The game's own move preview of a planned walk (a11y-combat's planSpot): on the keyboard the
+    -- hover names the spot, as the mouse resting there would, and the game fills ActiveTask for
+    -- the walk, its AoOWarning among it ("Provokes Attack of Opportunity" on the sighted
+    -- player's cursor, CursorText.xaml). On the pad the game's cursor already stands there.
+    -- Clearing takes back only this hover, never an aim set since.
+    local walkAim
+    function h.previewWalk(point)
+        if point and not padMode() then
+            walkAim = { point[1], point[2], point[3] }
+            setAim(walkAim, true, nil)
+        elseif not point then
+            if walkAim and aimTarget == walkAim then setAim(nil) end
+            walkAim = nil
+        end
+    end
 
     -- Using an action is the player's left click (live 2026-11-20: installing the Spell task
     -- through ActAt left it ready and unused; an SDL mouse button event was ignored). The hover
