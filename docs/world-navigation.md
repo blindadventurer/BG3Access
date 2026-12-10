@@ -389,7 +389,13 @@ many a wall and edge the walk crossed. The host now gives each character a climb
 higher of its step, its climbing height (none when the template does not climb) and the Jump
 spell's `TargetCeiling` (0.8 m, the most a jump rises, as Strength only adds range); 2.1 m
 when the template cannot be read. A `climb-height` diagnostic logs each character's values
-once. The cursor glides up and down what that height allows. The radar and the cell readout
+once. Until 2026-12-10 that log showed every character at step 0.45 with no climbing value:
+the host read the template's values with `.Value`, but the extender hands them to Lua as plain
+numbers and booleans, so every read failed and the fallbacks stood in. The climb height was
+right by luck, since 2.1 m is the engine's own default (set in the game's character template
+constructor, with step 0.6 m) and no party template changes either; the room map linked floor
+by 0.45 m plus its margin instead of 0.6 m, and a summon or form with other values (a mephit
+climbs 2.6 m, a bear steps 1 m) got the party's. The cursor glides up and down what that height allows. The radar and the cell readout
 read a drop down to it, or a rise up to it, as walkable; a deeper drop is an edge (no way
 back up), one deeper than the game's `FallDamageMinimumDistance` (4 m) a fall, which hurts;
 a higher rise is a wall. A drop to an edge or a fall is one-way, which is why these two are

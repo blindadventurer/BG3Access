@@ -324,8 +324,12 @@ function M.new()
     -- player's click route, as MazzleLib recorded it), and the stick walk does the same: the
     -- walks of 2026-12-08 climbed up to 1.8 m and dropped up to 1.9 m. The Jump spell reaches
     -- no higher than its TargetCeiling (0.8 m), so it raises the limit only for a creature with
-    -- little climbing. 2.1 m when the template cannot be read. Each character's values are
-    -- logged once, the first time it is steered.
+    -- little climbing. The extender hands these template values to Lua as plain numbers and
+    -- booleans (LuaPush.h, OverrideableProperty); until 2026-12-10 they were read with .Value,
+    -- which failed every time, so every character had the fallbacks. 2.1 m when the template
+    -- cannot be read: the engine's own default (CharacterTemplate constructor, also step 0.6),
+    -- which no party template changes. Each character's values are logged once, the first
+    -- time it is steered.
     local jumpCeiling
     local climbLogged={}
     local function climbHeight(entity,actor)
@@ -333,8 +337,8 @@ function M.new()
             jumpCeiling=tonumber((soft(function() return Ext.Stats.Get("Projectile_Jump").TargetCeiling end))) or false
         end
         local template=soft(function() return entity.ClientCharacter.Template end)
-        local enabled=template and soft(function() return template.IsWorldClimbingEnabled.Value end)
-        local climb=template and tonumber((soft(function() return template.WorldClimbingHeight.Value end)))
+        local enabled=template and soft(function() return template.IsWorldClimbingEnabled end)
+        local climb=template and tonumber((soft(function() return template.WorldClimbingHeight end)))
         if enabled==false then climb=0 elseif not climb then climb=2.1 end
         local height=math.max(actor.stepHeight,climb,jumpCeiling or 0)
         if actor.id and not climbLogged[actor.id] then
@@ -527,7 +531,7 @@ function M.new()
         part("picking")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
             context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
-            stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
+            stepHeight=tonumber((soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight end))) or 0.6}
         h.actor.climbHeight=climbHeight(entity,h.actor)
         part("actor")
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
@@ -1604,7 +1608,7 @@ function M.new()
         local stale=not map or map.level~=level or math.abs(p[2]-map.refY)>ROOM_LAYER
             or h.time()-map.at>=5 and (map.cells~=shroud.Cells or map.w~=nil and not sampledFloor(map,p))
         if not stale then return end
-        local refY,step,anchor,cells=h.actor.position[2],h.actor.stepHeight or 0.45,copy(h.actor.position),shroud.Cells
+        local refY,step,anchor,cells=h.actor.position[2],h.actor.stepHeight or 0.6,copy(h.actor.position),shroud.Cells
         job={level=level,began=h.time(),cells=cells}
         h.roomJob=job
         h.startJob("rooms",function() return buildRooms(shroud,refY,step,anchor) end,function(result,err,work)

@@ -1006,14 +1006,14 @@ check(fallback.surface({0,0,1}),"previously seen ground remains explored after s
 fallback.context(); fresh.sequence=2; check(fallback.accept(fresh),"next fresh sight reply restores ground discovery")
 check(fallback.surface({0,6,0}),"a visible upper floor remains a separate known subgrid")
 local originalSample=Ext.Navigation.SampleSurface
-player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5}}
+player.ClientCharacter.Template={MovementStepUpHeight=0.5}
 fallback.context()
 Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and 0.48 or 0,p[3]},"3:0:0" end
 check(fallback.trace({0,0,0},{1,0,0})[1]==1,
     "continuous cursor accepts a step within the controlled character's game-owned step height")
 -- The cursor climbs and drops what the character does by walking: its template's climbing
 -- height, here 1.8 m; a 2 m ledge stops it.
-player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5},IsWorldClimbingEnabled={Value=true},WorldClimbingHeight={Value=1.8}}
+player.ClientCharacter.Template={MovementStepUpHeight=0.5,IsWorldClimbingEnabled=true,WorldClimbingHeight=1.8}
 fallback.context()
 check(fallback.actor.climbHeight==1.8,"the climb height is the template's climbing height: "..tostring(fallback.actor.climbHeight))
 Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and 1.7 or 0,p[3]},"3:0:0" end
@@ -1022,10 +1022,17 @@ Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and -1.7 or 0,p[
 check(fallback.trace({0,0,0},{1,0,0})[1]==1,"and drops down one")
 Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and 2 or 0,p[3]},"3:0:0" end
 check(fallback.trace({0,0,0},{1,0,0})[1]<0.5 and fallback.lastTrace.reason=="surface height discontinuity","a 2 m ledge stops the cursor")
-player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5},IsWorldClimbingEnabled={Value=false},WorldClimbingHeight={Value=1.8}}
+player.ClientCharacter.Template={MovementStepUpHeight=0.5,IsWorldClimbingEnabled=false,WorldClimbingHeight=1.8}
 fallback.context()
 check(fallback.actor.climbHeight==0.5,"a character that does not climb goes no higher than its step")
-player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5}}
+-- The extender hands template values over as plain numbers; without a template the engine's
+-- own defaults stand in: step 0.6, climbing 2.1 m.
+player.ClientCharacter.Template=nil
+fallback.context()
+check(fallback.actor.stepHeight==0.6 and fallback.actor.climbHeight==2.1,
+    "an unreadable template falls back to the engine's step and climbing height: "
+    ..tostring(fallback.actor.stepHeight)..", "..tostring(fallback.actor.climbHeight))
+player.ClientCharacter.Template={MovementStepUpHeight=0.5}
 fallback.context()
 Ext.Navigation.SampleSurface=function() return nil,"no navigation tile" end
 Ext.Level.RaycastClosest=function() return nil end
