@@ -416,6 +416,12 @@ pockets is never offered; results are cached for 2 s.
 
 The memory chain behind `GetShroud` was reversed from bg3_dx11 v4.76.31.656 (NETMSG_SHROUD_UPDATE
 handler); every link is checked for readable memory and the grid layout is validated before reading.
+The grid was read again every half second. On WLD_Main_A (529 by 305 cells) each such read cost
+70 to 80 ms on 2026-12-08, some 160 s of a 40-minute session, logged under whatever asked first:
+the room part of the context, or a scan's remembered, hazards or unexplored part. It is now read
+again only when the character has moved a metre and 2 s have passed, or after 10 s, and a read
+of 5 ms or more writes a `[world-time] shroud read` line. Why one read costs that much is not
+known yet: copying 160 KB should take well under a millisecond.
 Open: on platform levels (the Nautiloid) the explored area did not line up with world positions; the
 `frontier` diagnostic records the grid, the cursor's cell and `Ext.Navigation.GetSubgridInfo` to settle it.
 

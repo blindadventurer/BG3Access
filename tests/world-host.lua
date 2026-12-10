@@ -1153,4 +1153,22 @@ do
     check(built(9,9,0),"a character beyond the map's layer rebuilds at once")
     Ext.Navigation.GetShroud=nil; _G.WorldRooms=nil
 end
+-- The fog grid is read again only once the character has moved, and every 10 s whatever
+-- happens: on WLD_Main_A each read cost 70 to 80 ms (2026-12-08).
+do
+    local sh=module("a11y-world-host").new()
+    local reads=0
+    Ext.Navigation.GetShroud=function() reads=reads+1; return {Scale=0.125,MinX=0,MinZ=0,MaxX=8,MaxZ=8,Width=1,Height=1,Cells="x"} end
+    sh.scene="A/player"; sh.actor={position={0,0,0}}
+    local start=now
+    sh.shroud(); now=start+1500; sh.shroud(); now=start+5000; sh.shroud()
+    check(reads==1,"a character standing still reads the fog grid once in 5 s, read "..reads)
+    sh.actor.position={3,0,0}; now=start+5500; sh.shroud()
+    check(reads==2,"a character who moved has it read again")
+    sh.actor.position={6,0,0}; now=start+6500; sh.shroud()
+    check(reads==2,"no sooner than 2 s after the last read")
+    now=start+15600; sh.shroud()
+    check(reads==3,"and every 10 s whatever happens")
+    now=start; Ext.Navigation.GetShroud=nil
+end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

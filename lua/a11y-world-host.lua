@@ -1274,17 +1274,34 @@ function M.new()
         for i=1,4 do if S[i] and S[i].cand then waiting=waiting+1 end end
         if waiting>0 then h.diagnostic("radar-rest-waiting",{waiting=waiting,radar=h.radarState.radar.describe()}) end
     end
-    -- The game's explored layer, re-read at most twice a second (about 20 KB per read).
+    -- The game's explored layer (about 20 KB per read on the Nautiloid, 160 KB on WLD_Main_A).
+    -- It was re-read twice a second, and on WLD_Main_A each first read after that half second
+    -- cost 70 to 80 ms, whoever asked (2026-12-08: 2165 slow ticks of the room part outside any
+    -- build, and the same cost in a scan's remembered, hazards or unexplored part when a scan
+    -- asked first), some 160 s of a 40-minute session. Only the party exploring changes it, so
+    -- it is re-read every SHROUD_EVERY seconds once the character has moved SHROUD_MOVED metres
+    -- since the last read (or with no character to tell), and every SHROUD_IDLE seconds whatever
+    -- happens (a companion off exploring, a story reveal). What reads it can wait that long: rooms
+    -- rebuild 5 s apart at most and the unexplored openings 3 s apart. A read of 5 ms or more is
+    -- logged.
+    local SHROUD_EVERY,SHROUD_MOVED,SHROUD_IDLE=2,1,10
     function h.shroud()
         local now=h.time()
         local cache=h.shroudCache
-        if cache and now-cache.at<0.5 and cache.scene==h.scene then return cache.shroud,cache.reason end
+        local here=h.actor and h.actor.position
+        if cache and cache.scene==h.scene and now-cache.at<SHROUD_IDLE and (now-cache.at<SHROUD_EVERY
+            or here and cache.from and distance(here,cache.from)<SHROUD_MOVED) then
+            return cache.shroud,cache.reason
+        end
         local shroud,reason
+        local started=h.clock()
         if api.GetShroud then
             local ok,value,why=pcall(api.GetShroud)
             if ok then shroud,reason=value,why else reason=tostring(value) end
         else reason="no shroud reader" end
-        h.shroudCache={at=now,scene=h.scene,shroud=shroud,reason=reason}
+        local ms=h.clock()-started
+        if ms>=5 then h.timing(string.format("shroud read %.1f ms, %d cells",ms,shroud and #shroud.Cells or 0)) end
+        h.shroudCache={at=now,scene=h.scene,from=copy(here),shroud=shroud,reason=reason}
         return shroud,reason
     end
     -- Explored on the game's map at a position: true/false, nil without fog data.
