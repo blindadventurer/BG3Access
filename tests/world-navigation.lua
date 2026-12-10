@@ -168,6 +168,36 @@ do
     loot.key("PAGEDOWN")
     check(not (loot.spoken[#loot.spoken] or ""):find("Imp",1,true),"browsing still passes over it")
 end
+-- What the setting hides is listed in "searched" under Characters and Interactables, and nowhere
+-- else (live 2026-12-07: a looted drow was in no list at all). With the setting off it is in the
+-- lists again and "searched" is empty, so stepping the subcategories passes it over.
+do
+    local loot=fixture()
+    for _,item in ipairs({
+        {id="emptyChest",name="Chest",kind="containers",contents="empty",position={1,0,0},visible=true},
+        {id="emptyBody",name="Drow",kind="corpses",contents="empty",position={2,0,0},visible=true},
+        {id="bareBody",name="Mind flayer",kind="corpses",contents="none",position={3,0,0},visible=true},
+    }) do loot.items[#loot.items+1]=item end
+    local function view(category,sub)
+        loot.nav.category,loot.nav.subcategory=category,sub; loot.tick(1)
+        local ids={}; for _,item in ipairs(loot.nav.view) do ids[item.id]=true end
+        return ids
+    end
+    local bodies=view(4,6)
+    check(bodies.emptyBody and bodies.bareBody and not bodies.emptyChest,"Characters, searched lists the emptied bodies alone")
+    local chests=view(5,5)
+    check(chests.emptyChest and not chests.emptyBody,"Interactables, searched lists the emptied chest alone")
+    check(not view(1,1).emptyBody and not view(4,5).emptyBody,"they stay out of Everything and corpses")
+    loot.nav.category,loot.nav.subcategory=4,5; loot.tick(1); loot.key("PAGEDOWN",1)
+    local said=loot.spoken[#loot.spoken] or ""
+    check(said:find("^searched, Drow, corpses, empty") and said:find("1 of 2",1,true),
+        "the subcategory names itself, then the nearest body with its place: "..said)
+    check(loot.nav.selected=="emptyBody","a searched body can be the selection, so I walks to it")
+    loot.nav.config.hideLooted=false
+    check(view(4,1).emptyBody and not next(view(4,6)),"with the setting off they are back and searched is empty")
+    loot.nav.category,loot.nav.subcategory=4,5; loot.tick(1); loot.key("PAGEDOWN",1)
+    check(not (loot.spoken[#loot.spoken] or ""):find("^searched"),"and stepping the subcategories passes searched over")
+end
 -- Furniture and tableware (the host's clutter mark) are out of every list, Everything too, and
 -- listed in their own subcategory; a story mark or the game's map marker keeps one in the lists.
 -- They stay in the scanner: the game's own target still describes one. The setting lists them

@@ -705,6 +705,7 @@
   <content contentuid="BG3AccessWorldobjects" version="1">objects</content>
   <content contentuid="BG3AccessWorldfurniture" version="1">furniture</content>
   <content contentuid="BG3AccessWorldtableware" version="1">tableware</content>
+  <content contentuid="BG3AccessWorldsearched" version="1">searched</content>
   <content contentuid="BG3AccessWorldoff" version="1">off</content>
   <content contentuid="BG3AccessWorldon" version="1">on</content>
   <content contentuid="BG3AccessWorldsouth" version="1">south</content>

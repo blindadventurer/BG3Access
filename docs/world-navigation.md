@@ -672,6 +672,11 @@ emptied one out of the lists, not out of the world: the exploration cursor resti
 the pad's target passing over it, says "Imp, corpses, empty" without a place in a list. Before
 2026-12-03 the pad's target found it nowhere and said its bare name, which a player took for
 a body still worth searching.
+It is not lost to the lists either: a subcategory of its own, "searched", follows the last one
+under Characters (emptied bodies) and under Interactables (emptied containers), and holds them
+alone. Before 2026-12-07 nothing listed them, and a looted drow could be found
+only by running the cursor over it. With the setting off they are in the lists again,
+"searched" is empty, and the subcategory keys pass it over as they pass every empty one.
 
 **Own marks.** Ctrl+Shift+B (free in the game's bindings and away from NVDA's Insert,
 CapsLock and numpad) places a mark where the exploration cursor stands, named after the

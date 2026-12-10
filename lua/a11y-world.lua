@@ -22,8 +22,8 @@ local categories={
     {id="quests",label="Quest targets",subs={"all"}},
     -- The player's own marks (Ctrl+Shift+B), kept per level.
     {id="marks",label="Marks",subs={"all"}},
-    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses"}},
-    {id="objects",label="Interactables",subs={"all","containers","objects","furniture"}},
+    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses","searched"}},
+    {id="objects",label="Interactables",subs={"all","containers","objects","furniture","searched"}},
     -- Doors and ways out live only here and on V: the exits of the cursor's room.
     {id="exits",label="Exits",subs={"all"}},
     {id="items",label="Items",subs={"all","items","tableware"}},
@@ -43,7 +43,8 @@ local function matches(kind,cat)
 end
 -- "exits" are the ways out of the cursor's room (doors, ladders, gaps), as V in WrathAccess.
 -- Furniture and tableware the setting sets aside (item.aside) are in no list but their own
--- subcategory, which rebuild fills from item.clutter.
+-- subcategory, which rebuild fills from item.clutter. Searched empty containers and bodies the
+-- setting hides (n.looted) have theirs too, "searched", under Characters and Interactables.
 local clutterKinds={furniture=true,tableware=true}
 local function itemMatches(item,cat)
     if item.aside then return false end
@@ -114,6 +115,7 @@ function M.new(host,keys,audio,combat)
     end
     local function selected()
         for _,item in ipairs(n.items) do if item.id==n.selected then return item end end
+        for _,item in ipairs(n.looted or {}) do if item.id==n.selected then return item end end
     end
     local function rebuild()
         n.view={}; local cat=categories[n.category]; local sub=cat.subs[n.subcategory]
@@ -125,9 +127,18 @@ function M.new(host,keys,audio,combat)
             -- Furniture and tableware: their own subcategory lists them, set aside or not.
             if clutterKinds[sub] then
                 if item.clutter==sub then n.view[#n.view+1]=item end
+            elseif sub=="searched" then -- n.looted fills it, below
             else
                 local inSub=sub=="all" or item.kind==sub or sub=="markers" and item.poi==true
                 if itemMatches(item,cat.id) and inSub then n.view[#n.view+1]=item end
+            end
+        end
+        -- Searched and empty: out of every other list, here alone, so a body or chest already
+        -- emptied can still be found (2026-12-07: a looted drow, heard only when the cursor
+        -- passed over it). With the setting off there are none, and switch passes it over.
+        if sub=="searched" then
+            for _,item in ipairs(n.looted or {}) do
+                if matches(item.kind,cat.id) then n.view[#n.view+1]=item end
             end
         end
         -- Followed quests first, then the journal's own order (main story, then its section's
@@ -165,13 +176,14 @@ function M.new(host,keys,audio,combat)
             item.aside=n.config.hideFurnishings and item.clutter~=nil and not item.story
                 and not item.storyInside and not item.poi or nil
             if item.visible==true and item.id and item.position and not seen[item.id] and not targetless then
-                seen[item.id]=true; unique[item.id]=not looted or nil; item.distance=distance(n.cursor,item.position)
+                seen[item.id]=true; unique[item.id]=true; item.distance=distance(n.cursor,item.position)
                 if looted then hidden[#hidden+1]=item else out[#out+1]=item end
             end
         end
         -- Kept aside, not stepped through: the game's own target can still land on one.
         n.items,n.looted=out,hidden
-        table.sort(n.items,function(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end)
+        local function nearest(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end
+        table.sort(n.items,nearest); table.sort(n.looted,nearest)
         if n.selected and not unique[n.selected] then n.selected=nil end
         rebuild()
         -- A trap the party has just found (the game shows one once a check spots it), said once

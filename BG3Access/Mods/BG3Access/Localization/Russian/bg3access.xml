@@ -705,6 +705,7 @@
   <content contentuid="BG3AccessWorldobjects" version="1">объекты взаимодействия</content>
   <content contentuid="BG3AccessWorldfurniture" version="1">обстановка</content>
   <content contentuid="BG3AccessWorldtableware" version="1">посуда</content>
+  <content contentuid="BG3AccessWorldsearched" version="1">обысканные</content>
   <content contentuid="BG3AccessWorldoff" version="1">выключено</content>
   <content contentuid="BG3AccessWorldon" version="1">включено</content>
   <content contentuid="BG3AccessWorldsouth" version="1">юг</content>

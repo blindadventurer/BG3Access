@@ -705,6 +705,7 @@
   <content contentuid="BG3AccessWorldobjects" version="1">Objekte</content>
   <content contentuid="BG3AccessWorldfurniture" version="1">Einrichtung</content>
   <content contentuid="BG3AccessWorldtableware" version="1">Geschirr</content>
+  <content contentuid="BG3AccessWorldsearched" version="1">Durchsucht</content>
   <content contentuid="BG3AccessWorldoff" version="1">aus</content>
   <content contentuid="BG3AccessWorldon" version="1">an</content>
   <content contentuid="BG3AccessWorldsouth" version="1">Süden</content>
