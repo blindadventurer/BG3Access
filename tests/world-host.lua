@@ -1243,6 +1243,18 @@ do
     check(ih.actWatch==nil and said==nil,"a screen opening ends the watch unsaid")
     ih.actChecked(me,{1,0,0},"LEVER",function() end); frames()
     check(ih.actWatch==nil,"an object within reach is not followed")
+    -- With no reason from the game, its pathfinder names the cause (a cocoon 2.5 m up, 2026-12-10).
+    local upMe={id="me",position={0,0,0},entity="ME"}
+    ih.actor=upMe; preview={canExecute=true,info={}}
+    local way=false
+    ih.reaches=function() return way end
+    ih.actChecked(upMe,{6,2.5,0},"COCOON",function() end); frames()
+    said=nil; now=now+1600; ih.followAct(false,false); frames()
+    check(said=="No way there, 2.5 m higher","no route says so, with the height: "..tostring(said))
+    way=true
+    ih.actChecked(upMe,{6,2.5,0},"COCOON",function() end); frames()
+    said=nil; now=now+1600; ih.followAct(false,false); frames()
+    check(said=="Nothing happened","with a route and no reason, that nothing happened: "..tostring(said))
     _G.WorldUI.combatHost=realCombat; Ext.OnNextTick=onNext
 end
 -- The room map is one layer, sampled at the height it was built at: a character who climbs and

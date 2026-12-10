@@ -2593,7 +2593,8 @@ function M.new()
             end
             local ok,why=h.act(actor,point,target,false)
             local far=actor.position and distance(actor.position,point)>ACT_REACH
-            if ok and far then h.actWatch={at=h.time(),from=copy(actor.position),target=target,id=uuid(target),actor=actor.id} end
+            if ok and far then h.actWatch={at=h.time(),from=copy(actor.position),target=target,id=uuid(target),actor=actor.id,
+                entity=actor.entity,point=copy(point)} end
             done(ok,why)
         end)
     end
@@ -2613,7 +2614,22 @@ function M.new()
         h.actWatch=nil
         gameAnswer(w.target,function(p)
             local reason=reasonOf(p)
-            h.diagnostic("interaction-outcome",{target=w.id,moved=false,reasons=p and p.info,canExecute=p and p.canExecute,waited=h.time()-w.at})
+            -- The game's preview is for the hover's own action, which need not be the task ActAt
+            -- chose: a cocoon 2.5 m up that can be destroyed was previewed as possible with no
+            -- reason, and lenar stood still (2026-12-10). With no reason from the game, its
+            -- pathfinder is asked for a way to the object, as the scanner asks for reach.
+            local way
+            if not reason and w.entity and w.point then
+                way=h.reaches(w.entity,w.point)
+                if not way then
+                    local rise=w.point[2]-w.from[2]
+                    reason=math.abs(rise)>=1 and h.format(rise>0 and "InteractionNoWayUp" or "InteractionNoWayDown",
+                        rise>0 and "No way there, %s m higher" or "No way there, %s m lower",string.format("%.1f",math.abs(rise)))
+                        or h.translate("InteractionNoWay","No way there")
+                end
+            end
+            h.diagnostic("interaction-outcome",{target=w.id,moved=false,reasons=p and p.info,canExecute=p and p.canExecute,
+                way=way,waited=h.time()-w.at})
             h.speak(reason or h.translate("InteractionNothingHappened","Nothing happened"),true)
         end)
     end

@@ -248,6 +248,9 @@
   <content contentuid="BG3AccessInteractingWithTarget" version="1">Взаимодействие с [1]</content>
   <content contentuid="BG3AccessInteractionUnavailable" version="1">Взаимодействие недоступно</content>
   <content contentuid="BG3AccessInteractionNothingHappened" version="1">Ничего не произошло</content>
+  <content contentuid="BG3AccessInteractionNoWay" version="1">Туда нет пути</content>
+  <content contentuid="BG3AccessInteractionNoWayUp" version="1">Туда нет пути, на [1] м выше</content>
+  <content contentuid="BG3AccessInteractionNoWayDown" version="1">Туда нет пути, на [1] м ниже</content>
   <content contentuid="BG3AccessInvalidName" version="1">Недопустимое имя</content>
   <content contentuid="BG3AccessItem" version="1">предмет</content>
   <content contentuid="BG3AccessJournal" version="1">Журнал</content>

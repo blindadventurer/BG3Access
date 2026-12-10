@@ -248,6 +248,9 @@
   <content contentuid="BG3AccessInteractingWithTarget" version="1">Interacting with [1]</content>
   <content contentuid="BG3AccessInteractionUnavailable" version="1">Interaction unavailable</content>
   <content contentuid="BG3AccessInteractionNothingHappened" version="1">Nothing happened</content>
+  <content contentuid="BG3AccessInteractionNoWay" version="1">No way there</content>
+  <content contentuid="BG3AccessInteractionNoWayUp" version="1">No way there, [1] m higher</content>
+  <content contentuid="BG3AccessInteractionNoWayDown" version="1">No way there, [1] m lower</content>
   <content contentuid="BG3AccessInvalidName" version="1">Invalid name</content>
   <content contentuid="BG3AccessItem" version="1">item</content>
   <content contentuid="BG3AccessJournal" version="1">Journal</content>

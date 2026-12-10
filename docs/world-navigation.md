@@ -231,6 +231,11 @@ reason is read again and said, or "Nothing happened". An object within reach cha
 that can be watched (a lever, a door beside the character) and is not followed. The pad keeps the
 route alone, since its target and preview are the game's own there. The records are
 `interaction-refused` and `interaction-outcome`.
+The preview is for the hover's own action, which need not be the task `ActAt` chose: a cocoon
+2.5 m up that can be destroyed was previewed as possible with no reason, and lenar stood still
+twice (2026-12-10). With no reason from the game, its pathfinder is asked for a way to the object,
+as the scanner asks for reach, and "No way there", with the height when it is a metre or more,
+is said; "Nothing happened" only when a way exists. The record carries `way`.
 
 A read-only probe recorded the game's own picking state while the OS pointer
 hovered targets. `PlayerPickingHelperInner2.Flags` is a hit kind. An item hover
