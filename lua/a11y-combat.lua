@@ -337,8 +337,9 @@ function M.new(host)
     local REACH_GAP = 0.4
     local function reachCues(point)
         if not (host.reachFrom and host.safeAt and host.reachSound) then return end
-        local reach = host.reachFrom(point, c.armed)
-        local safe, enemies = host.safeAt(point)
+        local live = host.enemies and host.enemies()
+        local reach = host.reachFrom(point, c.armed, live)
+        local safe, enemies = host.safeAt(point, live, true)
         local hazard = host.hazardAt and host.hazardAt(point) or nil
         local list = {}
         if reach.spellReach and reach.school then list[1] = reach.school
