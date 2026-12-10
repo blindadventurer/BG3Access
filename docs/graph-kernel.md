@@ -128,7 +128,11 @@ No game assets are included in the source change.
 | Escape | Invoke the screen's actual close command when one is available |
 | Space | Open the focused entry's tooltip reader |
 
-Ctrl/Alt/system shortcuts and ordinary text keys pass through, except Ctrl+Up/Down
+Ctrl/Alt/system shortcuts and ordinary text keys pass through, except Ctrl+F1, which
+names the keys the graph takes on the focused entry (Enter where it activates, Backspace where
+it has a right click, Left and Right where it adjusts, Space for the tooltip, Ctrl+Up/Down
+where it has zones, Tab where the screen has more than one stop, Escape where it has a close
+command; the arrows are left out, moving is the same everywhere), and Ctrl+Up/Down
 while focus is in a stop with zones: entries carry `region`, the navigator calls
 `setRegion` while building and `Graph:moveRegion` on the chord, and announces the
 zone's `regionTitles` name when focus crosses into it. The navigator publishes those
@@ -1470,6 +1474,10 @@ navigation settings menu (`padMenu`): there is no second button table.
 - Back + X says what can be pressed: every entry whose value is a pad button (the prompts the
   adapters list with `buttonName`), label and button, in screen order, and "unavailable" after
   a disabled one. The host recognises such a value with `isPadButton`.
+- Both triggers pulled together (the fork's `TriggerPair`) say the same prompts, then the
+  layer's own buttons: Back for the tooltip reader and Back + Y for the game's Back; inside the
+  reader, its own. Only the bare pair is bound here: under B it would make B a modifier and hold
+  back the game's own B on every screen.
 - While the reader is open, and only then, the d-pad, A and B are the graph's as bare buttons,
   mapped onto the reader's own keys: up and down are the lines, left and right the first and
   last line (Home and End), A follows the line's reference (Enter), B goes back one level

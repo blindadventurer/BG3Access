@@ -279,6 +279,28 @@ int main() {
             alone[Input::Chord(DpadDown, LeftTrigger)] = true;
             input.Publish("world/trigger-alone", alone, time);
             Check(!trigger(30000) && !trigger(0) && replays() == 0, "a trigger is never a modifier, even when a chord names it");
+
+            // Both triggers: the pair, bare and under B, with nothing held back from the game.
+            constexpr int Pair = Input::TriggerPair;
+            auto right = [&](int value) { return input.Trigger(5, value, 7, time); };
+            Input::Bindings both{};
+            both[Input::Chord(Pair)] = both[Input::Chord(Pair, B)] = both[Input::Chord(LeftTrigger, B)] = true;
+            input.Publish("world/pair", both, time);
+            Check(!trigger(30000) && chord() == -1, "the first trigger alone stays the game's at once");
+            Check(right(5000) && chord() == -1, "the second moving: both shown at rest from now");
+            Check(right(20000) && chord() == Input::Chord(Pair) && chord() == -1, "the second pulled: the pair, once");
+            Check(trigger(30000) && right(32767) && chord() == -1, "held: no second pair");
+            Check(trigger(0) && right(10000) && right(500) && !right(0), "each hidden until it rests");
+            Check(!trigger(30000) && !trigger(0) && chord() == -1, "after the pair, a lone trigger is the game's again");
+            press(B);
+            Check(trigger(20000) && chord() == -1, "under B with the pair bound, the trigger's chord waits");
+            Check(right(20000) && chord() == Input::Chord(Pair, B) && chord() == -1, "B and both triggers: the pair under B, not B + left trigger");
+            trigger(0); right(0);
+            Check(chord() == -1, "the waiting chord is dropped by the pair");
+            trigger(20000);
+            Check(chord() == -1 && trigger(0) && chord() == Input::Chord(LeftTrigger, B), "B + left trigger alone is given when it comes back");
+            release(B);
+            Check(replays() == 0, "B that made the pair is not given to the game");
             input.Publish("world/flick", flicks, time);
         }
 
