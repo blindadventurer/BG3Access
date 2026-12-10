@@ -415,6 +415,9 @@ names the extender took and refused; `facts-event` the first time each event arr
 `facts-stale-on-speech` when an object about to be said differed from the list. A switch of
 category still scans, since only the cheap part is read anew.
 
+How much of an unexplored opening's room is still fogged is kept per room until the map of
+rooms or the explored area changes.
+
 ## Object state: doors and containers (2026-11-20)
 
 The scanner speaks the state a sighted player sees, in the game's own words:

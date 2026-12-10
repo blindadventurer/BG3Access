@@ -1333,15 +1333,23 @@ function M.new()
         end
     end
     -- How much of a room the game's fog still hides, in tens of percent.
+    -- Kept per room until the map of rooms or the explored area changes: every unexplored
+    -- opening of every scan walked all the cells of its room (2026-12-07, the d-pad lag).
     function h.roomUnexplored(room)
         local map=h.roomMap; local shroud=h.shroud()
         if not map or not shroud or not _G.WorldFrontier then return 0 end
+        local cache=h.unexploredCache
+        if not cache or cache.map~=map or cache.cells~=shroud.Cells then
+            cache={map=map,cells=shroud.Cells,rooms={}}; h.unexploredCache=cache
+        end
+        if cache.rooms[room] then return cache.rooms[room] end
         local hidden=0
         for _,i in ipairs(room.cells) do
             local p=cellCenter(map,i)
             if _G.WorldFrontier.explored(shroud,p[1],p[3])==false then hidden=hidden+1 end
         end
-        return math.floor(hidden/#room.cells*10+0.5)*10
+        cache.rooms[room]=math.floor(hidden/#room.cells*10+0.5)*10
+        return cache.rooms[room]
     end
     -- Openings out of a room, each placed in the middle of its gap.
     function h.roomExits(room)
