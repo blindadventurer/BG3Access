@@ -59,7 +59,8 @@ Readying an action returns focus to exploration and announces it: "Aiming Claws"
 another action while aiming announces the new one.
 
 The mod says only what a sighted player can see; no tutorial hints and no reasons of its own.
-Why an action cannot be used comes from the game (the preview's reason, the cursor text).
+Why an action cannot be used comes from the game (the preview's reason, the cursor text). It is
+said first, before the hit chance, so a target that cannot be hit is known at the first word.
 
 - Period / comma cycle enemies / allies; each entry adds the game preview:
   "Imp 2, 7 of 13 health, 4 m, 65% to hit, 3 to 9 damage, can kill, 1 of 3". The word the

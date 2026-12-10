@@ -50,6 +50,14 @@ function M.new(host)
     local function previewText(p, full)
         if not p then return T("CombatNoPreview", "No preview for this target") end
         local parts = {}
+        -- The game's own reason when it will not do it ("Out of range", "Not in line of sight")
+        -- comes first, so a target that cannot be hit is known at its first word (the user's
+        -- rule, 2026-12-05: blocked targets are skipped quickly).
+        if p.canExecute == false then
+            local reasons = {}
+            for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
+            parts[#parts + 1] = #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
+        end
         if p.hit and p.hit > 0 then parts[#parts + 1] = F("CombatHitChance", "%s%% to hit", number(p.hit)) end
         if full and p.base and p.base ~= p.hit then parts[#parts + 1] = F("CombatBaseChance", "base %s%%", number(p.base)) end
         -- The one word the game's cursor shows under the hit chance (CursorText.xaml), each when
@@ -67,12 +75,7 @@ function M.new(host)
         end
         if p.lethal then parts[#parts + 1] = T("CombatCanKill", "can kill") end
         if p.aoo then parts[#parts + 1] = T("CombatProvokes", "provokes attacks of opportunity") end
-        -- The game's own reason when it will not do it ("Out of range", "Not in line of sight").
-        if p.canExecute == false then
-            local reasons = {}
-            for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
-            parts[#parts + 1] = #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
-        elseif full then
+        if p.canExecute ~= false and full then
             for _, line in ipairs(p.info or {}) do parts[#parts + 1] = line end
         end
         if #parts == 0 then return T("CombatNoPreview", "No preview for this target") end

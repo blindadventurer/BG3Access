@@ -152,6 +152,8 @@ local short = f.combat.previewText({ canExecute = true, hit = 30, min = 2, max =
 check(short == "30% to hit, Disadvantage, 2 to 7 damage", "disadvantage is said as the cursor shows it: " .. short)
 short = f.combat.previewText({ canExecute = true, hit = 91, min = 2, max = 7, info = {}, advantage = true, disadvantage = true })
 check(short == "91% to hit, Advantage, Disadvantage, 2 to 7 damage", "both, when both apply: " .. short)
+short = f.combat.previewText({ canExecute = false, hit = 20, min = 2, max = 7, info = { "Path is interrupted!" } })
+check(short == "Path is interrupted!, 20% to hit, 2 to 7 damage", "the game's refusal comes first: " .. short)
 
 -- I on an enemy with nothing readied attacks it; on anyone else the world interacts.
 f.preview = refused
