@@ -526,6 +526,17 @@ after), while the pad's own B + X always worked. On the pad, a move the layer gi
 walk in a fight) is the pad's A tapped on the aimed point; a readied action the player uses
 with A. A move with an action readied cancels it first, as a sighted player's right click
 does, or the click would cast there. The OS cursor does not move. No AI or Osiris casting.
+
+The OS cursor not moving has a price we met on 2026-12-10: in one game session not one fired
+click did anything, sixteen attacks and three walks, while the game's preview under the hover
+said yes each time and the same click on the same Ettercap had hit an hour before. The trace
+said only that the event went out. So each fired click now traces what the game's dispatch
+answered, which listener took it (by its vtable's place in the executable, comparable between
+sessions), the player's device as the input manager keeps it, and where the game believes the
+pointer is (`Ext.Graph.MouseOver`: over the interface or the world, the position, and the
+element under it with its named ancestors). A click with the pointer resting on the interface is
+the interface's, not the hovered target's; whether that was the session's trouble is for the
+next dead click to tell.
 With nothing readied, I on an enemy is the same click with a temporary hover (one second), the
 game's default attack; the game readying its default attack under that hover is not announced
 as aiming. Beyond this turn's reach I walks this turn's part of the route toward the enemy, as
