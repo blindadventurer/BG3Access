@@ -194,6 +194,8 @@
   <content contentuid="BG3AccessFeet" version="1">Fuß</content>
   <content contentuid="BG3AccessFileName" version="1">Dateiname</content>
   <content contentuid="BG3AccessFilledIn" version="1">ausgefüllt</content>
+  <content contentuid="BG3AccessFilmPlaying" version="1">Ein Film läuft</content>
+  <content contentuid="BG3AccessFilmPlayingEscapeSkips" version="1">Ein Film läuft; Escape überspringt ihn</content>
   <content contentuid="BG3AccessFiveOClock" version="1">fünf Uhr</content>
   <content contentuid="BG3AccessFocusLost" version="1">Fokus verloren</content>
   <content contentuid="BG3AccessFocusWatcherEnabled" version="1">Fokusbeobachtung an. Bewegt das Gamepad. Bildschirme ohne Fokus werden ganz vorgelesen.</content>

@@ -194,6 +194,8 @@
   <content contentuid="BG3AccessFeet" version="1">футов</content>
   <content contentuid="BG3AccessFileName" version="1">имя файла</content>
   <content contentuid="BG3AccessFilledIn" version="1">заполнено</content>
+  <content contentuid="BG3AccessFilmPlaying" version="1">Идёт видеоролик</content>
+  <content contentuid="BG3AccessFilmPlayingEscapeSkips" version="1">Идёт видеоролик; Escape пропускает его</content>
   <content contentuid="BG3AccessFiveOClock" version="1">на пять</content>
   <content contentuid="BG3AccessFocusLost" version="1">фокус потерян</content>
   <content contentuid="BG3AccessFocusWatcherEnabled" version="1">Следилка включена. Води геймпадом. Экраны без фокуса буду читать целиком.</content>

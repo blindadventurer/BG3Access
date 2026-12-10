@@ -96,6 +96,9 @@ local PAN_ON,PAN_OFF,CAMERA_EVERY=3,1.5,0.2
 -- running and previewed task, the camera's modes and whether the character moved. A player
 -- who cannot walk shows up as the state that held (heard 2026-12-03: stuck after a Jump).
 local MOVEMENT_EVERY,MOVED=1,0.05
+-- How long the client may stand in PrepareRunning with nothing but the HUD up before that is
+-- called a film: a level load ends in that state too, for a moment, behind its loading screen.
+local FILM_AFTER=1.5
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -334,6 +337,29 @@ function M.new()
         end
         -- Readable on the keyboard or the pad; only the keyboard gets the key context.
         local keyboard=api.CanOwnInput()
+        -- No world before the game runs. The opening film plays after the difficulty screen
+        -- over the character creation level, with the character in it and the HUD widgets in
+        -- the tree, so everything below read it as the world: the cues sounded and a walk
+        -- moved the character behind the film (heard 2026-12-10). The client stands in
+        -- PrepareRunning for the whole film (not in Movie: logged live the same day), and the
+        -- extender itself counts a session as loaded only from Running or Paused. A level
+        -- load passes through PrepareRunning too, behind its loading screen; a film is that
+        -- state held with only the HUD up, and it is said once, with the way out.
+        local state=soft(function() return tostring(Ext.Utils.GetGameState()) end)
+        if state~=h.gameState then
+            h.gameState=state; h.gameStateAt=h.time(); h.filmSaid=nil
+            h.playtest("game-state",{state=state})
+        end
+        if state=="PrepareRunning" or state=="Movie" then
+            if not h.filmSaid and h.time()-h.gameStateAt>=FILM_AFTER
+                and _G.Pad.readerScope(_G.Pad.findWidgets())=="world" then
+                h.filmSaid=true
+                h.playtest("film",{state=state})
+                h.speak(keyboard and h.translate("FilmPlayingEscapeSkips","A film is playing; Escape skips it")
+                    or h.translate("FilmPlaying","A film is playing"))
+            end
+            return blocked("game not running yet")
+        end
         if not keyboard and not (pad and pad.CanOwnPad()) then return blocked("game unfocused or controller input") end
         if _G.GraphUI and _G.GraphUI.owns() then return blocked("graph screen owns input") end
         if _G.Pad.editing then return blocked("text editing") end
