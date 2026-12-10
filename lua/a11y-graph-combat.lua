@@ -877,7 +877,7 @@ function M.new(ui)
             local content = read(binding.slot, "Content")
             local combat = _G.WorldUI and _G.WorldUI.combat
             if content and combat and combat.chose then
-                combat.chose(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name")))
+                combat.chose(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name")), read(content, "SpellSlotLevel"))
             end
         end
         return ok
