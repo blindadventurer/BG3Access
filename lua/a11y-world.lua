@@ -1045,8 +1045,14 @@ function M.new(host,keys,audio,combat)
         local floor,fogged=host.surface(n.cursor)
         if not floor then parts[#parts+1]=T("NotWalkable", "not walkable")
         else
+            -- The radar's bands: walked up to the character's climb height, then an edge down
+            -- (no way back up), a fall where the drop hurts, and too high up.
             local dy=floor[2]-n.stepFrom[2]
-            if dy<-0.6 then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
+            local climb=n.actor.climbHeight or 2.1
+            local fall=host.extraData and host.extraData("FallDamageMinimumDistance",4) or 4
+            if dy<-fall then parts[#parts+1]=F("FallDrop", "fall damage, drop %s", length(-dy))
+            elseif dy<-climb then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
+            elseif dy>climb then parts[#parts+1]=F("TooHighUp", "too high to climb, up %s", length(dy))
             elseif dy>0.15 then parts[#parts+1]=F("WalkableUp", "walkable, up %s", length(dy))
             elseif dy<-0.15 then parts[#parts+1]=F("WalkableDown", "walkable, down %s", length(-dy))
             else parts[#parts+1]=T("Walkable", "walkable") end

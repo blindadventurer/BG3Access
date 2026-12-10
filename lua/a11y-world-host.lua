@@ -319,6 +319,31 @@ function M.new()
         for seq in pairs(h.pending) do if seq<=snapshot.sequence then h.pending[seq]=nil end end
         return true
     end
+    -- How high a ledge the character gets up or down by walking. The game's route climbs and
+    -- drops up to the template's WorldClimbingHeight when IsWorldClimbingEnabled (2.1 m in a
+    -- player's click route, as MazzleLib recorded it), and the stick walk does the same: the
+    -- walks of 2026-12-08 climbed up to 1.8 m and dropped up to 1.9 m. The Jump spell reaches
+    -- no higher than its TargetCeiling (0.8 m), so it raises the limit only for a creature with
+    -- little climbing. 2.1 m when the template cannot be read. Each character's values are
+    -- logged once, the first time it is steered.
+    local jumpCeiling
+    local climbLogged={}
+    local function climbHeight(entity,actor)
+        if jumpCeiling==nil then
+            jumpCeiling=tonumber((soft(function() return Ext.Stats.Get("Projectile_Jump").TargetCeiling end))) or false
+        end
+        local template=soft(function() return entity.ClientCharacter.Template end)
+        local enabled=template and soft(function() return template.IsWorldClimbingEnabled.Value end)
+        local climb=template and tonumber((soft(function() return template.WorldClimbingHeight.Value end)))
+        if enabled==false then climb=0 elseif not climb then climb=2.1 end
+        local height=math.max(actor.stepHeight,climb,jumpCeiling or 0)
+        if actor.id and not climbLogged[actor.id] then
+            climbLogged[actor.id]=true
+            h.diagnostic("climb-height",{name=actor.name,step=actor.stepHeight,climbing=enabled,
+                climbHeight=climb,jumpCeiling=jumpCeiling or nil,height=height})
+        end
+        return height
+    end
     local movementId
     local function movement(entity)
         if not movementId then
@@ -503,6 +528,7 @@ function M.new()
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
             context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
+        h.actor.climbHeight=climbHeight(entity,h.actor)
         part("actor")
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).
@@ -636,7 +662,8 @@ function M.new()
         for i=1,steps do
             local fraction=i/steps
             local p=h.surface({from[1]+(to[1]-from[1])*fraction,last[2],from[3]+(to[3]-from[3])*fraction})
-            if not p or math.abs(p[2]-last[2])>(h.actor and h.actor.stepHeight or 0.45)+0.02 then
+            -- The cursor goes up and down what the character climbs and drops by walking.
+            if not p or math.abs(p[2]-last[2])>(h.actor and h.actor.climbHeight or 2.1)+0.02 then
                 h.lastTrace.reason=not p and h.lastSurface.reason or "surface height discontinuity"
                 h.lastTrace.surface=h.lastSurface; h.lastTrace.position=copy(last)
                 return last
@@ -1140,8 +1167,10 @@ function M.new()
         if not R or not h.actor then return nil end
         local now=h.time()
         local s=h.radarState
-        if not s or s.scene~=h.scene or s.actor~=h.actor.id then
-            s={scene=h.scene,actor=h.actor.id,radar=R.new({stepHeight=h.actor.stepHeight}),heights={},flags={},sweptAt=now}
+        local climb=h.actor.climbHeight or 2.1
+        if not s or s.scene~=h.scene or s.actor~=h.actor.id or s.climb~=climb then
+            s={scene=h.scene,actor=h.actor.id,climb=climb,heights={},flags={},sweptAt=now,
+                radar=R.new({climbHeight=climb,fallHeight=h.extraData("FallDamageMinimumDistance",4)})}
             h.radarState=s
         end
         local cell=s.radar.config.cell

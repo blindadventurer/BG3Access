@@ -891,6 +891,8 @@
   <content contentuid="BG3AccessNoExitsFromThisRoom" version="1">No exits from this room</content>
   <content contentuid="BG3AccessNoRoomMapYet" version="1">No room map yet</content>
   <content contentuid="BG3AccessEdgeDrop" version="1">edge, drop [1]</content>
+  <content contentuid="BG3AccessFallDrop" version="1">fall damage, drop [1]</content>
+  <content contentuid="BG3AccessTooHighUp" version="1">too high to climb, up [1]</content>
   <content contentuid="BG3AccessWalkableUp" version="1">walkable, up [1]</content>
   <content contentuid="BG3AccessWalkableDown" version="1">walkable, down [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">fog of war</content>

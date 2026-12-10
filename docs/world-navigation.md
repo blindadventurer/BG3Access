@@ -373,8 +373,30 @@ sliding stays the opt-in "Slide along walls". Gliding is silent apart from earco
 cursor is named only when it changed. Home stands the cursor on walkable ground at the target.
 
 A cell step reads, joined by "; ": bearing and distance from the party; "walkable",
-"walkable, up/down X", "edge, drop X" (over 0.6 m) or "not walkable"; "fog of war"; the names
-of what is in the cell.
+"walkable, up/down X", "edge, drop X", "fall damage, drop X", "too high to climb, up X" or
+"not walkable"; "fog of war"; the names of what is in the cell. The bands are the radar's
+below.
+
+Height bands. Until 2026-12-09 the cursor stopped at any change of height over the character's
+step (`MovementStepUpHeight`, 0.6 m for the party), the radar called a rise over it a wall,
+and the cell readout and the radar called a drop over 0.6 m an edge. But the game walks
+further than a step. A route the player clicks climbs and drops ledges up to the template's
+`WorldClimbingHeight` when `IsWorldClimbingEnabled` (2.1 m, `StepHeight` 0.6 m, in the
+click routes MazzleLib recorded), and the stick walks did the same: on 2026-12-08 they
+climbed ledges of 0.6 to 1.8 m and dropped 0.7 to 1.9 m, mostly straight up or down, which
+is the climb, not stairs. So the "40% stuck, mostly into walls and edges" of that day held
+many a wall and edge the walk crossed. The host now gives each character a climb height: the
+higher of its step, its climbing height (none when the template does not climb) and the Jump
+spell's `TargetCeiling` (0.8 m, the most a jump rises, as Strength only adds range); 2.1 m
+when the template cannot be read. A `climb-height` diagnostic logs each character's values
+once. The cursor glides up and down what that height allows. The radar and the cell readout
+read a drop down to it, or a rise up to it, as walkable; a deeper drop is an edge (no way
+back up), one deeper than the game's `FallDamageMinimumDistance` (4 m) a fall, which hurts;
+a higher rise is a wall. A drop to an edge or a fall is one-way, which is why these two are
+still said. What `TargetCeiling` means is not written anywhere; the pattern of the spells
+that set it (small jumpers 2.5 and 3 m, levitation 18 m, a 9 m leap 32 m) says height, and
+one readied Jump at a 1.5 m ledge would settle it. The room map still links floor by the step
+height alone.
 
 Rooms (`a11y-world-rooms.lua`) are a Lua port of WH40KRTAccess's RoomSegmenter (from
 WrathAccess's RoomMap). The host samples the AI grid into a 0.5 m raster over the explored
@@ -856,8 +878,8 @@ continuous, and from continuous back to off; or the Wall tones row in settings).
 stay; what changes is when they sound. Each direction answers one question about the cursor: can
 a body walk on this way, and what stops it? A direction sounds once when that answer flips and
 the flip has held for a little travel, and is silent otherwise. Gliding down a corridor or
-standing still is quiet; a side opening, a wall ahead, a door, an edge or fire is heard once.
-Holding Shift+F1 still plays the continuous tones. A wall is a rise over the step height or a
+standing still is quiet; a side opening, a wall ahead, a door, an edge, a fall or fire is heard once.
+Holding Shift+F1 still plays the continuous tones. A wall is a rise over the climb height or a
 tile flagged `WalkBlock`, `WalkBlock2`, `WalkBlockItem`, `StaticBlock` or `GenericBlock`. A
 `Blocker` tile never reaches the radar with its flag: the extender's height and tile reads skip
 it, so it is a spot with no floor ("void").
@@ -880,7 +902,8 @@ no route. After a poll's first walk, routes stop once 12 ms have been spent, and
 searches no further than 500 (the horizon MazzleLib, a BG3 mod library, uses for distance checks). Reach 2 m or less is blocked, 3 m or more
 open, and between the two the last answer stands. A hazard is any surface of the hazard scanner's
 list; on the walker's own line it warns from 4 m and is never called open. The pathfinder routes
-round fire and over drops, so fire on the line, an edge or a door stands as the lane sees it.
+round fire and over drops, so fire on the line, an edge, a fall or a door stands as the lane sees it.
+Edges, falls and walls of height are the height bands above.
 
 A wall is a 0.18 s burst of that direction's own wall tone, and a small obstacle a shorter
 burst. An opening was first the same burst a fifth higher; heard in game, a pitch step did not
@@ -891,11 +914,11 @@ reach, and an unexplored opening is `unknown` instead, the sound the sonar plays
 ground, so a room half seen says which ways lead somewhere new. Not the exit earcon
 `transition`: the sonar plays that for real exits, and a fogged opening is not one. A door is
 the door earcon, an edge `radar/edge`, a short low gust falling away (rendered by
-`tools/render-edge-sound.py`; not `down`, which the slope tone plays for ground that can be
-walked down), and a hazard `hazard-zone`. Each is panned as its direction's tone, quieter the further
+`tools/render-edge-sound.py`; not `down`, which the height tone plays), and a hazard
+`hazard-zone`; a fall is `hazard-zone` too, since a drop that hurts is a hazard. Each is panned as its direction's tone, quieter the further
 away the way ends or opens, and behind is pitched lower as well as quieter. A `radarSounds`
 table in `world-navigation.json` (keys `wall`, `small`, `open`, `unexplored`, `door`, `edge`,
-`hazard`) can name any other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
+`fall`, `hazard`) can name any other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
 over silently.
 
 The decision is `a11y-world-radar.lua` and makes no game calls; `h.radar` in the host gives it

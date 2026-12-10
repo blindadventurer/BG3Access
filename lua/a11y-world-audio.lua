@@ -7,9 +7,10 @@ local M={}
 -- (1000-2000 Hz and 400-200 Hz, theirs both from 600) to be told apart by ear; one into fog
 -- is `unknown`, the sonar's sound for unexplored ground (the exit earcon is the sonar's exits).
 -- An edge, a drop to fall down, is a low gust falling away (radar/edge, tools/render-edge-sound.py),
--- not `down`, which the slope tone plays for ground that can be walked down. The others are the
--- layer's earcons. A world-navigation.json "radarSounds" table overrides any.
-local radarSounds={wall="tone",small="tone",open="radar/open",unexplored="unknown",door="door",edge="radar/edge",hazard="hazard-zone"}
+-- not `down`, which the height tone plays. A drop deep enough to hurt (a fall) is the hazard
+-- sound: falling there costs health as fire does. The others are the layer's earcons. A
+-- world-navigation.json "radarSounds" table overrides any.
+local radarSounds={wall="tone",small="tone",open="radar/open",unexplored="unknown",door="door",edge="radar/edge",fall="hazard-zone",hazard="hazard-zone"}
 local burstLength={wall=0.18,small=0.07,open=0.18,unexplored=0.18}
 local whistle={"ahead","behind","side","side"}
 local RADAR_SETTLE=0.5

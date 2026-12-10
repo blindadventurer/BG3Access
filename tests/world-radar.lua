@@ -5,12 +5,14 @@ local function check(ok,message) checks=checks+1; assert(ok,message) end
 local function has(list,item) for _,v in ipairs(list) do if v==item then return true end end return false end
 local function count(list,item) local n=0; for _,v in ipairs(list) do if v==item then n=n+1 end end return n end
 -- Drawn maps, one character per 0.5 m tile, top row north: "." floor, "#" wall, "D" closed
--- door, "v" floor 1 m lower, " " no floor, "F" floor the layer reports as a hazard.
+-- door, "v" floor 1 m lower, "u" 3 m lower, "x" 5 m lower, "^" 1.5 m higher, "H" 3 m higher,
+-- " " no floor, "F" floor the layer reports as a hazard.
 local function drawn(rows)
     local cells,R0={},#rows
     for r,line in ipairs(rows) do for c=1,#line do cells[((c-1)*0.5+0.25)..","..((R0-r)*0.5+0.25)]=line:sub(c,c) end end
     local g={}
-    function g.heights(x,z) local ch=cells[x..","..z]; if not ch or ch==" " then return nil end return {ch=="v" and -1 or 0} end
+    local level={v=-1,u=-3,x=-5,["^"]=1.5,H=3}
+    function g.heights(x,z) local ch=cells[x..","..z]; if not ch or ch==" " then return nil end return {level[ch] or 0} end
     function g.flags(x,_,z)
         local ch=cells[x..","..z]; if not ch or ch==" " then return nil end
         if ch=="#" then return {WalkBlock=true} elseif ch=="D" then return {DoorItemBlock=true} elseif ch=="F" then return {Danger=true} end
@@ -76,8 +78,23 @@ do
     check(not opened(nil).unexplored,"without fog data no opening is marked")
 end
 do
-    local ledge=drawn({"........vvvv","........vvvv","........vvvv","........vvvv","........vvvv"})
-    check(has(run(R.new(band),ledge,1,3,7,3),"edge east"),"a metre drop ahead sounds as an edge")
+    -- The character climbs and drops a ledge up to its climb height (2.1 m): no edge, no wall.
+    -- Deeper down is an edge with no way back up, deeper than 4 m a fall that hurts, and
+    -- higher up a wall.
+    local function ahead(ch)
+        local row="........"..string.rep(ch,8)
+        return run(R.new(band),drawn({row,row,row,row,row}),1,3,7,3)
+    end
+    local function said(list) return table.concat(list,", ") end
+    local down,up=ahead("v"),ahead("^")
+    check(not has(down,"edge east") and not has(down,"wall east"),"a metre drop ahead is walked down: "..said(down))
+    check(not has(up,"wall east"),"a 1.5 m ledge up is climbed: "..said(up))
+    check(has(ahead("u"),"edge east"),"a 3 m drop ahead sounds as an edge")
+    check(has(ahead("x"),"fall east"),"a 5 m drop ahead sounds as a fall")
+    check(has(ahead("H"),"wall east"),"a 3 m rise ahead is a wall")
+    local low=R.new({probeShape="band",climbHeight=0.6})
+    local row="........vvvvvvvv"
+    check(has(run(low,drawn({row,row,row,row,row}),1,3,7,3),"edge east"),"a character that climbs only 0.6 m hears the metre drop as an edge")
 end
 do
     -- A half-metre slit is no opening; a one-metre doorway is (D2R: a band and a body).
@@ -222,6 +239,19 @@ do
     check(cues[1]=="mechanism","an override names the door's sound")
     check(cues[2]=="no-such-sound" and cues[3]=="radar/edge","an override naming no sound falls back to the edge's own")
     check(#reported==1 and reported[1]=="radar-sound-missing:no-such-sound","the missing sound is reported")
+end
+do
+    -- A fall is the hazard sound: the drop hurts as fire does.
+    local clock,cues=0,{}
+    local scripted={{kind="fall",index=1,dir="north",reading={reach=1}}}
+    local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,loop=function() end,
+        cue=function(name) cues[#cues+1]=name; return true end,
+        radar=function() local e=scripted; scripted={}; return e end,radarReset=function() end,trace=function() return nil end}
+    local a=Audio.new(host)
+    local state={enabled=true,overlay="continuous",config={walls="changes",sonar="off",slope=false,volume=0.6,wallRange=4.572,sonarRange=12},
+        cursor={0,0,0},facing=0,held={},items={}}
+    for _=1,10 do clock=clock+0.02; a.tick(state,clock,false) end
+    check(cues[1]=="hazard-zone","a fall ahead plays the hazard sound")
 end
 do
     -- The poll's time spent after its first walk: the walks that needed a route wait, keep

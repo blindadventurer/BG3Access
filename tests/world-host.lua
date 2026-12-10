@@ -1011,6 +1011,22 @@ fallback.context()
 Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and 0.48 or 0,p[3]},"3:0:0" end
 check(fallback.trace({0,0,0},{1,0,0})[1]==1,
     "continuous cursor accepts a step within the controlled character's game-owned step height")
+-- The cursor climbs and drops what the character does by walking: its template's climbing
+-- height, here 1.8 m; a 2 m ledge stops it.
+player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5},IsWorldClimbingEnabled={Value=true},WorldClimbingHeight={Value=1.8}}
+fallback.context()
+check(fallback.actor.climbHeight==1.8,"the climb height is the template's climbing height: "..tostring(fallback.actor.climbHeight))
+Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and 1.7 or 0,p[3]},"3:0:0" end
+check(fallback.trace({0,0,0},{1,0,0})[1]==1,"the cursor climbs a 1.7 m ledge the character climbs")
+Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and -1.7 or 0,p[3]},"3:0:0" end
+check(fallback.trace({0,0,0},{1,0,0})[1]==1,"and drops down one")
+Ext.Navigation.SampleSurface=function(p) return {p[1],p[1]>0.25 and 2 or 0,p[3]},"3:0:0" end
+check(fallback.trace({0,0,0},{1,0,0})[1]<0.5 and fallback.lastTrace.reason=="surface height discontinuity","a 2 m ledge stops the cursor")
+player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5},IsWorldClimbingEnabled={Value=false},WorldClimbingHeight={Value=1.8}}
+fallback.context()
+check(fallback.actor.climbHeight==0.5,"a character that does not climb goes no higher than its step")
+player.ClientCharacter.Template={MovementStepUpHeight={Value=0.5}}
+fallback.context()
 Ext.Navigation.SampleSurface=function() return nil,"no navigation tile" end
 Ext.Level.RaycastClosest=function() return nil end
 check(not fallback.wallTrace({0,0,0},{1,0,0}),"missing navigation tiles without a physical obstacle do not sound as walls")
@@ -1095,8 +1111,8 @@ do
     local silent=#events>0; for _,e in ipairs(events) do if e.kind~="first" then silent=false end end
     check(silent,"the radar's first poll at the cursor is silent")
     local state=radarHost.radarState
-    check(state.flags["0.25,1.25,0.0"].value.WalkBlock and state.radar.config.stepHeight==radarHost.actor.stepHeight,
-        "tile flags and the character's step height reach the radar")
+    check(state.flags["0.25,1.25,0.0"].value.WalkBlock and state.radar.config.climbHeight==radarHost.actor.climbHeight,
+        "tile flags and the character's climb height reach the radar")
     check(state.flags["-1.75,0.25,0.0"] and state.flags["-1.75,0.25,0.0"].value.Danger,"a hazardous surface is a radar hazard")
     check(path.SearchHorizon==500 and type(path.SourceOriginal)=="table" and #path.SourceOriginal==3,"walk routes start at the walk's point with a search horizon")
     check(radarHost.status().radar and radarHost.status().radar.routes>0,"status reports the radar's last poll")

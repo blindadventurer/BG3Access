@@ -891,6 +891,8 @@
   <content contentuid="BG3AccessNoExitsFromThisRoom" version="1">Из этой комнаты нет выходов</content>
   <content contentuid="BG3AccessNoRoomMapYet" version="1">Карта комнат ещё не готова</content>
   <content contentuid="BG3AccessEdgeDrop" version="1">край, спуск [1]</content>
+  <content contentuid="BG3AccessFallDrop" version="1">урон от падения, спуск [1]</content>
+  <content contentuid="BG3AccessTooHighUp" version="1">слишком высоко, вверх [1]</content>
   <content contentuid="BG3AccessWalkableUp" version="1">проходимо, вверх [1]</content>
   <content contentuid="BG3AccessWalkableDown" version="1">проходимо, вниз [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">туман войны</content>

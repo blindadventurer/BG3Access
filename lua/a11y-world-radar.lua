@@ -3,7 +3,7 @@
 -- each answer one question about the point the radar follows (the exploration cursor):
 -- can a body walk on this way, and what stops it? A short sound plays only when that
 -- answer flips and the flip has held for a little travel. Gliding down a corridor or
--- standing still is silent; a side opening, a wall ahead, a door, an edge or fire sounds once.
+-- standing still is silent; a side opening, a wall ahead, a door, an edge, a fall or fire sounds once.
 -- The rules are Diablo II Resurrected Access's radar (D2R, src/radar.cpp: Observe, Deliver,
 -- Frontier, the way back, small obstacles from src/radar_structure.cpp), the reach is the
 -- simulated walk of grimdark's walk_sim (src/world.cpp), and the numbers were tuned by ear
@@ -29,8 +29,12 @@ M.defaults={
     openAt=3.0,         -- reach at or over this: open; in between, the last verdict stands
     hazardAt=4.0,       -- a hazard nearer than this along the way: never open. Fire warned only
                         -- at 1.3 m and 0.7 m with the wall distance, and the player died in it
-    stepHeight=0.45,    -- replaced by the character's own MovementStepUpHeight
-    dropEdge=0.6,       -- a fall deeper than this is an edge (the cell readout's value)
+    climbHeight=2.1,    -- a ledge up to this, up or down, is walked: the game climbs and drops it
+                        -- (the host's climb height for the steered character). Higher up is a
+                        -- wall, deeper down an edge: no way back up. Until 2026-12-09 a rise over
+                        -- the step height (0.6 m) was a wall and a drop over 0.6 m an edge,
+                        -- though both walks crossed them
+    fallHeight=4.0,     -- a drop deeper than this hurts: a fall (FallDamageMinimumDistance)
     confirmTravel=1.0,  -- an opening must hold for this much travel: the narrowest real passage
                         -- on the logged Nautiloid floor; shorter notches were 22% of open stretches
     confirmWall=0.5,    -- a wall, door, edge or hazard after this much (D2R and PoE2 confirm a
@@ -61,8 +65,8 @@ M.defaults={
 M.BLOCK={"WalkBlock","WalkBlock2","WalkBlockItem","StaticBlock","GenericBlock"}
 M.DOOR={"DoorItemBlock"}
 -- Cues of one poll sound most urgent first.
-M.URGENCY={hazard=1,edge=2,wall=3,small=3,door=4,open=6}
-local STOP_RANK={hazard=0,edge=1,door=2,wall=3,void=3}
+M.URGENCY={hazard=1,fall=1,edge=2,wall=3,small=3,door=4,open=6}
+local STOP_RANK={hazard=0,fall=1,edge=2,door=3,wall=4,void=4}
 function M.config(options)
     local c={}
     for k,v in pairs(M.defaults) do c[k]=v end
@@ -93,14 +97,14 @@ local function flagsAt(grid,x,z,y,cell)
     return h and grid.flags(tx,h,tz)
 end
 -- Can a body step from height y onto the tile at (x,z)? The new height, or nil and why:
--- "hazard", "wall" (a blocking flag or a rise over a step), "door", "edge" (a fall over
--- dropEdge) or "void" (no floor).
+-- "hazard", "wall" (a blocking flag or a rise over climbHeight), "door", "edge" (a drop over
+-- climbHeight), "fall" (a drop over fallHeight) or "void" (no floor).
 function M.stepOnto(grid,x,z,y,cfg)
     local h,d=nearest(grid.heights(x,z),y)
     if not h then return nil,"void" end
-    if d>cfg.stepHeight+0.02 then
-        if h<y-cfg.dropEdge then return nil,"edge",h end
-        if h<y then return h end
+    if d>cfg.climbHeight+0.02 then
+        if h<y-cfg.fallHeight then return nil,"fall",h end
+        if h<y then return nil,"edge",h end
         return nil,"wall",h
     end
     local f=grid.flags(x,h,z)
@@ -202,7 +206,7 @@ function M.probe(grid,p,dir,cfg)
                 if h then seen[key]=h; queue[#queue+1]={nf,ns,h}
                 elseif nf>f then
                     seen[key]=false
-                    -- A hazard, edge or door anywhere across the row outranks a wall; else nearest the line.
+                    -- A hazard, fall, edge or door anywhere across the row outranks a wall; else nearest the line.
                     local st=stops[nf]; local rank=STOP_RANK[why] or 9
                     local srank=st and (STOP_RANK[st.reason] or 9)
                     if not st or rank<srank or rank==srank and math.abs(ns)<math.abs(st.s) then
@@ -353,24 +357,24 @@ function M.gridNav(grid,cfg)
     end
     return nav
 end
--- The verdict of one reading on its own: "open", "wall", "door", "edge", "hazard", or nil
+-- The verdict of one reading on its own: "open", "wall", "door", "edge", "fall", "hazard", or nil
 -- between the thresholds (the last verdict stands).
 local function rawVerdict(r,cfg)
     if r.stop=="hazard" and r.reach<cfg.hazardAt then return "hazard" end
     if r.reach>=cfg.openAt then return "open" end
     if r.reach>cfg.blockedAt then return nil end
-    if r.stop=="door" or r.stop=="edge" then return r.stop end
+    if r.stop=="door" or r.stop=="edge" or r.stop=="fall" then return r.stop end
     return "wall"
 end
 local function blocked(v) return v~=nil and v~="open" end
 -- With the cone, the reach is the walk's and the lane still names what stops it. The walk
 -- may only overrule a wall or a small obstacle (you slide or are steered past those): fire
--- on the walker's line and an edge or door within blockedAt stand as the lane sees them,
+-- on the walker's line and an edge, fall or door within blockedAt stand as the lane sees them,
 -- since the pathfinder routes round fire and over drops. Fire elsewhere in the lane stands
 -- unless the walk passes it with a tile of clear ground beside it all the way.
 local function coneReading(r,st,nav,grid,p,t,cfg,mayStop)
     if r.fireOnLine then return r end
-    if (r.stop=="edge" or r.stop=="door") and r.reach<=cfg.blockedAt then return r end
+    if (r.stop=="edge" or r.stop=="fall" or r.stop=="door") and r.reach<=cfg.blockedAt then return r end
     local last,w=st.lastWalk
     if last and t-last.t<cfg.walkReuse and math.abs(p[1]-last.x)+math.abs(p[3]-last.z)<cfg.stillTravel then w=last.walk
     else
@@ -396,7 +400,7 @@ function M.new(options)
     end
     radar.reset()
     -- Feed one direction's reading; an event when something is to be heard or logged:
-    -- {kind="wall"|"small"|"door"|"edge"|"hazard"|"open"} to sound, {kind="first"} silent,
+    -- {kind="wall"|"small"|"door"|"edge"|"fall"|"hazard"|"open"} to sound, {kind="first"} silent,
     -- {kind="held",why=...} an opening not sounded.
     local function update(st,r,t,p)
         local raw=rawVerdict(r,cfg)

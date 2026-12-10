@@ -891,6 +891,8 @@
   <content contentuid="BG3AccessNoExitsFromThisRoom" version="1">Keine Ausgänge aus diesem Raum</content>
   <content contentuid="BG3AccessNoRoomMapYet" version="1">Noch keine Raumkarte</content>
   <content contentuid="BG3AccessEdgeDrop" version="1">Kante, [1] tief</content>
+  <content contentuid="BG3AccessFallDrop" version="1">Fallschaden, [1] tief</content>
+  <content contentuid="BG3AccessTooHighUp" version="1">zu hoch zum Klettern, [1] hoch</content>
   <content contentuid="BG3AccessWalkableUp" version="1">begehbar, [1] hoch</content>
   <content contentuid="BG3AccessWalkableDown" version="1">begehbar, [1] runter</content>
   <content contentuid="BG3AccessFogOfWar" version="1">Kriegsnebel</content>
