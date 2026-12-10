@@ -318,11 +318,14 @@ function M.new(host,keys,audio,combat)
         if not item.party and item.kind~=listed then text=text..", "..E(item.kind) end
         -- Seen before and out of sight now: its place is where it was last seen.
         if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
-        -- State in the game's own words (open/closed, locked, empty), before the position so
-        -- it is heard with the name it belongs to.
-        if item.open then text=text..", "..T("h6a84976cg0c34g40e9gbe49g97a2a05ab2e9", "open")
+        -- State as a sighted player sees it (open, closed or locked, empty), before the position
+        -- so it is heard with the name it belongs to. One word: a locked door is closed, and an
+        -- open one is open whatever its lock says. "Open" is our own word: the game's handle for
+        -- it is the button, which German reads as "Öffnen", an order to open a door already
+        -- open (heard 2026-12-08).
+        if item.open then text=text..", "..T("OpenState", "open")
+        elseif item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked")
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
-        if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
         if item.leads then text=text..", "..item.leads end
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
         elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched")

@@ -393,6 +393,7 @@
   <content contentuid="BG3AccessOncePerRest" version="1">once per rest</content>
   <content contentuid="BG3AccessOncePerShortRest" version="1">once per short rest</content>
   <content contentuid="BG3AccessOncePerTurn" version="1">once per turn</content>
+  <content contentuid="BG3AccessOpenState" version="1">open</content>
   <content contentuid="BG3AccessOneOClock" version="1">one o'clock</content>
   <content contentuid="BG3AccessOption" version="1">option</content>
   <content contentuid="BG3AccessOverloaded" version="1">overloaded</content>

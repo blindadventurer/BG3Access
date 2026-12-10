@@ -393,6 +393,7 @@
   <content contentuid="BG3AccessOncePerRest" version="1">einmal pro Rast</content>
   <content contentuid="BG3AccessOncePerShortRest" version="1">einmal pro Kurzer Rast</content>
   <content contentuid="BG3AccessOncePerTurn" version="1">einmal pro Zug</content>
+  <content contentuid="BG3AccessOpenState" version="1">offen</content>
   <content contentuid="BG3AccessOneOClock" version="1">ein Uhr</content>
   <content contentuid="BG3AccessOption" version="1">Option</content>
   <content contentuid="BG3AccessOverloaded" version="1">überladen</content>

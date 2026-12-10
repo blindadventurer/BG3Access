@@ -467,6 +467,10 @@ The scanner speaks the state a sighted player sees, in the game's own words:
 - **Doors:** open or closed, and locked. The server reads them with `Osi.IsOpened` and
   `Osi.IsLocked` and sends them in the sight snapshot as `states[uuid] = {open, locked}`.
   Locked is also sent for any other item carrying a lock component, such as a chest.
+  One word is said: "open", else "locked", else "closed", since a locked door is closed and
+  an open one can be walked through whatever its lock says. "Open" is the layer's own string:
+  the game's handle for it is the button, and German reads it as "Öffnen", an order rather
+  than a state (2026-12-08).
 - **Containers and corpses:** "empty" when opened with nothing left, "not searched" when
   never opened. This mirrors the game's `ContainerState` in `WorldTooltips.xaml`, which shows
   "Name - Empty" and "Name*". The client reads `HasOpened` and the contents; contents of a
