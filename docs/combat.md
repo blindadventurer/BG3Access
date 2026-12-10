@@ -485,7 +485,11 @@ does, or the click would cast there. The OS cursor does not move. No AI or Osiri
 With nothing readied, I on an enemy is the same click with a temporary hover (one second), the
 game's default attack; the game readying its default attack under that hover is not announced
 as aiming. Beyond this turn's reach I walks this turn's part of the route toward the enemy, as
-a move, and keeps it as the goal.
+a move, and keeps it as the goal. Where the route says beyond reach and the game's preview says
+the attack can be made, the yes must hold for half a second: on a phase spider up in its web the
+preview went yes and no every few frames, and a press that caught a yes attacked into nothing
+instead of walking (2026-12-10). A yes that holds, as for an enemy beside a character with no
+movement left, is an attack.
 
 Tried and failed, live 2026-11-20: an SDL `SDL_MOUSEBUTTONDOWN`/`UP` pair pushed through SE's
 `SDL_PollEvent` hook was ignored by the game (the hover readied the attack, nothing ran).
