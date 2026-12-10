@@ -161,6 +161,13 @@ local shared=Server.snapshot(player,65536,1)
 check(shared and shared.entities.companionSees=="visible" and shared.entities.item=="visible",
     "a companion's sight on this level joins the controlled character's")
 check(not shared.entities.wandererSees,"a party member on another level adds nothing")
+-- No level to read (a level change): two unknown levels are not one, so no companion is merged.
+local playerLevel,companionLevel=player.Level,companion.Level
+player.Level=nil; companion.Level=nil
+local unknown=Server.snapshot(player,65536,1)
+check(unknown and unknown.entities.item=="visible" and not unknown.entities.companionSees,
+    "with no level to read, the controlled character's own sight stands alone")
+player.Level,companion.Level=playerLevel,companionLevel
 Osi.DB_PartyMembers=nil
 check(snapshot.states.lootBody and snapshot.states.lootBody.storyInside and not snapshot.states.lootBody.story
     and snapshot.entities.lootBody=="corpses","server marks a body holding a story item with the game's own flag")
@@ -571,6 +578,19 @@ check(merged.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and no
     "a trader's marker counts only within sight range")
 check(merged.entities["aaaaaaaa-0000-0000-0000-000000000005"]=="allies",
     "a party member no one of the party sees is still listed, as the minimap draws the party everywhere")
+-- The minimap is read by the scan, not by each answer; a reading older than two seconds is not
+-- used, so people the minimap no longer holds (a dialogue hides it) are not kept as seen.
+h.questCache.at=h.time()-3
+local stale={entities={},sightRange=18.5}
+h.addMinimapPeople(stale)
+check(next(stale.entities)==nil,"an old reading of the minimap adds no one")
+-- A trader with no sight range in the answer counts within the last one known.
+h.questCache.at=h.time(); h.sightRange=18.5
+local noRange={entities={}}
+h.addMinimapPeople(noRange)
+check(noRange.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and not noRange.entities["aaaaaaaa-0000-0000-0000-000000000004"],
+    "a trader counts within the last known sight range when the answer has none")
+h.sightRange=nil
 h.questMarkers=realMarkers
 h.questCache={at=h.time(),scene=h.scene,list=quests,journal=journal}
 _G.QuestData={oh={hreach="ESC_Reach",hfree="RES_Free"},obj={ESC_Reach={"ESC"},RES_Free={"RES"}},

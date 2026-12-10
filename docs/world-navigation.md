@@ -1186,6 +1186,11 @@ So the scanner now reads the people from the minimap's own markers, from the HUD
 the quest markers come from (`WorldMap.Markers`, each with its `GameObject`'s `EntityUUID`), and
 offers them as seen: `CharacterEnemy`, `CharacterFriendly`, `CharacterNeutral`, `Trader` and
 `CharacterParty`. A trader counts only within the controlled character's sight range, since its
-marker shows at any distance. What the server has already sided keeps its side. The party's
+marker shows at any distance. What the server has already sided keeps its side. The minimap is
+read with the quest markers, in one walk over the markers, once a second by the scan; a reading
+more than two seconds old is not used, so while the minimap cannot be read (a dialogue, a
+cutscene) the people last on it are not kept as seen. A minimap that cannot be read at all, a
+list of sight cut at its limit, and traders left out for want of a sight range are each logged
+when they begin and end. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.

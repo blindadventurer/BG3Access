@@ -275,24 +275,35 @@ function M.new()
     end
     -- The people on the game's minimap join what the party sees (h.readMinimapPeople): the
     -- minimap's rule, not line of sight, is what a sighted player has of the people around.
-    -- What the server sided stays as it sided it.
+    -- What the server sided stays as it sided it. The minimap is read with the quest markers,
+    -- once a second by every scan (h.questRows), not here: this runs on each answer from the
+    -- server, and a widget walk there made late answers later. A reading older than
+    -- PEOPLE_FRESH is not used, so while the minimap cannot be read (a dialogue, a cutscene)
+    -- the people last on it are not kept as seen: the dead, the gone and the sneaking with them.
+    local PEOPLE_FRESH=2
     function h.addMinimapPeople(snapshot)
-        if not h.questMarkers then return end
-        soft(h.questMarkers)
         local cache=h.questCache
-        if not cache or cache.scene~=h.scene or type(cache.people)~="table" then return end
-        local range=tonumber(snapshot.sightRange)
+        if not cache or cache.scene~=h.scene or type(cache.people)~="table" or h.time()-cache.at>PEOPLE_FRESH then return end
+        -- A trader's marker shows at any distance: it counts within the sight range, this
+        -- answer's or the last one known. With neither it is left out, and that is said once.
+        local range=tonumber(snapshot.sightRange) or h.sightRange
         local me=h.actor and h.actor.position
+        local noRange=0
         for _,person in ipairs(cache.people) do
             if snapshot.entities[person.id]==nil then
                 local keep=true
                 if person.trader then
                     local entity=soft(function() return Ext.Entity.Get(person.id) end)
                     local p=entity and soft(function() return _G.Nav.positionOf(entity) end)
+                    if range==nil then noRange=noRange+1 end
                     keep=p~=nil and me~=nil and range~=nil and distance(me,p)<=range
                 end
                 if keep then snapshot.entities[person.id]=person.kind end
             end
+        end
+        if noRange~=(h.tradersWithoutRange or 0) then
+            h.tradersWithoutRange=noRange
+            if noRange>0 then h.diagnostic("minimap-traders-without-range",{count=noRange}) end
         end
     end
     function h.accept(snapshot)
@@ -319,6 +330,8 @@ function M.new()
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
+        local cut=type(snapshot.cut)=="table" and snapshot.cut or nil
+        if (cut~=nil)~=(h.sightCut~=nil) then h.sightCut=cut; h.diagnostic("sight-list-cut",{cut=cut}) end
         h.addMinimapPeople(snapshot)
         if h.noteSeen then h.noteSeen(snapshot.entities) end
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
@@ -1917,22 +1930,6 @@ function M.new()
         local text=soft(function() return Ext.Loca.GetTranslatedString(handle) end)
         return type(text)=="string" and text~="" and text~=handle and text or nil
     end
-    function h.readQuestMarkers(node)
-        local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
-        if not markers then return nil end
-        local out={}
-        for i=1,(soft(function() return #markers end) or 0) do
-            local m=uiProps(soft(function() return markers[i] end))
-            local at=m.WorldPos
-            if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
-                local quest=uiProps(uiProps(m.JournalItemView).Quest)
-                out[#out+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
-                    quest=loca(quest.Title),title=type(quest.Title)=="string" and quest.Title or nil,
-                    position={at[1],m.Height,at[2]}}
-            end
-        end
-        return out
-    end
     -- The people the game's minimap shows, by entity: its markers of Type CharacterEnemy,
     -- CharacterFriendly, CharacterNeutral and Trader, each with the GameObject's EntityUUID. The
     -- game puts a character there when it is within a party member's Sight, at any height and with
@@ -1948,22 +1945,31 @@ function M.new()
     -- comma's allies nor counted by U (2026-12-10).
     local PEOPLE={CharacterEnemy="enemies",CharacterFriendly="allies",CharacterNeutral="neutrals",Trader="neutrals",
         CharacterParty="allies"}
-    function h.readMinimapPeople(node)
+    -- One walk over the map's markers gives both: the quest markers and the people.
+    function h.readMinimap(node)
         local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
         if not markers then return nil end
-        local out,missing={},0
+        local quests,people,missing={},{},0
         for i=1,(soft(function() return #markers end) or 0) do
             local m=uiProps(soft(function() return markers[i] end))
+            local at=m.WorldPos
             local kind=PEOPLE[tostring(m.Type)]
-            if kind then
+            if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
+                local quest=uiProps(uiProps(m.JournalItemView).Quest)
+                quests[#quests+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
+                    quest=loca(quest.Title),title=type(quest.Title)=="string" and quest.Title or nil,
+                    position={at[1],m.Height,at[2]}}
+            elseif kind then
                 local id=uiProps(m.GameObject).EntityUUID
-                if type(id)=="string" and #id==36 then out[#out+1]={id=id,kind=kind,trader=m.Type=="Trader" or nil}
+                if type(id)=="string" and #id==36 then people[#people+1]={id=id,kind=kind,trader=m.Type=="Trader" or nil}
                 else missing=missing+1 end
             end
         end
         if missing~=(h.minimapMissing or 0) then h.minimapMissing=missing; h.diagnostic("minimap-people-without-id",{count=missing}) end
-        return out
+        return quests,people
     end
+    function h.readQuestMarkers(node) return (h.readMinimap(node)) end
+    function h.readMinimapPeople(node) return select(2,h.readMinimap(node)) end
     -- The journal's open quests as the HUD holds them, journal open or not (read live
     -- 2026-11-28): CurrentPlayer.JournalItemContainers -> QuestViews (and ContainerChildren)
     -- -> Quest { Title, IsMainQuest, Objectives { Description, IsCompleted, ObjectivePriority } }.
@@ -2013,15 +2019,21 @@ function M.new()
     function h.questMarkers()
         local now=h.time(); local cache=h.questCache
         if cache and cache.scene==h.scene and now-cache.at<1 then return cache.list,cache.journal end
-        local list,journal,people
+        local list,journal,people,failed
         local widgets=_G.Pad and soft(_G.Pad.findWidgets) or {}
         for _,widget in ipairs(widgets) do
             if tostring(widget.name):find("Minimap",1,true) then
-                list=h.readQuestMarkers(widget.node)
+                local ok,quests,found=pcall(h.readMinimap,widget.node)
+                if ok then list,people=quests,found else failed=tostring(quests) end
                 journal=soft(function() return h.readJournal(widget.node) end)
-                people=soft(function() return h.readMinimapPeople(widget.node) end)
                 if list then break end
             end
+        end
+        -- A minimap that could not be read gives no people at all: said when it starts and when
+        -- it ends, so a party that shrank in silence is never a mystery again.
+        if (failed~=nil)~=(h.minimapFailed~=nil) then
+            h.minimapFailed=failed
+            h.diagnostic("minimap-unread",{error=failed})
         end
         if list then h.questCache={at=now,list=list,journal=journal,people=people,scene=h.scene}
         elseif cache and cache.scene==h.scene then list,journal=cache.list,cache.journal end
