@@ -677,6 +677,7 @@
   <content contentuid="BG3AccessWorldSettingwallRange" version="1">Радиус звука стен</content>
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Скольжение вдоль стен</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Звук стен</content>
+  <content contentuid="BG3AccessWorldSettinghazardCues" version="1">Звуки опасности под курсором</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">Данные видимости недоступны</content>
   <content contentuid="BG3AccessWorldchords" version="1">только сочетания</content>
   <content contentuid="BG3AccessWorlddpad" version="1">сканер на крестовине</content>

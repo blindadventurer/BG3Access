@@ -1163,4 +1163,23 @@ do
     check(#lines==1 and lines[1]:find("commands 25.0 x1 (categoryNext)",1,true) and lines[1]:find("forced",1,true),
         "a category switch names its command and its forced scan: "..tostring(lines[1]))
 end
+do
+    -- Hazard sounds under the cursor: crossing onto fire plays the hazard sound, crossing off
+    -- it the same lower, and coming to rest on it plays it once more. No loop, nothing spoken.
+    local h=fixture()
+    h.host.hazardAt=function(p) return (p[3]>1 and p[3]<2 or p[3]>3) and "Fire" or nil end
+    local function hazards() local out={}; for _,c in ipairs(h.cues) do if c.name=="hazard-zone" then out[#out+1]=c end end return out end
+    h.key("C"); local said=#h.spoken; h.hold("W")
+    while h.nav.cursor[3]<2.6 do h.tick() end
+    local crossed=hazards()
+    check(#crossed==2 and crossed[1].pitch==1 and crossed[2].pitch<1,"crossing a strip of fire plays the hazard sound on, and lower off: "..#crossed)
+    check(#h.spoken==said,"nothing is spoken while crossing it: "..tostring(h.spoken[#h.spoken]))
+    while h.nav.cursor[3]<6 do h.tick() end
+    h.unhold(); for _=1,20 do h.tick() end
+    local rested=hazards()
+    check(#rested==4 and rested[4].pitch==1,"stopping on fire plays it once more: "..#rested)
+    h.nav.config.hazardCues=false; h.hold("S")
+    while h.nav.cursor[3]>0.5 do h.tick() end
+    check(#hazards()==4,"with the setting off nothing plays")
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

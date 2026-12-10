@@ -677,6 +677,7 @@
   <content contentuid="BG3AccessWorldSettingwallRange" version="1">Wall tone range</content>
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Slide along walls</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wall tones</content>
+  <content contentuid="BG3AccessWorldSettinghazardCues" version="1">Hazard sounds under the cursor</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">World visibility unavailable</content>
   <content contentuid="BG3AccessWorldchords" version="1">chords only</content>
   <content contentuid="BG3AccessWorlddpad" version="1">scanner on d-pad</content>

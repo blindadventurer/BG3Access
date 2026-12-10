@@ -369,8 +369,13 @@ the cursor: it glides onto any walkable AI-grid ground, `fog_enter`/`fog_exit` p
 crosses the fog boundary, and wall tones report walls under the fog as well. Hazards are still
 only reported on explored ground. A blocked diagonal carries on along the free axis; tangent
 sliding stays the opt-in "Slide along walls". Gliding is silent apart from earcons
-(`object_enter`/`object_exit` on an object's footprint); on settling the object under the
-cursor is named only when it changed. Home stands the cursor on walkable ground at the target.
+(`object_enter`/`object_exit` on an object's footprint, and with "Hazard sounds under the
+cursor", on by default, `hazard-zone` on crossing onto a dangerous surface and the same half an
+octave lower on crossing off it); on settling the object under the cursor is named only when
+it changed, and settling on a dangerous surface plays `hazard-zone` once more. That is for
+sweeping fire quickly to find where it ends, without the route's "ends in" after each step.
+A loop while over the surface, and naming it, were judged too much noise (2026-12-09); the
+hazard is the hazard scanner's list, the same as the route's. Home stands the cursor on walkable ground at the target.
 
 A cell step reads, joined by "; ": bearing and distance from the party; "walkable",
 "walkable, up/down X", "edge, drop X", "fall damage, drop X", "too high to climb, up X" or
