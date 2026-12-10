@@ -665,7 +665,10 @@ stay; what changes is when they sound. Each direction answers one question about
 a body walk on this way, and what stops it? A direction sounds once when that answer flips and
 the flip has held for a little travel, and is silent otherwise. Gliding down a corridor or
 standing still is quiet; a side opening, a wall ahead, a door, an edge or fire is heard once.
-Holding Shift+F1 still plays the continuous tones.
+Holding Shift+F1 still plays the continuous tones. A wall is a rise over the step height or a
+tile flagged `WalkBlock`, `WalkBlock2`, `WalkBlockItem`, `StaticBlock` or `GenericBlock`. A
+`Blocker` tile never reaches the radar with its flag: the extender's height and tile reads skip
+it, so it is a spot with no floor ("void").
 
 The rules are those of the radar in Diablo II Resurrected Access (d2r-access, Ali-Bueno), which found the same trouble with continuous
 tones: its own were off by default, and a first version sounding every change of distance gave

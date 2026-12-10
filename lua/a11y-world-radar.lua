@@ -55,8 +55,10 @@ M.defaults={
     coneDeg=20,         -- cone: widening per side, degrees (grimdark 20)
 }
 -- Flags that stop a body. WalkBlockCharacter is left out: characters move, and the walker
--- blocks its own tile.
-M.BLOCK={"WalkBlock","WalkBlock2","WalkBlockItem","Blocker","StaticBlock","GenericBlock"}
+-- blocks its own tile. Blocker is left out because no read ever shows it: GetHeightsAt and the
+-- tile reads skip a Blocker tile (SE GameDefinitions/Ai.inl, ToTilePos and GetHeightsAt), so
+-- such a tile has no floor here, "void" for a step and "blocked" for a small obstacle.
+M.BLOCK={"WalkBlock","WalkBlock2","WalkBlockItem","StaticBlock","GenericBlock"}
 M.DOOR={"DoorItemBlock"}
 -- Cues of one poll sound most urgent first.
 M.URGENCY={hazard=1,edge=2,wall=3,small=3,door=4,open=6}
