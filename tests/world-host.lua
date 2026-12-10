@@ -929,6 +929,14 @@ do
     check(state.flags["-1.75,0.25,0.0"] and state.flags["-1.75,0.25,0.0"].value.Danger,"a hazardous surface is a radar hazard")
     check(path.SearchHorizon==500 and type(path.SourceOriginal)=="table" and #path.SourceOriginal==3,"walk routes start at the walk's point with a search horizon")
     check(radarHost.status().radar and radarHost.status().radar.routes>0,"status reports the radar's last poll")
+    check(tostring(radarHost.status().radar.readings):find("north",1,true)~=nil,"the status describes the readings when it is read")
+    local scene=radarHost.scene; radarHost.scene="another level"
+    radarHost.radar({0.25,0,0.25},0)
+    check(radarHost.radarState~=state and radarHost.radarState.scene=="another level","a new level starts a new radar")
+    local fresh=radarHost.radarState; local id=radarHost.actor.id; radarHost.actor.id="another character"
+    radarHost.radar({0.25,0,0.25},0)
+    check(radarHost.radarState~=fresh,"another character starts a new radar")
+    radarHost.actor.id,radarHost.scene=id,scene; state=radarHost.radarState
     radarHost.radarReset(); check(radarHost.radarState.radar.state[1]==nil,"a reset forgets every verdict")
     Ext.Level.GetHeightsAt,Ext.Level.GetTileDebugInfo=heights,info; _G.WorldRadar=nil
 end

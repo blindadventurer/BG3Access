@@ -194,4 +194,39 @@ do
     check(cues[2]=="no-such-sound" and cues[3]=="down","an override naming no sound falls back to the edge's own")
     check(#reported==1 and reported[1]=="radar-sound-missing:no-such-sound","the missing sound is reported")
 end
+do
+    -- The poll's time spent after its first walk: the walks that needed a route wait, keep
+    -- their last reading, and go first in the next poll, in the order they waited.
+    local room={}
+    for r=1,21 do room[r]=string.rep(".",21) end
+    local function put(c,r) room[r]=room[r]:sub(1,c-1).."#"..room[r]:sub(c+1) end
+    put(11,9); put(11,13); put(9,11); put(13,11)
+    local g=drawn(room); local nav=R.gridNav(g,R.new().config)
+    nav.exhausted=function() return true end
+    local radar=R.new()
+    radar.poll(g,nav,g.at(11,11),0,0)
+    local waited={}; for _,i in ipairs(radar.state.carry) do waited[#waited+1]=i end
+    check(#waited==3,"after the first walk a spent budget leaves the other three waiting: "..#waited)
+    for _,i in ipairs(waited) do check(radar.state.skipped[i]=="budget","a waiting direction says why") end
+    radar.poll(g,nav,g.at(11,11),0,0.05)
+    check(radar.state.skipped[waited[1]]==nil and #radar.state.carry==2 and radar.state.carry[1]==waited[2],
+        "the next poll reads the first that waited, and the others keep their turn")
+end
+do
+    -- Stopped (the layer off, a menu, a screen), the radar starts over and comes back.
+    local clock,asked,resets=0,0,0
+    local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,loop=function() end,
+        cue=function() return true end,radar=function() asked=asked+1; return {} end,
+        radarReset=function() resets=resets+1 end,trace=function() return nil end}
+    local a=Audio.new(host)
+    local state={enabled=true,overlay="continuous",config={walls="changes",sonar="off",slope=false,volume=0.6,wallRange=4.572,sonarRange=12},
+        cursor={0,0,0},facing=0,held={},items={}}
+    local function tick() clock=clock+0.02; a.tick(state,clock,false) end
+    for _=1,5 do tick() end
+    local before=asked
+    a.stop()
+    check(resets==1,"stopping forgets the radar's verdicts")
+    for _=1,5 do tick() end
+    check(before>0 and asked>before,"after a stop the radar polls again")
+end
 print("world-radar: "..checks.." checks passed")
