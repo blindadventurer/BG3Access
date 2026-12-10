@@ -144,6 +144,8 @@ function M.new(host)
 
     -- Called by the world scanner each time a creature is announced.
     -- A readied action aimed at the ground only (host.groundOnly: Jump), used at a point.
+    -- The area watch (below), which the review of a zone needs before it is defined.
+    local watchArea
     function c.aimsAtGround() return c.armed ~= nil and host.groundOnly ~= nil and host.groundOnly(c.armed.spell) == true end
     function c.review(item)
         if not c.armed or not item then return end
@@ -152,6 +154,20 @@ function M.new(host)
         -- Moving the scanner off creatures releases the aim; the hover follows the pointer again.
         -- A breakable object (a cage's weak bottom) is aimed at like a creature.
         if not item.entity or not CREATURES[item.kind] and item.kind ~= "corpses" and not item.breakable then clearAim(); return end
+        -- A cone or a square from the caster (a zone: Thunderwave) is aimed at a direction, and
+        -- the game's preview of it names no creature, so waiting for one said "No preview" on
+        -- every target (2026-12-10). It is aimed at the creature's place instead, and who the
+        -- zone catches that way is said once the game has answered (tick, c.area.zone); I uses it
+        -- there.
+        if item.position and host.areaKind and host.areaKind(c.armed.spell) == "zone" and host.caught then
+            local point = { item.position[1], item.position[2], item.position[3] }
+            c.aim = { id = item.id, entity = item.entity, name = item.name, point = point }
+            c.pending = nil
+            if host.aimArea and host.aimArea(point) then c.areaAim = true end
+            if watchArea({ point = point, zone = true }) then c.area.zone = true
+            else say(T("CombatNoPreview", "No preview for this target"), false) end
+            return
+        end
         c.aim = { id = item.id, entity = item.entity, name = item.name }
         host.aim(item.entity)
         c.pending = { id = item.id, at = host.time() }
@@ -164,7 +180,7 @@ function M.new(host)
     -- guessed wait). c.area.ready holds it until tick says it. A watch the game never answers
     -- (no preview for that point) is given up after PREVIEW_GIVE_UP and only logged: the set
     -- then still belongs to an earlier aim.
-    local function watchArea(want)
+    function watchArea(want)
         local a = { at = host.time(), point = want.point, entity = want.entity }
         c.area = a
         if not (host.watchArea and host.watchArea(want, function(list, raw, info)
@@ -270,9 +286,13 @@ function M.new(host)
         if p and p.canExecute == false and not walking then say(refusalText(p)); return end
         -- A choice the game never showed as readied is clicked only when the game's preview
         -- under the hover is that action on that target; else the click would be an ordinary
-        -- interaction. It is used once.
+        -- interaction. It is used once. A zone aimed at a creature's place (c.review) has that
+        -- place as its target, no creature: the preview there is the one asked for.
         if c.armed.chosen then
-            if not (host.previewMatches and host.previewMatches(item.entity, c.armed.spell) == true) then
+            local match
+            if c.aim.point then match = host.pointPreviewMatches and host.pointPreviewMatches(c.aim.point, c.armed.spell, true)
+            else match = host.previewMatches and host.previewMatches(item.entity, c.armed.spell) end
+            if match ~= true then
                 say(T("CombatActionRefused", "The game refused the action")); return
             end
             c.chosen = nil
@@ -283,7 +303,9 @@ function M.new(host)
         -- (2026-12-10: a refused Fire Bolt on the spider was traced with the cast on the
         -- Ettercap that followed it).
         c.walkFirst = nil
-        local ok, reason = host.useOn(item.entity)
+        -- A zone aimed at a creature's place is used there, as aimed (c.review).
+        local ok, reason
+        if c.aim.point then ok, reason = host.useAt(c.aim.point) else ok, reason = host.useOn(item.entity) end
         if ok and walking then watchWalkFirst(p, item.name) end
         say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
     end
@@ -1157,12 +1179,15 @@ function M.new(host)
             local answer = a.ready
             local key = answer and answer.list and caughtKey(answer.list)
             local text = key and caughtText(answer.list, true)
-            local fresh = text and key ~= c.areaSaid
+            -- A zone aimed at a creature is a choice of target, said each time; a resting cursor
+            -- says only a change.
+            local fresh = text and (a.zone or key ~= c.areaSaid)
             if host.logArea then
                 host.logArea({ spell = c.armed.spell, point = a.point, raw = answer and answer.raw, caught = answer and answer.list,
                     game = answer and answer.info, said = fresh and text or nil, waited = now - a.at, gaveUp = answer == nil or nil })
             end
-            if fresh then c.areaSaid = key; say(text, false) end
+            if fresh then c.areaSaid = key; say(text, false)
+            elseif a.zone and not answer then say(T("CombatNoPreview", "No preview for this target"), false) end
         end
         local q = c.pointAim
         if q and not c.armed then c.pointAim = nil

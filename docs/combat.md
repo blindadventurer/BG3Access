@@ -214,6 +214,15 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     Fireball on a goblin): "85% to hit, hits allies: Lae'zel, catches Goblin
     archer". Not from a planned spot for a cone or a square, which turn with where the caster
     stands.
+  - A cone or a square from the caster (`Zone`: Thunderwave) aimed at a creature is aimed at its
+    place instead, since the game's preview of a zone names no creature: waiting for one said
+    "No preview for this target" on every target (2026-12-10). The game pulls a point beyond the
+    zone's reach in along the same line, so its answer counts when its aim lies within 10
+    degrees of that direction from the caster. Who the zone catches is said on each creature
+    chosen, "No preview for this target" when the game gives no answer, and I uses the zone at
+    the creature's place. A zone chosen in the bar, not readied, is clicked once the game's
+    preview is that zone at that place (its target within 1 m, or that way within 10 degrees),
+    not on the creature, which it never names: every chosen zone was refused (2026-12-10).
   - What a spell leaves on the ground is not said: in the game's spell data the surface is as
     large as the blast or smaller in 145 of 150 spells with both, and the player knows the spell.
 - Later: for area spells, period cycles the best aiming spots (most enemies, fewest allies).

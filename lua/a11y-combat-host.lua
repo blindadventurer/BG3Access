@@ -573,6 +573,15 @@ function M.new()
     -- done(list, raw, info) is called with it, once. A later watch replaces this one; nil stops it.
     -- info: the game's aimed point and how far it lay from ours, for the log.
     local AIM_NEAR = 1.0
+    local ZONE_TURN = 10
+    -- The turn from our point p to the game's aimed point at, seen from the caster at from, when
+    -- it lies within ZONE_TURN degrees: a zone's aim, which the game pulls in along that line.
+    local function zoneTurn(from, at, p)
+        if not from or math.sqrt((at[1] - from[1]) ^ 2 + (at[3] - from[3]) ^ 2) <= AIM_NEAR then return nil end
+        local function bearing(q) return math.deg(math.atan(q[3] - from[3], q[1] - from[1])) end
+        local turn = math.abs((bearing(at) - bearing(p) + 180) % 360 - 180)
+        return turn <= ZONE_TURN and turn or nil
+    end
     local areaWatch
     local function stopWatch()
         if areaWatch then soft(Ext.Entity.Unsubscribe, areaWatch.sub); areaWatch = nil end
@@ -586,11 +595,17 @@ function M.new()
             return id ~= nil and uuidOf(soft(function() return t.Target.Target end)) == id, nil
         end
         local p = want.point
+        -- A zone (a cone or square from the caster) is aimed by its direction: the game pulls a
+        -- point beyond its reach in along the same line, so the aim counts when it lies that way
+        -- from the caster, within ZONE_TURN degrees.
+        local from = want.zone and me and _G.Nav.positionOf(me)
         for _, target in ipairs({ soft(function() return t.Target end), soft(function() return t.AdjustedTarget end) }) do
             local at = soft(function() return target.Position end)
             if type(at) == "table" and tonumber(at[1]) then
                 local d = math.sqrt((at[1] - p[1]) ^ 2 + (at[3] - p[3]) ^ 2)
                 if d <= AIM_NEAR then return true, { at = { at[1], at[2], at[3] }, off = d } end
+                local turn = zoneTurn(from, at, p)
+                if turn then return true, { at = { at[1], at[2], at[3] }, off = d, turn = turn } end
             end
         end
         return false
@@ -797,8 +812,10 @@ function M.new()
     -- task's kind, target position and {calculated, distance}.
     local WALK_NEAR = 1.0
     -- Whether the game's preview is the readied spell at a point (a ground-only action aimed
-    -- where the cursor rests): a Spell task for it whose target lies within WALK_NEAR.
-    function h.pointPreviewMatches(point, spell)
+    -- where the cursor rests): a Spell task for it whose target lies within WALK_NEAR. zone: a
+    -- cone or square aimed at a creature's place, whose target the game pulls in along the line
+    -- from the caster, counts that way too (zoneTurn).
+    function h.pointPreviewMatches(point, spell, zone)
         local _, _, me = selected()
         local controller = me and soft(function() return me.ClientCharacter.InputController end)
         if not controller or type(point) ~= "table" then return nil end
@@ -807,7 +824,9 @@ function M.new()
         if soft(function() return tostring(task.TaskType) end) ~= "Spell" then return false end
         if sameSpell(soft(function() return task.Spell.Prototype end), spell) ~= true then return false end
         local at = soft(function() local p = task.Target.Position; return { p[1], p[2], p[3] } end)
-        return at ~= nil and math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= WALK_NEAR
+        if at == nil then return false end
+        if math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= WALK_NEAR then return true end
+        return zone == true and zoneTurn(_G.Nav.positionOf(me), at, point) ~= nil
     end
     function h.walkPreviewMatches(point)
         local _, _, me = selected()

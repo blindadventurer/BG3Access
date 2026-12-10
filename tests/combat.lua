@@ -642,6 +642,7 @@ do
         aimArea = function(point) a.areaAims[#a.areaAims + 1] = point or false; return true end,
         watchArea = function(want, done) a.watch = want and { want = want, done = done } or nil; return true end,
         logArea = function(row) a.areaLog = row end,
+        pointPreviewMatches = function(point, spell, zone) a.pointAsked = { point = point, zone = zone }; return a.pointMatch end,
     })
     -- The game's preview has worked out the aim: the host calls back with its set.
     function a.answer(list) local w = a.watch; a.watch = nil; w.done(list, #list, { off = 0.2 }) end
@@ -700,10 +701,46 @@ do
     a.combat.review({ id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 1, 0, 1 } })
     a.tick(0.05); a.tick(0.1); a.tick(0.6); a.tick(0.5)
     check(a.last() == "85% to hit", "without the game's answer the preview is said alone: " .. a.last())
+    -- A zone (Thunderwave) on a goblin: the game's preview of a zone names no creature, so it is
+    -- aimed at the goblin's place, the answer for that direction is said each time, a silence
+    -- says "No preview", and I uses it at that place (2026-12-10: "No preview" on every target).
+    areas.Zone_Thunderwave = "zone"
+    a.armed = { key = "Zone_Thunderwave/1", name = "Thunderwave", spell = "Zone_Thunderwave" }; a.tick()
+    local zoneGob = { id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 3, 0, 4 } }
+    a.combat.review(zoneGob)
+    check(a.areaAims[#a.areaAims] and a.areaAims[#a.areaAims][3] == 4, "a zone is aimed at the creature's place")
+    check(a.watch and a.watch.want.zone and a.watch.want.point[1] == 3, "and waits for the game's answer that way")
+    a.answer({ { name = "Goblin", side = "enemies" } }); a.tick(0.02)
+    check(a.last() == "catches Goblin", "who the zone catches is said: " .. a.last())
+    said = #a.spoken
+    a.combat.review(zoneGob); a.answer({ { name = "Goblin", side = "enemies" } }); a.tick(0.02)
+    check(#a.spoken == said + 1, "the same set on a chosen creature is said again")
+    a.combat.review(zoneGob); a.tick(0.5); a.tick(0.6)
+    check(a.last() == "No preview for this target", "no answer for a zone says so: " .. a.last())
+    a.combat.review(zoneGob); a.answer({}); a.tick(0.02)
+    local usedBeforeZone = #a.used
+    a.combat.action("interactReview", { item = zoneGob })
+    check(#a.used == usedBeforeZone + 1 and type(a.used[#a.used]) == "table" and a.used[#a.used][3] == 4,
+        "I uses the zone at the creature's place")
     -- Cancelling the spell gives the point aim back and stops waiting.
     a.combat.restAt({ 4, 0, 4 })
     a.armed = nil; a.tick()
     check(a.areaAims[#a.areaAims] == false and a.watch == nil, "unreadying gives the point back to the game")
+    -- Chosen in the bar, not readied: I asks for the game's preview at the creature's place, as
+    -- aimed, not on the creature, which a zone's preview never names (2026-12-10: "The game
+    -- refused the action" on every target).
+    a.combat.chose("Zone_Thunderwave", "Thunderwave", 1); a.tick()
+    a.combat.review(zoneGob); a.answer({}); a.tick(0.02)
+    a.taskMatch, a.pointMatch = false, false
+    local usedBeforeChosen = #a.used
+    a.combat.action("interactReview", { item = zoneGob })
+    check(#a.used == usedBeforeChosen and a.last() == "The game refused the action",
+        "a chosen zone the game does not preview there is not clicked: " .. a.last())
+    a.pointMatch = true
+    a.combat.action("interactReview", { item = zoneGob })
+    check(#a.used == usedBeforeChosen + 1 and a.pointAsked.zone == true and a.pointAsked.point[3] == 4,
+        "a chosen zone is clicked once the game previews it at the creature's place")
+    a.taskMatch = nil
 end
 
 -- The threat key: who can attack the planned spot next turn, else the character's own, by name.
@@ -871,6 +908,13 @@ do
     check(h.previewMatches(imp, "Target_CureWounds") == true, "a higher level of the readied spell is its preview")
     check(h.previewMatches(imp, "Projectile_FireBolt") == false, "and no other spell's")
     _G.Ext.Stats.Get = function() return nil end
+    -- A zone aimed at a creature's place: the game pulls its target in along the line from the
+    -- caster, and that counts as the preview there (h.pointPreviewMatches, zone).
+    preview.Spell, preview.Target = { Prototype = "Zone_Thunderwave" }, { Position = { 4, 0, 0.3 } }
+    check(h.pointPreviewMatches({ 10, 0, 0 }, "Zone_Thunderwave", true) == true, "a zone's target pulled in along the line matches")
+    check(h.pointPreviewMatches({ 10, 0, 0 }, "Zone_Thunderwave") == false, "but not for a point aimed at")
+    check(h.pointPreviewMatches({ 0, 0, 10 }, "Zone_Thunderwave", true) == false, "nor another way from the caster")
+    preview.Target = { Target = imp }
     preview.Spell = { Prototype = "Projectile_FireBolt" }
     -- The preview says what the cursor shows: the hit chance only while the game shows it, no
     -- damage (the game shows none, and its field keeps the last damaging action's numbers), and
