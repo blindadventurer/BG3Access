@@ -206,4 +206,39 @@ do
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
     check(#radial.entries == 1 and radial.focusKey == "radial/1", "without the page, the slot under the stick alone")
 end
+-- No game object is kept between reads: the extender ends its lifetime with the tick that
+-- fetched it (2026-12-09, every read of the bar failed on a kept control). Every whole read
+-- walks for the named controls; the host's refresh rule reads the bar's mark between whole
+-- reads, from the live widget it hands in: what the turn spends changes it, a filter has none.
+do
+    local walks = 0
+    local counting = setmetatable({ walk = function(r, visit)
+            if r == widget.object then walks = walks + 1 end
+            for _, c in ipairs(r.controls or {}) do visit(c) end
+        end }, { __index = ui })
+    local K = CombatGraph.new(counting)
+    local first = K.inspect(widget)
+    local second = K.inspect(widget)
+    check(walks == 2 and #second.entries == #first.entries, "every read walks for the named controls: " .. walks .. " walks")
+    local marked = K.inspect(widget)
+    local before = marked.mark(widget)
+    check(type(before) == "string" and marked.mark(widget) == before, "the bar has a mark, the same while nothing changes")
+    local preview = model.CurrentPlayer.UIData.ActionResourcesCostPreview[1]
+    preview.Value = 0
+    check(marked.mark(widget) ~= before, "an action point spent changes the mark")
+    preview.Value = 1
+    -- The mark reads the model of the widget it is handed, not the one it was made from.
+    local kept = widget.object.DataContext
+    widget.object.DataContext = setmetatable({ CurrentSingleHotbarFilter = "Action point" }, { __index = kept })
+    check(marked.mark(widget) == nil, "the mark reads the live widget's model")
+    widget.object.DataContext = kept
+    model.CurrentSingleHotbarFilter = "Action point"
+    model.SingleHotBar = { HotBarType = "CommonHotBar", SlotList = { slot("Sacred Flame", { cost = "Action" }) } }
+    walks = 0
+    local filtered = K.inspect(widget)
+    K.inspect(widget)
+    check(filtered.mark == nil and marked.mark(widget) == nil and walks == 2,
+        "a filtered bar has no mark and walks on every read, as before")
+    model.CurrentSingleHotbarFilter = nil; model.SingleHotBar = nil
+end
 print("Graph combat: " .. checks .. " action bar layout and command checks passed")

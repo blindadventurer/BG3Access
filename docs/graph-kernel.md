@@ -1310,6 +1310,26 @@ item lies in each slot, so an item taken, by a key or by the game, is read at on
 changing in place waits for the second. The save list is left reading every scan for now: its
 details may arrive after the selection moves, and how late has not been heard.
 
+The action bar marks what changes on it without a key, read from the view model and the combat
+layer, never from the tree: its character, deck and switches; resources and movement left, from
+the bar's preview and the character's own, so an action spent is heard at the next scan; the
+fight, whose turn it is and who acts, and the turn order's length, health and who acts now, so a
+turn passing is heard at once. A slot's own state alone (a cooldown, a count), the reactions'
+switches and a caption wait for the second. While a resource filter is on, the bar has no mark
+and is read whole on every scan, as before: a crash in the filtered bar (`SingleHotBar`) is still
+being looked into, and what is read there stays as it was.
+
+A kept read holds no game object anyone touches again. The extender ends the lifetime of every
+game object it hands to Lua when the event call that fetched it returns, so a control or a view
+model is dead at the next tick, and touching it fails with "whose lifetime has expired". The first
+version of this rule kept the action bar's named controls and resource buttons between reads, to
+spare the walk of up to 6000 elements that finds them; on 2026-12-09 every read of the bar then
+failed on a kept control and the bar detached at once ("adapter error"). The bar walks for them on
+every whole read again, and the whole reads are what the rule makes rare. For the same reason a
+mark is handed the live widget (`snapshot.mark(widget)`) and reads the view model from it, never
+the one of the read it came with. A mark that fails is a `mark failed` line, once per error: the
+screen then never keeps a read, and that would otherwise go unnoticed.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from

@@ -1273,11 +1273,19 @@ local function marked(widget, snapshot)
     return snapshot.mark ~= nil or snapshot.settled == true or settledScreen(widget)
 end
 -- The screen's mark, read live; nil when the adapter cannot tell, and the screen is read whole.
+-- The adapter's own mark is handed the live widget: the snapshot it was made with may be a tick
+-- old, and every game object in it is dead by then (the extender ends their lifetime with the
+-- tick). A mark that fails is logged, once per error, since the screen then never keeps a read.
+local markError
 local function screenMark(widget, snapshot)
     local element = gameFocus(widget.object)
     local parts = { tostring(widget.object), tostring(element), tostring(element and read(element, "DataContext")) }
     if snapshot.mark then
-        local ok, own = pcall(snapshot.mark)
+        local ok, own = pcall(snapshot.mark, widget)
+        if not ok and markError ~= tostring(own) then
+            markError = tostring(own)
+            H.trace("mark failed " .. tostring(widget.name) .. ": " .. markError)
+        end
         if not ok or own == nil then return nil end
         parts[#parts + 1] = tostring(own)
     end

@@ -394,6 +394,49 @@ function M.new(ui)
         return snapshot, bindings
     end
 
+    -- The bar's mark for the host's refresh rule (a11y-graph-host H.snapshot): what changes on the
+    -- bar without a key, read from the view model and the combat layer, never from the tree. The
+    -- model is read from the live widget the host hands in, never kept from the read that made the
+    -- mark: the extender ends every game object's lifetime when the tick that fetched it returns,
+    -- and touching a kept one fails ("FrameworkElement whose lifetime has expired", 2026-12-09:
+    -- the bar kept its named controls between ticks and every read of it failed). Its
+    -- character, deck and switches; resources and movement left, from the bar's preview and the
+    -- character's own (so an action spent is heard at the next scan); the fight, the turn, who
+    -- acts, and the turn order's length, health and who acts now (so a turn passing is heard at
+    -- once). Left to the one-second reread: a slot's own state alone (a cooldown, a count), the
+    -- reactions' switches and a caption. nil while a resource filter is on: the filtered bar
+    -- (SingleHotBar) is read whole on every scan, unchanged, while a crash there is looked into.
+    local function barMark(model, combat)
+        if (plain(read(model, "CurrentSingleHotbarFilter")) or "") ~= "" then return nil end
+        local player = read(model, "CurrentPlayer")
+        local character = player and read(player, "SelectedCharacter")
+        local pcp = character and read(character, "PlayerCharacterProperties")
+        local uiData = player and read(player, "UIData")
+        local parts = { tostring(read(character, "EntityUUID")), tostring(enum(read(read(model, "CurrentShownDeck"), "HotBarType"))),
+            tostring(read(model, "IsShowingPassivesDeck")), tostring(read(model, "IsShowingCustomDeck")),
+            tostring(read(pcp, "HasRangedSetActive")), tostring(read(pcp, "IsDualWieldingToggledOn")), tostring(read(pcp, "HotBarUnlocked")) }
+        local move = read(uiData, "MovementResourceCostPreview")
+        parts[#parts + 1] = tostring(read(move, "Value") or read(read(move, "ActionResource"), "Value"))
+        for _, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
+            parts[#parts + 1] = tostring(read(r, "Value") or read(read(r, "ActionResource"), "Value")) .. "/" .. tostring(read(r, "MaxValue"))
+        end
+        local state = combat and combat.state and combat.state()
+        if state then
+            local actor, res = state.actor or {}, state.resources or {}
+            parts[#parts + 1] = table.concat({ tostring(state.inCombat), tostring(state.myTurn), tostring(state.endTurnRequested),
+                tostring(actor.health and actor.health.hp), table.concat(state.acting or {}, ","),
+                tostring(res.action), tostring(res.bonus), tostring(res.reaction), tostring(res.movement) }, ";")
+            if state.inCombat and combat.order then
+                local order = combat.order()
+                parts[#parts + 1] = tostring(#order)
+                for _, who in ipairs(order) do
+                    parts[#parts + 1] = tostring(who.name) .. ":" .. tostring(who.health and who.health.hp) .. ":" .. tostring(who.current)
+                end
+            end
+        end
+        return table.concat(parts, "|")
+    end
+
     function G.inspect(widget)
         local root = widget.object
         local rootName = read(root, "Name")
@@ -434,13 +477,20 @@ function M.new(ui)
         end
         local function command(name, arg) return { command = name, arg = arg } end
 
-        -- The visible named controls.
+        -- The visible named controls, found by a walk on every whole read: a control is a game
+        -- object, dead at the next tick, so none is kept (barMark). The host's refresh rule makes
+        -- whole reads rare instead. A filtered bar has no mark and is read whole on every scan.
+        local state = combat and combat.state and combat.state()
+        local filtering = (plain(read(model, "CurrentSingleHotbarFilter")) or "") ~= ""
         local named = {}
         if ui.walk then
             pcall(ui.walk, root, function(object)
                 local name = tostring(read(object, "Name") or "")
                 if NAMED[name] and not named[name] then named[name] = object end
             end, 6000, 80)
+        end
+        if not filtering then
+            snapshot.mark = function(live) return barMark(read(live.object, "DataContext"), combat) end
         end
         local function enabled(name) return named[name] ~= nil and read(named[name], "IsEnabled") ~= false end
         -- Enter clicks the game's own button (HotBar.xaml): its Click triggers pick the command
@@ -503,7 +553,6 @@ function M.new(ui)
         end
 
         -- Character: portrait name and health, the class icon (character sheet), movement left.
-        local state = combat and combat.state and combat.state()
         local actor = state and state.actor
         if actor then
             local line = actor.name

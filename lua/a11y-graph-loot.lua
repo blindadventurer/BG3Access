@@ -330,10 +330,11 @@ function M.new(ui)
         snapshot.context = table.concat(signature)
         -- The mark for the host's refresh rule: which item lies in each slot. An item taken, by a
         -- key or by the game, changes it and the window is read again at once; a name or a
-        -- count changing in place is heard at the host's one-second reread.
-        snapshot.mark = function()
+        -- count changing in place is heard at the host's one-second reread. The model is read from
+        -- the live widget the host hands in: the one read here is dead at the next tick.
+        snapshot.mark = function(live)
             local held = {}
-            for _, container in ipairs(list(read(model, "CurrentPlayer"), "ContainerInventoryList")) do
+            for _, container in ipairs(list(read(read(live.object, "DataContext"), "CurrentPlayer"), "ContainerInventoryList")) do
                 held[#held + 1] = tostring(container)
                 for _, slot in ipairs(list(read(container, "LootInventory"), "Slots")) do held[#held + 1] = tostring(read(slot, "Object")) end
             end
