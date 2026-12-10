@@ -79,7 +79,7 @@ The players' pages exist in English and Russian: `README.md` / `README.ru.md` an
 all four.
 
 
-BG3 loads the layer's English, Russian and German translations into its native localization
+BG3 loads the layer's English, Russian, German and Polish translations into its native localization
 repository from `BG3Access/Mods/BG3Access/Localization/<Language>/bg3access.xml`.
 Lua requests stable handles, for example `T("NoTooltip", "No tooltip")` resolves
 `BG3AccessNoTooltip` through `Ext.Loca.GetTranslatedString`. The second argument is
@@ -88,7 +88,7 @@ Lua translation dictionaries, `Lang.set`, and `A11y/lang.txt` override are retir
 
 | Path | What it is |
 | --- | --- |
-| `BG3Access/Mods/BG3Access/Localization/` | Native English, Russian and German resources; add another supported language directory here |
+| `BG3Access/Mods/BG3Access/Localization/` | Native English, Russian, German and Polish resources; add another supported language directory here |
 | `lua/a11y-lang.lua` | Native lookup, numbered argument substitution, grammatical form selection, and game-caption recognition |
 | `tools/check-lang.ps1` | Handle coverage, duplicate/empty entries, count forms, and matching numbered arguments |
 

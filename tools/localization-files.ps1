@@ -2,7 +2,7 @@
 # Only this mod's exact filenames are installed/removed; other translations stay.
 function Copy-BG3AccessLocalization {
     param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$ModuleRoot)
-    foreach ($language in @('English', 'Russian', 'German')) {
+    foreach ($language in @('English', 'Russian', 'German', 'Polish')) {
         $sourceFile = Join-Path $Source "$language\bg3access.xml"
         if (-not (Test-Path -LiteralPath $sourceFile -PathType Leaf)) { throw "Missing localization: $sourceFile" }
         $directory = Join-Path $ModuleRoot "Localization\$language"
@@ -16,7 +16,7 @@ function Copy-BG3AccessLocalization {
 }
 function Remove-BG3AccessLocalization {
     param([Parameter(Mandatory)][string]$ModuleRoot)
-    foreach ($language in @('English', 'Russian', 'German')) {
+    foreach ($language in @('English', 'Russian', 'German', 'Polish')) {
         $file = Join-Path $ModuleRoot "Localization\$language\BG3Access.xml"
         if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force }
     }
@@ -24,7 +24,7 @@ function Remove-BG3AccessLocalization {
 function Get-BG3AccessLocalizationHashes {
     param([Parameter(Mandatory)][string]$Source)
     $hashes = @{}
-    foreach ($language in @('English', 'Russian', 'German')) {
+    foreach ($language in @('English', 'Russian', 'German', 'Polish')) {
         $hashes[$language] = (Get-FileHash -LiteralPath (Join-Path $Source "$language\bg3access.xml")).Hash
     }
     return $hashes
@@ -41,7 +41,7 @@ function Test-BG3AccessLocalizationStamp {
     if (-not (Test-Path -LiteralPath $path)) { return $false }
     try { $installed = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { return $false }
     $current = Get-BG3AccessLocalizationHashes -Source $Source
-    foreach ($language in @('English', 'Russian', 'German')) {
+    foreach ($language in @('English', 'Russian', 'German', 'Polish')) {
         if ($installed.$language -ne $current[$language]) { return $false }
     }
     return $true

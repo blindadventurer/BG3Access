@@ -892,6 +892,24 @@ table.remove(canvas.children)
 check(h.context(),"closing the party line gives the world back")
 canvas.children=hud
 player.ClientCharacter.Flags="InDialog"; check(not h.context(),"dialog flag yields even with HUD widgets")
+player.ClientCharacter.Flags="Active"
+-- The opening film plays in PrepareRunning over a loaded level with the character and the HUD
+-- widgets in it (logged live 2026-12-10).
+local saidBefore,gameState=#spoken,"PrepareRunning"
+Ext.Utils.GetGameState=function() return gameState end
+check(not h.context() and h.status().reason=="game not running yet","no world before the game runs, its level and HUD up")
+check(#spoken==saidBefore,"a moment in PrepareRunning is not called a film")
+gameState="Running"; check(h.context(),"a level load that reaches Running gives the world at once")
+gameState="PrepareRunning"; h.context(); h.gameStateAt=h.gameStateAt-2
+check(not h.context() and #spoken==saidBefore+1 and spoken[#spoken]=="A film is playing; Escape skips it",
+    "PrepareRunning held with only the HUD up is said once as a film, with the way out")
+h.gameStateAt=h.gameStateAt-2; check(not h.context() and #spoken==saidBefore+1,"a film still playing is not said again")
+canvas.children={table.unpack(hud)}; canvas.children[#canvas.children+1]=node("ls.UIWidget",{Name="LoadingScreen",IsVisible=true})
+gameState="LoadLevel"; h.context(); gameState="PrepareRunning"; h.context(); h.gameStateAt=h.gameStateAt-2
+check(not h.context() and #spoken==saidBefore+1,"PrepareRunning behind a loading screen is not a film")
+canvas.children=hud
+gameState="Running"; check(h.context(),"the world comes back when the game runs")
+Ext.Utils.GetGameState=nil
 player.ClientCharacter.Flags="Active"; keyboard=false; check(not h.context(),"controller and background mode yield input")
 check(not h.padPublish,"no pad chords on an extender without PadInput")
 -- With the extender's PadInput the world stays readable on the pad, without the keyboard.

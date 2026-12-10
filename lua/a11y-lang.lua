@@ -90,6 +90,10 @@ function M.plural(n, key, word)
         if last == 1 and hundred ~= 11 then form = "One"
         elseif last >= 2 and last <= 4 and (hundred < 12 or hundred > 14) then form = "Few"
         else form = "Many" end
+    elseif M.lang == "pl" then
+        -- Polish keeps the singular for one alone: 21 takes the same form as 5 ("21 tur").
+        local last, hundred = n % 10, n % 100
+        if n ~= 1 and last >= 2 and last <= 4 and (hundred < 12 or hundred > 14) then form = "Few" end
     end
     local fallback = n == 1 and word or (word .. "s")
     return M.f("Count" .. key .. form, "%s " .. fallback, n)
@@ -125,12 +129,14 @@ M.GAME = {
     -- row, and with the caption written in Russian it could not find the row at all on an
     -- English game.
     inputModeRow    = { h = { "h8fd300d1gebfdg4ccfg8f56g4a47bc3e434e" } },
-    schemeAuto      = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_0" }, en = { "Automatic" }, ru = { "Авто" }, de = { "Automatisch" } },
-    schemeKeyboard  = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_1" }, en = { "Keyboard only" }, ru = { "Клавиатура" }, de = { "Tastatur" } },
+    schemeAuto      = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_0" }, en = { "Automatic" }, ru = { "Авто" }, de = { "Automatisch" },
+                        pl = { "Automatycznie" } },
+    schemeKeyboard  = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_1" }, en = { "Keyboard only" }, ru = { "Клавиатура" }, de = { "Tastatur" },
+                        pl = { "Tylko klawiatura" } },
     schemeController= { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_2",
                               "h8477d7d0gd300g4038g900cg9fba6ea3f776" },
                         en = { "Controller only", "Controller" }, ru = { "Контроллер" },
-                        de = { "Controller" } },
+                        de = { "Controller" }, pl = { "Tylko kontroler", "Kontroler" } },
 
     -- The buttons under the dialogue box. The strict reading takes the line from
     -- `TextBodyContainer` and never sees these; this set is what keeps the broad fallback from
@@ -163,7 +169,7 @@ M.GAME = {
     -- What that much food buys, which is the one line of the camp panel worth hearing whole.
     -- A root rather than a handle: the panel writes a sentence around the words, so what is
     -- wanted is the part of "Enough for a Long Rest" that stays put, matched in lower case.
-    longRest        = { en = { "rest" }, ru = { "отдых" }, de = { "rast" } },
+    longRest        = { en = { "rest" }, ru = { "отдых" }, de = { "rast" }, pl = { "odpocz" } },
 }
 
 local resolved = {}
@@ -307,6 +313,41 @@ M.LANDMARKS = {
         "runnen",   -- Brunnen
         "chrein",   -- Schrein
     },
+    -- Polish inflects the noun, so a stem stops before the ending and the two-byte tail takes
+    -- one ASCII letter or one Polish one ("Skrzynia", "Skrzynie", "skrzynią"). A stem that
+    -- begins with a space is the start of a lower-case word, since the matcher finds a stem
+    -- anywhere in the name: " wież" leaves out odśwież and świeża, " schod" Wschody and
+    -- wschodni, " beczek" babeczek. "Bram" alone is also Bramm, a guard's name, so the capital
+    -- forms are whole words. Wrota is the lower-case word only, the capital being every
+    -- "Wrotach Baldura". Checked against the game's Polish names on 2026-12-10.
+    pl = {
+        "rzwi",     -- drzwi
+        "Brama", "Bramy", "Bramie", "bram",
+        "wrota",
+        "Krata", "krata",
+        "Właz", "właz",
+        "rabin",    -- drabina
+        "Schod", " schod",  -- schody
+        "ejści",    -- wejście, zejście, przejście
+        "yjści",    -- wyjście
+        "krzyni", "krzyń", "krzynk",  -- skrzynia, skrzynka
+        "Beczk", "beczk", " beczek",
+        "łtarz",    -- ołtarz
+        "Ruin", "ruin",
+        "Krypt", "krypt",
+        "robowiec", "robowc",  -- grobowiec
+        "Wież", " wież",
+        "źwigni",   -- dźwignia
+        "rzycisk",  -- przycisk
+        "ryjówk",   -- kryjówka
+        "Skrytk", "skrytk",
+        "Portal", "portal",
+        "gnisk",    -- ognisko
+        "bóz",      -- obóz
+        "bozowisk", -- obozowisko
+        "tudni",    -- studnia
+        "aplic", "apliczk",  -- kaplica, kapliczka
+    },
 }
 
 function M.landmarks() return M.LANDMARKS[M.lang] end
@@ -315,7 +356,7 @@ function M.landmarks() return M.LANDMARKS[M.lang] end
 -- ending - two Cyrillic letters, four bytes, enough for "двери" and not for "рюкзак". English
 -- inflects less and the stems are longer, so one byte of plural is all that is wanted, and a
 -- longer tail would let "doorway" answer for "door".
-M.STEM_TAIL = { ru = 4, en = 2, de = 2 }
+M.STEM_TAIL = { ru = 4, en = 2, de = 2, pl = 2 }
 
 function M.stemTail() return M.STEM_TAIL[M.lang] or 2 end
 

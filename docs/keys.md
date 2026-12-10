@@ -1,6 +1,6 @@
 # BG3 Access: all keys
 
-[Русская версия](keys.ru.md) · [Back to the README](../README.md)
+[Русская версия](keys.ru.md) · [Wersja polska](keys.pl.md) · [Back to the README](../README.md)
 
 Every key the mod uses, grouped by where you are in the game. Each section is a heading, so
 with NVDA you can jump between them with H; each key is one list item.

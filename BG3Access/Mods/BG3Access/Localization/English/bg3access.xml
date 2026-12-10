@@ -194,6 +194,8 @@
   <content contentuid="BG3AccessFeet" version="1">feet</content>
   <content contentuid="BG3AccessFileName" version="1">file name</content>
   <content contentuid="BG3AccessFilledIn" version="1">filled in</content>
+  <content contentuid="BG3AccessFilmPlaying" version="1">A film is playing</content>
+  <content contentuid="BG3AccessFilmPlayingEscapeSkips" version="1">A film is playing; Escape skips it</content>
   <content contentuid="BG3AccessFiveOClock" version="1">five o'clock</content>
   <content contentuid="BG3AccessFocusLost" version="1">focus lost</content>
   <content contentuid="BG3AccessFocusWatcherEnabled" version="1">Focus watcher on. Move the pad. Screens with no focus will be read whole.</content>
