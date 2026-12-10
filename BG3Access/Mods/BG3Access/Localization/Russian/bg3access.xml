@@ -793,6 +793,7 @@
   <content contentuid="BG3AccessCombatAction" version="1">действие</content>
   <content contentuid="BG3AccessCombatActionCancelled" version="1">Действие отменено</content>
   <content contentuid="BG3AccessCombatActionRefused" version="1">Игра отклонила действие</content>
+  <content contentuid="BG3AccessCombatPointerCovered" version="1">Указатель игры лежит на интерфейсе, и нет свободного места, чтобы его отвести</content>
   <content contentuid="BG3AccessCombatActions" version="1">действий: [1]</content>
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">преимущество: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Прицел: [1]</content>
