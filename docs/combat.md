@@ -83,10 +83,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   or object in the way as "blocked by Spider Web", else "blocked", the metres to where the flight
   is cut off and how far up or down. The name stood alone until 2026-12-10, and "Spinnennetz, 35%
   to hit" sounded like a state of the target, not what is in the way. No direction: the target's ping gives it. From a planned spot the
-  flight is not checked yet (the game's own check from a standing position needs a planner
-  object the fork cannot build safely; plan in our workspace's docs/desired-position).
+  flight is checked the same way, through the fork's `Ext.Navigation.ProjectilePathFrom` (the
+  preview writer's own steps, from a given standing spot), and what blocks it is measured from
+  the planned spot.
 - With no planned spot, the preview names the game's firing spot when the game would have the
-  character walk before acting: "firing spot 12 m, 2 m higher" (the cast's CastStartPosition).
+  character walk before acting, first, since the game's numbers are from there: "firing spot
+  route 14.5 m, 2 m higher, 49% to hit ..." (the cast's CastStartPosition; the length is the
+  game's walking route there, to compare with the movement left, else the straight line).
   That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from
   here and the nearest free spot is beyond the movement left.
 - I uses the action on the selected creature; Enter uses it at the cursor; Backspace cancels.

@@ -134,7 +134,10 @@ check(f.combat.action("aimDetails") and f.last() == "Main Hand Attack, Imp, 85% 
 -- Where the game would have the character stand first is said after the preview.
 f.firing = { distance = 12, rise = 2 }
 f.combat.review(imp); f.tick(0.2)
-check(f.last() == "85% to hit, 2 to 7 damage, firing spot 12 m, 2 m higher", "the game's firing spot: " .. f.last())
+check(f.last() == "firing spot 12 m, 2 m higher, 85% to hit, 2 to 7 damage", "the game's firing spot first: " .. f.last())
+f.firing = { distance = 12, walk = 14.5, rise = 2 }
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "firing spot route 14.5 m, 2 m higher, 85% to hit, 2 to 7 damage", "by the game's walking route when it has one: " .. f.last())
 f.firing = nil
 -- A planned spot (the pad's stick at rest, the first Backspace): the game's answer from there,
 -- said as such; it goes once the character moves.
@@ -147,6 +150,15 @@ check(f.last() == "From there, Target is out of sight!, 30% to hit, Disadvantage
     "the preview answers from the planned spot: " .. f.last())
 check(f.askedFrom.target == "IMP" and f.askedFrom.spell == "Projectile_MainHandAttack" and f.askedFrom.point[1] == 5,
     "asked for the aimed creature, the readied spell and the planned spot")
+-- A free target check with a blocked flight from there: what blocks it, from the planned spot.
+f.fromThere = { canExecute = true, info = {}, hit = 45, base = 45, min = 2, max = 7,
+    shot = { interrupted = true, blockers = {}, finish = { 5, 3, 15 } } }
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "From there, blocked, 10 m, 3 m higher, 45% to hit, 2 to 7 damage",
+    "a blocked flight from the planned spot is said from there: " .. f.last())
+f.fromThere.shot = { interrupted = true, blockers = { "Andorn" }, finish = { 5, 1, 7 } }
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "From there, blocked by Andorn, 45% to hit, 2 to 7 damage", "and a creature in the way by name: " .. f.last())
 f.position = { 2, 0, 0 }; f.tick(0.3)
 f.combat.review(imp); f.tick(0.2)
 check(f.last() == "85% to hit, 2 to 7 damage", "once the character has moved the planned spot is gone: " .. f.last())
