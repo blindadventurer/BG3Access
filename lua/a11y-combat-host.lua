@@ -629,11 +629,17 @@ function M.new()
         areaWatch = watch
         return true
     end
-    -- Each area answer, for the first fights with it: "[area] {json}".
-    function h.logArea(row) soft(function() Ext.Utils.Print("[area] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
-    -- Each spoken answer for an aim: "[aim] {json}", with whose each part was, where the answer
+    -- The fight's records in the layer's log (a11y-log, channel combat, in the extender log as
+    -- "[combat] <seconds> <kind> {json}"); printed alone without it.
+    local function logRecord(kind, row)
+        if _G.Log then _G.Log.channel("combat", { console = true }).record(kind, row); return end
+        soft(function() Ext.Utils.Print("[" .. kind .. "] " .. Ext.Json.Stringify(row, { Beautify = false })) end)
+    end
+    -- Each area answer, for the first fights with it: "area {json}".
+    function h.logArea(row) logRecord("area", row) end
+    -- Each spoken answer for an aim: "aim {json}", with whose each part was, where the answer
     -- came from, our own check from the same spot beside the game's, and the sentence.
-    function h.logAim(row) soft(function() Ext.Utils.Print("[aim] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
+    function h.logAim(row) logRecord("aim", row) end
 
     -- Reach from a planned spot, heard as sounds (docs/combat.md, "Targeting"): can the character
     -- attack an enemy from there, and can any enemy attack the character there next turn.
@@ -773,8 +779,8 @@ function M.new()
         local world = _G.WorldUI and _G.WorldUI.host
         return world and world.hazardAt and point and world.hazardAt(point) or nil
     end
-    -- Each resting spot's answer, for the first fights with it: "[reach] {json}".
-    function h.logReach(row) soft(function() Ext.Utils.Print("[reach] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
+    -- Each resting spot's answer, for the first fights with it: "reach {json}".
+    function h.logReach(row) logRecord("reach", row) end
     function h.position()
         local _, _, me = selected()
         return me and _G.Nav.positionOf(me)
@@ -1046,22 +1052,12 @@ function M.new()
     -- Piercing Shot, once a short rest, went five times in one turn. The OS cursor does not move.
     -- One frame first lets a new aim reach the hover.
     local CLICK_HOLD = 1.0
-    -- Diagnostic trace (A11y/combat-trace.txt): clicks and every combat log group as it appears
-    -- or changes, with its depth and entry types, to see what an attack logs.
-    local traceRows, traceDue = {}, false
+    -- Diagnostic trace (the layer's log, channel combat-trace, file only): clicks and every combat
+    -- log group as it appears or changes, with its depth and entry types, to see what an attack
+    -- logs. Until 2026-12-09 combat-trace.txt kept the last 400 lines, so a long fight lost its
+    -- start (2026-12-01: the party's death in a cave was read from what was left).
     local function trace(line)
-        traceRows[#traceRows + 1] = string.format("%.2f %s", h.time(), line)
-        while #traceRows > 400 do table.remove(traceRows, 1) end
-        -- Written at most once a second: a refilled log traced every line, each line rewriting
-        -- all four hundred (2026-12-07, the d-pad lag).
-        if traceDue then return end
-        traceDue = true
-        local function write()
-            traceDue = false
-            soft(function() Ext.IO.SaveFile("A11y/combat-trace.txt", table.concat(traceRows, "\n")) end)
-        end
-        local wait = Ext.Timer and Ext.Timer.WaitForRealtime
-        if not (wait and soft(function() wait(1000, write); return true end)) then write() end
+        if _G.Log then _G.Log.channel("combat-trace").line(line) end
     end
     h.trace = trace
     -- The game's own input on what the hover names: the aim override names the target (an

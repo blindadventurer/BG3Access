@@ -111,7 +111,7 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   neither, and read a fixed 0.12 s after aiming they were at times the last target's: Command
   on Mari with the ranged attack's damage, Holy Flame with "Target cannot be self" and
   Lae'zel's main-hand damage (2026-12-05). After a second without it, "No preview for this
-  target" is said and the game's task is traced in `combat-trace.txt`. A task that cannot be read
+  target" is said and the game's task is traced in the combat trace (`log-<session>-combat-trace-<part>.txt`). A task that cannot be read
   counts as not naming it; the fixed wait that stood in for that case is gone (2026-12-07).
   The preview says what the game's cursor shows (`CursorText.xaml`), under its conditions: the
   hit chance only while `HitChanceDesc.ShowDescription` is on, "can kill", the attack of
@@ -157,7 +157,7 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   eleven sounds are our own cues of at most 0.35 s, `combat/<name>.wav`, cut from the game's
   own (`tools/cut-combat-cues.py`, which names each source): the game's events, played by name,
   chose a variant at random, and the bow's plays nothing without a weapon switch the layer
-  does not set. Every spot's answer is logged as `[reach] {json}`.
+  does not set. Every spot's answer is logged as `[combat] <seconds> reach {json}`.
 - A shot the game calls "Path is interrupted!" says what blocks it instead, from the game's own
   flight preview (the fork's `ClientSpellPreviewProjectilePath` on the cast entity): the creature
   or object in the way as "blocked by Spider Web", else "blocked", the metres to where the flight
@@ -195,7 +195,7 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   (FUN_141ed98a0 on bg3_dx11), the chosen target and everyone only caught by the area alike; the
   spell task adds up its HP for a spell with an HP limit, Sleep's (FUN_141fbabd0). It is not the
   task's `HighlightTargets`: the spell task only clears that one, the hover outline of other
-  tasks. Read statically on 2026-12-07; every answer is logged as `[area] {json}`.
+  tasks. Read statically on 2026-12-07; every answer is logged as `[combat] <seconds> area {json}`.
   - With a spell readied whose stats give it an area (`AreaRadius`, `ExplodeRadius`, a `Zone` or
     a `Wall`), the keyboard's cursor coming to rest aims the game there (the hover, as the
     mouse resting there would), and the set is said once the game has worked it out for that
@@ -366,7 +366,7 @@ Final keys must be checked against world navigation (L is taken) and the game de
   is the game trimming a full log by more than it adds, and its new line is said as any other
   (the old place rule took it for a refill and said nothing). The one batch left out is
   the game's refill of the whole log after a load, known by no entry from before being left;
-  it is logged as "log rebuilt" in `combat-trace.txt`.
+  it is logged as "log rebuilt" in the combat trace.
   Out of a fight only some lines are said (rolls, being spotted, harm, statuses, deaths); a heal
   on one of the party (`ls.VMHealedEntry`, "lenar healed Astarion by 12 hit points") is one of
   them since 2026-12-09, when a heal cast to try the spell levels went unsaid.
