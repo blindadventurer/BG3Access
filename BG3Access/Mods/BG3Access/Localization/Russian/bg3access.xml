@@ -678,6 +678,11 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Скольжение вдоль стен</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Звук стен</content>
   <content contentuid="BG3AccessWorldSettinghazardCues" version="1">Звуки опасности под курсором</content>
+  <content contentuid="BG3AccessWorldSettingfootsteps" version="1">Шаги под курсором</content>
+  <content contentuid="BG3AccessWorldSettingfootstepVolume" version="1">Громкость шагов</content>
+  <content contentuid="BG3AccessWorldveryQuiet" version="1">очень тихая</content>
+  <content contentuid="BG3AccessWorldquiet" version="1">тихая</content>
+  <content contentuid="BG3AccessWorldmedium" version="1">средняя</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">Данные видимости недоступны</content>
   <content contentuid="BG3AccessWorldchords" version="1">только сочетания</content>
   <content contentuid="BG3AccessWorlddpad" version="1">сканер на крестовине</content>

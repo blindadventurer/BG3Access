@@ -1240,4 +1240,22 @@ do
     check(reads==3,"and every 10 s whatever happens")
     now=start; Ext.Navigation.GetShroud=nil
 end
+do
+    -- The ground's material comes from the fork's SampleTile; a footstep loads our bank once and
+    -- posts the material's event from it on the character's sound object, Stone where it has none.
+    local footHost=module("a11y-world-host").new()
+    local sample,audio=Ext.Navigation.SampleTile,Ext.Audio; local calls,loads={},0
+    Ext.Navigation.SampleTile=function(p) return p[1]>0 and {Material="Stone"} or {Material="Unassigned"} end
+    Ext.Audio={LoadBank=function(b) loads=loads+1; calls[#calls+1]="load:"..b; return true end,
+        PostEvent=function(o,e) calls[#calls+1]=tostring(o)..":"..e; return e~="BG3A_Footstep_Book_Medium" end}
+    check(footHost.groundMaterial({1,0,0})=="Stone" and footHost.groundMaterial({-1,0,0})==nil,"the tile's material, none when unassigned")
+    footHost.actor={entity="hero"}
+    check(footHost.footstep("Grass","Quiet") and calls[1]=="load:BG3ACCESS_FOOTSTEPS" and calls[2]=="hero:BG3A_Footstep_Grass_Quiet",
+        "a footstep loads our bank and posts the material's event on the character's sound object: "..table.concat(calls,", "))
+    check(footHost.footstep("Book","Medium") and calls[#calls]=="hero:BG3A_Footstep_Stone_Medium" and loads==1,
+        "a material with no step of its own steps as stone, and the bank is loaded once")
+    Ext.Navigation.SampleTile=nil
+    check(footHost.groundMaterial({1,0,0})==nil,"no material on an extender without SampleTile")
+    Ext.Navigation.SampleTile,Ext.Audio=sample,audio
+end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

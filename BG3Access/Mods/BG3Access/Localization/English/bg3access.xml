@@ -678,6 +678,11 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Slide along walls</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wall tones</content>
   <content contentuid="BG3AccessWorldSettinghazardCues" version="1">Hazard sounds under the cursor</content>
+  <content contentuid="BG3AccessWorldSettingfootsteps" version="1">Footsteps under the cursor</content>
+  <content contentuid="BG3AccessWorldSettingfootstepVolume" version="1">Footstep volume</content>
+  <content contentuid="BG3AccessWorldveryQuiet" version="1">very quiet</content>
+  <content contentuid="BG3AccessWorldquiet" version="1">quiet</content>
+  <content contentuid="BG3AccessWorldmedium" version="1">medium</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">World visibility unavailable</content>
   <content contentuid="BG3AccessWorldchords" version="1">chords only</content>
   <content contentuid="BG3AccessWorlddpad" version="1">scanner on d-pad</content>

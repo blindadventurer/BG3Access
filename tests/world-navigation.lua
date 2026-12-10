@@ -1182,4 +1182,23 @@ do
     while h.nav.cursor[3]>0.5 do h.tick() end
     check(#hazards()==4,"with the setting off nothing plays")
 end
+do
+    -- Footsteps under the cursor, off by default: one of the game's steps on the ground's
+    -- material each 0.75 m of travel, none while the character itself walks.
+    local f=fixture(); local steps={}
+    local grassFrom=math.huge
+    f.host.groundMaterial=function(p) return p[3]<grassFrom and "Stone" or "Grass" end
+    f.host.footstep=function(m,level) steps[#steps+1]=m; f.level=level; return true end
+    f.key("C"); f.hold("W"); for _=1,30 do f.tick() end
+    check(#steps==0,"footsteps are off by default")
+    f.unhold(); f.nav.config.footsteps=true
+    local z=f.nav.cursor[3]; grassFrom=z+2; f.hold("W")
+    while f.nav.cursor[3]<z+3.4 do f.tick() end
+    check(#steps==4 and steps[1]=="Stone" and steps[4]=="Grass","a step each 0.75 m, on the material under the cursor: "..table.concat(steps,", "))
+    f.unhold(); local n=#steps; f.hold("W")
+    for _=1,30 do f.tick(); local a=f.host.context(); a.position={a.position[1],0,a.position[3]+0.1} end
+    check(#steps==n,"silent while the character itself walks")
+    local logged; for _,d in ipairs(f.diagnostics) do if d.kind=="footstep" then logged=d.data.detail end end
+    check(logged and logged.material=="Grass" and logged.level=="Medium","each change of material is logged with the loudness")
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

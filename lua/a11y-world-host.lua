@@ -659,6 +659,38 @@ function M.new()
         return copy(p)
     end
     function h.heights(x,z) return Ext.Level.GetHeightsAt(x,z) end
+    -- The ground's material at a point, the AI grid tile's (the fork's SampleTile): Stone, Wood,
+    -- Grass and the rest of MaterialType. Nil where the tile has none, or on an extender without it.
+    function h.groundMaterial(point)
+        if not api.SampleTile then return nil end
+        local info=soft(function() return api.SampleTile(point) end)
+        local material=info and soft(function() return info.Material end)
+        material=material~=nil and tostring(material) or nil
+        if material=="Unassigned" then return nil end
+        return material
+    end
+    -- One footstep on that material from our own bank, BG3ACCESS_FOOTSTEPS (built by
+    -- tools/build-footstep-bank.py): the game's recordings for a heavy character running,
+    -- copied in 2D and without audio, so the step is heard from the centre, as the cursor's own,
+    -- the way WrathAccess's listener on the cursor hears its terrain sound. It is posted on the
+    -- steered character's own sound object: a 2D sound does not care where its object stands,
+    -- but only an object the game listens to is heard (on the HUD, Listener and PlayerEmitter
+    -- objects every post was answered true and none was heard, 2026-12-09). Level is
+    -- VeryQuiet, Quiet or Medium. A material with no step of its own (Book, Scroll, Snow,
+    -- FoodSolid have only an empty recording) steps as Stone.
+    local BANK="BG3ACCESS_FOOTSTEPS"
+    function h.footstep(material,level)
+        if h.footstepBank==nil then
+            -- The game finds the bank by its registration but does not load it itself.
+            h.footstepBank=soft(function() return Ext.Audio.LoadBank(BANK) end)==true
+            h.diagnostic("footstep-bank",{bank=BANK,loaded=h.footstepBank})
+        end
+        if not h.footstepBank then return false end
+        local object=h.actor and h.actor.entity
+        if not object then return false end
+        local function post(m) return soft(function() return Ext.Audio.PostEvent(object,"BG3A_Footstep_"..m.."_"..(level or "Medium")) end)==true end
+        return post(material) or material~="Stone" and post("Stone")
+    end
     function h.trace(from,to)
         h.lastTrace={from=copy(from),to=copy(to),reason="complete"}
         local d=distance(from,to); if d<0.001 then h.lastTrace.position=copy(from); return copy(from) end

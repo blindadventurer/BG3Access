@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",
-    rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true}
+    rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -36,6 +36,9 @@ local categories={
 local characterKinds={enemies=true,allies=true,neutrals=true}
 local objectKinds={containers=true,corpses=true,objects=true}
 local function copy(p) return {p[1],p[2],p[3]} end
+-- The footstep volume setting's values and the levels of the footstep bank's events
+-- (a11y-world-host h.footstep).
+local FOOTSTEP_LEVELS={veryQuiet="VeryQuiet",quiet="Quiet",medium="Medium"}
 local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
 local function same(a,b) return a and b and distance(a,b)<0.001 end
 local function matches(kind,cat)
@@ -82,6 +85,7 @@ function M.new(host,keys,audio,combat)
     if not knownHelp then n.config.questHelp=defaults.questHelp end
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
     if n.config.padLayout~="dpad" and n.config.padLayout~="chords" then n.config.padLayout="dpad" end
+    if not FOOTSTEP_LEVELS[n.config.footstepVolume] then n.config.footstepVolume=defaults.footstepVolume end
     n.overlay=n.config.primary
     -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
     -- when the layer starts, not only once the world first has a character.
@@ -748,6 +752,8 @@ function M.new(host,keys,audio,combat)
         -- for saved settings.
         {key="slope",label="Height tone",boolean=true},
         {key="hazardCues",label="Hazard sounds under the cursor",boolean=true},
+        {key="footsteps",label="Footsteps under the cursor",boolean=true},
+        {key="footstepVolume",label="Footstep volume",values={"veryQuiet","quiet","medium"}},
         {key="volume",label="Navigation audio volume",delta=0.1,min=0,max=1},
         {key="sonarRange",label="Sonar range",delta=1,min=2,max=50},
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
@@ -1358,6 +1364,29 @@ function M.new(host,keys,audio,combat)
             if room and room.id~=n.roomId then
                 if n.roomId then speak(host.roomDescription(room),false) end
                 n.roomId=room.id
+            end
+            -- Footsteps (WrathAccess's terrain sound under the cursor): the game's own step on
+            -- the ground's material each 0.75 m the cursor travels, so its pace is heard. Not
+            -- while the character itself walks, whose real steps play then (on the pad the
+            -- cursor is the walking character), and not across a jump of the cursor.
+            local footFrom,footActor=n.footFrom,n.footActor
+            n.footFrom,n.footActor=copy(n.cursor),copy(n.actor.position)
+            if n.config.footsteps and moved and footFrom and host.footstep
+                and not (footActor and distance(footActor,n.actor.position)>0.02) then
+                local d=distance(footFrom,n.cursor)
+                n.footTravel=d>3 and 0 or (n.footTravel or 0)+d
+                if n.footTravel>=0.75 then
+                    n.footTravel=0
+                    local material=host.groundMaterial and host.groundMaterial(n.cursor)
+                    local level=FOOTSTEP_LEVELS[n.config.footstepVolume] or "Medium"
+                    local posted=material and host.footstep(material,level) or false
+                    -- Each change of material, or of the game's answer, is logged once.
+                    local said=tostring(material)..":"..tostring(posted)
+                    if said~=n.footLogged then
+                        n.footLogged=said
+                        diagnose("footstep",{material=material,level=level,posted=posted})
+                    end
+                end
             end
             -- Earcons while gliding: crossing the fog boundary, entering and leaving an
             -- object's footprint (WrathAccess fog_enter/fog_exit, object_enter/object_exit).

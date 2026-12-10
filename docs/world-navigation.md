@@ -375,7 +375,54 @@ octave lower on crossing off it); on settling the object under the cursor is nam
 it changed, and settling on a dangerous surface plays `hazard-zone` once more. That is for
 sweeping fire quickly to find where it ends, without the route's "ends in" after each step.
 A loop while over the surface, and naming it, were judged too much noise (2026-12-09); the
-hazard is the hazard scanner's list, the same as the route's. Home stands the cursor on walkable ground at the target.
+hazard is the hazard scanner's list, the same as the route's.
+
+Home stands the cursor on walkable ground at the target.
+
+"Footsteps under the cursor" (off by default; "Footstep volume" very quiet, quiet or medium) is
+WrathAccess's terrain sound: one of the game's own steps each 0.75 m the cursor travels, so
+its pace is heard, on the ground's material, from the centre, as the cursor's own. In
+WrathAccess the listener sits on the cursor and its steps are centred too, and the layer
+hears everything else from the cursor as well. Silent while the character itself walks (its
+real steps play then; on the pad the cursor is the walking character) and across a jump of
+the cursor. The material is the AI grid tile's (`Material` in the fork's `SampleTile`, the
+`MaterialType` names: Stone, Wood, Grass, WaterPuddle and so on).
+
+The steps are the game's recordings, played from our own bank, `BG3ACCESS_FOOTSTEPS`
+(`BG3Access/Public/BG3Access/Assets/Sound/`, built by `tools/build-footstep-bank.py` from the
+game's `MOVEMENT.bnk`). It is registered as the hazard prototype's fire bank is, by
+`SoundBanks.lsf` and `GameplaySoundBanks.lsf` beside it and a Sound resource per event naming
+its file (`Content/Assets/Sounds/BG3Access/[PAK]_Footsteps/_merged.lsf`), and loaded with
+`Ext.Audio.LoadBank` at the first step: the game finds the bank by its registration but does
+not load it itself. It holds no audio: like the fire bank it copies the game's sound objects
+under new IDs and names the recordings by media ID, streamed (type 2), so they are read from
+`SharedSounds.pak` when they play and stay in the player's game.
+
+The game's own `Movement_Footstep` plays under a chain of switches the game sets on a character
+before each step: `Steps_Type` (the footwear, the only one with a default, Leather), then
+`Character_Weight`, `Steps_Speed` and `Material_Type`. The bank copies, per material, what that
+chain plays for Leather, a heavy character and running: a random container of eight
+recordings, or for water, deep water, wood and forest both containers of their layer, played
+together. The copies are cut from their parents, where the 3D and the distance curve come from,
+so they play in 2D, from the centre, as the cursor's own. They go to the effects bus
+`SFX_Surfaces`, as the fire did, not to the footstep bus the game turns down
+(`FootstepMixdownTime`, `Mix_Footsteps_Timer_RTPC`). Each material has three events,
+`BG3A_Footstep_<Material>_<VeryQuiet|Quiet|Medium>`, at -6, 0 and +6 dB over the copied mixer
+path's volume (very quiet, quiet, medium; medium the default). They are posted on the steered
+character's own sound object: a 2D sound does not care where its object stands, but only an
+object the game listens to is heard. 32 materials have a step; one without (Book, Scroll, Snow,
+FoodSolid and the bank's `nothing` share one empty recording, or one the bank has no state
+for) steps as Stone. The `footstep-bank` and `footstep` diagnostics log the loading and each
+change of material with the game's answer.
+
+What the way there taught about Wwise banks, all heard on 2026-12-09: the game refuses a bank
+whose containers are written before their recordings, registered or not, loose or packed, and
+Wwise writes children first, so the builder does too. A recording the bank marks as kept in
+memory (stream type 0) is there only for the game's own event that loads it; our copies
+posted silence until they were marked streamed. And only an object the game listens to sounds:
+on the `HUD`, `Listener` and `PlayerEmitter` objects the game answered true to every post,
+ours or its own step, and nothing was ever heard. The levels were tried at +6, +12 and +18 dB
+first; +12 was too loud and +6 still rather loud.
 
 A cell step reads, joined by "; ": bearing and distance from the party; "walkable",
 "walkable, up/down X", "edge, drop X", "fall damage, drop X", "too high to climb, up X" or

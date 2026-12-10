@@ -678,6 +678,11 @@
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">An Wänden entlanggleiten</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wandtöne</content>
   <content contentuid="BG3AccessWorldSettinghazardCues" version="1">Gefahrenklänge unter dem Cursor</content>
+  <content contentuid="BG3AccessWorldSettingfootsteps" version="1">Schritte unter dem Cursor</content>
+  <content contentuid="BG3AccessWorldSettingfootstepVolume" version="1">Lautstärke der Schritte</content>
+  <content contentuid="BG3AccessWorldveryQuiet" version="1">sehr leise</content>
+  <content contentuid="BG3AccessWorldquiet" version="1">leise</content>
+  <content contentuid="BG3AccessWorldmedium" version="1">mittel</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">Sichtbarkeit der Welt nicht verfügbar</content>
   <content contentuid="BG3AccessWorldchords" version="1">nur Kombinationen</content>
   <content contentuid="BG3AccessWorlddpad" version="1">Scanner auf dem Steuerkreuz</content>
