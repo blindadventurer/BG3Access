@@ -745,9 +745,10 @@ function M.new()
     -- were at times still the last target's (2026-12-05: Command on Mari with the ranged
     -- attack's damage, Holy Flame with "Target cannot be self"). A variant (Command: Flee) is
     -- previewed under its own spell, its container being the one readied.
-    -- Returns true, false, or nil when the task cannot be read; and the task's spell and target
-    -- for the trace.
-    -- nil only when the character's input controller cannot be read; no preview task yet is false.
+    -- A readied action is previewed as a Spell task; the default attack's hover preview
+    -- (DefaultTargetAction) counts only while nothing is readied.
+    -- Returns true, false, or nil when the character's input controller cannot be read (no
+    -- preview task yet is false); and the task's spell and target for the trace.
     function h.previewMatches(entity, spell)
         local _, _, me = selected()
         local controller = me and soft(function() return me.ClientCharacter.InputController end)
@@ -759,10 +760,9 @@ function M.new()
         local taskSpell = kind == "Spell" and soft(function() return task.Spell.Prototype end) or nil
         local want = uuidOf(entity)
         local sameTarget = want ~= nil and uuidOf(target) == want
-        local sameSpell = spell == nil or kind ~= "Spell"
-            or taskSpell == spell or containerOf(taskSpell) == spell or containerOf(spell) == taskSpell
         if kind ~= "Spell" and kind ~= "DefaultTargetAction" then return false, kind, nil end
-        return sameTarget and sameSpell, taskSpell or kind, target and entityName(target)
+        local forSpell = spell == nil or kind == "Spell" and sameSpell(taskSpell, spell) == true
+        return sameTarget and forSpell, taskSpell or kind, target and entityName(target)
     end
     -- Whether the game's move preview is for the planned spot yet: its preview task is a move
     -- (ecl::CharacterTask_MoveTo) whose target lies within WALK_NEAR of the spot, so its warnings
