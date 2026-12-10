@@ -399,6 +399,9 @@ function M.new(host,keys,audio,combat)
         if item.breakable then text=text..", "..T("Breakable", "can be broken") end
         if item.downed then text=text..", "..T("h371b7c23g65beg45f4g8680gbcd03907e57f", "Downed")
         elseif item.health then text=text..", "..T("Health", "health").." "..item.health end
+        -- A creature's effects after its health, as the target panel shows them under its bar.
+        if item.statuses then text=text..", "..table.concat(item.statuses,", ") end
+        if item.concentration then text=text..", "..T("CombatConcentration", "concentration")..", "..item.concentration end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(lead(prefix,text)); if not noCue then n.audio.review(item,n) end
         if combat then combat.review(item) end

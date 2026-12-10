@@ -1039,7 +1039,7 @@ function M.new()
                 now={name=fresh.name,kind=fresh.kind,contents=fresh.contents,downed=fresh.downed}})
         end
         for _,key in ipairs({"name","kind","contents","health","downed","open","closed","locked","clutter","position","breakable",
-            "lit","glow","effect","effects","switch","facing"}) do
+            "lit","glow","effect","effects","switch","facing","statuses","concentration"}) do
             item[key]=fresh[key]
         end
         return item
@@ -1060,6 +1060,18 @@ function M.new()
         end
         return tostring(v or "")
     end
+    -- A stats entry's name in the player's language (its DisplayName handle), or nil when it
+    -- has none the game would show.
+    local function statName(s)
+        local handle=text(soft(function() return s.DisplayName end)):match("^([^;]+)")
+        local name=handle and h.translate(handle,nil)
+        if name==handle or name=="" or (type(name)=="string" and name:find("^h%x")) then return nil end
+        return name
+    end
+    -- Whether the game keeps a status off the portraits and the target panel.
+    local function offPortrait(s)
+        return text(soft(function() return s.StatusPropertyFlags end)):find("DisablePortraitIndicator",1,true)~=nil
+    end
     local statusLooks={}
     local function statusLook(status,object)
         local look=statusLooks[status]
@@ -1071,12 +1083,7 @@ function M.new()
             local effect=s and soft(function() return s.StatusEffect end)
             local groups=s and text(soft(function() return s.StatusGroups end)) or ""
             if type(effect)=="string" and effect~="" and not groups:find("SG_Surface",1,true) then
-                local name
-                if not text(soft(function() return s.StatusPropertyFlags end)):find("DisablePortraitIndicator",1,true) then
-                    local handle=text(soft(function() return s.DisplayName end)):match("^([^;]+)")
-                    name=handle and h.translate(handle,nil)
-                    if name==handle or name=="" or (type(name)=="string" and name:find("^h%x")) then name=nil end
-                end
+                local name=not offPortrait(s) and statName(s) or nil
                 look={glow=groups:find("SG_Light",1,true)~=nil,name=name}
                 -- Most of them have only the game's placeholder for a name, "%%% EMPTY", said in
                 -- German as "LEER": no name. It is told by the placeholder's own text in the
@@ -1126,6 +1133,41 @@ function M.new()
                 end
             end
         end
+        return out
+    end
+    -- A creature's effects as the target panel shows them when it is hovered (TargetInfo.xaml:
+    -- its StatusEffects, then ConcentrationSpell): each status with a name, unless the game
+    -- keeps it off the portraits (DisablePortraitIndicator), and the spell it concentrates on.
+    -- Burning, prone or concentrating was seen at a glance and not said at all (2026-12-10).
+    local creatureStatuses={}
+    local function creatureStatus(status)
+        local name=creatureStatuses[status]
+        if name~=nil then return name end
+        local s=soft(function() return Ext.Stats.Get(status) end)
+        name=s and not offPortrait(s) and statName(s) or false
+        creatureStatuses[status]=name
+        -- Each status once: the test shows whether one is said that the panel does not show.
+        h.diagnostic("creature-status",{status=status,name=name})
+        return name
+    end
+    local function creatureLooks(entity)
+        local out={}
+        local statuses=soft(function() return entity.StatusContainer.Statuses end)
+        if statuses then
+            local names,seen={},{}
+            soft(function()
+                for _,status in pairs(statuses) do
+                    local name=creatureStatus(tostring(status))
+                    if name and not seen[name] then seen[name]=true; names[#names+1]=name end
+                end
+            end)
+            -- The container is a map; sorted, the same effects are said in the same order.
+            table.sort(names)
+            if #names>0 then out.statuses=names end
+        end
+        local spell=soft(function() return entity.Concentration.SpellId.OriginatorPrototype end)
+        local s=type(spell)=="string" and spell~="" and soft(function() return Ext.Stats.Get(spell) end)
+        out.concentration=s and statName(s) or nil
         return out
     end
     local function record(entity,id,kind)
@@ -1214,8 +1256,10 @@ function M.new()
             end
         end
         local look=not character and looks(entity,id,name,kind,state) or {}
+        local creature=character and kind~="corpses" and creatureLooks(entity) or {}
         return {id=id,entity=entity,position=position,name=name,kind=kind,visible=true,
             lit=look.lit,glow=look.glow,effect=look.effect,effects=look.effects,switch=look.switch,facing=look.facing,
+            statuses=creature.statuses,concentration=creature.concentration,
             open=type(state)=="table" and state.open or nil,
             closed=type(state)=="table" and state.open==false or nil,
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
