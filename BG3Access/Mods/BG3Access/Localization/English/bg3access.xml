@@ -249,6 +249,7 @@
   <content contentuid="BG3AccessInteractionUnavailable" version="1">Interaction unavailable</content>
   <content contentuid="BG3AccessInteractionNothingHappened" version="1">Nothing happened</content>
   <content contentuid="BG3AccessInteractionNoWay" version="1">No way there</content>
+  <content contentuid="BG3AccessStillOnTheWay" version="1">Still on the way</content>
   <content contentuid="BG3AccessInteractionNoWayUp" version="1">No way there, [1] m higher</content>
   <content contentuid="BG3AccessInteractionNoWayDown" version="1">No way there, [1] m lower</content>
   <content contentuid="BG3AccessInvalidName" version="1">Invalid name</content>

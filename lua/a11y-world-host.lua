@@ -2564,6 +2564,10 @@ function M.new()
         if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={}; h.reachable={} end
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
+        -- The game takes no order while it moves the character itself: a walk sent to the server
+        -- (h.walkMove), a fall or a climb. I pressed then said only "Interaction unavailable" four
+        -- times on 2026-12-10 while Wyll was still walking; the reason is the walk.
+        if not ok and detail=="input controller inactive" then return false,h.translate("StillOnTheWay","Still on the way") end
         return ok,moveOnly and h.translate("MovementUnavailable", "Movement unavailable")
             or h.translate("InteractionUnavailable", "Interaction unavailable")
     end

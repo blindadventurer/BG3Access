@@ -249,6 +249,7 @@
   <content contentuid="BG3AccessInteractionUnavailable" version="1">Взаимодействие недоступно</content>
   <content contentuid="BG3AccessInteractionNothingHappened" version="1">Ничего не произошло</content>
   <content contentuid="BG3AccessInteractionNoWay" version="1">Туда нет пути</content>
+  <content contentuid="BG3AccessStillOnTheWay" version="1">Всё ещё в пути</content>
   <content contentuid="BG3AccessInteractionNoWayUp" version="1">Туда нет пути, на [1] м выше</content>
   <content contentuid="BG3AccessInteractionNoWayDown" version="1">Туда нет пути, на [1] м ниже</content>
   <content contentuid="BG3AccessInvalidName" version="1">Недопустимое имя</content>
