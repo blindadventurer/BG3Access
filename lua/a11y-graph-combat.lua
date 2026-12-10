@@ -671,7 +671,12 @@ function M.new(ui)
         for i, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
             local res = read(r, "ActionResource")
             local name = plain(read(res, "Name")) or plain(read(r, "Name"))
-            local have, max = tonumber(read(r, "Value") or read(res, "Value")), tonumber(read(r, "MaxValue"))
+            -- The bar's own counter (HotBar.xaml) binds MaxValue on the ActionResource: the entry
+            -- itself has none, and the row said "Channel Divinity, 1.0" (2026-12-09). The game
+            -- keeps the counts as floats; whole ones are said without ".0".
+            local function count(v) v = tonumber(v); return v and (v == math.floor(v) and string.format("%d", v) or tostring(v)) end
+            local have = count(read(r, "Value") or read(res, "Value"))
+            local max = count(read(r, "MaxValue") or read(res, "MaxValue"))
             if name then
                 local label = name
                 if have and max then label = label .. ", " .. have .. "/" .. max elseif have then label = label .. ", " .. have end
