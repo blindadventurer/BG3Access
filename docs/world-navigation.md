@@ -724,7 +724,14 @@ stopped it, and a start-over with its reason (a turn or a jump, and by how much)
 stick is pushed or the character moves, a `walk` line every quarter second says where the
 stick pushed (the listener facing plus the stick's angle), where the character went and how
 fast, and calls it free, a slide (more than 25 degrees off the push) or stuck (under
-0.15 m/s): the two cases a walker heard as the same silence. The lines are kept in a list and
+0.15 m/s): the two cases a walker heard as the same silence. The next walk (2026-12-08) showed
+the game's stick walk moving at full pace or not at all (810 of 838 stuck samples at 0.00 m/s),
+and that a turning stick reads as a slide while the character turns. A slide is now heard, stuck
+stays silent: with the stick held (turned 10 degrees or less since the last sample) and the walk
+off the push two samples in a row, each sample plays a soft 0.12 s burst of the wall tone on the
+wall's side, across the push on the side the walk turned away from; the walk line ends
+"heard right" and the like. Of that walk's 269 samples off the push, 33 such slides remained.
+The lines are kept in a list and
 written together once a second, with no JSON, because a diagnostic record cost 5 to 8 ms in
 the same session's tick timing; a write that takes a millisecond or more says so in the next
 batch. The thresholds

@@ -475,6 +475,46 @@ end
 local sonar=fixture(); local sonarHeard={}
 for _=1,3 do sonar.key("F2",3); sonarHeard[#sonarHeard+1]=sonar.nav.config.sonar end
 check(table.concat(sonarHeard,",")=="off,moving,continuous","the sonar cycle has no changes mode")
+-- A slide is heard on the wall's side, stuck is not (2026-12-08): the stick held while the walk
+-- goes more than 25 degrees off the push, two quarter-second samples in a row; a turning stick
+-- or a single sample says nothing.
+do
+    local function walk(steps)
+        local f=fixture(); local lines={}
+        f.nav.config.walls="changes"
+        f.host.radar=function() return {} end
+        f.host.radarLog=function(line) lines[#lines+1]=line end
+        local x,z,stick=0,0,{1,0}
+        f.host.stick=function() return stick[1],stick[2],true end
+        local heard={}
+        for _,step in ipairs(steps) do
+            stick=step.stick; x,z=x+step.dx,z+step.dz
+            f.actor({context="A/player",position={x,0,z},entity="player",name="Player",combat=false})
+            f.tick(0.25); f.tick(0.02)
+            for slot=0,3 do
+                local l=f.loops[slot]
+                if l and l.gain>0 then heard[#heard+1]=l.name end
+            end
+        end
+        return heard,lines
+    end
+    -- Pushed east, the walk bends north-east: the wall stands east, the right wall tone sounds.
+    local east={}; for k=1,4 do east[k]={stick={1,0},dx=0.4,dz=0.7} end
+    local heard,lines=walk(east)
+    check(#heard>0 and heard[1]=="walltones/1/east","a held slide plays the wall tone on the wall's side: "..table.concat(heard,","))
+    check(lines[#lines]:find(": slide, heard right",1,true)~=nil,"and the walk line says so: "..tostring(lines[#lines]))
+    -- The same bend with the stick swinging 30 degrees each sample is the character still turning.
+    local turning={}
+    for k=1,4 do local a=math.rad(k%2==0 and 90 or 120); turning[k]={stick={math.sin(a),-math.cos(a)},dx=0.4,dz=0.7} end
+    heard=walk(turning)
+    check(#heard==0,"a turning stick is no slide: "..table.concat(heard,","))
+    -- One sample off the push alone is no slide.
+    heard=walk({{stick={1,0},dx=0.7,dz=0},{stick={1,0},dx=0.4,dz=0.7},{stick={1,0},dx=0.7,dz=0}})
+    check(#heard==0,"a single sample off the push says nothing: "..table.concat(heard,","))
+    -- Stuck stays silent.
+    heard=walk({{stick={1,0},dx=0,dz=0},{stick={1,0},dx=0,dz=0},{stick={1,0},dx=0,dz=0}})
+    check(#heard==0,"stuck plays nothing")
+end
 local Fixture=assert(loadfile(root.."/tests/localization-fixture.lua"))()
 local ru=Fixture.read(root,"Russian")
 for _,entry in ipairs(Keys.defaults) do check(type(ru["BG3AccessWorldBinding"..entry.id])=="string","Russian binding label: "..entry.label) end
