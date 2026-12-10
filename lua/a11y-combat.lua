@@ -21,6 +21,10 @@ local CREATURES = { enemies = true, allies = true, neutrals = true }
 -- cannot be read counts as not matching: the fixed wait of 0.12 s that stood in for it read
 -- numbers that were at times the last target's (2026-12-05).
 local PREVIEW_GIVE_UP = 1.0
+-- YES_HOLD: how long the game's preview must say yes to an attack the route puts beyond this
+-- turn's movement before the yes is believed (attackNow); its flicker on an unreachable spider
+-- came every 0.1 to 0.2 s.
+local YES_HOLD = 0.5
 local POLL = 0.2
 
 function M.new(host)
@@ -309,8 +313,23 @@ function M.new(host)
         -- The game's own preview decides whether the enemy is in reach: its approach route can be
         -- a few centimetres long while the attack needs no step at all (live 2026-11-30: 0 of 9 m
         -- of movement, the enemy 1.6 m off, and the mod said "too far" before the game was asked).
-        local far = route and route.reached and left and route.cost > left + 0.05
-            and not (p and p.canExecute == true)
+        -- But a yes against the route is believed only when it holds (YES_HOLD): on a phase
+        -- spider up in its web, 17.6 m of route, the preview of the main-hand attack went yes and
+        -- no every few frames, the second press caught a yes and attacked, and the click did
+        -- nothing (2026-12-10). One no after a yes and the route stands.
+        local beyond = route and route.reached and left and route.cost > left + 0.05
+        if beyond and p and p.canExecute == true and not pending.sawNo then
+            local now = host.time()
+            pending.yesFrom = pending.yesFrom or now
+            if now - pending.yesFrom < YES_HOLD then c.attackPending = pending; return end
+        elseif beyond and pending.yesFrom and not pending.sawNo then
+            pending.sawNo = true
+            if host.trace then
+                host.trace(string.format("attack on %s: the game's yes did not hold (route %.1f m, %.1f m left)",
+                    tostring(pending.name), route.cost, left))
+            end
+        end
+        local far = beyond and (pending.sawNo or not (p and p.canExecute == true))
         if p and p.canExecute == false and not far then say(refusalText(p)); return end
         if far and left <= 0.5 then
             say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return

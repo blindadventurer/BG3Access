@@ -406,12 +406,31 @@ do
     local function routeTo() return { reached = true, cost = 0.4, nodes = { { 0, 0, 0.4 } } } end
     h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
     h.tick(0.2); h.tick(0.02)
+    check(#h.used == 0, "a yes against the route is not taken at once")
+    h.tick(0.3); h.tick(0.3)
     check(#h.used == 1 and h.used[1] == "IMP4" and h.last() == "Attacking Imp 4",
-        "with no movement left the game's preview, not the route length, decides an attack: " .. h.last())
+        "with no movement left the game's preview, held, not the route length, decides an attack: " .. h.last())
     h.preview = { canExecute = false, info = { "Out of range" } }
     h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
     h.tick(0.2); h.tick(0.02)
     check(#h.used == 1 and h.last():find("Too far", 1, true), "out of reach with no movement it says too far: " .. h.last())
+end
+-- A preview that flickers between yes and no on an enemy the route puts beyond reach (a phase
+-- spider up in its web, 2026-12-10) is not an attack: one no after the yes, and the route stands.
+do
+    local k = fixture()
+    k.state.inCombat = true; k.state.acting = { "Tav" }; k.state.myTurn = true; k.tick()
+    local spider = { id = "spider", entity = "SPIDER", name = "Spider", kind = "enemies", position = { 0, 0, 15 } }
+    local walkedTo = {}
+    local toSpider = { item = spider, from = { 0, 0, 0 }, routeTo = far.routeTo, ground = function(p) return p end,
+        walkTo = function(p) walkedTo[#walkedTo + 1] = p; return true end }
+    k.preview = { canExecute = true, info = { "?" } }
+    k.combat.action("interactReview", toSpider)
+    k.tick(0.2); k.tick(0.02)
+    k.preview = { canExecute = false, info = {} }
+    k.tick(0.1)
+    check(#k.used == 0 and #walkedTo == 0 and k.last():find("This turn 8.7 m", 1, true),
+        "a flickering yes beyond reach plans the walk, it does not attack: " .. tostring(k.last()))
 end
 g.preview = { canExecute = true, info = {} }
 g.armed = { key = "Projectile_Shortbow/0", name = "Shortbow", spell = "Projectile_Shortbow" }
