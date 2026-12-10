@@ -659,15 +659,15 @@ playthrough of the same level does not inherit them. Tests cover both; in play t
 and settings are confirmed, the lists themselves are not yet heard.
 ## Wall tones that sound only when the way changes (2026-12-02)
 
-"Changes" is a fourth wall-tone mode (Ctrl+Shift+F1 after continuous, or the Wall tones row in
-settings). The four directions of the wall tones, ahead, behind, right and left of the listener,
+"Changes" is a fourth wall-tone mode (Ctrl+Shift+F1 cycles off, moving, changes and
+continuous, and from continuous back to off; or the Wall tones row in settings). The four directions of the wall tones, ahead, behind, right and left of the listener,
 stay; what changes is when they sound. Each direction answers one question about the cursor: can
 a body walk on this way, and what stops it? A direction sounds once when that answer flips and
 the flip has held for a little travel, and is silent otherwise. Gliding down a corridor or
 standing still is quiet; a side opening, a wall ahead, a door, an edge or fire is heard once.
 Holding Shift+F1 still plays the continuous tones.
 
-The rules are Diablo II Resurrected Access's radar, which found the same trouble with continuous
+The rules are those of the radar in Diablo II Resurrected Access (d2r-access, Ali-Bueno), which found the same trouble with continuous
 tones: its own were off by default, and a first version sounding every change of distance gave
 538 cues in ten minutes. A wall, door, edge or hazard must hold for 0.5 m of travel, an
 opening for 1 m (the narrowest real passage measured on the Nautiloid's floor), or 0.1 s once
@@ -678,11 +678,11 @@ a pillar or crate at most 2.5 m across with floor all round it, has its own ligh
 
 What a direction reaches is measured as a body, not a ray: a lane 1.5 m wide on the AI grid,
 through which a body of one tile must fit, so a half-metre slit is not an opening and a one-metre
-doorway is. Within the lane, grimdark's simulated walk asks the game's pathfinder how far pushing
+doorway is. Within the lane, a simulated walk, as grimdark (ahicks92's Grim Dawn access mod) does it, asks the game's pathfinder how far pushing
 that way carries a body, step by step from the walk's own point. A wall the body would slide
 along, or a pillar it would be steered round, is therefore open. A straight walkable step asks
 no route. After a poll's first walk, routes stop once 12 ms have been spent, and each route
-searches no further than 500 (Mazzle_Lib's horizon). Reach 2 m or less is blocked, 3 m or more
+searches no further than 500 (the horizon MazzleLib, a BG3 mod library, uses for distance checks). Reach 2 m or less is blocked, 3 m or more
 open, and between the two the last answer stands. A hazard is any surface of the hazard scanner's
 list; on the walker's own line it warns from 4 m and is never called open. The pathfinder routes
 round fire and over drops, so fire on the line, an edge or a door stands as the lane sees it.
@@ -694,10 +694,10 @@ rising ahead, level to the sides, falling behind (`radar/open-ahead`, `-side`, `
 opening is unexplored when the game's map is still fogged on its line within 6 m past the
 reach, and an unexplored opening is `unknown` instead, the sound the sonar plays for unexplored
 ground, so a room half seen says which ways lead somewhere new. Not the exit earcon
-`transition`: the sonar plays that for real exits, and a fogged opening is not one. A door is the door earcon, an edge
-`radar/edge`, a short low gust falling away (rendered by `tools/render-edge-sound.py`; it was
-`down`, which the slope tone also plays for ground that can be walked down), and a hazard
-`hazard-zone`. Each is panned as its direction's tone, quieter the further
+`transition`: the sonar plays that for real exits, and a fogged opening is not one. A door is
+the door earcon, an edge `radar/edge`, a short low gust falling away (rendered by
+`tools/render-edge-sound.py`; not `down`, which the slope tone plays for ground that can be
+walked down), and a hazard `hazard-zone`. Each is panned as its direction's tone, quieter the further
 away the way ends or opens, and behind is pitched lower as well as quieter. A `radarSounds`
 table in `world-navigation.json` (keys `wall`, `small`, `open`, `unexplored`, `door`, `edge`,
 `hazard`) can name any other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
@@ -712,7 +712,8 @@ another column, though the radar asks only where `GetHeightsAt` has just found f
 tiles, so such a miss is next to impossible) and the pathfinder, and
 `tests/world-radar.lua` runs it on drawn maps. It follows a point: the exploration cursor now,
 and any other point, such as a camera's aim, needs only a different argument. The thresholds
-come from a workspace prototype of ours, walked seven times on the Nautiloid with a character
-steered by a controller, where it was judged functional. This port to the cursor and the
-layer's own mixer has not yet been heard in the game.
+come from a prototype on D2R Access's radar rules, walked seven times on the Nautiloid with a
+character steered by a controller (2026-11-30), where it was judged functional. The wall-tone
+"changes" mode on this port was heard in the game on 2026-12-03 (the pitch step above); the
+whistle, the unexplored and edge sounds and `SampleTile` are still to be heard.
 

@@ -147,6 +147,14 @@ Work this mod is built on:
   accessibility mod for Pathfinder: Wrath of the Righteous. The exploration cursor, the
   scanner, the world key layout and the navigation sounds are an altered port of that mod,
   used under the zlib licence ([notice](THIRD-PARTY-NOTICES.md)).
+- **[Ali-Bueno](https://github.com/Ali-Bueno)**, the author of
+  [poe2-access](https://github.com/Ali-Bueno/poe2-access) and
+  [d2r-access](https://github.com/Ali-Bueno/d2r-access): the wall radar that sounds only where
+  the way opens or closes comes from those mods, and its whistle is used with Ali-Bueno's
+  permission ([notice](THIRD-PARTY-NOTICES.md)).
+- **[ahicks92](https://github.com/ahicks92)**, the author of
+  [grimdark](https://github.com/ahicks92/grimdark), the accessibility mod for Grim Dawn: the
+  radar's simulated walk and its wall checks follow it.
 - **Ethin Probst** ([ethindp](https://github.com/ethindp)), the author of
   [Prism](https://github.com/ethindp/prism), the library that sends the mod's speech to your
   screen reader.

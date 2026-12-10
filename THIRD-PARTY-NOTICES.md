@@ -2,8 +2,8 @@
 
 The world exploration cursor, scanner controls and audio design are an altered
 Lua/C++ port of [Wrath Access](https://github.com/bradjrenshaw/wotr-access),
-copyright 2026 Bradley Renshaw. The WAV assets in `assets/world-navigation/audio`
-are copied from that project's `assets/audio` directory. The original zlib notice
+copyright 2026 Bradley Renshaw. The WAV assets in `assets/world-navigation/audio`, apart
+from those under `radar/` (below), are copied from that project's `assets/audio` directory. The original zlib notice
 is preserved in [LICENSE-wotr.txt](assets/world-navigation/LICENSE-wotr.txt) and
 travels with the packaged and installed sound assets.
 
@@ -11,11 +11,31 @@ BG3 adapters, native input ownership and the native stereo mixer were written fo
 this project. The altered port uses BG3's sight data, navigation surfaces and
 client input controller in place of WotR's Unity/game APIs.
 
-# Radar opening whistle
+# Radar, after poe2-access and d2r-access
+
+The radar's way of working comes from Ali-Bueno's radars in
+[poe2-access](https://github.com/Ali-Bueno/poe2-access) and
+[d2r-access](https://github.com/Ali-Bueno/d2r-access): a direction that sounds only when its
+answer changes, a change heard only once it has held for a little travel (`confirmWall`), and a
+second voice for the way that opens. The code is this project's own; the idea is theirs.
 
 `assets/world-navigation/audio/radar/open-ahead.wav`, `open-side.wav` and `open-behind.wav`
 are rendered from the radar's second voice (`Whistle`) in
-`Poe2Accessibility/Services/Audio/RadarSynth.cs` of
-[poe2-access](https://github.com/Ali-Bueno/poe2-access) by Ali-Bueno, at release
-v2026.11.29-3, levelled to the wall tones. That repository carries no licence: these files
-are in a local test build only, until its author has been asked.
+`Poe2Accessibility/Services/Audio/RadarSynth.cs` of poe2-access, at release v2026.11.29-3,
+levelled to the wall tones. That repository carries no licence file. Ali-Bueno gave permission
+on 2026-12-10 to use the whistle here, on the condition that the work is credited, which this
+section does.
+
+# Radar walk, after grimdark
+
+The radar's walk and wall checks follow [grimdark](https://github.com/ahicks92/grimdark)
+(ahicks92's Grim Dawn access mod): the simulated walk that asks "pushing this way, how far do I
+get?" (`walk_sim` in its `src/world.cpp`), its cone and step values (`walkLook` 1.25,
+`walkStep` 0.25, `coneHalf` 1.5, `coneDeg` 20, in `lua/a11y-world-radar.lua`), and the
+straight-line fast path that asks no route when the goal is in plain reach. The code is this
+project's own.
+
+# Radar edge sound
+
+`assets/world-navigation/audio/radar/edge.wav` is this project's own, rendered by
+`tools/render-edge-sound.py`.
