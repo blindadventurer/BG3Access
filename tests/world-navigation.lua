@@ -1060,6 +1060,14 @@ do
     ps.route({reached=true,cost=3,straight=true})
     stickTo(2,true); ps.tick(); stickTo(2); ps.tick(0.5)
     check(#planned==before,"while an action is readied the stick aims, it plants nothing")
+    -- With a planned spot in a fight, places are said from there, as the preview is.
+    local spotCombat={action=function() return false end,review=function() end,spot={point={0,0,10}}}
+    local sp=fixture(spotCombat)
+    sp.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=true,yaw=0})
+    sp.tick(); sp.tick(0.5)
+    local doorLine
+    for _=1,4 do sp.nav.action("next"); local last=sp.spoken[#sp.spoken] or ""; if last:find("^Door") then doorLine=last end end
+    check(doorLine and doorLine:find("south",1,true),"the door 8 m south of the planned spot is said from there: "..tostring(doorLine))
     -- B and a flick of the left stick: one step of Shift+W, A, S, D, said the same way.
     local kb,fl=fixture(),fixture()
     fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0})
