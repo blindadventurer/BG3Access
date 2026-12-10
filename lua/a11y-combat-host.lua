@@ -1064,6 +1064,8 @@ function M.new()
     -- 5 of 6 clicks before the pad, 0 of 25 after, Shift+I 0 of 8). The fork fires the event with
     -- the raw input of the player's own binding of it (Action1: the left button). An event that
     -- cannot be dispatched (no mapping, no such event) says why; what the fork found is traced.
+    -- An event the game's UI takes only from its own input (a binding on a widget) is instead
+    -- a function run at that moment, returning whether it went and what it found.
     local function fireOn(target, isPoint, event, padButton, what)
         local pad = padMode()
         if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
@@ -1078,6 +1080,12 @@ function M.new()
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
                 if pad then soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons[padButton]) end); return end
+                if type(event) == "function" then
+                    local ok, done, detail = pcall(event)
+                    trace(what .. " " .. tostring(ok and detail or done))
+                    if not (ok and done) then h.speak(h.translate("InspectionUnavailable", "Inspection unavailable")) end
+                    return
+                end
                 local function fire(pressed)
                     local ok, sent, detail = pcall(Ext.Input.FireInputEvent, event, pressed)
                     if not (ok and sent) then
@@ -1100,6 +1108,43 @@ function M.new()
     function h.contextMenu(entity)
         if not entity then return false end
         return fireOn(entity, false, "ContextMenu", "X", "menu")
+    end
+    -- The game's Examine for an entity, as its examine key ("Examine entity", UIPinTooltip) gives
+    -- it: the cursor's card (CursorText.xaml) binds that key to ExamineInput, which runs
+    -- ExamineCommand on what the hover names. A sighted player examines that way with an action
+    -- readied, which the menu cannot do: its event cancels the aim (2026-12-10, Shift+I six
+    -- times unanswered with an attack readied). The binding listens to the widget's own input,
+    -- not the game's event dispatch: the event fired sixteen times that day was taken and did
+    -- nothing. So the binding's own command runs natively (Ext.Graph.RunCommand), with its own
+    -- boxed parameter, the hovered target's handle. The pad's own examine is its d-pad down on
+    -- the game's target.
+    local function examineInput()
+        local card = h.findWidget("CursorText")
+        if not card then return nil, "no cursor card" end
+        local queue, head = { card }, 1
+        while head <= #queue and head <= 4096 do
+            local el = queue[head]; head = head + 1
+            if el then
+                if text(prop(el, "Name")) == "ExamineInput" then return el end
+                for i = 1, (soft(function() return el.VisualChildrenCount end) or 0) do
+                    queue[#queue + 1] = soft(function() return el:VisualChild(i) end)
+                end
+            end
+        end
+        return nil, "no ExamineInput on the cursor card"
+    end
+    local function runExamine()
+        if not (Ext.Graph and Ext.Graph.RunCommand) then return false, "no RunCommand in this extender build" end
+        local input, why = examineInput()
+        if not input then return false, why end
+        if prop(input, "IsEnabled") == false then return false, "not examinable" end
+        local ok, done = pcall(Ext.Graph.RunCommand, input)
+        return ok and done == true, ok and (done and "ExamineCommand run" or "ExamineCommand refused") or tostring(done)
+    end
+    function h.examine(entity)
+        if not entity then return false end
+        if padMode() then return false, "the pad examines with the game's own d-pad down" end
+        return fireOn(entity, false, runExamine, nil, "examine")
     end
     -- A short hover with nothing readied, so the game previews its default attack.
     function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
