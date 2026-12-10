@@ -148,6 +148,35 @@ do
     local jumped=radar.poll(corridor,nil,corridor.at(6,2),90,0.1)
     silent=true; for _,e in ipairs(jumped) do if e.kind~="first" then silent=false end end
     check(silent,"a jump of the cursor is taken silently")
+    check(radar.lastReset and radar.lastReset.why=="jump" and radar.lastReset.by>3,"the start-over keeps its reason for the log")
+    radar.poll(corridor,nil,corridor.at(6,2),90,0.15)
+    check(radar.lastReset==nil or radar.lastReset.why=="jump","a poll that does not start over adds no reason")
+end
+do
+    -- The radar's log of the walk: each sample says where the stick pushed and where the
+    -- character went, and whether that was a free walk, a slide or a push that went nowhere.
+    local clock,lines,stick=0,{},{0,-1,true}
+    local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,loop=function() end,
+        cue=function() return true end,radar=function() return {} end,radarReset=function() end,trace=function() return nil end,
+        stick=function() return stick[1],stick[2],stick[3] end,radarLog=function(line) lines[#lines+1]=line end}
+    local a=Audio.new(host)
+    local actor={position={0,0,0}}
+    local state={enabled=true,overlay="continuous",config={walls="changes",sonar="off",slope=false,volume=0.6,wallRange=4.572,sonarRange=12},
+        cursor={0,0,0},facing=90,held={},items={},actor=actor}
+    local function walk(dx,dz)
+        for _=1,26 do clock=clock+0.02; actor.position={actor.position[1]+dx/13,0,actor.position[3]+dz/13}; a.tick(state,clock,true) end
+        return lines[#lines]
+    end
+    walk(0.5,0)
+    local free=walk(0.5,0)
+    check(free:find("push 90",1,true) and free:find(": free$"),"the stick pushed up, facing east, walks east: "..free)
+    local slide=walk(0.25,0.25)
+    check(slide:find(": slide$") and slide:find("45 off the push",1,true),"going north-east against an east push is a slide: "..slide)
+    local stuck=walk(0,0)
+    check(stuck:find(": stuck$"),"a push that goes nowhere is stuck: "..stuck)
+    stick={0,0,false}; local n=#lines
+    walk(0,0)
+    check(#lines==n,"standing with the stick let go writes nothing")
 end
 do
     -- The sound: "changes" polls the host's radar at the cursor and plays each verdict panned

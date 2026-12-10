@@ -714,7 +714,20 @@ tiles, so such a miss is next to impossible) and the pathfinder, and
 and any other point, such as a camera's aim, needs only a different argument. It is asked every
 50 ms while that point moves or the listener turns, and for half a second after, the time its
 own rule needs to confirm a change once the point stands; then not again until it moves. What
-it still waited on when it went quiet is logged as `radar-rest-waiting`. The thresholds
+it still waited on when it went quiet is logged as `radar-rest-waiting`.
+
+A walk with the stick in the "changes" mode on 2026-12-07 stuck 171 times in 37 minutes, and
+the log could say where but not what was heard: the radar wrote none of its verdicts. It now
+keeps a log of its own, `[radar]` lines in the extender log. A poll that decided something
+writes where and what, each direction's verdict, sounded or silent, with its reach and what
+stopped it, and a start-over with its reason (a turn or a jump, and by how much). While the
+stick is pushed or the character moves, a `walk` line every quarter second says where the
+stick pushed (the listener facing plus the stick's angle), where the character went and how
+fast, and calls it free, a slide (more than 25 degrees off the push) or stuck (under
+0.15 m/s): the two cases a walker heard as the same silence. The lines are kept in a list and
+written together once a second, with no JSON, because a diagnostic record cost 5 to 8 ms in
+the same session's tick timing; a write that takes a millisecond or more says so in the next
+batch. The thresholds
 come from a prototype on D2R Access's radar rules, walked seven times on the Nautiloid with a
 character steered by a controller (2026-11-30), where it was judged functional. The wall-tone
 "changes" mode on this port was heard in the game on 2026-12-03 (the pitch step above); the

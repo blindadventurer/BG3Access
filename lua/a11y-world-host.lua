@@ -882,6 +882,19 @@ function M.new()
             return ok and nodes or nil
         end
         local events=s.radar.poll(grid,nav,point,facing,now)
+        -- What the radar decided, heard or not: a cue, a silent first reading, an opening held
+        -- back, and a start-over with its reason. A poll that changed nothing writes nothing.
+        local reset=s.radar.lastReset; s.radar.lastReset=nil
+        if #events>0 or reset then
+            local parts={}
+            if reset then parts[1]=string.format("start over (%s %.1f)",reset.why,reset.by) end
+            for _,e in ipairs(events) do
+                local r=e.reading
+                parts[#parts+1]=string.format("%s %s%s%s",e.dir or "?",e.kind,e.why and " ("..e.why..")" or e.unexplored and " (unexplored)" or "",
+                    r and string.format(" %.1f m%s",r.reach,r.stop and " "..r.stop or "") or "")
+            end
+            h.radarLog(string.format("poll at %.1f,%.1f,%.1f facing %.0f: %s",point[1],point[2],point[3],facing,table.concat(parts,"; ")))
+        end
         if now-s.sweptAt>5 then
             for _,cache in ipairs({s.heights,s.flags}) do for key,c in pairs(cache) do if now-c.at>5 then cache[key]=nil end end end
             s.sweptAt=now
@@ -897,6 +910,31 @@ function M.new()
         return events
     end
     function h.radarReset() if h.radarState then h.radarState.radar.reset() end end
+    -- The radar's own log: short lines, kept in a list and written together once a second, so
+    -- a walk costs no JSON and no write per line (a diagnostic record cost 5 to 8 ms on
+    -- 2026-12-07). The write times itself; a slow one is said in the next batch.
+    local radarLines,radarWrittenAt,radarWriteMs={},-math.huge,nil
+    function h.radarLog(line)
+        radarLines[#radarLines+1]=string.format("[radar] %.2f %s",h.time(),line)
+    end
+    function h.radarLogFlush()
+        local now=h.time()
+        if #radarLines==0 or now-radarWrittenAt<1 then return end
+        if radarWriteMs then radarLines[#radarLines+1]=string.format("[radar] %.2f the last write took %s",now,radarWriteMs) end
+        local started,count=h.clock(),#radarLines
+        local text=table.concat(radarLines,"\n")
+        radarLines={}; radarWrittenAt=now
+        soft(function() Ext.Utils.Print(text) end)
+        radarWriteMs=h.clock()-started
+        if radarWriteMs>=1 then radarWriteMs=string.format("%.1f",radarWriteMs).." ms for "..count.." lines" else radarWriteMs=nil end
+    end
+    -- The left stick, -1..1 each way (x right, y as the pad reports it), or nil off the pad.
+    function h.stick()
+        local pad=_G.Pad
+        local v=pad and pad.leftStickValue
+        if not v or not (v.LeftX or v.LeftY) then return nil end
+        return v.LeftX or 0,v.LeftY or 0,pad.leftStickPushed and pad.leftStickPushed()==true
+    end
     -- The radar stops asking once the cursor rests (a11y-world-audio). A flip not yet confirmed
     -- or a walk the time budget left out at that moment would go unheard: logged, to learn
     -- whether the rest it waits for is long enough.

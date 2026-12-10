@@ -390,7 +390,7 @@ function M.new(options)
     -- Forget every verdict: the next reading is taken silently.
     function radar.reset()
         S={heading={},inPassage=false,carry={},turn=1}
-        radar.state=S; radar.facing=nil; radar.anchor=nil
+        radar.state=S; radar.facing=nil; radar.anchor=nil; radar.lastReset=nil
     end
     radar.reset()
     -- Feed one direction's reading; an event when something is to be heard or logged:
@@ -486,9 +486,12 @@ function M.new(options)
     -- keeps its last reading and goes first next poll (RangeFinder's time slicing).
     function radar.poll(grid,nav,p,facing,t)
         local a=radar.anchor
-        if not radar.facing or math.abs((facing-radar.facing+180)%360-180)>cfg.resetTurn
-            or a and math.sqrt((p[1]-a[1])^2+(p[3]-a[3])^2)>cfg.resetJump then
-            radar.reset(); radar.facing=facing
+        local turn=radar.facing and math.abs((facing-radar.facing+180)%360-180)
+        local jump=a and math.sqrt((p[1]-a[1])^2+(p[3]-a[3])^2)
+        if not radar.facing or turn>cfg.resetTurn or jump and jump>cfg.resetJump then
+            -- Why it started over, for the log: every verdict is forgotten and the next is silent.
+            local why=radar.facing and (turn>cfg.resetTurn and {why="turn",by=turn} or {why="jump",by=jump}) or nil
+            radar.reset(); radar.facing=facing; radar.lastReset=why
         end
         radar.anchor={p[1],p[2],p[3]}
         if not S[1] then for i,dir in ipairs(M.directions(facing)) do S[i]={dir=dir} end end

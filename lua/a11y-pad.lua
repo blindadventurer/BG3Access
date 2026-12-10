@@ -200,6 +200,8 @@ M.stopSent = nil
 -- pad's cursor speaks for a move the stick made, not for the camera moving by itself).
 M.leftStick = {}
 function M.leftStickPushed() return M.leftStick.LeftX == true or M.leftStick.LeftY == true end
+-- The left stick's last values, -1..1 each (the radar's log: which way the player pushed).
+M.leftStickValue = {}
 
 local function axisName(e)
     local a = soft(function() return e.Axis end)
@@ -223,7 +225,10 @@ local function onAxis(e)
     local v = tonumber(soft(function() return e.Value end)) or 0
     if math.abs(v) > 1.5 then v = v / 32767 end
     -- A stick let go comes back through the dead zone, so its axis reads as released.
-    if name == "LeftX" or name == "LeftY" then M.leftStick[name] = math.abs(v) >= M.AXIS_DEAD end
+    if name == "LeftX" or name == "LeftY" then
+        M.leftStick[name] = math.abs(v) >= M.AXIS_DEAD
+        M.leftStickValue[name] = v
+    end
     if math.abs(v) < M.AXIS_DEAD then return end
     M.lastAxis = { name = name, value = v, t = now() }
 

@@ -13,6 +13,12 @@ local radarSounds={wall="tone",small="tone",open="radar/open",unexplored="unknow
 local burstLength={wall=0.18,small=0.07,open=0.18,unexplored=0.18}
 local whistle={"ahead","behind","side","side"}
 local RADAR_SETTLE=0.5
+-- The walk under the radar, for its log: where the stick pushed (the listener facing plus the
+-- stick's angle, up on the stick being ahead), where the character went and how fast, every
+-- WALK_EVERY seconds while the stick is pushed or the character moves. "stuck" is a push that
+-- moved under WALK_STILL metres a second, "slide" one that went more than WALK_SLIDE degrees off
+-- the push: the two a walker must tell apart, measured before any sound is given to either.
+local WALK_EVERY,WALK_STILL,WALK_SLIDE=0.25,0.15,25
 function M.new(host)
     local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},
         wallDistances={},nextRadar=0,radarQueue={},bursts={},badSound={}}
@@ -67,6 +73,28 @@ function M.new(host)
         end
         play(radarSounds[kind])
     end
+    local function logWalk(state,now)
+        if not host.radarLog or now-(a.walkAt or -math.huge)<WALK_EVERY then return end
+        local p=state.actor and state.actor.position
+        if not p then return end
+        a.walkAt=now
+        local sx,sy,pushed
+        if host.stick then sx,sy,pushed=host.stick() end
+        local last=a.walkLast
+        a.walkLast={p={p[1],p[2],p[3]},t=now}
+        if not last then return end
+        local dx,dz=p[1]-last.p[1],p[3]-last.p[3]
+        local moved=math.sqrt(dx*dx+dz*dz)
+        if not pushed and moved<0.02 then return end
+        local speed=moved/math.max(now-last.t,1e-3)
+        local push=sx and (sx~=0 or sy~=0) and (state.facing+math.atan(sx,-sy)*180/math.pi)%360 or nil
+        local went=moved>=0.05 and (math.atan(dx,dz)*180/math.pi)%360 or nil
+        local off=push and went and math.abs((went-push+180)%360-180) or nil
+        local class=not pushed and "not pushed" or speed<WALK_STILL and "stuck" or off and off>WALK_SLIDE and "slide" or "free"
+        host.radarLog(string.format("walk at %.1f,%.1f,%.1f facing %.0f stick %s%s, went %s at %.2f m/s%s: %s",
+            p[1],p[2],p[3],state.facing,sx and string.format("%.2f,%.2f",sx,sy) or "none",push and string.format(" (push %.0f)",push) or "",
+            went and string.format("%.0f",went) or "nowhere",speed,off and string.format(", %.0f off the push",off) or "",class))
+    end
     function a.tick(state,now,moving)
         local cfg=state.config
         local enabled=state.enabled and state.overlay~="off" and not state.menu
@@ -111,6 +139,7 @@ function M.new(host)
                 or a.radarFacing~=state.facing then
                 a.radarAt,a.radarFacing,a.radarMovedAt={cursor[1],cursor[2],cursor[3]},state.facing,now
             end
+            logWalk(state,now)
             local resting=now-a.radarMovedAt>=RADAR_SETTLE
             -- What the radar still waited on when it went quiet is logged (host.radarRest).
             if resting and not a.radarResting and host.radarRest then host.radarRest() end
@@ -130,6 +159,7 @@ function M.new(host)
             a.radarQueue={}; a.bursts={}; a.radarAt=nil; if host.radarReset then host.radarReset() end
         end
         a.radarOn=changes
+        if host.radarLogFlush then host.radarLogFlush() end
         if cfg.slope and a.lastHeight then
             local dy=cursor[2]-a.lastHeight
             if math.abs(dy)>0.001 and math.abs(dy)<3 then
