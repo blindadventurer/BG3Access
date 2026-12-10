@@ -481,7 +481,8 @@ function M.new(ui)
         -- object, dead at the next tick, so none is kept (barMark). The host's refresh rule makes
         -- whole reads rare instead. A filtered bar has no mark and is read whole on every scan.
         local state = combat and combat.state and combat.state()
-        local filtering = (plain(read(model, "CurrentSingleHotbarFilter")) or "") ~= ""
+        local filterName = plain(read(model, "CurrentSingleHotbarFilter")) or ""
+        local filtering = filterName ~= ""
         local named = {}
         if ui.walk then
             pcall(ui.walk, root, function(object)
@@ -677,14 +678,24 @@ function M.new(ui)
             local function count(v) v = tonumber(v); return v and (v == math.floor(v) and string.format("%d", v) or tostring(v)) end
             local have = count(read(r, "Value") or read(res, "Value"))
             local max = count(read(r, "MaxValue") or read(res, "MaxValue"))
+            -- Said in words, not "1/1": a German voice read that as a date and the full count went
+            -- unheard, where "0/1" was said as numbers (2026-12-09).
             if name then
                 local label = name
-                if have and max then label = label .. ", " .. have .. "/" .. max elseif have then label = label .. ", " .. have end
+                if have and max then label = label .. ", " .. F("CombatResourceLeft", "%s of %s left", have, max)
+                elseif have then label = label .. ", " .. F("CombatQuantity", "%s left", have) end
+                if filterName == name then label = label .. ", " .. T("CombatFilterOn", "filter on") end
                 add({ key = "resources/" .. i .. "/" .. name, label = label, stop = "resources" }, clickBinding(resourceButtons[tostring(r)], command("FilterActionResourceCommand", r)))
             end
         end
-        if named.CantripResourceButton and plain(TIP.Cantrips) then
-            add({ key = "resources/cantrips", label = plain(TIP.Cantrips), stop = "resources" }, clickBinding(named.CantripResourceButton, command("FilterCantripsCommand", TIP.Cantrips)))
+        -- The filtering row says so, as the game marks its button (HotBar.xaml: the bar's
+        -- CurrentSingleHotbarFilter equals the resource's Name). The row under the cursor is said
+        -- again when its words change, so Enter is heard as "filter on", and its absence when the
+        -- filter is lifted; a bar opened with a filter still on says it on that row.
+        local cantrips = plain(TIP.Cantrips)
+        if named.CantripResourceButton and cantrips then
+            local label = filterName == cantrips and (cantrips .. ", " .. T("CombatFilterOn", "filter on")) or cantrips
+            add({ key = "resources/cantrips", label = label, stop = "resources" }, clickBinding(named.CantripResourceButton, command("FilterCantripsCommand", TIP.Cantrips)))
         end
 
         -- Reactions: each with its on/off state. They are switched on the character panel's

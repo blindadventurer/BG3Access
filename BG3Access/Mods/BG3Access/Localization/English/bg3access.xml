@@ -864,6 +864,8 @@
   <content contentuid="BG3AccessCombatPadUsesA" version="1">On the pad, A uses the readied action</content>
   <content contentuid="BG3AccessCombatRadialPage" version="1">page [1] of [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">[1] left</content>
+  <content contentuid="BG3AccessCombatResourceLeft" version="1">[1] of [2] left</content>
+  <content contentuid="BG3AccessCombatFilterOn" version="1">filter on</content>
   <content contentuid="BG3AccessCombatReaction" version="1">reaction</content>
   <content contentuid="BG3AccessCombatReady" version="1">ready</content>
   <content contentuid="BG3AccessCombatRound" version="1">round [1]</content>

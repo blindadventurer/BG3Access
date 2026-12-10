@@ -864,6 +864,8 @@
   <content contentuid="BG3AccessCombatPadUsesA" version="1">На геймпаде готовое действие применяет кнопка A</content>
   <content contentuid="BG3AccessCombatRadialPage" version="1">страница [1] из [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">осталось [1]</content>
+  <content contentuid="BG3AccessCombatResourceLeft" version="1">осталось [1] из [2]</content>
+  <content contentuid="BG3AccessCombatFilterOn" version="1">фильтр включён</content>
   <content contentuid="BG3AccessCombatReaction" version="1">реакция</content>
   <content contentuid="BG3AccessCombatReady" version="1">доступно</content>
   <content contentuid="BG3AccessCombatRound" version="1">раунд [1]</content>
