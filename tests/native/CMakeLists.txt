@@ -104,6 +104,8 @@ set_tests_properties(guide-coverage PROPERTIES TIMEOUT 15)
 
 add_test(NAME playtest COMMAND lua-check "${ROOT}/tests/playtest.lua" "${ROOT}")
 set_tests_properties(playtest PROPERTIES TIMEOUT 15)
+add_test(NAME log COMMAND lua-check "${ROOT}/tests/log.lua" "${ROOT}")
+set_tests_properties(log PROPERTIES TIMEOUT 15)
 
 add_test(NAME tooltips COMMAND lua-check "${ROOT}/tests/tooltips.lua" "${ROOT}")
 set_tests_properties(tooltips PROPERTIES TIMEOUT 15)
