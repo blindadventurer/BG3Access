@@ -78,7 +78,7 @@ Why an action cannot be used comes from the game (the preview's reason, the curs
 said first, before the hit chance, so a target that cannot be hit is known at the first word.
 
 - Period / comma cycle enemies / allies; each entry adds the game preview:
-  "Imp 2, 7 of 13 health, 4 m, 65% to hit, 3 to 9 damage, can kill, 1 of 3". The word the
+  "Imp 2, 7 of 13 health, 4 m, 65% to hit, can kill, 1 of 3". The word the
   cursor shows under the hit chance comes after it, "Advantage" or "Disadvantage" (both when
   both apply), in the game's own words; the reasons only in O. It had been left out, and a 20%
   ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
@@ -90,7 +90,14 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   Lae'zel's main-hand damage (2026-12-05). After a second without it, "No preview for this
   target" is said and the game's task is traced in `combat-trace.txt`. A task that cannot be read
   counts as not naming it; the fixed wait that stood in for that case is gone (2026-12-07).
-- O: full breakdown (base chance, each advantage, disadvantage and modifier, damage range).
+  The preview says what the game's cursor shows (`CursorText.xaml`), under its conditions: the
+  hit chance only while `HitChanceDesc.ShowDescription` is on, "can kill", the attack of
+  opportunity warning, the task's own lines, and "cannot be healed" with its cause. No damage:
+  Patch 8 comments the target panel's hit chance and damage range out ("hidden as a test"),
+  and the field behind them, `DamagePreviewWithResistances`, keeps the last damaging action's
+  numbers: Hold Person said Healing Word's healing as "4 to 7 damage", and Healing Word "100% to
+  hit" on every ally (2026-12-09). The action's damage is on its card (Space on the action bar).
+- O: full breakdown (base chance, each advantage, disadvantage and modifier).
 - Shift+Semicolon (Ö on a German keyboard, the key right of L everywhere; B + left trigger on the
   pad), Rogue Trader Access's threat key: who can attack the planned spot on their next turn,
   else where the character stands, by name and in turn order: "Melee: Andorn, Haseid. Ranged:
@@ -161,7 +168,7 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     at the next rest is not said again. On the pad the game's cursor is already there.
   - After an aimed creature's preview, waiting in the same way for the game's answer for that
     creature, the others its area catches (Ice Knife's blast, a
-    Fireball on a goblin): "85% to hit, 1 to 10 damage, hits allies: Lae'zel, catches Goblin
+    Fireball on a goblin): "85% to hit, hits allies: Lae'zel, catches Goblin
     archer". Not from a planned spot for a cone or a square, which turn with where the caster
     stands.
   - What a spell leaves on the ground is not said: in the game's spell data the surface is as

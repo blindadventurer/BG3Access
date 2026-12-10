@@ -136,8 +136,8 @@ check(f.aimed[#f.aimed] == "IMP", "a reviewed creature is aimed at")
 f.tick(0.05)
 check(f.last():find("^Aiming"), "the preview waits for the game to rebuild it")
 f.tick(0.1)
-check(f.last() == "85% to hit, 2 to 7 damage", "the preview follows the name: " .. f.last())
-check(f.combat.action("aimDetails") and f.last() == "Main Hand Attack, Imp, 85% to hit, advantage: Hidden, 2 to 7 damage",
+check(f.last() == "85% to hit", "the preview follows the name: " .. f.last())
+check(f.combat.action("aimDetails") and f.last() == "Main Hand Attack, Imp, 85% to hit, advantage: Hidden",
     "O gives the breakdown: " .. f.last())
 -- The preview is read once the game's preview task names the aimed target and the readied
 -- action, a tick after it first does; an old target's numbers are never read (2026-12-05:
@@ -153,7 +153,7 @@ do
     game.match = true; g.tick(0.02)
     check(g.last() == "Aiming Command", "the match is given a tick for the numbers to follow: " .. g.last())
     g.tick(0.02)
-    check(g.last() == "85% to hit, 2 to 7 damage", "then the preview is read: " .. g.last())
+    check(g.last() == "85% to hit", "then the preview is read: " .. g.last())
     game.match = false
     g.combat.review(imp); g.tick(0.5); g.tick(0.6)
     check(g.last() == "No preview for this target", "a preview that never comes is said as none: " .. g.last())
@@ -161,10 +161,10 @@ end
 -- Where the game would have the character stand first is said after the preview.
 f.firing = { distance = 12, rise = 2 }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "firing spot 12 m, 2 m higher, 85% to hit, 2 to 7 damage", "the game's firing spot first: " .. f.last())
+check(f.last() == "firing spot 12 m, 2 m higher, 85% to hit", "the game's firing spot first: " .. f.last())
 f.firing = { distance = 12, walk = 14.5, rise = 2 }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "firing spot route 14.5 m, 2 m higher, 85% to hit, 2 to 7 damage", "by the game's walking route when it has one: " .. f.last())
+check(f.last() == "firing spot route 14.5 m, 2 m higher, 85% to hit", "by the game's walking route when it has one: " .. f.last())
 -- A reading that names another creature is waited for, and left out when it never catches up:
 -- the last creature's firing spot is not said for this one.
 f.firing = { point = { 4, 0, 4 }, distance = 4.2, walk = 4.2, rise = 0 }
@@ -174,16 +174,16 @@ local spokenBefore = #f.spoken
 f.tick(0.25)
 check(#f.spoken == spokenBefore, "nothing is said while the firing spot is another creature's")
 f.tick(0.5); f.tick(0.5)
-check(f.last() == "85% to hit, 2 to 7 damage", "a firing spot that stays another's is left out: " .. f.last())
+check(f.last() == "85% to hit", "a firing spot that stays another's is left out: " .. f.last())
 check(f.aimLog and f.aimLog.readings.gaveUp == true and f.aimLog.from == "here", "and the log says it was given up")
 f.firingFor = true
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "firing spot route 4.2 m, 85% to hit, 2 to 7 damage", "once it is this creature's it is said: " .. f.last())
+check(f.last() == "firing spot route 4.2 m, 85% to hit", "once it is this creature's it is said: " .. f.last())
 -- A flight that starts elsewhere than the firing spot is not yet settled; both are left out.
 f.shot = { interrupted = true, blockers = { "Crate" }, finish = { 3, 2, 0 } }
 f.agree = false
 f.combat.review(imp); f.tick(0.2); f.tick(0.02); f.tick(0.5); f.tick(0.5); f.tick(0.25)
-check(f.last() == "85% to hit, 2 to 7 damage", "a firing spot and flight that never agree are both left out: " .. f.last())
+check(f.last() == "85% to hit", "a firing spot and flight that never agree are both left out: " .. f.last())
 f.firing, f.firingFor, f.shot, f.agree = nil, nil, nil, nil
 -- A tooltip still for the action readied before is waited for; its damage is never said for this one.
 f.previewSpellFor = false
@@ -192,7 +192,7 @@ spokenBefore = #f.spoken
 f.tick(0.25)
 check(#f.spoken == spokenBefore, "nothing is said while the tooltip is the last action's")
 f.previewSpellFor = true; f.tick(0.02)
-check(f.last() == "85% to hit, 2 to 7 damage", "once it is this action's it is said: " .. f.last())
+check(f.last() == "85% to hit", "once it is this action's it is said: " .. f.last())
 f.previewSpellFor = nil
 -- A planned spot (the pad's stick at rest, the first Backspace): the game's answer from there,
 -- said as such; it goes once the character moves.
@@ -201,7 +201,7 @@ f.armed.spell = "Projectile_MainHandAttack"
 f.combat.planSpot({ 5, 0, 5 })
 f.fromThere = { canExecute = false, info = { "Target is out of sight!" }, hit = 30, base = 55, disadvantage = true, min = 2, max = 7 }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "From there, Target is out of sight!, 30% to hit, Disadvantage, 2 to 7 damage",
+check(f.last() == "From there, Target is out of sight!, 30% to hit, Disadvantage",
     "the preview answers from the planned spot: " .. f.last())
 check(f.askedFrom.target == "IMP" and f.askedFrom.spell == "Projectile_MainHandAttack" and f.askedFrom.point[1] == 5,
     "asked for the aimed creature, the readied spell and the planned spot")
@@ -209,24 +209,24 @@ check(f.askedFrom.target == "IMP" and f.askedFrom.spell == "Projectile_MainHandA
 f.fromThere = { canExecute = true, info = {}, hit = 45, base = 45, min = 2, max = 7,
     shot = { interrupted = true, blockers = {}, finish = { 5, 3, 15 } } }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "From there, blocked, 10 m, 3 m higher, 45% to hit, 2 to 7 damage",
+check(f.last() == "From there, blocked, 10 m, 3 m higher, 45% to hit",
     "a blocked flight from the planned spot is said from there: " .. f.last())
 f.fromThere.shot = { interrupted = true, blockers = { "Andorn" }, finish = { 5, 1, 7 } }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "From there, blocked by Andorn, 45% to hit, 2 to 7 damage", "and a creature in the way by name: " .. f.last())
+check(f.last() == "From there, blocked by Andorn, 45% to hit", "and a creature in the way by name: " .. f.last())
 f.position = { 2, 0, 0 }; f.tick(0.3)
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "85% to hit, 2 to 7 damage", "once the character has moved the planned spot is gone: " .. f.last())
+check(f.last() == "85% to hit", "once the character has moved the planned spot is gone: " .. f.last())
 -- What blocks the shot replaces the game's "Path is interrupted!": a thing in the way by name,
 -- else the metres to the cut-off point and how far up.
 f.position = { 0, 0, 0 }
 f.preview = { canExecute = false, info = { "Path is interrupted!" }, hit = 30, min = 2, max = 7 }
 f.shot = { interrupted = true, blockers = { "Crate" }, finish = { 3, 2, 0 } }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "blocked by Crate, 30% to hit, 2 to 7 damage", "the thing in the way, in place of the game's line: " .. f.last())
+check(f.last() == "blocked by Crate, 30% to hit", "the thing in the way, in place of the game's line: " .. f.last())
 f.shot = { interrupted = true, blockers = {}, finish = { 3, 2, 0 } }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "blocked, 3 m, 2 m higher, 30% to hit, 2 to 7 damage", "a wall or ledge by distance and height: " .. f.last())
+check(f.last() == "blocked, 3 m, 2 m higher, 30% to hit", "a wall or ledge by distance and height: " .. f.last())
 f.shot = { interrupted = false, blockers = {}, finish = { 3, 2, 0 } }
 f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {} }
 f.fromThere, f.position, f.armed.spell, f.shot = nil, nil, nil, nil
@@ -236,7 +236,7 @@ do
     f.state.acting = { "Imp" }; f.state.myTurn = false; f.state.actingEnemy = true; f.tick(0.3)
     f.state.acting = { "Tav", "Gale" }; f.state.myTurn = true; f.state.actingEnemy = nil; f.tick(0.3)
     f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-    check(f.last() == "85% to hit, 2 to 7 damage", "a spot planned in one turn is gone in the next, though the character stood still: " .. f.last())
+    check(f.last() == "85% to hit", "a spot planned in one turn is gone in the next, though the character stood still: " .. f.last())
     f.state.acting, f.state.myTurn, f.state.actingEnemy = turn.acting, turn.myTurn, turn.actingEnemy; f.tick(0.3)
     f.position = { 2, 0, 0 }
 end
@@ -272,11 +272,11 @@ f.tick()
 check(not f.combat.status().armed, "after cancel nothing is readied")
 -- The game's cursor shows one word under the hit chance; the short preview says it too.
 local short = f.combat.previewText({ canExecute = true, hit = 30, min = 2, max = 7, info = {}, disadvantage = true })
-check(short == "30% to hit, Disadvantage, 2 to 7 damage", "disadvantage is said as the cursor shows it: " .. short)
+check(short == "30% to hit, Disadvantage", "disadvantage is said as the cursor shows it: " .. short)
 short = f.combat.previewText({ canExecute = true, hit = 91, min = 2, max = 7, info = {}, advantage = true, disadvantage = true })
-check(short == "91% to hit, Advantage, Disadvantage, 2 to 7 damage", "both, when both apply: " .. short)
+check(short == "91% to hit, Advantage, Disadvantage", "both, when both apply: " .. short)
 short = f.combat.previewText({ canExecute = false, hit = 20, min = 2, max = 7, info = { "Path is interrupted!" } })
-check(short == "Path is interrupted!, 20% to hit, 2 to 7 damage", "the game's refusal comes first: " .. short)
+check(short == "Path is interrupted!, 20% to hit", "the game's refusal comes first: " .. short)
 
 -- I on an enemy with nothing readied attacks it; on anyone else the world interacts.
 f.preview = refused
@@ -568,12 +568,12 @@ do
     a.tick(0.05); a.tick(0.1)
     check(a.watch and a.watch.want.entity == "GOB" and #a.spoken == said, "the preview waits for the game's answer for the creature")
     a.answer({ { name = "Goblin archer", side = "enemies" }, { name = "Lae'zel", side = "allies" } }); a.tick(0.02)
-    check(a.last() == "85% to hit, 2 to 7 damage, hits allies: Lae'zel, catches Goblin archer",
+    check(a.last() == "85% to hit, hits allies: Lae'zel, catches Goblin archer",
         "the blast's others after the preview: " .. a.last())
     -- No answer: the preview alone, after the give-up.
     a.combat.review({ id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 1, 0, 1 } })
     a.tick(0.05); a.tick(0.1); a.tick(0.6); a.tick(0.5)
-    check(a.last() == "85% to hit, 2 to 7 damage", "without the game's answer the preview is said alone: " .. a.last())
+    check(a.last() == "85% to hit", "without the game's answer the preview is said alone: " .. a.last())
     -- Cancelling the spell gives the point aim back and stops waiting.
     a.combat.restAt({ 4, 0, 4 })
     a.armed = nil; a.tick()
@@ -704,7 +704,8 @@ do
         ClientSpellPreviewProjectilePath = { Entries = { entry } } }
     local me = { Uuid = { EntityUuid = "tav" }, SpellCastIsCasting = { Cast = cast } }
     local task = { TaskTarget = vm({ EntityUUID = "imp" }), RootCastSpell = vm({ PrototypeID = "Projectile_FireBolt" }) }
-    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav" }), UIData = vm({ ActiveTask = vm(task) }) })
+    local uiProps = { ActiveTask = vm(task) }
+    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav" }), UIData = vm(uiProps) })
     local hotbar = { Type = "ls::UIWidget", GetProperty = function(_, key)
         return ({ Name = "HotBar", ContextName = "HotBar", DataContext = vm({ CurrentPlayer = player }) })[key] end }
     local root = { Type = "Canvas", VisualChildrenCount = 1, VisualChild = function() return hotbar end }
@@ -742,6 +743,21 @@ do
     preview.TaskType, preview.Spell = "Spell", { Prototype = "Projectile_FireBolt" }
     check(h.previewMatches(imp, "Projectile_FireBolt") == true, "the readied spell's own task is")
     check(h.previewMatches(mari, "Projectile_FireBolt") == false, "but not for another creature")
+    -- The preview says what the cursor shows: the hit chance only while the game shows it, no
+    -- damage (the game shows none, and its field keeps the last damaging action's numbers), and
+    -- "cannot be healed" with its cause.
+    task.CanExecute, task.LethalOutcome, task.Info = true, true, {}
+    uiProps.HitChanceDesc = vm({ ShowDescription = true, TotalHitChance = 65, BaseHitChance = 70, Advantages = {}, Disadvantages = {} })
+    uiProps.DamagePreviewWithResistances = vm({ Min = 4, Max = 7 })
+    local p = h.preview()
+    check(p.hit == 65 and p.lethal == true and p.min == nil and p.max == nil, "a shown hit chance is read, the damage never")
+    uiProps.HitChanceDesc = vm({ ShowDescription = false, TotalHitChance = 100 })
+    p = h.preview()
+    check(p.hit == nil, "a hit chance the cursor does not show (a heal's 100%) is not said")
+    task.TargetCanBeHealed, task.TargetHealBlockCause = false, "Undead"
+    p = h.preview()
+    check(#p.info == 2 and p.info[1] == "Target cannot be healed" and p.info[2] == "Undead",
+        "a target that cannot be healed says so, with the game's cause: " .. table.concat(p.info, " | "))
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
 end
 
