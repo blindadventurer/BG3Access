@@ -123,6 +123,31 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
 - I on an enemy with nothing readied attacks it with the main hand, as a click does.
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
+- Who an area spell catches, from the game's own outline: the fork's
+  `ClientSpellPreviewHighlights` on the cast entity (`ecl::spell_preview::HighlightsComponent`),
+  a set of entities that the spell preview keeps each frame from the spell's own targeting
+  (FUN_141ed98a0 on bg3_dx11), the chosen target and everyone only caught by the area alike; the
+  spell task adds up its HP for a spell with an HP limit, Sleep's (FUN_141fbabd0). It is not the
+  task's `HighlightTargets`: the spell task only clears that one, the hover outline of other
+  tasks. Read statically on 2026-12-07; every answer is logged as `[area] {json}`.
+  - With a spell readied whose stats give it an area (`AreaRadius`, `ExplodeRadius`, a `Zone` or
+    a `Wall`), the keyboard's cursor coming to rest aims the game there (the hover, as the
+    mouse resting there would), and the set is said once the game has worked it out for that
+    point, queued after the path: right after the spell preview system's update
+    (`Ext.Entity.OnSystemPostUpdate("ClientSpellPreview")`), when the cast's own targeting,
+    which that system reads (`ClientSpellCastTargeting`), names the point (its `Target` or
+    `AdjustedTarget` within 1 m). No guessed wait. A point the game never answers for in a
+    second is only logged, as the set then still belongs to an earlier aim. The answer: "hits allies: Lae'zel, you, catches Goblin, Goblin archer", or
+    "catches nobody". WrathAccess's readout on the stop, not on every step. Allies come first
+    and always by name; more than four others are counted ("catches 6 others"). The same set
+    at the next rest is not said again. On the pad the game's cursor is already there.
+  - After an aimed creature's preview, waiting in the same way for the game's answer for that
+    creature, the others its area catches (Ice Knife's blast, a
+    Fireball on a goblin): "85% to hit, 1 to 10 damage, hits allies: Lae'zel, catches Goblin
+    archer". Not from a planned spot for a cone or a square, which turn with where the caster
+    stands.
+  - What a spell leaves on the ground is not said: in the game's spell data the surface is as
+    large as the blast or smaller in 145 of 150 spells with both, and the player knows the spell.
 - Later: for area spells, period cycles the best aiming spots (most enemies, fewest allies).
 
 On the pad the game's own target cycle is the list. Each d-pad step to a new target is said by

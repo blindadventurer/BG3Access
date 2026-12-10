@@ -446,6 +446,74 @@ do
     check(#sounds == 1 and sounds[1] == "melee" and logged.hazard == "Fire", "a spot in fire is never safe: " .. table.concat(sounds, ","))
 end
 
+-- Who an area catches, from the game's own outline set: where the cursor rests with an area
+-- spell readied (WrathAccess's readout on the stop), and after an aimed creature's preview
+-- (Ice Knife's blast). Said when the game has answered for the aim (watchArea), not after a
+-- wait. Allies first by name; the same set twice in a row is said once.
+do
+    local a
+    local areas = { Projectile_Fireball = "area", Projectile_IceKnife = "area" }
+    a = fixture(nil, {
+        areaKind = function(spell) return areas[spell] end,
+        caught = function() return a.caught, a.caught and #a.caught end,
+        aimArea = function(point) a.areaAims[#a.areaAims + 1] = point or false; return true end,
+        watchArea = function(want, done) a.watch = want and { want = want, done = done } or nil; return true end,
+        logArea = function(row) a.areaLog = row end,
+    })
+    -- The game's preview has worked out the aim: the host calls back with its set.
+    function a.answer(list) local w = a.watch; a.watch = nil; w.done(list, #list, { off = 0.2 }) end
+    a.areaAims = {}
+    a.armed = { key = "Projectile_Fireball/3", name = "Fireball", spell = "Projectile_Fireball" }; a.tick()
+    local said = #a.spoken
+    a.combat.restAt({ 5, 0, 5 })
+    check(a.areaAims[1] and a.areaAims[1][3] == 5, "resting with an area spell aims the game at the point")
+    check(a.watch and a.watch.want.point[3] == 5, "and waits for the game's answer for that point")
+    a.tick(0.5); check(#a.spoken == said, "nothing until the game has answered, however long")
+    a.answer({ { name = "Goblin", side = "enemies" }, { name = "Lae'zel", side = "allies" }, { name = "Tav", side = "self" } })
+    a.tick(0.02)
+    check(a.last() == "hits allies: Lae'zel, you, catches Goblin" and a.queued[#a.queued] == a.last(),
+        "allies first by name, then the rest, queued: " .. a.last())
+    check(a.areaLog and #a.areaLog.caught == 3 and a.areaLog.game.off == 0.2, "each answer is logged with the game's aim")
+    said = #a.spoken
+    a.combat.restAt({ 5, 0, 6 })
+    a.answer({ { name = "Goblin", side = "enemies" }, { name = "Lae'zel", side = "allies" }, { name = "Tav", side = "self" } })
+    a.tick(0.02)
+    check(#a.spoken == said, "the same set at the next rest is not said again")
+    a.combat.restAt({ 9, 0, 9 }); a.answer({}); a.tick(0.02)
+    check(a.last() == "catches nobody", "an empty area says so: " .. a.last())
+    local many = {}
+    for i = 1, 6 do many[i] = { name = "Goblin " .. i, side = "enemies" } end
+    a.combat.restAt({ 9, 0, 10 }); a.answer(many); a.tick(0.02)
+    check(a.last() == "catches 6 others", "many are counted: " .. a.last())
+    -- No answer from the game (no preview there): nothing is said, the old set is not read.
+    said = #a.spoken
+    a.combat.restAt({ 9, 0, 12 }); a.tick(0.5); a.tick(0.6)
+    check(#a.spoken == said and a.watch == nil and a.areaLog.gaveUp, "a point the game never answers for is only logged")
+    -- A spell without an area: resting aims nothing and says nothing.
+    a.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; a.tick()
+    local aims = #a.areaAims; said = #a.spoken
+    a.combat.restAt({ 2, 0, 2 }); a.tick(0.15)
+    check(#a.areaAims == aims and #a.spoken == said and a.watch == nil, "a single-target spell does not aim at the resting point")
+    -- Ice Knife on a goblin: the preview waits for the game's answer for the goblin, then the
+    -- blast's others follow it.
+    a.armed = { key = "Projectile_IceKnife/1", name = "Ice Knife", spell = "Projectile_IceKnife" }; a.tick()
+    said = #a.spoken
+    a.combat.review({ id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 1, 0, 1 } })
+    a.tick(0.05); a.tick(0.1)
+    check(a.watch and a.watch.want.entity == "GOB" and #a.spoken == said, "the preview waits for the game's answer for the creature")
+    a.answer({ { name = "Goblin archer", side = "enemies" }, { name = "Lae'zel", side = "allies" } }); a.tick(0.02)
+    check(a.last() == "85% to hit, 2 to 7 damage, hits allies: Lae'zel, catches Goblin archer",
+        "the blast's others after the preview: " .. a.last())
+    -- No answer: the preview alone, after the give-up.
+    a.combat.review({ id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 1, 0, 1 } })
+    a.tick(0.05); a.tick(0.1); a.tick(0.6); a.tick(0.5)
+    check(a.last() == "85% to hit, 2 to 7 damage", "without the game's answer the preview is said alone: " .. a.last())
+    -- Cancelling the spell gives the point aim back and stops waiting.
+    a.combat.restAt({ 4, 0, 4 })
+    a.armed = nil; a.tick()
+    check(a.areaAims[#a.areaAims] == false and a.watch == nil, "unreadying gives the point back to the game")
+end
+
 -- The threat key: who can attack the planned spot next turn, else the character's own, by name.
 do
     local asked

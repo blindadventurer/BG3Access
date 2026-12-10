@@ -852,6 +852,11 @@
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Не в бою</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Порядок ходов недоступен</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">провоцирует атаки по возможности</content>
+  <content contentuid="BG3AccessCombatAreaYou" version="1">вас</content>
+  <content contentuid="BG3AccessCombatAreaAllies" version="1">заденет союзников: [1]</content>
+  <content contentuid="BG3AccessCombatAreaCatches" version="1">заденет: [1]</content>
+  <content contentuid="BG3AccessCombatAreaCount" version="1">заденет ещё [1]</content>
+  <content contentuid="BG3AccessCombatAreaNobody" version="1">никого не заденет</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">пусто</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Варианты</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Конец хода отменён</content>

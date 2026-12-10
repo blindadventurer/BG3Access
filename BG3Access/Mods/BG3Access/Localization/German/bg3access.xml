@@ -852,6 +852,11 @@
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Nicht im Kampf</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Zugreihenfolge nicht verfügbar</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provoziert Gelegenheitsangriffe</content>
+  <content contentuid="BG3AccessCombatAreaYou" version="1">euch</content>
+  <content contentuid="BG3AccessCombatAreaAllies" version="1">trifft Verbündete: [1]</content>
+  <content contentuid="BG3AccessCombatAreaCatches" version="1">erfasst [1]</content>
+  <content contentuid="BG3AccessCombatAreaCount" version="1">erfasst [1] weitere</content>
+  <content contentuid="BG3AccessCombatAreaNobody" version="1">erfasst niemanden</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">leer</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Varianten</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Zug beenden abgebrochen</content>

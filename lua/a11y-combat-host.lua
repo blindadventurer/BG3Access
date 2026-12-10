@@ -410,6 +410,101 @@ function M.new()
                 blockers = blockers }
         end)
     end
+    -- Who the readied spell would affect, as the game outlines them: its spell preview's own set
+    -- on the cast entity (the fork's ClientSpellPreviewHighlights), which holds the chosen
+    -- target and everyone only caught by the area alike, kept by the preview each frame from
+    -- the spell's own targeting (docs/combat.md). Living creatures only, as { name, side }:
+    -- side "self", "allies", "enemies" or "neutrals"; except: a creature left out (the aimed
+    -- one, said by the preview). An empty list when the set is empty; nil without a spell
+    -- preview. raw: how many entities the set held, for the log.
+    function h.caught(except)
+        local _, _, me, meId = selected()
+        local cast = me and soft(function() return me.SpellCastIsCasting.Cast end)
+        local set = cast and soft(function() return cast.ClientSpellPreviewHighlights end)
+        if not set then return nil end
+        local skip = except and uuidOf(except)
+        local out, raw = {}, 0
+        for key, value in pairs(soft(function() return set.Highlights end) or {}) do
+            local e = type(key) == "number" and value or key
+            raw = raw + 1
+            local id = e and uuidOf(e)
+            local hp = id and id ~= skip and health(e)
+            if hp and hp.hp > 0 then
+                out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e) }
+            end
+        end
+        return out, raw
+    end
+    -- The kind of area the spell has, from its stats, or nil for one without: "zone" for a cone
+    -- or a square from the caster (SpellType Zone), "wall", else "area" for a radius
+    -- (AreaRadius, ExplodeRadius: Fireball, Ice Knife's blast).
+    local areaKinds = {}
+    function h.areaKind(spell)
+        if type(spell) ~= "string" or spell == "" then return nil end
+        if areaKinds[spell] == nil then
+            areaKinds[spell] = soft(function()
+                local s = Ext.Stats.Get(spell)
+                if not s then return false end
+                local kind = tostring(s.SpellType or "")
+                if kind == "Zone" then return "zone" end
+                if kind == "Wall" then return "wall" end
+                if (tonumber(s.AreaRadius) or 0) > 0 or (tonumber(s.ExplodeRadius) or 0) > 0 then return "area" end
+                return false
+            end) or false
+        end
+        return areaKinds[spell] or nil
+    end
+    -- The caught set once the game has worked out the area for our aim, not after a guessed wait:
+    -- right after the spell preview system's update (its post-update, nothing runs between),
+    -- when the cast's own targeting, which that system reads (ClientSpellCastTargeting), names
+    -- the aim: the creature, or a point within AIM_NEAR of ours (its Target or AdjustedTarget,
+    -- the game may set the point on the ground). Then the set is that update's answer, and
+    -- done(list, raw, info) is called with it, once. A later watch replaces this one; nil stops it.
+    -- info: the game's aimed point and how far it lay from ours, for the log.
+    local AIM_NEAR = 1.0
+    local areaWatch
+    local function stopWatch()
+        if areaWatch then soft(Ext.Entity.Unsubscribe, areaWatch.sub); areaWatch = nil end
+    end
+    local function aimedAt(want)
+        local _, _, me = selected()
+        local t = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastTargeting end)
+        if not t then return false end
+        if want.entity then
+            local id = uuidOf(want.entity)
+            return id ~= nil and uuidOf(soft(function() return t.Target.Target end)) == id, nil
+        end
+        local p = want.point
+        for _, target in ipairs({ soft(function() return t.Target end), soft(function() return t.AdjustedTarget end) }) do
+            local at = soft(function() return target.Position end)
+            if type(at) == "table" and tonumber(at[1]) then
+                local d = math.sqrt((at[1] - p[1]) ^ 2 + (at[3] - p[3]) ^ 2)
+                if d <= AIM_NEAR then return true, { at = { at[1], at[2], at[3] }, off = d } end
+            end
+        end
+        return false
+    end
+    function h.watchArea(want, done)
+        stopWatch()
+        if not want then return true end
+        if not (Ext.Entity and Ext.Entity.OnSystemPostUpdate) then return false end
+        local watch = {}
+        watch.sub = soft(function()
+            return Ext.Entity.OnSystemPostUpdate("ClientSpellPreview", function()
+                if areaWatch ~= watch then return end
+                local ok, matched, info = pcall(aimedAt, want)
+                if not ok or not matched then return end
+                local list, raw = h.caught(want.entity)
+                stopWatch()
+                pcall(done, list, raw, info)
+            end)
+        end)
+        if not watch.sub then return false end
+        areaWatch = watch
+        return true
+    end
+    -- Each area answer, for the first fights with it: "[area] {json}".
+    function h.logArea(row) soft(function() Ext.Utils.Print("[area] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
     -- PROBE (docs/desired-position/plan.md): checks the guesses of 2026-12-05 by itself in a
     -- fight. Logged as "[shot-probe] {json}" for each aimed target: the game's flight data
     -- from where the character stands; the game's firing spot and the real walking length to
@@ -705,6 +800,15 @@ function M.new()
     -- point until it is taken back, so the game's own A acts there, as the click does for Enter
     -- on the keyboard and the hover does for B + X. Clearing leaves an entity aim alone.
     function h.aimPoint(point) if point or aimIsPoint then setAim(point, point ~= nil, nil) end end
+    -- An area spell aimed where the keyboard's cursor rests: the hover names the point, as the
+    -- mouse resting there would, so the game's preview (and its outline set) is for it. nil
+    -- gives back only a point aimed this way. The pad's cursor is the game's own already.
+    function h.aimArea(point)
+        if padMode() then return false end
+        if point then setAim({ point[1], point[2], point[3] }, true, nil); return true end
+        if aimIsPoint then setAim(nil) end
+        return true
+    end
     -- The game's own move preview of a planned walk (a11y-combat's planSpot): on the keyboard the
     -- hover names the spot, as the mouse resting there would, and the game fills ActiveTask for
     -- the walk, its AoOWarning among it ("Provokes Attack of Opportunity" on the sighted
