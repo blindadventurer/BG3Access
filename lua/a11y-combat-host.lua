@@ -400,53 +400,91 @@ function M.new()
         end
         return p
     end
-    -- Where the game would have the character stand to use the readied action on the target
-    -- it aims at (the cast's CastStartPosition; heard 2026-12-05: 12 m off and 2 m up for an
-    -- archer on a ledge, the source of "not enough movement"), when that is not where the
-    -- character stands: { distance, rise } in metres, else nil.
-    function h.firingSpot()
+    local function containerOf(spell)
+        return soft(function() local s = Ext.Stats.Get(spell); return s and s.SpellContainerID end)
+    end
+    -- Whether two spell ids name the same action, a container spell and its variants alike.
+    local function sameSpell(a, b)
+        if a == nil or b == nil then return nil end
+        a, b = tostring(a), tostring(b)
+        return a == b or containerOf(a) == b or containerOf(b) == a
+    end
+    -- The game's own preview of the readied action on the aimed creature, all its parts taken
+    -- in one go (docs/desired-position/plan.md, "One answer per aim"). The game works the parts
+    -- out apart, each in its own time, and a part can still be the creature aimed at before:
+    -- heard 2026-12-07 as the last creature's firing spot said for the next. So each part says
+    -- whose it is, as the game records it: its "for" is true when it names target, false when
+    -- it names another, nil when it names none or cannot be read.
+    --   preview, previewFor, previewSpellFor: the HUD's tooltip (h.preview), whether its task's
+    --     TaskTarget is target, and whether its RootCastSpell is spell (heard 2026-12-07: the
+    --     first aim after a change of action said the last action's damage); taskTarget, what
+    --     that TaskTarget is, for the log while its target cannot be read (previewFor nil);
+    --   firing, firingFor: where the game would have the character stand first (the cast's
+    --     CastStartPosition, for its targeting's AdjustedTarget or else Target): { point,
+    --     distance, walk, rise }, or nil when that is where it stands (heard 2026-12-05: 12 m
+    --     off and 2 m up for an archer on a ledge, the source of "not enough movement");
+    --   shot, shotFor: the flight, the projectile path entry the preview's CurrentIndex names:
+    --     { interrupted, roof, reaches, finish, launch, aim, blockers }, nil without one;
+    --   agree: whether the flight starts over the firing spot, or over the character when there
+    --     is none: two parts the game keeps apart, settled once they meet; nil without a flight.
+    local SAME_SPOT = 0.5
+    local function vec(p) return p and tonumber(p[1]) and { p[1], p[2], p[3] } or nil end
+    local function flat(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[3] - b[3]) ^ 2) end
+    function h.aimReadings(target, spell)
         local _, _, me = selected()
         local at = me and _G.Nav.positionOf(me)
-        local start = at and soft(function()
-            local cast = me.SpellCastIsCasting and me.SpellCastIsCasting.Cast
-            local t = cast and cast.ClientSpellCastTargeting
-            return t and t.CastStartPosition
+        local want = target and uuidOf(target)
+        if not at or not want then return nil end
+        local function owner(uuid) if uuid == nil then return nil end return tostring(uuid) == want end
+        local r = { preview = h.preview() }
+        local task = prop(prop(currentPlayer(), "UIData"), "ActiveTask")
+        local taskTarget = prop(task, "TaskTarget")
+        r.previewFor = owner(prop(taskTarget, "EntityUUID"))
+        r.previewSpellFor = sameSpell(prop(prop(task, "RootCastSpell"), "PrototypeID"), spell)
+        if taskTarget ~= nil and r.previewFor == nil then
+            local seen = { type = soft(function() return tostring(taskTarget) end) }
+            for _, name in ipairs({ "Name", "EntityHandle", "Uuid", "UUID", "Handle", "DisplayName" }) do
+                local v = prop(taskTarget, name)
+                if v ~= nil then seen[name] = soft(function() return tostring(v) end) end
+            end
+            r.taskTarget = seen
+        end
+        local cast = soft(function() return me.SpellCastIsCasting.Cast end)
+        local targeting = cast and soft(function() return cast.ClientSpellCastTargeting end)
+        if targeting then
+            local aimed = soft(function() local a = targeting.AdjustedTarget; return a and a.Target end)
+                or soft(function() return targeting.Target.Target end)
+            r.firingFor = owner(aimed and uuidOf(aimed))
+            local start = vec(soft(function() return targeting.CastStartPosition end))
+            if start and flat(start, at) >= 1 then
+                -- The walk there by the game's own pathfinder (the user's wish, 2026-12-05: to
+                -- compare with the movement left; up a ramp it is longer than the straight line).
+                local world = _G.WorldUI and _G.WorldUI.host
+                local route = world and world.path and soft(function() return world.path(at, start, me) end)
+                r.firing = { point = start, distance = flat(start, at), rise = start[2] - at[2],
+                    walk = route and route.reached and tonumber(route.cost) or nil }
+            end
+        end
+        local entry = cast and soft(function()
+            local index = cast.ClientSpellPreviewTargeting.CurrentIndex
+            return index and index >= 0 and cast.ClientSpellPreviewProjectilePath.Entries[index + 1] or nil
         end)
-        if type(start) ~= "table" or not tonumber(start[1]) then return nil end
-        local dx, dz = start[1] - at[1], start[3] - at[3]
-        local d = math.sqrt(dx * dx + dz * dz)
-        if d < 1 then return nil end
-        -- The walk there by the game's own pathfinder (the user's wish, 2026-12-05: to compare
-        -- with the movement left; up a ramp it is longer than the straight line).
-        local world = _G.WorldUI and _G.WorldUI.host
-        local route = world and world.path and soft(function() return world.path(at, start, me) end)
-        local walk = route and route.reached and tonumber(route.cost) or nil
-        return { distance = d, walk = walk, rise = start[2] - at[2] }
-    end
-    -- The game's own flight preview for the aimed target, from where the character stands
-    -- (the fork's ClientSpellPreviewProjectilePath on the cast entity, the entry its
-    -- ClientSpellPreviewTargeting.CurrentIndex names; docs/desired-position/plan.md):
-    -- { interrupted, roof, reaches, finish = the point the flight is cut off at, launch,
-    --   blockers = the names of what is in the way }, or nil without a projectile preview.
-    function h.shot()
-        local _, _, me = selected()
-        return me and soft(function()
-            local cast = me.SpellCastIsCasting and me.SpellCastIsCasting.Cast
-            local path = cast and cast.ClientSpellPreviewProjectilePath
-            local index = cast and cast.ClientSpellPreviewTargeting and cast.ClientSpellPreviewTargeting.CurrentIndex
-            local entry = path and index and index >= 0 and path.Entries[index + 1]
-            if not entry then return nil end
+        if entry then
             local blockers = {}
-            for key, value in pairs(entry.Blockers or {}) do
+            for key, value in pairs(soft(function() return entry.Blockers end) or {}) do
                 local e = type(key) == "number" and value or key
                 local name = soft(function() return _G.Nav.nameOf(e) end)
                 if name and name ~= "" then blockers[#blockers + 1] = name end
             end
-            local function v(p) return p and { p[1], p[2], p[3] } or nil end
-            return { interrupted = entry.PathInterrupted == true, roof = entry.BlockedByRoof == true,
-                reaches = entry.ReachesTarget == true, finish = v(entry.EndPosition), launch = v(entry.LaunchPosition),
-                blockers = blockers }
-        end)
+            r.shot = { interrupted = entry.PathInterrupted == true, roof = entry.BlockedByRoof == true,
+                reaches = entry.ReachesTarget == true, finish = vec(entry.EndPosition), launch = vec(entry.LaunchPosition),
+                aim = vec(entry.AimPosition), blockers = blockers }
+            local whose = soft(function() return entry.Target end)
+            r.shotFor = owner(whose and uuidOf(whose))
+            local from = r.firing and r.firing.point or at
+            if r.shot.launch then r.agree = flat(r.shot.launch, from) <= SAME_SPOT end
+        end
+        return r
     end
     -- Who the readied spell would affect, as the game outlines them: its spell preview's own set
     -- on the cast entity (the fork's ClientSpellPreviewHighlights), which holds the chosen
@@ -543,60 +581,9 @@ function M.new()
     end
     -- Each area answer, for the first fights with it: "[area] {json}".
     function h.logArea(row) soft(function() Ext.Utils.Print("[area] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
-    -- PROBE (docs/desired-position/plan.md): checks the guesses of 2026-12-05 by itself in a
-    -- fight. Logged as "[shot-probe] {json}" for each aimed target: the game's flight data
-    -- from where the character stands; the game's firing spot and the real walking length to
-    -- it (the game's pathfinder); and, with a planned spot, a straight physics ray from there
-    -- at launch height to the target (where and what it hits). Taken out once read.
-    function h.probeShot(target, spot, spell)
-        local _, _, me = selected()
-        local at = me and _G.Nav.positionOf(me)
-        local to = target and _G.Nav.positionOf(target)
-        if not at or not to then return end
-        local row = { target = entityName(target), shot = h.shot() }
-        -- ProjectilePathFrom from the own spot must match the game's own entry (shot above).
-        local nav = Ext.Navigation
-        if nav and nav.ProjectilePathFrom and type(spell) == "string" then
-            local function check(point)
-                local ok, r, reason = pcall(nav.ProjectilePathFrom, me, spell, target, point)
-                if not ok then return { error = tostring(r) } end
-                if type(r) ~= "table" then return { reason = tostring(reason) } end
-                local function v(q) return q and { q[1], q[2], q[3] } or nil end
-                return { interrupted = r.Interrupted, roof = r.BlockedByRoof, reaches = r.ReachesTarget, finish = v(r.End),
-                    launch = v(r.Launch), blocker = r.Blocker and entityName(r.Blocker) or nil, template = r.Template }
-            end
-            row.ownCheck = check(nil)
-            if spot then row.spotCheck = check(spot) end
-        end
-        local start = soft(function()
-            local t = me.SpellCastIsCasting.Cast.ClientSpellCastTargeting
-            return t.CastStartPosition and { t.CastStartPosition[1], t.CastStartPosition[2], t.CastStartPosition[3] }
-        end)
-        if start then
-            row.firing = start
-            local world = _G.WorldUI and _G.WorldUI.host
-            local route = world and world.path and soft(function() return world.path(at, start, me) end)
-            row.firingWalk = route and { reached = route.reached, cost = route.cost } or "no route"
-        end
-        if spot then
-            local from = { spot[1], spot[2] + 1.3, spot[3] }
-            local aim = { to[1], to[2] + 1.0, to[3] }
-            local ok, hits = pcall(Ext.Level.RaycastAll, from, aim, 5, 0xC10, 0, 0)
-            row.spot = spot
-            if ok and hits then
-                local first
-                for i, position in ipairs(hits.Positions or {}) do
-                    local d = math.sqrt((position[1] - from[1]) ^ 2 + (position[3] - from[3]) ^ 2)
-                    if not first or d < first.distance then
-                        first = { distance = d, at = { position[1], position[2], position[3] }, group = tostring(hits.PhysicsGroup[i]) }
-                    end
-                end
-                local whole = math.sqrt((aim[1] - from[1]) ^ 2 + (aim[3] - from[3]) ^ 2)
-                row.spotRay = first and { firstHit = first, toTarget = whole } or { clear = true, toTarget = whole }
-            else row.spotRay = { error = tostring(hits) } end
-        end
-        soft(function() Ext.Utils.Print("[shot-probe] " .. Ext.Json.Stringify(row, { Beautify = false })) end)
-    end
+    -- Each spoken answer for an aim: "[aim] {json}", with whose each part was, where the answer
+    -- came from, our own check from the same spot beside the game's, and the sentence.
+    function h.logAim(row) soft(function() Ext.Utils.Print("[aim] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
 
     -- Reach from a planned spot, heard as sounds (docs/desired-position/plan.md, "Safe spot and
     -- attack spot"; the user's choices of 2026-12-06): can the character attack an enemy from
@@ -609,15 +596,21 @@ function M.new()
     local NAMED_RANGE = { MeleeMainWeaponRange = 1.5, MeleeOffHandWeaponRange = 1.5,
         RangedMainWeaponRange = 18, RangedOffHandWeaponRange = 18 }
     local function spellStat(id) return soft(function() return Ext.Stats.Get(id) end) end
+    -- Whether spell can be cast at target from point, and why not: the validator's code, or how
+    -- the flight ends (for the [reach] log).
     local function usable(spell, target, point)
         local nav = Ext.Navigation
         local _, _, me = selected()
-        if not (nav and nav.ValidateFrom) or not me then return false end
+        if not (nav and nav.ValidateFrom) or not me then return false, "no validator" end
         local ok, verdict = pcall(nav.ValidateFrom, me, spell, target, point)
-        if not ok or type(verdict) ~= "table" or verdict.Valid ~= true then return false end
+        if not ok or type(verdict) ~= "table" then return false, "validator: " .. tostring(verdict) end
+        if verdict.Valid ~= true then return false, "code " .. tostring(verdict.Code) end
         if nav.ProjectilePathFrom then
             local okShot, shot = pcall(nav.ProjectilePathFrom, me, spell, target, point)
-            if okShot and type(shot) == "table" and (shot.Interrupted == true or shot.BlockedByRoof == true) then return false end
+            if okShot and type(shot) == "table" then
+                if shot.BlockedByRoof == true then return false, "roof" end
+                if shot.Interrupted == true then return false, "flight interrupted" end
+            end
         end
         return true
     end
@@ -638,12 +631,15 @@ function M.new()
             out.spell = armed.spell
             out.school = school ~= "" and school ~= "None" and school or nil
             local projectile = stat and tostring(stat.SpellType or "") == "Projectile"
+            out.refused = {}
             for _, who in ipairs(liveEnemies()) do
-                if usable(armed.spell, who.entity, point) then
+                local can, why = usable(armed.spell, who.entity, point)
+                if can then
                     if out.school then out.spellReach = true
                     elseif projectile then out.ranged = true else out.melee = true end
                     break
                 end
+                out.refused[#out.refused + 1] = { name = who.name, why = why }
             end
             return out
         end
@@ -751,9 +747,6 @@ function M.new()
     -- previewed under its own spell, its container being the one readied.
     -- Returns true, false, or nil when the task cannot be read; and the task's spell and target
     -- for the trace.
-    local function containerOf(spell)
-        return soft(function() local s = Ext.Stats.Get(spell); return s and s.SpellContainerID end)
-    end
     -- nil only when the character's input controller cannot be read; no preview task yet is false.
     function h.previewMatches(entity, spell)
         local _, _, me = selected()

@@ -29,7 +29,16 @@ function M.new(host)
     local function T(key, fallback) return host.translate(key, fallback) end
     local function F(key, fallback, ...) return host.format(key, fallback, ...) end
     local function say(text, interrupt) if text and text ~= "" then host.speak(text, interrupt ~= false) end end
-    local function join(parts) local out = {}; for _, p in ipairs(parts) do if p and p ~= "" then out[#out + 1] = p end end; return table.concat(out, ", ") end
+    -- Every part given, an empty one (nil) anywhere included: ipairs stopped at the first, and a
+    -- firing spot on level ground ("firing spot route 4.2 m", no height) lost the hit chance
+    -- and damage after it (heard 2026-12-07).
+    local function join(parts)
+        local last = 0
+        for k in pairs(parts) do if type(k) == "number" and k > last then last = k end end
+        local out = {}
+        for i = 1, last do local p = parts[i]; if p and p ~= "" then out[#out + 1] = p end end
+        return table.concat(out, ", ")
+    end
     local function number(v)
         if type(v) ~= "number" then return tostring(v) end
         return v == math.floor(v) and string.format("%d", v) or string.format("%.1f", v)
@@ -365,15 +374,19 @@ function M.new(host)
         if math.abs(v) < 0.5 then return nil end
         return v > 0 and F("CombatHigher", "%s higher", metres(v)) or F("CombatLower", "%s lower", metres(-v))
     end
-    -- The preview spoken for the aimed target: from the planned spot when there is one, said as
-    -- such; else from where the character stands, with where the game would have it stand first
-    -- when that is elsewhere (its firing spot).
-    -- What blocks the shot, in place of the game's "Path is interrupted!" (the user's rule,
+    -- One answer per aim (docs/desired-position/plan.md, "One answer per aim"). The game's own
+    -- preview answers for where the character stands, or for its firing spot when it would walk
+    -- there first; the fork's checks answer for a planned spot, where the game has no preview.
+    -- Either way the answer has one shape, { from = "here" | "firing" | "planned", point, firing,
+    -- p }, p in previewText's shape; the sentence is built from it alone; and each spoken answer
+    -- is logged whole ([aim]). A reading that names another creature than the aimed one is left
+    -- out, never mixed in (heard 2026-12-07: the last creature's firing spot said for the next).
+    -- What blocks the flight, in place of the game's "Path is interrupted!" (the user's rule,
     -- 2026-12-05): "blocked by" and the creature or object in the way (the name alone sounded like
     -- a status of the target, heard 2026-12-10 as "Spinnennetz, 35% to hit"); else "blocked", the metres
-    -- to where the flight is cut off and how far up or down. No direction: the target's ping
-    -- gives it.
-    local INTERRUPTED = "h5596cd8ega626g4d6fg9c49ge6e1e293ad48"
+    -- from where the flight starts to where it is cut off, and how far up or down. No
+    -- direction: the target's ping gives it.
+    local INTERRUPTED, ROOF = "h5596cd8ega626g4d6fg9c49ge6e1e293ad48", "ha9c46cfbg407fg43b0g994cg054ef0335ad4"
     local function blockText(shot, from)
         if not shot or not shot.interrupted or shot.roof then return nil end
         if #shot.blockers > 0 then return F("CombatBlockedBy", "blocked by %s", table.concat(shot.blockers, ", ")) end
@@ -381,6 +394,24 @@ function M.new(host)
         if not at or not shot.finish then return nil end
         local d = math.sqrt((shot.finish[1] - at[1]) ^ 2 + (shot.finish[3] - at[3]) ^ 2)
         return join({ F("CombatBlockedAt", "blocked, %s", metres(d)), rise(shot.finish[2] - at[2]) })
+    end
+    -- p with a blocked flight said: in place of the game's own line for it, else first; the
+    -- action then counts as not usable from there.
+    local function withBlock(p, shot, from)
+        if not (p and shot and (shot.interrupted or shot.roof)) then return p end
+        local interrupted, roof = T(INTERRUPTED, "Path is interrupted!"), T(ROOF, "Path blocked by roof!")
+        local block = blockText(shot, from) or (shot.roof and roof) or interrupted
+        local info, replaced = {}, false
+        for _, line in ipairs(p.info or {}) do
+            if line == interrupted or line == roof then
+                if not replaced then info[#info + 1] = block end
+                replaced = true
+            else info[#info + 1] = line end
+        end
+        if not replaced then table.insert(info, 1, block) end
+        local copy = {}; for k, v in pairs(p) do copy[k] = v end
+        copy.info = info; copy.canExecute = false
+        return copy
     end
     -- Who else the readied spell catches around the aimed creature (Ice Knife's blast, a
     -- Fireball on a goblin), after its preview; nothing for a spell without an area.
@@ -391,50 +422,78 @@ function M.new(host)
         if host.logArea then host.logArea({ spell = c.armed.spell, target = c.aim.name, raw = answer.raw, caught = answer.list, said = text }) end
         return text
     end
-    local function aimText(answer)
-        local p = host.preview()
-        if host.probeShot and c.aim then pcall(host.probeShot, c.aim.entity, c.spot and c.spot.point, c.armed and c.armed.spell) end
-        local spot = c.spot and c.aim and c.armed and c.armed.spell and host.previewFrom
-            and host.previewFrom(c.aim.entity, c.armed.spell, c.spot.point, p)
-        if spot then
-            -- A free target check but a blocked flight from there is said as from the
-            -- character's own spot: what blocks it, measured from the planned spot.
-            if spot.canExecute and spot.shot and spot.shot.interrupted then
-                local copy = {}; for k, v in pairs(spot) do copy[k] = v end
-                spot = copy
-                spot.canExecute = false
-                spot.info = { blockText(spot.shot, c.spot.point)
-                    or (spot.shot.roof and T("ha9c46cfbg407fg43b0g994cg054ef0335ad4", "Path blocked by roof!"))
-                    or T(INTERRUPTED, "Path is interrupted!") }
-            end
+    -- Whether the aim's readings (host.aimReadings) all belong to the aimed creature: none names
+    -- another, and the flight starts where the firing spot (or the character) is.
+    local function readingsSettled(r)
+        if not r then return true end
+        return r.previewFor ~= false and r.previewSpellFor ~= false and r.firingFor ~= false and r.shotFor ~= false
+            and r.agree ~= false
+    end
+    local function aimAnswer(r)
+        r = r or {}
+        local p = r.previewFor ~= false and r.previewSpellFor ~= false and r.preview or nil
+        local spell = c.armed and c.armed.spell
+        if c.spot and c.aim and spell and host.previewFrom then
+            local q = host.previewFrom(c.aim.entity, spell, c.spot.point, p)
+            if q then return { from = "planned", point = c.spot.point, p = withBlock(q, q.shot, c.spot.point) } end
+        end
+        -- Firing spot and flight that never came to agree are both left out: which one is
+        -- stale cannot be told.
+        local settledPair = r.agree ~= false
+        local firing = settledPair and r.firingFor ~= false and r.firing or nil
+        local shot = settledPair and r.shotFor ~= false and r.shot or nil
+        local point = firing and firing.point or (host.position and host.position())
+        return { from = firing and "firing" or "here", point = point, firing = firing, p = withBlock(p, shot, point) }
+    end
+    local function aimSentence(a, areaAnswer)
+        if a.from == "planned" then
             -- A cone or a square from the caster turns with where it stands; the game's outline
             -- is from where it stands now, so it is not said for a planned spot.
-            local zone = host.areaKind and host.areaKind(c.armed.spell) == "zone"
-            return join({ T("CombatFromThere", "From there") .. ", " .. previewText(spot, false),
-                not zone and areaPart(answer) or nil })
+            local zone = host.areaKind and c.armed and host.areaKind(c.armed.spell) == "zone"
+            return join({ T("CombatFromThere", "From there") .. ", " .. previewText(a.p, false),
+                not zone and areaPart(areaAnswer) or nil })
         end
-        local block = p and blockText(host.shot and host.shot())
-        if block then
-            local interrupted = T(INTERRUPTED, "Path is interrupted!")
-            local info, replaced = {}, false
-            for _, line in ipairs(p.info or {}) do
-                if line == interrupted then info[#info + 1] = block; replaced = true else info[#info + 1] = line end
-            end
-            if not replaced then table.insert(info, 1, block) end
-            local copy = {}; for k, v in pairs(p) do copy[k] = v end
-            copy.info = info; copy.canExecute = false
-            p = copy
-        end
-        local text = previewText(p, false)
+        local text = previewText(a.p, false)
         -- The game's numbers are from its firing spot when it would walk the character there
         -- first: the spot is said first, so they are heard as belonging to it (the user's rule,
         -- 2026-12-05).
-        local firing = host.firingSpot and host.firingSpot()
-        if firing then
-            local how = firing.walk and F("RouteLength", "route %s", metres(firing.walk)) or metres(firing.distance)
-            text = join({ F("CombatFiringSpot", "firing spot %s", how), rise(firing.rise), text })
+        if a.firing then
+            local how = a.firing.walk and F("RouteLength", "route %s", metres(a.firing.walk)) or metres(a.firing.distance)
+            text = join({ F("CombatFiringSpot", "firing spot %s", how), rise(a.firing.rise), text })
         end
-        return join({ text, areaPart(answer) })
+        return join({ text, areaPart(areaAnswer) })
+    end
+    -- Our own check from the point the game's answer is for, beside the game's, for the log: the
+    -- two must agree, or one of them is wrong. The game's CanExecute also counts the walk to its
+    -- firing spot ("not enough movement"), ours only the cast from there.
+    local function crossCheck(a, r)
+        if a.from == "planned" or not (r and r.preview and a.point and c.aim and c.armed) then return nil end
+        if type(c.armed.spell) ~= "string" or not host.previewFrom then return nil end
+        local q = host.previewFrom(c.aim.entity, c.armed.spell, a.point, nil)
+        if not q then return nil end
+        local game = { valid = r.preview.canExecute, hit = r.preview.hit, blocked = r.shot and r.shot.interrupted }
+        local ours = { valid = q.canExecute and not (q.shot and q.shot.interrupted), hit = q.hit,
+            blocked = q.shot and q.shot.interrupted }
+        -- The game shows no hit chance for an action it refuses, so the chances are compared
+        -- only where both allow it.
+        local differs = {}
+        for _, k in ipairs({ "valid", "hit", "blocked" }) do
+            local both = k ~= "hit" or (game.valid and ours.valid)
+            if both and game[k] ~= nil and ours[k] ~= nil and game[k] ~= ours[k] then differs[#differs + 1] = k end
+        end
+        return { game = game, ours = ours, differs = differs }
+    end
+    local function aimText(r, areaAnswer)
+        local a = aimAnswer(r)
+        local said = aimSentence(a, areaAnswer)
+        if host.logAim then
+            r = r or {}
+            host.logAim({ target = c.aim and c.aim.name, spell = c.armed and c.armed.spell, from = a.from, point = a.point,
+                readings = { previewFor = r.previewFor, previewSpellFor = r.previewSpellFor, taskTarget = r.taskTarget, firingFor = r.firingFor, shotFor = r.shotFor, agree = r.agree,
+                    firing = r.firing and r.firing.point, launch = r.shot and r.shot.launch, waited = r.waited, gaveUp = r.gaveUp },
+                check = crossCheck(a, r), said = said })
+        end
+        return said
     end
     -- nil while waiting; true a tick after the game's task first matched (match); false when it
     -- never did within PREVIEW_GIVE_UP of pending.at.
@@ -459,6 +518,22 @@ function M.new(host)
                 tostring(spell), tostring(taskSpell), tostring(taskTarget)))
         end
         return false
+    end
+    -- previewReady, then the aim's readings until they all belong to the aim (readingsSettled):
+    -- nil while waiting; true when settled, or PREVIEW_GIVE_UP after the task matched, with
+    -- whatever came (pending.readings, marked gaveUp; aimAnswer leaves out what is not the
+    -- aim's); false when the game's task never matched.
+    local function aimReady(pending, entity, spell, now)
+        local ready = previewReady(pending, entity, spell, now)
+        if not ready then return ready end
+        local r = host.aimReadings and host.aimReadings(entity, spell) or nil
+        pending.readings = r
+        local since = pending.matchedAt or pending.at
+        if r then r.waited = now - pending.at end
+        if readingsSettled(r) then return true end
+        if now - since < PREVIEW_GIVE_UP then return nil end
+        r.gaveUp = true
+        return true
     end
 
     -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
@@ -926,21 +1001,22 @@ function M.new(host)
             if fresh then c.areaSaid = key; say(text, false) end
         end
         if c.pending and c.armed then
-            local ready = previewReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
+            local ready = aimReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
             if ready ~= nil then
+                local readings = c.pending.readings
                 c.pending = nil
                 -- With an area spell, the others it catches are the game's answer for this
                 -- creature: the preview waits for it (watchArea), else it is said at once.
                 local area = ready and host.areaKind and host.areaKind(c.armed.spell) and c.aim
-                if area and watchArea({ entity = c.aim.entity }) then c.area.preview = true
-                else say(ready and aimText() or T("CombatNoPreview", "No preview for this target"), false) end
+                if area and watchArea({ entity = c.aim.entity }) then c.area.preview = true; c.area.readings = readings
+                else say(ready and aimText(readings) or T("CombatNoPreview", "No preview for this target"), false) end
             end
         end
         a = c.area
         if a and a.preview and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
             c.area = nil
             if not a.ready then host.watchArea(nil) end
-            say(aimText(a.ready), false)
+            say(aimText(a.readings, a.ready), false)
         end
     end
 
