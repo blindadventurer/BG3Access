@@ -22,7 +22,12 @@ function M.start()
         -- Turns, the log and the aimed preview are spoken whoever owns the keys (the action
         -- bar screen included).
         if M.combat then
+            -- A slow combat tick is logged as the world logs its own (a11y-world, SLOW_MS).
+            local clock=Ext.Utils.MicrosecTime or function() return Ext.Utils.MonotonicTime()*1000 end
+            local started=clock()
             local ok,err=pcall(M.combat.tick)
+            local ms=(clock()-started)/1000
+            if ms>=20 and M.host and M.host.timing then M.host.timing(string.format("combat tick %.1f ms",ms)) end
             if not ok and M.combatError~=tostring(err) then
                 M.combatError=tostring(err); Ext.Utils.PrintError("[a11y] combat: "..M.combatError)
                 if _G.Playtest then _G.Playtest.error("combat",M.combatError) end

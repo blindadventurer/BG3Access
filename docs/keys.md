@@ -72,6 +72,8 @@ map, the inventory, camp, rewards, reactions and every other screen the mod read
 - Space: open the tooltip of the current entry (see [Reading tooltips](#reading-tooltips)).
 - Backspace: on an item, opens the game's right-click menu.
 - Escape: close the screen with its own Close button.
+- Ctrl+F1: name the keys that matter here: a window's own, or the world's short list, with the
+  fight's keys added in a fight.
 
 Main menu: Tab moves between the main buttons, the Larian account panel and the information
 (game version, legal notice). Space on Continue reads the preview of that save.
@@ -298,6 +300,8 @@ On menus and game screens:
 - The game's buttons work as always.
 - Back alone: open the tooltip reader for what is under the cursor.
 - Back + X: read the button prompts on the screen.
+- LT + RT together: name the keys that matter here, as Ctrl+F1 does. B + LT + RT:
+  name every B and Back chord.
 - Back + Y: the game's own Back.
 
 In the world, out of a fight the left stick walks your character. In a fight, on your turn,

@@ -7,14 +7,25 @@
 --                  at; the game's preview for it is spoken a moment later, after the name.
 --   action(id,ctx) the combat keys, and I / Enter / Backspace while aiming.
 --   tick()         turn changes, the combat log, a readied action, the pending preview.
+--   restAt(point)  the cursor came to rest with an area spell readied: who the area catches
+--                  there is said once the game's spell preview has worked it out for the point.
 local M = {}
 
 local CREATURES = { enemies = true, allies = true, neutrals = true }
--- The game needs a few frames to rebuild its preview for a newly aimed target.
-local PREVIEW_DELAY = 0.12
+-- A preview is read once the game's own preview task names what is aimed at, one tick after it
+-- first does, so the numbers shown for it have been written too: for a target, the task names
+-- the creature and the readied action (host.previewMatches); for a planned walk, it is a move
+-- whose target is the spot and whose path is worked out (host.walkPreviewMatches).
+-- PREVIEW_GIVE_UP: a second without that, the game is not building one (it is a few frames when
+-- it does); "no preview" is said, or for a walk nothing, and the task traced. A task that
+-- cannot be read counts as not matching: the fixed wait of 0.12 s that stood in for it read
+-- numbers that were at times the last target's (2026-12-05).
+local PREVIEW_GIVE_UP = 1.0
+-- YES_HOLD: how long the game's preview must say yes to an attack the route puts beyond this
+-- turn's movement before the yes is believed (attackNow); its flicker on an unreachable spider
+-- came every 0.1 to 0.2 s.
+local YES_HOLD = 0.5
 local POLL = 0.2
--- A level change refills the log with old lines; more than this at once is not news.
-local LOG_BURST = 8
 
 function M.new(host)
     local c = { armed = nil, aim = nil, pending = nil, logSeen = nil, logAt = 0, logCursor = nil,
@@ -22,7 +33,16 @@ function M.new(host)
     local function T(key, fallback) return host.translate(key, fallback) end
     local function F(key, fallback, ...) return host.format(key, fallback, ...) end
     local function say(text, interrupt) if text and text ~= "" then host.speak(text, interrupt ~= false) end end
-    local function join(parts) local out = {}; for _, p in ipairs(parts) do if p and p ~= "" then out[#out + 1] = p end end; return table.concat(out, ", ") end
+    -- Every part given, an empty one (nil) anywhere included: ipairs stopped at the first, and a
+    -- firing spot on level ground ("firing spot route 4.2 m", no height) lost the hit chance
+    -- and damage after it (heard 2026-12-07).
+    local function join(parts)
+        local last = 0
+        for k in pairs(parts) do if type(k) == "number" and k > last then last = k end end
+        local out = {}
+        for i = 1, last do local p = parts[i]; if p and p ~= "" then out[#out + 1] = p end end
+        return table.concat(out, ", ")
+    end
     local function number(v)
         if type(v) ~= "number" then return tostring(v) end
         return v == math.floor(v) and string.format("%d", v) or string.format("%.1f", v)
@@ -46,29 +66,40 @@ function M.new(host)
         return join(parts)
     end
 
+    -- Why the game will not do it, in its own words.
+    local function reasonText(p)
+        local reasons = {}
+        for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
+        return #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
+    end
+    -- A press the game refuses says only why: the hit chance after it belongs to the aim, and
+    -- after a refusal it was heard as if the action had been taken after all (2026-12-10,
+    -- "Path is interrupted!, 55% to hit" for a Fire Bolt that was never cast).
+    local function refusalText(p)
+        return p and reasonText(p) or T("CombatNoPreview", "No preview for this target")
+    end
     -- The game's preview of the readied action on the aimed creature, short form.
     local function previewText(p, full)
         if not p then return T("CombatNoPreview", "No preview for this target") end
         local parts = {}
+        -- The game's own reason when it will not do it ("Out of range", "Not in line of sight")
+        -- comes first, so a target that cannot be hit is known at its first word (the user's
+        -- rule, 2026-12-05: blocked targets are skipped quickly).
+        if p.canExecute == false then parts[#parts + 1] = reasonText(p) end
         if p.hit and p.hit > 0 then parts[#parts + 1] = F("CombatHitChance", "%s%% to hit", number(p.hit)) end
-        if full and p.base and p.base ~= p.hit then parts[#parts + 1] = F("CombatBaseChance", "base %s%%", number(p.base)) end
+        -- The one word the game's cursor shows under the hit chance (CursorText.xaml), each when
+        -- any applies; the reasons only in the full form.
+        if p.advantage then parts[#parts + 1] = T("h986f906agb172g4956g9567g5cbd32150349", "Advantage") end
+        if p.disadvantage then parts[#parts + 1] = T("had6da506gedf2g4c86g9324g452e287e3c47", "Disadvantage") end
         if full then
             for _, a in ipairs(p.advantages or {}) do parts[#parts + 1] = F("CombatAdvantageFrom", "advantage: %s", a) end
             for _, d in ipairs(p.disadvantages or {}) do parts[#parts + 1] = F("CombatDisadvantageFrom", "disadvantage: %s", d) end
             for _, m in ipairs(p.modifiers or {}) do parts[#parts + 1] = m end
         end
-        if p.max and p.max > 0 then
-            parts[#parts + 1] = p.min == p.max and F("CombatDamageExact", "%s damage", number(p.max))
-                or F("CombatDamage", "%s to %s damage", number(p.min), number(p.max))
-        end
+        -- No damage: the game's cursor shows none (a11y-combat-host, h.preview).
         if p.lethal then parts[#parts + 1] = T("CombatCanKill", "can kill") end
         if p.aoo then parts[#parts + 1] = T("CombatProvokes", "provokes attacks of opportunity") end
-        -- The game's own reason when it will not do it ("Out of range", "Not in line of sight").
-        if p.canExecute == false then
-            local reasons = {}
-            for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
-            parts[#parts + 1] = #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
-        elseif full then
+        if p.canExecute ~= false and full then
             for _, line in ipairs(p.info or {}) do parts[#parts + 1] = line end
         end
         if #parts == 0 then return T("CombatNoPreview", "No preview for this target") end
@@ -76,20 +107,113 @@ function M.new(host)
     end
     c.previewText = previewText
 
+    -- Who the readied spell's area catches, from the game's own outline set (host.caught):
+    -- allies first and always by name, friendly fire never folded into a number; then the
+    -- rest by name while there are few, else how many. empty: say "catches nobody" for an
+    -- empty set (a point aimed at), else nothing (a creature's preview already names it).
+    local AREA_NAMES = 4
+    local function caughtText(list, empty)
+        if not list then return nil end
+        local allies, others = {}, {}
+        for _, who in ipairs(list) do
+            if who.side == "self" then allies[#allies + 1] = T("CombatAreaYou", "you")
+            elseif who.side == "allies" then allies[#allies + 1] = who.name
+            else others[#others + 1] = who.name end
+        end
+        local parts = {}
+        -- A thrown object that bursts (host.caught's list.blast) says so first, with its reach.
+        if list.blast then parts[1] = F("CombatAreaBurst", "bursts, %s m", string.format("%.0f", list.blast)) end
+        if #allies > 0 then parts[#parts + 1] = F("CombatAreaAllies", "hits allies: %s", table.concat(allies, ", ")) end
+        if #others > AREA_NAMES then parts[#parts + 1] = F("CombatAreaCount", "catches %s others", #others)
+        elseif #others > 0 then parts[#parts + 1] = F("CombatAreaCatches", "catches %s", table.concat(others, ", ")) end
+        if #parts == (list.blast and 1 or 0) and (empty or list.blast) then parts[#parts + 1] = T("CombatAreaNobody", "catches nobody") end
+        if #parts == 0 then return nil end
+        return join(parts)
+    end
+    -- The same caught set twice in a row is said once (change-only, as the radar).
+    local function caughtKey(list)
+        local names = {}
+        for _, who in ipairs(list or {}) do names[#names + 1] = who.side .. ":" .. who.name end
+        table.sort(names)
+        return tostring(list and list.blast or "") .. "#" .. table.concat(names, "|")
+    end
+
     local function clearAim()
         if c.aim then host.aim(nil) end
-        c.aim, c.pending = nil, nil
+        if c.areaAim and host.aimArea then host.aimArea(nil) end
+        if c.area and host.watchArea then host.watchArea(nil) end
+        c.aim, c.pending, c.area, c.areaAim, c.areaSaid = nil, nil, nil, nil, nil
     end
 
     -- Called by the world scanner each time a creature is announced.
+    -- A readied action aimed at the ground only (host.groundOnly: Jump), used at a point.
+    -- The area watch (below), which the review of a zone needs before it is defined.
+    local watchArea
+    function c.aimsAtGround() return c.armed ~= nil and host.groundOnly ~= nil and host.groundOnly(c.armed.spell) == true end
     function c.review(item)
         if not c.armed or not item then return end
+        -- A creature is no target for it: nothing is aimed, and no preview is waited for.
+        if c.aimsAtGround() then clearAim(); return end
         -- Moving the scanner off creatures releases the aim; the hover follows the pointer again.
         -- A breakable object (a cage's weak bottom) is aimed at like a creature.
         if not item.entity or not CREATURES[item.kind] and item.kind ~= "corpses" and not item.breakable then clearAim(); return end
+        -- A cone or a square from the caster (a zone: Thunderwave) is aimed at a direction, and
+        -- the game's preview of it names no creature, so waiting for one said "No preview" on
+        -- every target (2026-12-10). It is aimed at the creature's place instead, and who the
+        -- zone catches that way is said once the game has answered (tick, c.area.zone); I uses it
+        -- there.
+        if item.position and host.areaKind and host.areaKind(c.armed.spell) == "zone" and host.caught then
+            local point = { item.position[1], item.position[2], item.position[3] }
+            c.aim = { id = item.id, entity = item.entity, name = item.name, point = point }
+            c.pending = nil
+            if host.aimArea and host.aimArea(point) then c.areaAim = true end
+            if watchArea({ point = point, zone = true }) then c.area.zone = true
+            else say(T("CombatNoPreview", "No preview for this target"), false) end
+            return
+        end
         c.aim = { id = item.id, entity = item.entity, name = item.name }
         host.aim(item.entity)
         c.pending = { id = item.id, at = host.time() }
+        if c.area and host.watchArea then host.watchArea(nil) end
+        c.area, c.areaAim = nil, nil
+    end
+
+    -- The game's answer for an area aim, once its spell preview has worked it out (host.watchArea
+    -- calls back right after that system's update, when the cast's targeting names the aim; no
+    -- guessed wait). c.area.ready holds it until tick says it. A watch the game never answers
+    -- (no preview for that point) is given up after PREVIEW_GIVE_UP and only logged: the set
+    -- then still belongs to an earlier aim.
+    function watchArea(want)
+        local a = { at = host.time(), point = want.point, entity = want.entity }
+        c.area = a
+        if not (host.watchArea and host.watchArea(want, function(list, raw, info)
+            if c.area == a then a.ready = { list = list, raw = raw, info = info } end
+        end)) then c.area = nil end
+        return c.area ~= nil
+    end
+
+    -- The cursor came to rest (a11y-world's settle) with an area spell readied: the game is aimed
+    -- at the point, and who the area catches there is said once the game has worked it out (tick).
+    -- WrathAccess's area preview: the readout comes when the cursor stops, not on every step.
+    -- id: the item under the cursor. Resting on the creature aimed at leaves its aim alone: its
+    -- preview, and the others its area catches after it, are the answer there (Ice Knife's hit
+    -- chance on the goblin was cleared by the point's aim and never said, 2026-12-10).
+    function c.restAt(point, id)
+        if not c.armed or type(point) ~= "table" then return end
+        -- A ground-only action: the game's own answer for that point (too far, not enough
+        -- space), said once its preview is the action there (tick, c.pointAim).
+        if c.aimsAtGround() then
+            if host.aimArea and host.aimArea(point) then c.areaAim = true end
+            c.aim, c.pending = nil, nil
+            c.pointAim = { point = { point[1], point[2], point[3] }, at = host.time() }
+            return
+        end
+        if not (host.areaKind and host.areaKind(c.armed.spell)) or not host.caught then return end
+        if id ~= nil and c.aim and c.aim.id == id then return end
+        if host.aimArea and host.aimArea(point) then c.areaAim = true end
+        -- The game's aim is the point now, not a creature chosen before.
+        c.aim, c.pending = nil, nil
+        watchArea({ point = { point[1], point[2], point[3] } })
     end
 
     -- Use is the player's click on the aimed target; the game decides costs, range and the rest.
@@ -98,6 +222,59 @@ function M.new(host)
         local s = c.state
         if s and s.inCombat and not s.myTurn then say(T("CombatNotYourTurn", "Not your turn")); return true end
     end
+    -- Refusals the game's own click gets past by walking first: a sighted player clicks through
+    -- them and the character moves to where the action can be used (2026-12-09: both Jumps
+    -- clicked under "Target is too far! | Path is interrupted!" were made, and the player
+    -- found a creature said to be blocked attacked after walking). Until a live session settles
+    -- whether the game always finds the way, each such click is followed and logged
+    -- (watchWalkFirst): how far the character went, the movement it cost, and the log lines
+    -- that came.
+    local WALK_FIRST = { { "he51fc5efg7d81g41e7g82eag5c5a677a74d8", "Target is too far!" },
+        { "h326d4c74g4998g4193g9311g466d3c89250b", "Target is out of sight!" },
+        { "h5596cd8ega626g4d6fg9c49ge6e1e293ad48", "Path is interrupted!" } }
+    local function walksFirst(p)
+        if not p or p.canExecute ~= false or #(p.info or {}) == 0 then return false end
+        local known = {}
+        for _, pair in ipairs(WALK_FIRST) do known[T(pair[1], pair[2])] = true end
+        for _, line in ipairs(p.info) do if not known[line] then return false end end
+        return true
+    end
+    -- What became of a click through such a refusal, traced at WALK_FIRST_LOOKS seconds after it.
+    -- It does not always walk: live 2026-12-10 three clicks on a phase spider up in its web under
+    -- "Path is interrupted!" alone moved nobody, cost nothing and drew no log line, and the player,
+    -- who had heard only "Fire Bolt on Phase Spider", tried twice more. A click that has done none
+    -- of these by the first look says the game's reason after all, as a refused one does at once.
+    local WALK_FIRST_LOOKS = { 1, 8 }
+    local STOOD_STILL = 0.3
+    local function watchWalkFirst(p, target)
+        local s = c.state
+        local lines = host.logLines and host.logLines() or {}
+        c.walkFirst = { at = host.time(), from = host.position and host.position(), target = target,
+            spell = c.armed and c.armed.spell, reasons = table.concat(p.info, " | "), lastLine = lines[#lines],
+            movement = s and s.resources and s.resources.movement, look = 1, refusal = refusalText(p) }
+    end
+    local function followWalkFirst(now)
+        local w = c.walkFirst
+        local due = w and WALK_FIRST_LOOKS[w.look]
+        if not due or now - w.at < due or not host.trace then return end
+        local at = host.position and host.position()
+        local moved = at and w.from and math.sqrt((at[1] - w.from[1]) ^ 2 + (at[3] - w.from[3]) ^ 2)
+        local s = c.state
+        local left = s and s.resources and s.resources.movement
+        -- The log lines since the click, read without taking them from the log's own reader.
+        local all, lines = host.logLines and host.logLines() or {}, {}
+        local from = 1
+        for i = #all, 1, -1 do if all[i] == w.lastLine then from = i + 1; break end end
+        for i = from, #all do lines[#lines + 1] = all[i] end
+        local dead = w.look == 1 and moved ~= nil and moved < STOOD_STILL and #lines == 0 and left == w.movement
+        host.trace(string.format("walk-first %ds: %s on %s, refused as [%s]; moved %s m, movement %s -> %s; log: %s%s",
+            due, tostring(w.spell), tostring(w.target), w.reasons, moved and string.format("%.1f", moved) or "?",
+            tostring(w.movement), tostring(left), #lines > 0 and table.concat(lines, " / ") or "nothing",
+            dead and "; nothing happened, said" or ""))
+        if dead then say(w.refusal); c.walkFirst = nil; return end
+        w.look = w.look + 1
+        if not WALK_FIRST_LOOKS[w.look] then c.walkFirst = nil end
+    end
     -- The readied action stays readied afterwards, as for a second attack.
     local function useOnAim(ctx)
         local item = ctx and ctx.item
@@ -105,21 +282,41 @@ function M.new(host)
             say(T("CombatNoTarget", "No target")); return
         end
         if notMyTurn() then return end
-        -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click.
+        -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click,
+        -- unless it is one the game's click walks past.
         local p = host.preview()
-        if p and p.canExecute == false then say(previewText(p, false)); return end
-        -- The readied action, cast by the game's own command (see attackNow); the click is
-        -- kept for a build without it.
-        if c.armed.spell and host.useSpellOn and host.useSpellOn(c.armed.spell, item.entity) then
-            say(F("CombatUsingOn", "%s on %s", c.armed.name, item.name))
-            -- A choice the game never showed as readied is used once.
-            if c.armed.chosen then c.chosen = nil end
-            return
+        local walking = walksFirst(p)
+        if p and p.canExecute == false and not walking then say(refusalText(p)); return end
+        -- A choice the game never showed as readied is clicked only when the game's preview
+        -- under the hover is that action on that target; else the click would be an ordinary
+        -- interaction. It is used once. A zone aimed at a creature's place (c.review) has that
+        -- place as its target, no creature: the preview there is the one asked for.
+        if c.armed.chosen then
+            local match
+            if c.aim.point then match = host.pointPreviewMatches and host.pointPreviewMatches(c.aim.point, c.armed.spell, true)
+            else match = host.previewMatches and host.previewMatches(item.entity, c.armed.spell) end
+            if match ~= true then
+                say(T("CombatActionRefused", "The game refused the action")); return
+            end
+            c.chosen = nil
         end
-        -- Without the game's own readied state there is nothing to click.
-        if c.armed.chosen then say(T("CombatActionRefused", "The game refused the action")); return end
-        local ok, reason = host.useOn(item.entity)
-        say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        -- The player's own click: the game casts, and charges the action, the cooldown and the
+        -- rest, or refuses as it would a sighted player's.
+        -- A new click ends the watch on the one before, whose log would otherwise be this one's
+        -- (2026-12-10: a refused Fire Bolt on the spider was traced with the cast on the
+        -- Ettercap that followed it).
+        c.walkFirst = nil
+        -- A zone aimed at a creature's place is used there, as aimed (c.review). What is said
+        -- waits for the click to go: one the host could not make (the game's pointer on its
+        -- interface) says why instead (clicked).
+        local name = c.armed.name
+        local function clicked(ok, reason)
+            if ok and walking then watchWalkFirst(p, item.name) end
+            say(ok and F("CombatUsingOn", "%s on %s", name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        end
+        local ok, reason
+        if c.aim.point then ok, reason = host.useAt(c.aim.point, clicked) else ok, reason = host.useOn(item.entity, clicked) end
+        if not ok then clicked(false, reason) end
     end
     -- I on an enemy with nothing readied attacks it, as a click on an enemy does: hover first,
     -- and once the game has built its preview, click, or say the game's reason it cannot.
@@ -136,38 +333,65 @@ function M.new(host)
     end
     local function attackNow(pending)
         local p = host.preview()
-        -- Out of this turn's reach the game itself runs the character toward the enemy as far
-        -- as its movement goes and keeps the action (Osi.UseSpell, live 2026-11-28); the enemy
-        -- stays the goal for the next turns. In reach a refusal has another reason, said as
-        -- the game words it.
+        -- Out of this turn's reach the character walks this turn's part of the game's route
+        -- toward the enemy, as a move (c.movePart), keeps the action, and the enemy stays the
+        -- goal for the next turns. In reach a refusal has another reason, said as the game
+        -- words it.
         local ctx, s = pending.ctx, c.state
         local left = s and s.resources and s.resources.movement
         local route = ctx and ctx.routeTo and pending.position and ctx.routeTo(pending.position, pending.entity)
         -- The game's own preview decides whether the enemy is in reach: its approach route can be
         -- a few centimetres long while the attack needs no step at all (live 2026-11-30: 0 of 9 m
         -- of movement, the enemy 1.6 m off, and the mod said "too far" before the game was asked).
-        local far = route and route.reached and left and route.cost > left + 0.05
-            and not (p and p.canExecute == true)
-        if p and p.canExecute == false and not far then say(previewText(p, false)); return end
+        -- But a yes against the route is believed only when it holds (YES_HOLD): on a phase
+        -- spider up in its web, 17.6 m of route, the preview of the main-hand attack went yes and
+        -- no every few frames, the second press caught a yes and attacked, and the click did
+        -- nothing (2026-12-10). One no after a yes and the route stands.
+        local beyond = route and route.reached and left and route.cost > left + 0.05
+        if beyond and p and p.canExecute == true and not pending.sawNo then
+            local now = host.time()
+            pending.yesFrom = pending.yesFrom or now
+            if now - pending.yesFrom < YES_HOLD then c.attackPending = pending; return end
+        elseif beyond and pending.yesFrom and not pending.sawNo then
+            pending.sawNo = true
+            if host.trace then
+                host.trace(string.format("attack on %s: the game's yes did not hold (route %.1f m, %.1f m left)",
+                    tostring(pending.name), route.cost, left))
+            end
+        end
+        local far = beyond and (pending.sawNo or not (p and p.canExecute == true))
+        if p and p.canExecute == false and not far then say(refusalText(p)); return end
         if far and left <= 0.5 then
             say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return
         end
-        -- The attack the game readied under the hover is its default one for this character.
-        local readied = host.armed and host.armed()
-        local spell = readied and readied.spell or "Target_MainHandAttack"
-        if host.useSpellOn and host.useSpellOn(spell, pending.entity) then
-            if far then
-                c.keepGoal(ctx, pending.position, pending.name, pending.entity)
-                say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(left), pending.name,
-                    metres(math.max(0, route.cost - left))))
-            else
-                say(F("CombatAttacking", "Attacking %s", pending.name))
+        -- The walk toward it is planned by the first press and walked by the second, as a move
+        -- beyond reach is (planMove): a press meant for an action the game had just used up
+        -- walked Gale 8.5 m toward a spider 38 m away by its route (2026-12-09). The plan is for
+        -- this enemy, this turn and this spot; any of them changed, the next press plans again.
+        if far then
+            local from = ctx and ctx.from
+            local key = table.concat({ tostring(pending.entity), tostring(c.turnKey),
+                from and string.format("%.1f/%.1f/%.1f", from[1], from[2], from[3]) or "-" }, "|")
+            if c.approach ~= key then
+                local point, budget = c.partialPoint(route, ctx, left)
+                if not point then say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return end
+                c.approach = key
+                say(F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
+                    metres(route.cost), metres(budget), metres(math.max(0, route.cost - budget))))
+                return
             end
-            return
+            c.approach = nil
+            local ok, text = c.movePart(ctx, route, left, pending.name)
+            if ok then c.keepGoal(ctx, pending.position, pending.name, pending.entity) end
+            say(text); return
         end
-        if p and p.canExecute == false then say(previewText(p, false)); return end
-        local ok, reason = host.useOn(pending.entity)
-        say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        -- The click on the enemy with nothing readied: the game's default attack, walking into
+        -- reach within the movement as it does for a sighted player.
+        local function clicked(ok, reason)
+            say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        end
+        local ok, reason = host.useOn(pending.entity, clicked)
+        if not ok then clicked(false, reason) end
     end
 
     -- Partial moves (2026-11-28, the player's request): a point beyond this turn's movement is
@@ -233,7 +457,267 @@ function M.new(host)
             name or T("CombatGoal", "the goal"), metres(math.max(0, route.cost - budget)))
     end
     -- Through fields: the attack, above, is declared before these.
-    c.movePart, c.keepGoal = movePart, keepGoal
+    c.movePart, c.keepGoal, c.partialPoint = movePart, keepGoal, partialPoint
+
+    -- The planned spot (Rogue Trader Access's "desired position"; docs/combat.md, "Targeting"):
+    -- where the cursor came to rest in a fight with nothing readied (the pad's stick, W, A, S, D)
+    -- or the first Backspace planted a reachable move. While it stands, a target's preview is
+    -- the game's answer from there; it goes when the character moves, the turn passes or the
+    -- fight ends.
+    -- The walk there is checked by the game's own move preview, as a sighted player's cursor
+    -- resting on the spot shows it: when the game says it provokes attacks of opportunity, that
+    -- follows the route, queued (Rogue Trader Access's plant line; a 4.4 m walk past Andorn drew
+    -- one unwarned, 2026-12-05). Nothing is said when it does not.
+    local function dropWalk()
+        if c.walk == nil then return end
+        c.walk = nil
+        if host.previewWalk then host.previewWalk(nil) end
+    end
+    -- A new planned spot is heard as sounds, no words (the user, 2026-12-06): first what the
+    -- character could attack from there (the readied spell's school, a drawn sword for melee,
+    -- a drawn bow for ranged), then a short tock when no enemy can attack it there next turn.
+    -- Each cue is at most 0.35 s; the next follows after REACH_GAP. A spot in a hazard (fire,
+    -- acid, a poison cloud) is never safe, whoever can reach it.
+    local REACH_GAP = 0.4
+    -- Can no enemy attack the character at point on its next turn: by walking into melee (the
+    -- game's own route against its full movement), or by its longest damaging reach after
+    -- walking, with a clear line from where it stands now (corners it could step round are not
+    -- checked: an estimate). A spell book that cannot be read counts as a full bow's reach, since
+    -- a spot called safe that is not costs more than one left unsaid. Returns safe and a row per
+    -- enemy asked, or nil without the host's readings; with firstThreat the asking stops at the
+    -- first enemy that can reach the spot.
+    local UNREAD_REACH = 18
+    local function weighSpot(point, enemies, firstThreat)
+        if not (host.enemyReading and host.lineClear) then return nil end
+        local rows, safe = {}, true
+        for _, who in ipairs(enemies or (host.enemies and host.enemies()) or {}) do
+            local r = host.enemyReading(who, point)
+            local row = { name = who.name }
+            if r then
+                row.move, row.walk, row.reach = r.move, r.walk, r.reach or "unknown"
+                row.melee = r.walk ~= nil and r.walk <= r.move + 0.05
+                local gap = math.sqrt((point[1] - r.at[1]) ^ 2 + (point[2] - r.at[2]) ^ 2 + (point[3] - r.at[3]) ^ 2)
+                if not row.melee and gap <= r.move + (r.reach or UNREAD_REACH) then
+                    row.line = host.lineClear(r.at, point)
+                    row.ranged = row.line ~= false
+                end
+                if row.melee or row.ranged then safe = false end
+            end
+            rows[#rows + 1] = row
+            if firstThreat and not safe then break end
+        end
+        return safe, rows
+    end
+    local function reachCues(point)
+        if not (host.reachFrom and host.reachSound) then return end
+        local live = host.enemies and host.enemies()
+        local reach = host.reachFrom(point, c.armed, live)
+        local safe, enemies = weighSpot(point, live, true)
+        local hazard = host.hazardAt and host.hazardAt(point) or nil
+        local list = {}
+        if reach.spellReach and reach.school then list[1] = reach.school
+        elseif reach.melee then list[1] = "melee"
+        elseif reach.ranged then list[1] = "ranged" end
+        if safe and not hazard then list[#list + 1] = "safe" end
+        if host.logReach then
+            host.logReach({ point = point, armed = c.armed and c.armed.spell, reach = reach, safe = safe, hazard = hazard,
+                enemies = enemies, cues = list })
+        end
+        c.cues = #list > 0 and { list = list, next = 1, at = host.time() } or nil
+    end
+    local function playCues(now)
+        local q = c.cues
+        if not q or now < q.at then return end
+        local kind = q.list[q.next]
+        if not kind then c.cues = nil; return end
+        q.next = q.next + 1
+        host.reachSound(kind)
+        q.at = now + REACH_GAP
+    end
+    function c.planSpot(point)
+        if type(point) ~= "table" then c.spot = nil; dropWalk(); return end
+        c.spot = { point = { point[1], point[2], point[3] }, from = host.position and host.position(), turn = c.turnKey }
+        if not c.armed and host.previewWalk then
+            host.previewWalk(c.spot.point)
+            c.walk = { at = host.time(), point = c.spot.point }
+        end
+        reachCues(c.spot.point)
+    end
+    function c.clearSpot() c.spot = nil; dropWalk() end
+    local function rise(v)
+        if math.abs(v) < 0.5 then return nil end
+        return v > 0 and F("CombatHigher", "%s higher", metres(v)) or F("CombatLower", "%s lower", metres(-v))
+    end
+    -- One answer per aim (docs/combat.md, "Targeting"). The game's own
+    -- preview answers for where the character stands, or for its firing spot when it would walk
+    -- there first; the fork's checks answer for a planned spot, where the game has no preview.
+    -- Either way the answer has one shape, { from = "here" | "firing" | "planned", point, firing,
+    -- p }, p in previewText's shape; the sentence is built from it alone; and each spoken answer
+    -- is logged whole ([aim]). A reading that names another creature than the aimed one is left
+    -- out, never mixed in (heard 2026-12-07: the last creature's firing spot said for the next).
+    -- What blocks the flight, in place of the game's "Path is interrupted!" (the user's rule,
+    -- 2026-12-05): "blocked by" and the creature or object in the way (the name alone sounded like
+    -- a status of the target, heard 2026-12-10 as "Spinnennetz, 35% to hit"); else "blocked", the metres
+    -- from where the flight starts to where it is cut off, and how far up or down. No
+    -- direction: the target's ping gives it.
+    local INTERRUPTED, ROOF = "h5596cd8ega626g4d6fg9c49ge6e1e293ad48", "ha9c46cfbg407fg43b0g994cg054ef0335ad4"
+    local function blockText(shot, from)
+        if not shot or not shot.interrupted or shot.roof then return nil end
+        if #shot.blockers > 0 then return F("CombatBlockedBy", "blocked by %s", table.concat(shot.blockers, ", ")) end
+        local at = from or (host.position and host.position())
+        if not at or not shot.finish then return nil end
+        local d = math.sqrt((shot.finish[1] - at[1]) ^ 2 + (shot.finish[3] - at[3]) ^ 2)
+        return join({ F("CombatBlockedAt", "blocked, %s", metres(d)), rise(shot.finish[2] - at[2]) })
+    end
+    -- p with a blocked flight said: in place of the game's own line for it, else first; the
+    -- action then counts as not usable from there.
+    local function withBlock(p, shot, from)
+        if not (p and shot and (shot.interrupted or shot.roof)) then return p end
+        local interrupted, roof = T(INTERRUPTED, "Path is interrupted!"), T(ROOF, "Path blocked by roof!")
+        local block = blockText(shot, from) or (shot.roof and roof) or interrupted
+        local info, replaced = {}, false
+        for _, line in ipairs(p.info or {}) do
+            if line == interrupted or line == roof then
+                if not replaced then info[#info + 1] = block end
+                replaced = true
+            else info[#info + 1] = line end
+        end
+        if not replaced then table.insert(info, 1, block) end
+        local copy = {}; for k, v in pairs(p) do copy[k] = v end
+        copy.info = info; copy.canExecute = false
+        return copy
+    end
+    -- Who else the readied spell catches around the aimed creature (Ice Knife's blast, a
+    -- Fireball on a goblin), after its preview; nothing for a spell without an area.
+    -- answer: the game's (c.area.ready), or nil when it never came, and then nothing is said.
+    local function areaPart(answer)
+        if not (c.armed and c.aim and answer) then return nil end
+        local text = caughtText(answer.list, false)
+        if host.logArea then host.logArea({ spell = c.armed.spell, target = c.aim.name, raw = answer.raw, caught = answer.list, said = text }) end
+        return text
+    end
+    -- Whether the HUD's tooltip is for the readied action (host.aimReadings): the one part of the
+    -- answer the settle rule does not watch.
+    local function readingsSettled(r)
+        return not r or r.previewSpellFor ~= false
+    end
+    local function aimAnswer(r)
+        r = r or {}
+        local p = r.previewSpellFor ~= false and r.preview or nil
+        local spell = c.armed and c.armed.spell
+        if c.spot and c.aim and spell and host.previewFrom then
+            local q = host.previewFrom(c.aim.entity, spell, c.spot.point, p)
+            if q then return { from = "planned", point = c.spot.point, p = withBlock(q, q.shot, c.spot.point) } end
+        end
+        local firing, shot = r.firing, r.shot
+        local point = firing and firing.point or (host.position and host.position())
+        return { from = firing and "firing" or "here", point = point, firing = firing, p = withBlock(p, shot, point) }
+    end
+    local function aimSentence(a, areaAnswer)
+        if a.from == "planned" then
+            -- A cone or a square from the caster turns with where it stands; the game's outline
+            -- is from where it stands now, so it is not said for a planned spot.
+            local zone = host.areaKind and c.armed and host.areaKind(c.armed.spell) == "zone"
+            return join({ T("CombatFromThere", "From there") .. ", " .. previewText(a.p, false),
+                not zone and areaPart(areaAnswer) or nil })
+        end
+        local text = previewText(a.p, false)
+        -- The game's numbers are from its firing spot when it would walk the character there
+        -- first: the spot is said first, so they are heard as belonging to it (the user's rule,
+        -- 2026-12-05).
+        if a.firing then
+            local how = a.firing.walk and F("RouteLength", "route %s", metres(a.firing.walk)) or metres(a.firing.distance)
+            text = join({ F("CombatFiringSpot", "firing spot %s", how), rise(a.firing.rise), text })
+        end
+        return join({ text, areaPart(areaAnswer) })
+    end
+    -- Our own check from the point the game's answer is for, beside the game's, for the log: the
+    -- two must agree, or one of them is wrong. The game's CanExecute also counts the walk to its
+    -- firing spot ("not enough movement"), ours only the cast from there. Our side asks the
+    -- extender up to three times, so it is asked once for each creature, action and point.
+    local crossAsked = {}
+    local function crossCheck(a, r)
+        if a.from == "planned" or not (r and r.preview and a.point and c.aim and c.armed) then return nil end
+        if type(c.armed.spell) ~= "string" or not host.previewFrom then return nil end
+        local key = string.format("%s|%s|%.1f %.1f %.1f", tostring(c.aim.entity), c.armed.spell, a.point[1], a.point[2], a.point[3])
+        if crossAsked.key ~= key then crossAsked = { key = key, q = host.previewFrom(c.aim.entity, c.armed.spell, a.point, nil) } end
+        local q = crossAsked.q
+        if not q then return nil end
+        local game = { valid = r.preview.canExecute, hit = r.preview.hit, blocked = r.shot and r.shot.interrupted }
+        local ours = { valid = q.canExecute and not (q.shot and q.shot.interrupted), hit = q.hit,
+            blocked = q.shot and q.shot.interrupted }
+        -- The game shows no hit chance for an action it refuses, so the chances are compared
+        -- only where both allow it.
+        local differs = {}
+        for _, k in ipairs({ "valid", "hit", "blocked" }) do
+            local both = k ~= "hit" or (game.valid and ours.valid)
+            if both and game[k] ~= nil and ours[k] ~= nil and game[k] ~= ours[k] then differs[#differs + 1] = k end
+        end
+        return { game = game, ours = ours, differs = differs }
+    end
+    local function aimText(r, areaAnswer)
+        local a = aimAnswer(r)
+        local said = aimSentence(a, areaAnswer)
+        if host.logAim then
+            r = r or {}
+            host.logAim({ target = c.aim and c.aim.name, spell = c.armed and c.armed.spell, from = a.from, point = a.point,
+                readings = { previewSpellFor = r.previewSpellFor,
+                    firing = r.firing and r.firing.point, launch = r.shot and r.shot.launch, waited = r.waited, gaveUp = r.gaveUp },
+                check = crossCheck(a, r), said = said })
+        end
+        return said
+    end
+    -- nil while waiting; true once the game's task matched (match) on an earlier tick and its
+    -- answer has stopped changing (host.answerSettled: a tick after the match alone spoke a
+    -- jump's passing "Path is interrupted!", 2026-12-10); false when it never matched within
+    -- PREVIEW_GIVE_UP of pending.at. An answer still changing PREVIEW_GIVE_UP after the match is
+    -- taken as it stands, and traced.
+    local function settled(pending, match, now)
+        if match then
+            -- Asked on every tick it matches, the match's own included: the host compares frame
+            -- with frame.
+            local quiet = not host.answerSettled or host.answerSettled()
+            if pending.matchedAt and now > pending.matchedAt then
+                if quiet then return true end
+                if now - pending.matchedAt < PREVIEW_GIVE_UP then return nil end
+                if host.trace then host.trace("the game's answer was still changing when it was read") end
+                return true
+            end
+            pending.matchedAt = pending.matchedAt or now
+            return nil
+        end
+        pending.matchedAt = nil
+        if now - pending.at < PREVIEW_GIVE_UP then return nil end
+        return false
+    end
+    -- nil while waiting; true once the preview is the target's; false when it never became so.
+    local function previewReady(pending, entity, spell, now)
+        local match, taskSpell, taskTarget
+        if host.previewMatches then match, taskSpell, taskTarget = host.previewMatches(entity, spell) end
+        local ready = settled(pending, match, now)
+        if ready ~= false then return ready end
+        if host.trace then
+            host.trace(string.format("no preview for the aim: wanted %s, the game previews %s on %s",
+                tostring(spell), tostring(taskSpell), tostring(taskTarget)))
+        end
+        return false
+    end
+    -- previewReady, then the aim's readings until the HUD's tooltip is the readied action's
+    -- (readingsSettled): nil while waiting; true when settled, or PREVIEW_GIVE_UP after the task
+    -- matched, with whatever came (pending.readings, marked gaveUp; aimAnswer leaves the tooltip
+    -- out); false when the game's task never matched.
+    local function aimReady(pending, entity, spell, now)
+        local ready = previewReady(pending, entity, spell, now)
+        if not ready then return ready end
+        local r = host.aimReadings and host.aimReadings(entity, spell) or nil
+        pending.readings = r
+        local since = pending.matchedAt or pending.at
+        if r then r.waited = now - pending.at end
+        if readingsSettled(r) then return true end
+        if now - since < PREVIEW_GIVE_UP then return nil end
+        r.gaveUp = true
+        return true
+    end
 
     -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
     local function planMove(ctx)
@@ -276,6 +760,7 @@ function M.new(host)
             text = F("CombatMovePlan", "Reachable, costs %s", metres(route.cost))
             if left then text = text .. ", " .. F("CombatMoveAfter", "%s left after", metres(math.max(0, left - route.cost))) end
             c.plan = key
+            c.planSpot(ctx.cursor)
         end
         say(text)
         return true
@@ -284,7 +769,9 @@ function M.new(host)
     local function status()
         local s = host.state()
         if not s or not s.actor then say(T("CombatNoCharacter", "No character")); return end
-        local parts = { s.actor.name, healthText(s.actor.health) }
+        -- Down, its state is the game's own status among the conditions, said once (2026-12-10).
+        local hp = s.actor.health and s.actor.health.hp
+        local parts = { s.actor.name, hp and hp > 0 and healthText(s.actor.health) or nil }
         if s.inCombat then parts[#parts + 1] = resources(s) end
         for _, condition in ipairs(s.actor.conditions or {}) do parts[#parts + 1] = condition end
         say(join(parts))
@@ -333,8 +820,29 @@ function M.new(host)
         say(lines[nextIndex])
     end
 
+    -- Who can attack the planned spot on their next turn, else the character's own: the safe
+    -- tock's answer by name (Rogue Trader Access's threat key), in turn order, melee first.
+    local function threat()
+        local s = host.state()
+        if not s or not s.inCombat then say(T("CombatNotInCombat", "Not in combat")); return end
+        local point = c.spot and c.spot.point or (host.position and host.position())
+        local rows
+        if point then rows = select(2, weighSpot(point)) end
+        if not rows then say(T("CombatThreatUnknown", "Reach unknown")); return end
+        local melee, ranged = {}, {}
+        for _, row in ipairs(rows or {}) do
+            if row.melee then melee[#melee + 1] = row.name elseif row.ranged then ranged[#ranged + 1] = row.name end
+        end
+        if #melee == 0 and #ranged == 0 then say(T("CombatThreatNone", "No enemy can reach")); return end
+        local parts = {}
+        if #melee > 0 then parts[#parts + 1] = F("CombatThreatMelee", "Melee: %s", table.concat(melee, ", ")) end
+        if #ranged > 0 then parts[#parts + 1] = F("CombatThreatRanged", "Ranged: %s", table.concat(ranged, ", ")) end
+        say(table.concat(parts, ". "))
+    end
+
     -- Returns true when the key was handled here (the world then does nothing more).
     function c.action(id, ctx)
+        if id == "combatThreat" then threat(); return true end
         if id == "combatStatus" then status(); return true end
         if id == "combatOrder" then order(); return true end
         if id == "combatSummary" then summary(); return true end
@@ -355,8 +863,12 @@ function M.new(host)
             if id == "interactCursor" then
                 if not ctx or not ctx.cursor then return false end
                 if notMyTurn() then return true end
-                local ok, reason = host.useAt(ctx.cursor)
-                say(ok and F("CombatUsingAtCursor", "%s at the cursor", c.armed.name) or reason or T("CombatActionRefused", "The game refused the action"))
+                local name = c.armed.name
+                local function clicked(ok, reason)
+                    say(ok and F("CombatUsingAtCursor", "%s at the cursor", name) or reason or T("CombatActionRefused", "The game refused the action"))
+                end
+                local ok, reason = host.useAt(ctx.cursor, clicked)
+                if not ok then clicked(false, reason) end
                 return true
             end
             if id == "move" then
@@ -384,12 +896,17 @@ function M.new(host)
         c.turnKey = key
         if not key or key == "" then return end
         c.turnSaidAt = host.time()
+        -- A downed one is named with the game's word for it (DOWNED: "Downed", "Sterbend").
+        local names = {}
+        for i, name in ipairs(s.acting) do
+            names[i] = s.downed and s.downed[name] and (name .. " " .. T("h371b7c23g65beg45f4g8680gbcd03907e57f", "Downed")) or name
+        end
         if s.partyTurn and not s.myTurn then
             -- The selected character is done; the others' portraits are still active.
-            say(F("CombatPartyTurn", "Your turn: %s", table.concat(s.acting, ", ")), false)
+            say(F("CombatPartyTurn", "Your turn: %s", table.concat(names, ", ")), false)
         elseif s.myTurn and s.actor and #s.acting > 1 then
             -- Party members next in initiative share one turn; any of them can act until Space.
-            say(F("CombatYourTurnShared", "Your turn: %s. %s: %s", table.concat(s.acting, ", "), s.actor.name, resources(s)), false)
+            say(F("CombatYourTurnShared", "Your turn: %s. %s: %s", table.concat(names, ", "), s.actor.name, resources(s)), false)
         elseif s.myTurn and s.actor then
             local goal = c.goal and goalText(s)
             say(join({ F("CombatYourTurn", "Your turn, %s", s.actor.name), resources(s), goal }), false)
@@ -510,8 +1027,8 @@ function M.new(host)
         for _, line in ipairs(h.statuses or {}) do say(line, false) end
     end
     -- The log out of a fight: checks the party rolls by itself and the remark after one (the
-    -- game's warning of a trap is such a remark, shown as text only), harmful statuses, falling
-    -- and death. Damage itself is said from health (flushHarm); its first line naming an
+    -- game's warning of a trap is such a remark, shown as text only), a party member spotted
+    -- while sneaking, harmful statuses, falling and death. Damage itself is said from health (flushHarm); its first line naming an
     -- attacker (one that does not begin with a party member's name) gives the source.
     local function quietLog(now, fresh, kinds)
         local worldActive = not host.worldActive or host.worldActive()
@@ -524,6 +1041,8 @@ function M.new(host)
                     say(line, false)
                     if host.danger and host.danger(now) then say(T("HarmWalkStopped", "Walk stopped"), false) end
                 end
+            elseif kind:find("StealthSpotted", 1, true) then
+                if mentionsParty(line) then say(line, false) end
             elseif kind:find("AutomaticDialog", 1, true) then
                 if worldActive and now - (c.rollAt or -math.huge) <= REMARK_AFTER_ROLL then say(line, false) end
             elseif kind:find("HitDamaged", 1, true) then
@@ -531,6 +1050,11 @@ function M.new(host)
                     if c.harm then c.harm.sourceLine = c.harm.sourceLine or line
                     else c.pendingSource = { line = line, at = now } end
                 end
+            elseif kind:find("HealedEntry", 1, true) then
+                -- A heal on one of the party, in the game's own words with the amount ("lenar
+                -- healed Astarion by 12 hit points"): it went unsaid out of a fight (2026-12-09),
+                -- where health is watched for losses only.
+                if mentionsParty(line) then say(line, false) end
             elseif kind:find("StatusAdded", 1, true) or kind:find("KilledDefender", 1, true) or kind:find("EntityDied", 1, true) then
                 if mentionsParty(line) and now - (c.statusSaid[line] or -math.huge) >= STATUS_AGAIN then
                     c.statusSaid[line] = now
@@ -545,12 +1069,16 @@ function M.new(host)
     local function readLog(speaking, now)
         local count, fresh, kinds = host.logSince(c.logSeen)
         if not count then return end
-        if c.logSeen == nil or count < c.logSeen then c.logSeen = count; return end -- baseline / log restarted
-        if count > c.logSeen then c.logSeen = count; c.logCursor = nil end
+        if c.logSeen == nil then c.logSeen = count; return end -- baseline
+        -- A lower count is the game trimming a full log, the new baseline; its new lines are
+        -- still said (the host leaves out a refill after a load itself).
+        if count ~= c.logSeen then c.logSeen = count; c.logCursor = nil end
         -- Lines can arrive after their entry (the host retries entries still without text).
-        if #fresh == 0 or #fresh > 16 then return end
+        -- All of them are said, however many: the host leaves out only the game's refill of
+        -- the whole log after a load.
+        if #fresh == 0 then return end
         if speaking then
-            if #fresh <= LOG_BURST then for _, line in ipairs(fresh) do say(line, false) end end
+            for _, line in ipairs(fresh) do say(line, false) end
         else quietLog(now, fresh, kinds) end
     end
 
@@ -564,6 +1092,7 @@ function M.new(host)
     end
     function tickBody()
         local now = host.time()
+        playCues(now)
         if now - c.lastPoll >= POLL then
             c.lastPoll = now
             local s = host.state()
@@ -590,6 +1119,16 @@ function M.new(host)
                 watchCharacter(s, now)
             end
             watchHealth(now)
+            -- The planned spot goes once the character has moved, the turn has passed or the fight
+            -- is over.
+            if c.spot then
+                local at = host.position and host.position()
+                local from = c.spot.from
+                if (s and not s.inCombat) or c.turnKey ~= c.spot.turn
+                    or (at and from and math.sqrt((at[1] - from[1]) ^ 2 + (at[3] - from[3]) ^ 2) > 0.5) then
+                    c.spot = nil; dropWalk()
+                end
+            end
             if c.fighting then c.harm = nil end
             if s then readLog(s.inCombat, now) end
             if not c.fighting then flushHarm(now) end
@@ -597,19 +1136,27 @@ function M.new(host)
             -- What was chosen in the action bar counts as readied for a minute, until used once
             -- or cancelled, when the game shows nothing readied (live 2026-11-30: the main-hand
             -- attack chosen out of a fight was never seen as readied, and I did an ordinary
-            -- interaction). It is used by the game's own command (useSpellOn), not a click.
+            -- interaction). It is clicked only when the game's preview is that action (useOnAim).
             -- Once the game shows that choice readied, the game owns it.
             if armed and c.chosen and armed.spell == c.chosen.spell then c.chosen = nil end
+            -- A choice carries the key the game gives the same action once it shows it readied
+            -- (host.armed: the spell and its slot level), so the game's own record takes its
+            -- place as the same action, unsaid (heard 2026-12-09: every action chosen in the bar
+            -- was announced twice, first as the choice, then as the game's).
             if not armed and c.chosen then
                 if now - c.chosen.at <= CHOSEN_FOR then
-                    armed = { key = c.chosen.spell .. "/chosen", name = c.chosen.name, spell = c.chosen.spell, chosen = true }
+                    armed = { key = c.chosen.key, name = c.chosen.name, spell = c.chosen.spell, chosen = true }
                 else c.chosen = nil end
             end
             local before = c.armed
             if armed and not before and c.hoverUntil and now < c.hoverUntil then armed = nil end
-            if armed and (not before or before.key ~= armed.key) then
+            if armed and before and before.key == armed.key then
                 c.armed = armed
-                c.plan = nil
+            elseif armed then
+                c.armed = armed
+                c.plan = nil; c.areaSaid = nil
+                -- A readied action previews itself; the walk's hover is given back.
+                dropWalk()
                 say(F("CombatAiming", "Aiming %s", armed.name))
                 -- A creature already aimed at keeps the aim for the new action.
                 if c.aim then host.aim(c.aim.entity); c.pending = { id = c.aim.id, at = now } end
@@ -618,27 +1165,102 @@ function M.new(host)
                 clearAim()
             end
         end
-        if c.attackPending and now - c.attackPending.at >= PREVIEW_DELAY then
+        followWalkFirst(now)
+        if c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now) ~= nil then
             local pending = c.attackPending; c.attackPending = nil
             attackNow(pending)
         end
-        if c.pending and c.armed and now - c.pending.at >= PREVIEW_DELAY then
-            c.pending = nil
-            say(previewText(host.preview(), false), false)
+        if c.walk and c.walk.at then
+            local match, kind, at, path
+            if host.walkPreviewMatches then match, kind, at, path = host.walkPreviewMatches(c.walk.point) end
+            local ready = settled(c.walk, match, now)
+            if ready ~= nil then
+                -- Read once; the hover stays on the spot while it is planned.
+                c.walk.at = nil
+                local p = ready and not c.armed and host.preview() or nil
+                if host.trace then
+                    host.trace(string.format("walk preview ready=%s task=%s target=%s path=%s/%s aoo=%s", tostring(ready), tostring(kind),
+                        at and string.format("%.1f/%.1f/%.1f", at[1], at[2], at[3]) or "-",
+                        tostring(path and path.calculated), tostring(path and path.distance), tostring(p and p.aoo)))
+                end
+                if p and p.aoo then say(T("CombatProvokes", "provokes attacks of opportunity"), false) end
+            end
+        end
+        -- An area aimed at a resting point: said once the game has answered for it (watchArea).
+        if c.area and not c.armed then host.watchArea(nil); c.area = nil end
+        local a = c.area
+        if a and a.point and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
+            c.area = nil
+            if not a.ready then host.watchArea(nil) end
+            local answer = a.ready
+            local key = answer and answer.list and caughtKey(answer.list)
+            local text = key and caughtText(answer.list, true)
+            -- A zone aimed at a creature is a choice of target, said each time; a resting cursor
+            -- says only a change.
+            local fresh = text and (a.zone or key ~= c.areaSaid)
+            if host.logArea then
+                host.logArea({ spell = c.armed.spell, point = a.point, raw = answer and answer.raw, caught = answer and answer.list,
+                    game = answer and answer.info, said = fresh and text or nil, waited = now - a.at, gaveUp = answer == nil or nil })
+            end
+            if fresh then c.areaSaid = key; say(text, false)
+            elseif a.zone and not answer then say(T("CombatNoPreview", "No preview for this target"), false) end
+        end
+        local q = c.pointAim
+        if q and not c.armed then c.pointAim = nil
+        elseif q then
+            local ready = settled(q, host.pointPreviewMatches and host.pointPreviewMatches(q.point, c.armed.spell), now)
+            if ready ~= nil then
+                c.pointAim = nil
+                local p = ready and host.preview() or nil
+                if host.trace then
+                    host.trace(string.format("point preview %s at %.1f/%.1f/%.1f ready=%s canExecute=%s info=%s", tostring(c.armed.spell),
+                        q.point[1], q.point[2], q.point[3], tostring(ready), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
+                end
+                if not p then say(T("CombatNoPreview", "No preview for this target"), false)
+                elseif p.canExecute == false then say(previewText(p, false), false)
+                else
+                    -- The game's warning goes with it: a jump that first walks out of a foe's
+                    -- reach provokes as a walk does (Astarion, 2026-12-10: the cursor said so,
+                    -- "can be used here" alone did not, and the ettercap struck).
+                    say(join({ T("CombatCanUseHere", "can be used here"),
+                        p.aoo and T("CombatProvokes", "provokes attacks of opportunity") or nil }), false)
+                end
+            end
+        end
+        if c.pending and c.armed then
+            local ready = aimReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
+            if ready ~= nil then
+                local readings = c.pending.readings
+                c.pending = nil
+                -- With an area spell, the others it catches are the game's answer for this
+                -- creature: the preview waits for it (watchArea), else it is said at once.
+                local area = ready and host.areaKind and host.areaKind(c.armed.spell) and c.aim
+                if area and watchArea({ entity = c.aim.entity }) then c.area.preview = true; c.area.readings = readings
+                else say(ready and aimText(readings) or T("CombatNoPreview", "No preview for this target"), false) end
+            end
+        end
+        a = c.area
+        if a and a.preview and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
+            c.area = nil
+            if not a.ready then host.watchArea(nil) end
+            say(aimText(a.readings, a.ready), false)
         end
     end
 
-    function c.chose(spell, name)
+    -- level: the slot's SpellSlotLevel, as host.armed keys the action the game shows readied.
+    function c.chose(spell, name, level)
         if type(spell) ~= "string" or spell == "" then return end
-        c.chosen = { spell = spell, name = name or spell, at = host.time() }
+        c.chosen = { spell = spell, name = name or spell, at = host.time(), key = spell .. "/" .. tostring(level or "") }
     end
     -- The pad's A on the game's own target (a11y-world): the game's reason when it will not.
     function c.padConfirm()
         if not c.armed or notMyTurn() then return end
         local p = host.preview()
-        if p and p.canExecute == false then say(previewText(p, false)) end
+        c.walkFirst = nil
+        if walksFirst(p) then watchWalkFirst(p, c.aim and c.aim.name)
+        elseif p and p.canExecute == false then say(refusalText(p)) end
     end
-    function c.stop() clearAim(); c.armed = nil; c.chosen = nil; c.plan = nil end
+    function c.stop() clearAim(); dropWalk(); c.pointAim = nil; c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
             turn = c.turnKey, logSeen = c.logSeen }

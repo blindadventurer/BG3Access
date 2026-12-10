@@ -43,13 +43,14 @@ M.last = nil
 -- one thing that could have answered - which order fired, from where, to where - existed only
 -- as a print that had already scrolled away. A dozen rows on disk turn "sometimes it teleports
 -- me" from a thing to be reasoned about into a thing to be read.
-M.TRAIL_FILE = "A11y/nav_moves.json"
-M.TRAIL_MAX = 40
-M.trailRows = nil
-
+--
+-- The rows go to the layer's log (a11y-log, channel nav-moves, loaded by BootstrapServer), all
+-- of them; until 2026-12-09 nav_moves.json kept the last 40.
 function M.trail(kind, extra)
+    local log = _G.Log and _G.Log.channel("nav-moves")
+    if not log then return end
     local host = soft(Osi.GetHostCharacter)
-    local row = { kind = kind, at = soft(Ext.Utils.MonotonicTime), host = tostring(host) }
+    local row = { host = tostring(host) }
     if host ~= nil then
         local x, y, z = Osi.GetPosition(host)
         if x ~= nil then
@@ -57,16 +58,7 @@ function M.trail(kind, extra)
         end
     end
     for k, v in pairs(extra or {}) do row[k] = v end
-
-    if M.trailRows == nil then
-        local raw = soft(function() return Ext.IO.LoadFile(M.TRAIL_FILE) end)
-        local t = (type(raw) == "string" and raw ~= "") and
-                  soft(function() return Ext.Json.Parse(raw) end) or nil
-        M.trailRows = (type(t) == "table" and type(t.rows) == "table") and t.rows or {}
-    end
-    M.trailRows[#M.trailRows + 1] = row
-    while #M.trailRows > M.TRAIL_MAX do table.remove(M.trailRows, 1) end
-    soft(function() Ext.IO.SaveFile(M.TRAIL_FILE, Ext.Json.Stringify({ rows = M.trailRows })) end)
+    log.record(kind, row)
 end
 
 --- Walk the controlled character to a point.

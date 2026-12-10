@@ -90,6 +90,11 @@ M.defaults={
     bind("combatLog","Combat log, older line",{"L"},0,true),
     bind("combatLogNewer","Combat log, newer line",{"L"},1,true),
     bind("aimDetails","Aiming details",{"O"}),
+    -- Beside the ping, on the key right of L (Semicolon on US layouts, Ö on German ones), as
+    -- Rogue Trader Access's threat key.
+    bind("combatThreat","Who can reach the spot",{"SEMICOLON"},1),
+    -- The keys that matter here, said (a11y-world's keyHelp; the graph names a window's own).
+    bind("keyHelp","Name the keys",{"F1"},2),
 }
 -- The pad (controller plan 5a): hold B for navigation, hold Back for information; a lone
 -- tap of either goes back to the game. Same action ids as the keys above. SDL controller
@@ -97,6 +102,10 @@ M.defaults={
 -- encodes it. armed: the action taken instead while a combat action is readied.
 M.padButtons={A=0,B=1,X=2,Y=3,BACK=4,GUIDE=5,START=6,LEFTSTICK=7,RIGHTSTICK=8,
     LEFTSHOULDER=9,RIGHTSHOULDER=10,DPAD_UP=11,DPAD_DOWN=12,DPAD_LEFT=13,DPAD_RIGHT=14,
+    -- The triggers, axes in SDL, as the extender's PadInput gives them: TriggerFirst 22.
+    LEFTTRIGGER=22,RIGHTTRIGGER=23,
+    -- Both triggers pulled together, one more virtual button (the extender's TriggerPair).
+    TRIGGERS=21,
     -- Left stick flicks under a held modifier, given when the stick comes back to the middle
     -- (the extender's PadInput: FlickFirst 24, eight directions clockwise from up).
     FLICK_UP=24,FLICK_UP_RIGHT=25,FLICK_RIGHT=26,FLICK_DOWN_RIGHT=27,
@@ -110,7 +119,8 @@ local function pad(id,modifier,button,armed) return {id=id,chord=M.padChord(butt
 -- aiming: also taken while an action is readied (not on the radial), so the game's own button
 -- stays under B there too (2026-12-04: bare d-pad down, the game's Examine, opened unasked).
 local function bare(id,button,aiming) return {id=id,chord=M.padChord(button),plain=true,aiming=aiming} end
-local function tap(modifier,button,gameButton) return {tap=gameButton,chord=M.padChord(button,modifier)} end
+-- label: what the game does with that button, for the key list.
+local function tap(modifier,button,gameButton,label) return {tap=gameButton,label=label,chord=M.padChord(button,modifier)} end
 -- step: one cell of the keyboard's Shift+W, A, S, D (dx right, dz forward), from a stick flick.
 local function flick(button,dx,dz) return {step={dx,dz},chord=M.padChord(button,"B")} end
 -- Both layouts.
@@ -118,12 +128,15 @@ M.pad={
     pad("subcategoryNext","B","RIGHTSHOULDER"), pad("subcategoryPrevious","B","LEFTSHOULDER"),
     pad("interactReview","B","A"), pad("describe","B","Y"),
     pad("menuReview","B","X"), pad("exits","B","RIGHTSTICK"), pad("objects","B","BACK"), pad("reviewToCursor","B","LEFTSTICK"),
-    pad("settings","B","START"),
+    pad("settings","B","START"), pad("combatThreat","B","LEFTTRIGGER"),
     pad("where","BACK","A"), pad("position","BACK","B"),
     pad("combatStatus","BACK","Y","aimDetails"), pad("combatOrder","BACK","X"),
     pad("combatSummary","BACK","START"),
     pad("combatLog","BACK","LEFTSHOULDER"), pad("combatLogNewer","BACK","RIGHTSHOULDER"),
     pad("ping","BACK","RIGHTSTICK"), pad("markers","BACK","LEFTSTICK"),
+    -- The key list: both triggers name the keys that matter here, B and both triggers every
+    -- B and Back chord.
+    pad("padHelp",nil,"TRIGGERS"), pad("padHoldHelp","B","TRIGGERS"),
     flick("FLICK_UP",0,1), flick("FLICK_UP_RIGHT",1,1), flick("FLICK_RIGHT",1,0), flick("FLICK_DOWN_RIGHT",1,-1),
     flick("FLICK_DOWN",0,-1), flick("FLICK_DOWN_LEFT",-1,-1), flick("FLICK_LEFT",-1,0), flick("FLICK_UP_LEFT",-1,1),
 }
@@ -135,7 +148,7 @@ M.padLayouts={
         bare("previous","DPAD_LEFT"), bare("next","DPAD_RIGHT"),
         bare("categoryPrevious","DPAD_UP",true), bare("categoryNext","DPAD_DOWN",true),
         bare("describe","RIGHTSTICK"),
-        tap("B","DPAD_UP","DPAD_UP"), tap("B","DPAD_DOWN","DPAD_DOWN"),
+        tap("B","DPAD_UP","DPAD_UP","Jump"), tap("B","DPAD_DOWN","DPAD_DOWN","Sneak"),
         pad("subcategoryPrevious","B","DPAD_LEFT"), pad("subcategoryNext","B","DPAD_RIGHT"),
     },
     chords={
@@ -148,6 +161,24 @@ function M.padFor(layout)
     for _,entry in ipairs(M.pad) do out[#out+1]=entry end
     for _,entry in ipairs(M.padLayouts[layout] or M.padLayouts.dpad) do out[#out+1]=entry end
     return out
+end
+-- What a pad button is called when the key list says it: a translation key and its English.
+-- The same keys as the graph host's names for the game's prompts; the d-pad by the game's handles.
+M.padNames={A={nil,"A"},B={nil,"B"},X={nil,"X"},Y={nil,"Y"},BACK={"PadView","View button"},
+    START={"PadMenu","Menu button"},LEFTSTICK={"PadLeftStickPress","Left stick press"},
+    RIGHTSTICK={"PadRightStickPress","Right stick press"},LEFTSHOULDER={"PadLeftBumper","Left bumper"},
+    RIGHTSHOULDER={"PadRightBumper","Right bumper"},LEFTTRIGGER={"PadLeftTrigger","Left trigger"},
+    RIGHTTRIGGER={"PadRightTrigger","Right trigger"},TRIGGERS={"PadBothTriggers","both triggers"},
+    DPAD_UP={"ha755dcbagd81ag4c6bg8d42gf0d1adcd4654","D-pad Up"},
+    DPAD_DOWN={"hce3dae4ega46cg4228ga2b5ge7e28707a870","D-pad Down"},
+    DPAD_LEFT={"hb5eda3d1g2411g4e6cgbea8g05f956cf7cc4","D-pad Left"},
+    DPAD_RIGHT={"h9e46d015g118bg4e9dgb762g5070150c2852","D-pad Right"}}
+-- A chord's button and modifier names (SDL), the modifier nil when bare.
+function M.padParts(chord)
+    local button,modifier=chord%32,math.floor(chord/32)-1
+    local names={}
+    for name,number in pairs(M.padButtons) do names[number]=name end
+    return names[button],modifier>=0 and names[modifier] or nil
 end
 -- Navigation settings on the pad: bare buttons stand for the keys the menu reads.
 M.padMenu={DPAD_UP="UP",DPAD_DOWN="DOWN",DPAD_LEFT="LEFT",DPAD_RIGHT="RIGHT",A="RETURN",B="ESCAPE"}

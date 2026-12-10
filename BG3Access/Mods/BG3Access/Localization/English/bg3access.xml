@@ -247,6 +247,11 @@
   <content contentuid="BG3AccessInteractingWith" version="1">Interacting with </content>
   <content contentuid="BG3AccessInteractingWithTarget" version="1">Interacting with [1]</content>
   <content contentuid="BG3AccessInteractionUnavailable" version="1">Interaction unavailable</content>
+  <content contentuid="BG3AccessInteractionNothingHappened" version="1">Nothing happened</content>
+  <content contentuid="BG3AccessInteractionNoWay" version="1">No way there</content>
+  <content contentuid="BG3AccessStillOnTheWay" version="1">Still on the way</content>
+  <content contentuid="BG3AccessInteractionNoWayUp" version="1">No way there, [1] m higher</content>
+  <content contentuid="BG3AccessInteractionNoWayDown" version="1">No way there, [1] m lower</content>
   <content contentuid="BG3AccessInvalidName" version="1">Invalid name</content>
   <content contentuid="BG3AccessItem" version="1">item</content>
   <content contentuid="BG3AccessJournal" version="1">Journal</content>
@@ -393,6 +398,7 @@
   <content contentuid="BG3AccessOncePerRest" version="1">once per rest</content>
   <content contentuid="BG3AccessOncePerShortRest" version="1">once per short rest</content>
   <content contentuid="BG3AccessOncePerTurn" version="1">once per turn</content>
+  <content contentuid="BG3AccessOpenState" version="1">open</content>
   <content contentuid="BG3AccessOneOClock" version="1">one o'clock</content>
   <content contentuid="BG3AccessOption" version="1">option</content>
   <content contentuid="BG3AccessOverloaded" version="1">overloaded</content>
@@ -662,10 +668,11 @@
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Pad chords</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Pad layout</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>
+  <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Furniture and tableware only in their own subcategory</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Restore navigation defaults</content>
-  <content contentuid="BG3AccessWorldSettingslope" version="1">Slope tone</content>
+  <content contentuid="BG3AccessWorldSettingslope" version="1">Height tone</content>
   <content contentuid="BG3AccessWorldSettingsonar" version="1">Sonar</content>
   <content contentuid="BG3AccessWorldSettingsonarRange" version="1">Sonar range</content>
   <content contentuid="BG3AccessWorldSettingspeed" version="1">Cursor speed</content>
@@ -675,6 +682,12 @@
   <content contentuid="BG3AccessWorldSettingwallRange" version="1">Wall tone range</content>
   <content contentuid="BG3AccessWorldSettingwallSlide" version="1">Slide along walls</content>
   <content contentuid="BG3AccessWorldSettingwalls" version="1">Wall tones</content>
+  <content contentuid="BG3AccessWorldSettinghazardCues" version="1">Hazard sounds under the cursor</content>
+  <content contentuid="BG3AccessWorldSettingfootsteps" version="1">Footsteps under the cursor</content>
+  <content contentuid="BG3AccessWorldSettingfootstepVolume" version="1">Footstep volume</content>
+  <content contentuid="BG3AccessWorldveryQuiet" version="1">very quiet</content>
+  <content contentuid="BG3AccessWorldquiet" version="1">quiet</content>
+  <content contentuid="BG3AccessWorldmedium" version="1">medium</content>
   <content contentuid="BG3AccessWorldVisibilityUnavailable" version="1">World visibility unavailable</content>
   <content contentuid="BG3AccessWorldchords" version="1">chords only</content>
   <content contentuid="BG3AccessWorlddpad" version="1">scanner on d-pad</content>
@@ -682,6 +695,7 @@
   <content contentuid="BG3AccessWorldall" version="1">all</content>
   <content contentuid="BG3AccessWorldallies" version="1">allies</content>
   <content contentuid="BG3AccessWorldbelow" version="1">below</content>
+  <content contentuid="BG3AccessWorldchanges" version="1">changes</content>
   <content contentuid="BG3AccessWorldcharacters" version="1">characters</content>
   <content contentuid="BG3AccessWorldcontainers" version="1">containers</content>
   <content contentuid="BG3AccessWorldcontinuous" version="1">continuous</content>
@@ -701,6 +715,9 @@
   <content contentuid="BG3AccessWorldnortheast" version="1">northeast</content>
   <content contentuid="BG3AccessWorldnorthwest" version="1">northwest</content>
   <content contentuid="BG3AccessWorldobjects" version="1">objects</content>
+  <content contentuid="BG3AccessWorldfurniture" version="1">furniture</content>
+  <content contentuid="BG3AccessWorldtableware" version="1">tableware</content>
+  <content contentuid="BG3AccessWorldsearched" version="1">searched</content>
   <content contentuid="BG3AccessWorldoff" version="1">off</content>
   <content contentuid="BG3AccessWorldon" version="1">on</content>
   <content contentuid="BG3AccessWorldsouth" version="1">south</content>
@@ -776,23 +793,22 @@
   <content contentuid="BG3AccessCombatAction" version="1">action</content>
   <content contentuid="BG3AccessCombatActionCancelled" version="1">Action cancelled</content>
   <content contentuid="BG3AccessCombatActionRefused" version="1">The game refused the action</content>
+  <content contentuid="BG3AccessCombatPointerCovered" version="1">The game's pointer lies on its interface, with no free spot to rest it</content>
   <content contentuid="BG3AccessCombatActions" version="1">[1] actions</content>
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">advantage: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Aiming [1]</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">at level [1]</content>
-  <content contentuid="BG3AccessCombatBaseChance" version="1">base [1]%</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Combat</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">bonus action</content>
   <content contentuid="BG3AccessCombatCanKill" version="1">can kill</content>
   <content contentuid="BG3AccessCombatCannotUseHere" version="1">cannot be used here</content>
+  <content contentuid="BG3AccessCombatCanUseHere" version="1">can be used here</content>
   <content contentuid="BG3AccessCombatNoTarget" version="1">No target</content>
   <content contentuid="BG3AccessCombatConcentration" version="1">concentration</content>
   <content contentuid="BG3AccessCombatCostAction" version="1">action</content>
   <content contentuid="BG3AccessCombatCostBonus" version="1">bonus action</content>
   <content contentuid="BG3AccessCombatCostReaction" version="1">reaction</content>
   <content contentuid="BG3AccessCombatCounts" version="1">enemies: [1], your side: [2]</content>
-  <content contentuid="BG3AccessCombatDamage" version="1">[1] to [2] damage</content>
-  <content contentuid="BG3AccessCombatDamageExact" version="1">[1] damage</content>
   <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">disadvantage: [1]</content>
   <content contentuid="BG3AccessCombatDown" version="1">down</content>
   <content contentuid="BG3AccessCombatEnds" version="1">Combat over</content>
@@ -835,6 +851,12 @@
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Not in combat</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Turn order unavailable</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provokes attacks of opportunity</content>
+  <content contentuid="BG3AccessCombatAreaYou" version="1">you</content>
+  <content contentuid="BG3AccessCombatAreaAllies" version="1">hits allies: [1]</content>
+  <content contentuid="BG3AccessCombatAreaCatches" version="1">catches [1]</content>
+  <content contentuid="BG3AccessCombatAreaCount" version="1">catches [1] others</content>
+  <content contentuid="BG3AccessCombatAreaNobody" version="1">catches nobody</content>
+  <content contentuid="BG3AccessCombatAreaBurst" version="1">bursts, [1] m</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">empty</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Variants</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">End turn cancelled</content>
@@ -842,6 +864,8 @@
   <content contentuid="BG3AccessCombatPadUsesA" version="1">On the pad, A uses the readied action</content>
   <content contentuid="BG3AccessCombatRadialPage" version="1">page [1] of [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">[1] left</content>
+  <content contentuid="BG3AccessCombatResourceLeft" version="1">[1] of [2] left</content>
+  <content contentuid="BG3AccessCombatFilterOn" version="1">filter on</content>
   <content contentuid="BG3AccessCombatReaction" version="1">reaction</content>
   <content contentuid="BG3AccessCombatReady" version="1">ready</content>
   <content contentuid="BG3AccessCombatRound" version="1">round [1]</content>
@@ -885,6 +909,8 @@
   <content contentuid="BG3AccessNoExitsFromThisRoom" version="1">No exits from this room</content>
   <content contentuid="BG3AccessNoRoomMapYet" version="1">No room map yet</content>
   <content contentuid="BG3AccessEdgeDrop" version="1">edge, drop [1]</content>
+  <content contentuid="BG3AccessFallDrop" version="1">fall damage, drop [1]</content>
+  <content contentuid="BG3AccessTooHighUp" version="1">too high to climb, up [1]</content>
   <content contentuid="BG3AccessWalkableUp" version="1">walkable, up [1]</content>
   <content contentuid="BG3AccessWalkableDown" version="1">walkable, down [1]</content>
   <content contentuid="BG3AccessFogOfWar" version="1">fog of war</content>
@@ -932,6 +958,7 @@
   <content contentuid="BG3AccessMarkNumber" version="1">Mark [1]</content>
   <content contentuid="BG3AccessMarkNamed" version="1">Mark [1], [2]</content>
   <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Remember seen objects</content>
+  <content contentuid="BG3AccessWorldSettingsayLit" version="1">Say which lights are lit</content>
   <content contentuid="BG3AccessWorldSettingmarks" version="1">Own marks</content>
   <content contentuid="BG3AccessWorldBindingmark" version="1">Place or remove mark</content>
   <content contentuid="BG3AccessReactionOption" version="1">[1]: [2]</content>
@@ -1014,6 +1041,7 @@
   <content contentuid="BG3AccessHarmWalkStopped" version="1">Walk stopped</content>
   <content contentuid="BG3AccessTrapFound" version="1">Trap: [1], [2]</content>
   <content contentuid="BG3AccessHazardOnRoute" version="1">on the way: [1], in [2]</content>
+  <content contentuid="BG3AccessHazardAtRouteEnd" version="1">ends in [1]</content>
   <content contentuid="BG3AccessStandingInHazard" version="1">Standing in: [1]</content>
   <content contentuid="BG3AccessWayOut" version="1">way out</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">the way you came in</content>
@@ -1035,4 +1063,48 @@
   <content contentuid="BG3AccessPartyFollower" version="1">follower</content>
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">chosen for grouping</content>
   <content contentuid="BG3AccessPartyGroup" version="1">linked group [1]</content>
+  <content contentuid="BG3AccessWorldSettinghideTargetless" version="1">Hide quests without a target</content>
+  <content contentuid="BG3AccessSwitchMoving" version="1">moving</content>
+  <content contentuid="BG3AccessLitState" version="1">lit</content>
+  <content contentuid="BG3AccessGlowing" version="1">glowing</content>
+  <content contentuid="BG3AccessVisibleEffect" version="1">with a visible effect</content>
+  <content contentuid="BG3AccessFacingTo" version="1">facing [1]</content>
+  <content contentuid="BG3AccessCombatFromThere" version="1">From there</content>
+  <content contentuid="BG3AccessCombatFiringSpot" version="1">firing spot [1]</content>
+  <content contentuid="BG3AccessCombatHigher" version="1">[1] higher</content>
+  <content contentuid="BG3AccessCombatLower" version="1">[1] lower</content>
+  <content contentuid="BG3AccessCombatBlockedAt" version="1">blocked, [1]</content>
+  <content contentuid="BG3AccessCombatBlockedBy" version="1">blocked by [1]</content>
+  <content contentuid="BG3AccessCombatThreatUnknown" version="1">Reach unknown</content>
+  <content contentuid="BG3AccessCombatThreatNone" version="1">No enemy can reach</content>
+  <content contentuid="BG3AccessCombatThreatMelee" version="1">Melee: [1]</content>
+  <content contentuid="BG3AccessCombatThreatRanged" version="1">Ranged: [1]</content>
+  <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Who can reach the spot</content>
+  <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Name the keys</content>
+  <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
+  <content contentuid="BG3AccessPadBothTriggers" version="1">both triggers</content>
+  <content contentuid="BG3AccessKeysCursor" version="1">[1], move the cursor</content>
+  <content contentuid="BG3AccessKeysWhileAiming" version="1">while aiming [1]</content>
+  <content contentuid="BG3AccessKeysPadStick" version="1">Left stick, walk</content>
+  <content contentuid="BG3AccessKeysPadStickFight" version="1">Left stick, the game's cursor, A goes or acts there</content>
+  <content contentuid="BG3AccessKeysPadA" version="1">A, the game's interact on what it selects</content>
+  <content contentuid="BG3AccessKeysPadX" version="1">X, the game's menu for it</content>
+  <content contentuid="BG3AccessKeysPadHolds" version="1">Hold [1] for navigation, hold [2] for information. [3] and both triggers name them all</content>
+  <content contentuid="BG3AccessKeysPadFlick" version="1">[1] + left stick, step the cursor one cell</content>
+  <content contentuid="BG3AccessKeysPadTapJump" version="1">Jump</content>
+  <content contentuid="BG3AccessKeysPadTapSneak" version="1">Sneak</content>
+  <content contentuid="BG3AccessKeysEnter" version="1">Enter, activate</content>
+  <content contentuid="BG3AccessKeysBackspace" version="1">Backspace, right click</content>
+  <content contentuid="BG3AccessKeysAdjust" version="1">Left and Right, change the value</content>
+  <content contentuid="BG3AccessKeysSpace" version="1">Space, tooltip</content>
+  <content contentuid="BG3AccessKeysZones" version="1">Ctrl+Up and Ctrl+Down, jump between zones</content>
+  <content contentuid="BG3AccessKeysTab" version="1">Tab and Shift+Tab, next and previous part of the screen</content>
+  <content contentuid="BG3AccessKeysEscape" version="1">Escape, back</content>
+  <content contentuid="BG3AccessKeysEdit" version="1">Typing goes to the field, Tab leaves it</content>
+  <content contentuid="BG3AccessKeysReader" version="1">Space, follow the line's reference. Escape, back</content>
+  <content contentuid="BG3AccessKeysPadReader" version="1">[1], tooltip reader</content>
+  <content contentuid="BG3AccessKeysPadGameBack" version="1">[1] + Y, the game's own [2]</content>
+  <content contentuid="BG3AccessKeysPadReaderOpen" version="1">[1], follow the line's reference. B, back</content>
+  <content contentuid="BG3AccessStealthSeenBy" version="1">seen by [1]</content>
+  <content contentuid="BG3AccessStealthCheckBy" version="1">Stealth check, [1]</content>
 </contentList>

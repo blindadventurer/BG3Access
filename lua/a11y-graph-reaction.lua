@@ -31,6 +31,8 @@
 local M = {}
 M.WIDGETS = { ReactionDecision = true, ReactionDecisionPopup = true }
 M.CONTROLLER = { ReactionDecisionPopup_c = true }
+-- A spell slot level as the reaction prompt draws it.
+local ROMAN = { I = 1, II = 2, III = 3, IV = 4, V = 5, VI = 6, VII = 7, VIII = 8, IX = 9 }
 local CHOOSE = "hb49a2b0ag17d5g4171g9060gffc9684f2189" -- "Choose a reaction."
 local BUTTONS = { AcceptReactButton = "h7a174735g0099g4ca9ga1f7ga53ad66b1aa4",
     DoNotReactButton = "ha13dce2cgf0cfg4b73g9fb7gc12b29c68a6b",
@@ -144,12 +146,20 @@ function M.new(ui)
                     if read(o, "Name") ~= layout.option then return end
                     options = options + 1
                     local dc = read(o, "DataContext")
-                    local parts = words(o)
+                    -- The spell slot's level shows as a roman numeral, drawn twice on the option:
+                    -- it was read as the reaction's name, "II, Hellish Rebuke, II" (2026-12-09).
+                    -- It is said once, after the name, as the action bar says a spell's level.
+                    local parts, level = {}, nil
+                    for _, word in ipairs(words(o)) do
+                        local roman = ROMAN[word]
+                        if roman then level = level or roman else parts[#parts + 1] = word end
+                    end
                     local name = parts[1] or (dc and text(read(dc, "Name")))
                     if not name then return true end
                     local label = who and ui.format("ReactionOption", "%s: %s", who, name) or name
                     local extra = {}
                     for i = 2, #parts do extra[#extra + 1] = parts[i] end
+                    if level then extra[#extra + 1] = ui.format("CombatSpellLevel", "level %s spell", level) end
                     local enabled = read(o, "IsEnabled") ~= false and (not dc or read(dc, "Enabled") ~= false)
                     -- The pad's button is no toggle: a chosen reaction's Decision is Use.
                     local chosen = read(o, "IsChecked") == true or (pad and dc ~= nil and tostring(read(dc, "Decision")) == "Use")

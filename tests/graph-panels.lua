@@ -85,6 +85,13 @@ local shieldKey, rebukeKey = "react/1/1/Shield", "react/1/1/Rebuke"
 check(entry(s, shieldKey).label == "Shadowheart: Shield" and entry(s, shieldKey).value == "1st level slot",
     "a reaction names who reacts, with what, and its cost")
 check(s.initialKey == shieldKey, "the cursor starts on the first usable reaction")
+-- The slot level the option draws as a roman numeral, twice, is no name (2026-12-09).
+shield.children = { textBlock("II"), textBlock("Shield", "Name"), textBlock("II") }
+s = assert(Host.snapshot())
+check(entry(s, shieldKey).label == "Shadowheart: Shield" and entry(s, shieldKey).value == "level 2 spell",
+    "the slot level is said once, after the name: " .. tostring(entry(s, shieldKey).value))
+shield.children = { textBlock("Shield", "Name"), textBlock("1st level slot") }
+s = assert(Host.snapshot())
 check(not entry(s, rebukeKey).enabled and entry(s, rebukeKey).value == "Spell not prepared.",
     "an unusable reaction says why")
 shield.click = function() shield.props.IsChecked = true end

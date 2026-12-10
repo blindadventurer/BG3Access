@@ -78,6 +78,9 @@ function M.openings(shroud, sample, height)
     -- Only explored cells can border a frontier, so walk those instead of the whole grid.
     local frontier = {}
     for i = 1, w * h do
+        -- Run as background work, the walk hands the frame back between rows (M.pace, set by
+        -- the host; outside a coroutine it does nothing).
+        if i % w == 0 and M.pace then M.pace() end
         if cells:byte(i) >= M.EXPLORED then
             local c, r = (i - 1) % w, (i - 1) // w
             local inside
@@ -107,15 +110,17 @@ function M.openings(shroud, sample, height)
         end
     end
     -- Openings: 8-way flood fill. The id is the first cell in reading order, stable while
-    -- the opening stays.
+    -- the opening stays; keys are all its cells, which outlast the id as the fog recedes.
     local out, seen = {}, {}
     for k, start in pairs(frontier) do
+        if M.pace then M.pace() end
         if not seen[k] then
             seen[k] = true
-            local stack, members, first, points = { start }, 0, start, {}
+            local stack, members, first, points, keys = { start }, 0, start, {}, {}
             while #stack > 0 do
                 local cell = table.remove(stack)
                 members = members + 1
+                keys[#keys + 1] = key(cell.c, cell.r)
                 if cell.r < first.r or (cell.r == first.r and cell.c < first.c) then first = cell end
                 for _, p in ipairs(cell.points) do points[#points + 1] = p end
                 for dr = -1, 1 do
@@ -129,7 +134,7 @@ function M.openings(shroud, sample, height)
                     end
                 end
             end
-            out[#out + 1] = { id = "frontier/" .. key(first.c, first.r), cells = members, points = points }
+            out[#out + 1] = { id = "frontier/" .. key(first.c, first.r), cells = members, points = points, keys = keys }
         end
     end
     return out

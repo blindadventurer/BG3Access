@@ -34,7 +34,8 @@ local model = {
             Stats = { ClassList = { { ClassDisplayName = "Cleric" } } },
             Equipment = { MeleeMainHand = { Item = { Name = "Mace" } } } },
         UIData = { InputEvents = events, MovementResourceCostPreview = { Value = 9 },
-            ActionResourcesCostPreview = { { ActionResource = { Name = "Action point" }, Value = 1, MaxValue = 1 } } },
+            ActionResourcesCostPreview = { { ActionResource = { Name = "Action point" }, Value = 1, MaxValue = 1 },
+                { ActionResource = { Name = "Channel Divinity", Value = 1.0, MaxValue = 2.0 }, Value = 1.0 } } },
     },
     CurrentShownDeck = { HotBarType = "InvalidHotBar" }, IsShowingCustomDeck = false,
     UseSlotCommand = cmd("UseSlotCommand"), EndTurn = cmd("EndTurn"), SetCurrentShownDeckCommand = cmd("SetCurrentShownDeckCommand"),
@@ -137,7 +138,20 @@ check(G.perform(bindings["character/sheet"], "activate") and ran[#ran][2] == "Cl
 check(G.perform(bindings["reactions/1/Opportunity Attack"], "activate") and ran[#ran][2] == "ReactionsLineBtn"
     and byKey["reactions/1/Opportunity Attack"].role == "Button",
     "a reaction row opens the reactions page through the bar's reactions line")
-check(byKey["resources/1/Action point"].label == "Action point, 1/1", "resource left of max")
+check(byKey["resources/1/Action point"].label == "Action point, 1 of 1 left", "resource left of max, in words")
+check(byKey["resources/2/Channel Divinity"].label == "Channel Divinity, 1 of 2 left",
+    "the maximum from the resource itself, whole counts without a decimal: " .. byKey["resources/2/Channel Divinity"].label)
+-- The filtering resource says so, as the game marks its button: the bar's filter is its Name.
+model.CurrentSingleHotbarFilter = "Channel Divinity"
+model.SingleHotBar = { HotBarType = "CommonHotBar", SlotList = {} }
+do
+    local filtered = {}
+    for _, e in ipairs(G.inspect(widget).entries) do filtered[e.key] = e end
+    check(filtered["resources/2/Channel Divinity"].label == "Channel Divinity, 1 of 2 left, filter on"
+        and filtered["resources/1/Action point"].label == "Action point, 1 of 1 left",
+        "the filtering resource row says filter on, the others do not")
+end
+model.CurrentSingleHotbarFilter = nil; model.SingleHotBar = nil
 
 -- The actions list follows the bar's filter (heard 2026-11-30: Class picked, all still listed).
 local function slotsOf(s)
@@ -205,5 +219,86 @@ do
     hotBarList.Tag = nil; radialRoot.Tag = rage
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
     check(#radial.entries == 1 and radial.focusKey == "radial/1", "without the page, the slot under the stick alone")
+end
+-- No game object is kept between reads: the extender ends its lifetime with the tick that
+-- fetched it (2026-12-09, every read of the bar failed on a kept control). Every whole read
+-- walks for the named controls; the host's refresh rule reads the bar's mark between whole
+-- reads, from the live widget it hands in: what the turn spends changes it, a filter has none.
+do
+    local walks = 0
+    local counting = setmetatable({ walk = function(r, visit)
+            if r == widget.object then walks = walks + 1 end
+            for _, c in ipairs(r.controls or {}) do visit(c) end
+        end }, { __index = ui })
+    local K = CombatGraph.new(counting)
+    local first = K.inspect(widget)
+    local second = K.inspect(widget)
+    check(walks == 2 and #second.entries == #first.entries, "every read walks for the named controls: " .. walks .. " walks")
+    local marked = K.inspect(widget)
+    local before = marked.mark(widget)
+    check(type(before) == "string" and marked.mark(widget) == before, "the bar has a mark, the same while nothing changes")
+    local preview = model.CurrentPlayer.UIData.ActionResourcesCostPreview[1]
+    preview.Value = 0
+    check(marked.mark(widget) ~= before, "an action point spent changes the mark")
+    preview.Value = 1
+    -- The mark reads the model of the widget it is handed, not the one it was made from.
+    local kept = widget.object.DataContext
+    widget.object.DataContext = setmetatable({ CurrentSingleHotbarFilter = "Action point" }, { __index = kept })
+    check(marked.mark(widget) == nil, "the mark reads the live widget's model")
+    widget.object.DataContext = kept
+    model.CurrentSingleHotbarFilter = "Action point"
+    model.SingleHotBar = { HotBarType = "CommonHotBar", SlotList = { slot("Sacred Flame", { cost = "Action" }) } }
+    walks = 0
+    local filtered = K.inspect(widget)
+    K.inspect(widget)
+    check(filtered.mark == nil and marked.mark(widget) == nil and walks == 2,
+        "a filtered bar has no mark and walks on every read, as before")
+    model.CurrentSingleHotbarFilter = nil; model.SingleHotBar = nil
+end
+-- A spell with variants (Knowledge of the Ages): Enter clicks the slot as for any action, but
+-- the bar stays open; once the game shows the variants deck the cursor lands on the first
+-- variant, Escape is the deck's own close button, and back on the bar the cursor lands on the
+-- spell again. Nothing is said of its own: the cursor's move is said as any move is.
+do
+    local knowledge = slot("Knowledge of the Ages", { id = "Shout_KnowledgeOfTheAges", cost = "Action" })
+    knowledge.Content.SpellVariants = { {}, {} }
+    local classBar = pcp.KeyboardHotBars[2]
+    classBar.SlotList[#classBar.SlotList + 1] = knowledge
+    local K = CombatGraph.new(ui)
+    CombatGraph.open = true
+    local bar, keys = K.inspect(widget)
+    local spellKey = "slot/ClassHotBar/Shout_KnowledgeOfTheAges"
+    check(bar.landKey == nil and keys[spellKey], "the spell is an action like any")
+    check(K.perform(keys[spellKey], "activate", spellKey) and CombatGraph.open == true,
+        "Enter on a spell with variants keeps the bar open")
+    local deck = K.inspect(widget)
+    check(deck.landKey == nil, "nothing to land on before the game shows the variants")
+    model.IsShowingAContainerWithVariants = true
+    model.SingleHotBar = { HotBarType = "InvalidHotBar", SlotList = {
+        slot("Knowledge of the Ages: Charisma", { id = "Shout_KnowledgeOfTheAges_Charisma" }),
+        slot("Knowledge of the Ages: Wisdom", { id = "Shout_KnowledgeOfTheAges_Wisdom" }) } }
+    local close = { Name = "CloseFilterBtn", Type = "ls.LSButton", IsEnabled = true }
+    controls[#controls + 1] = close
+    local shown, shownKeys = K.inspect(widget)
+    local listed = {}
+    for _, e in ipairs(shown.entries) do if e.stop == "actions" then listed[#listed + 1] = e.key end end
+    check(#listed == 2 and shown.landKey == "slot/SingleHotBar/Shout_KnowledgeOfTheAges_Charisma",
+        "the variants are the actions, and the cursor lands on the first: " .. tostring(shown.landKey))
+    check(shown.regionTitles["zone/SingleHotBar"] == nil, "the variants carry no title of their own")
+    check(K.inspect(widget).landKey == nil, "it lands once; the player walks on from there")
+    -- A variant is an action: Enter readies it and the bar closes for aiming, though the deck is
+    -- still open (2026-12-09: the open deck was taken for a spell with variants, and every
+    -- variant put the cursor back on the first).
+    local variantKey = "slot/SingleHotBar/Shout_KnowledgeOfTheAges_Wisdom"
+    check(K.perform(shownKeys[variantKey], "activate", variantKey) and CombatGraph.open == false
+        and K.inspect(widget).landKey == nil, "Enter on a variant readies it and closes the bar")
+    CombatGraph.open = true
+    check(shown.back == "closeVariants" and K.perform(shownKeys.closeVariants, "activate") and ran[#ran][2] == "CloseFilterBtn",
+        "Escape presses the deck's own close button")
+    table.remove(controls)
+    model.IsShowingAContainerWithVariants = nil; model.SingleHotBar = nil
+    local back = K.inspect(widget)
+    check(back.landKey == spellKey and back.back == "close", "back on the bar, the cursor lands on the spell again")
+    table.remove(classBar.SlotList)
 end
 print("Graph combat: " .. checks .. " action bar layout and command checks passed")

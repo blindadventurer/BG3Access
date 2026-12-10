@@ -256,6 +256,54 @@ int main() {
         Check(!input.Axis(1, -30000, time) && !input.Axis(1, 0, time), "a modifier with no flick bound leaves the stick to the game");
         release(Back); time += Input::ReplayHold; replays();
 
+        // The triggers, axes 4 and 5, as chord buttons from TriggerFirst.
+        {
+            constexpr int LeftTrigger = Input::TriggerFirst;
+            Input::Bindings pulls{};
+            pulls[Input::Chord(LeftTrigger, B)] = pulls[Input::Chord(DpadDown, B)] = true;
+            input.Publish("world/trigger", pulls, time);
+            auto trigger = [&](int value) { return input.Trigger(4, value, 7, time); };
+            auto chord = [&]() { auto e = input.Poll(time); return e ? e->Chord : -1; };
+            Check(!trigger(30000) && chord() == -1 && !trigger(0), "a bare trigger stays the game's");
+            press(B);
+            Check(trigger(10000) && chord() == -1, "under B, a half pull is hidden from the game but not yet a press");
+            Check(trigger(20000) && chord() == Input::Chord(LeftTrigger, B) && chord() == -1, "past the threshold: one chord");
+            Check(trigger(32767) && chord() == -1, "pulled further: no second chord, still hidden");
+            Check(trigger(5000) && trigger(500) && !trigger(0), "let go: hidden down to rest, then the game's again");
+            release(B);
+            Check(replays() == 0, "B that made a trigger chord is not given to the game");
+            press(B); trigger(30000); release(B);
+            Check(trigger(4000) && trigger(900) && !trigger(0), "B let go first: the trigger stays hidden until it rests");
+            chord(); time += Input::ReplayHold; replays();
+            Input::Bindings alone{};
+            alone[Input::Chord(DpadDown, LeftTrigger)] = true;
+            input.Publish("world/trigger-alone", alone, time);
+            Check(!trigger(30000) && !trigger(0) && replays() == 0, "a trigger is never a modifier, even when a chord names it");
+
+            // Both triggers: the pair, bare and under B, with nothing held back from the game.
+            constexpr int Pair = Input::TriggerPair;
+            auto right = [&](int value) { return input.Trigger(5, value, 7, time); };
+            Input::Bindings both{};
+            both[Input::Chord(Pair)] = both[Input::Chord(Pair, B)] = both[Input::Chord(LeftTrigger, B)] = true;
+            input.Publish("world/pair", both, time);
+            Check(!trigger(30000) && chord() == -1, "the first trigger alone stays the game's at once");
+            Check(right(5000) && chord() == -1, "the second moving: both shown at rest from now");
+            Check(right(20000) && chord() == Input::Chord(Pair) && chord() == -1, "the second pulled: the pair, once");
+            Check(trigger(30000) && right(32767) && chord() == -1, "held: no second pair");
+            Check(trigger(0) && right(10000) && right(500) && !right(0), "each hidden until it rests");
+            Check(!trigger(30000) && !trigger(0) && chord() == -1, "after the pair, a lone trigger is the game's again");
+            press(B);
+            Check(trigger(20000) && chord() == -1, "under B with the pair bound, the trigger's chord waits");
+            Check(right(20000) && chord() == Input::Chord(Pair, B) && chord() == -1, "B and both triggers: the pair under B, not B + left trigger");
+            trigger(0); right(0);
+            Check(chord() == -1, "the waiting chord is dropped by the pair");
+            trigger(20000);
+            Check(chord() == -1 && trigger(0) && chord() == Input::Chord(LeftTrigger, B), "B + left trigger alone is given when it comes back");
+            release(B);
+            Check(replays() == 0, "B that made the pair is not given to the game");
+            input.Publish("world/flick", flicks, time);
+        }
+
         Check(input.Process(-1, true, 0, time) == Action::Pass && input.Process(Input::Buttons, true, 0, time) == Action::Pass,
             "out-of-range button rejected");
         std::cout << "Pad chord ownership, replay, lease and off switch checks passed\n";

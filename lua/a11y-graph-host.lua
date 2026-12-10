@@ -32,6 +32,7 @@ local function reactionWidget(name) return _G.ReactionGraph and _G.ReactionGraph
 -- Trade, camp, map and the other model-read panels (a11y-graph-panels.lua).
 local panelFor -- defined with the adapters below
 local tutorialPresent -- defined with the adapters below
+local worldMenuClosed -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
 local inventoryWidget -- needs read, defined with it below
 local lootWidget -- needs read, defined with it below
@@ -438,7 +439,12 @@ local function current()
     local candidate, priority = nil, 0
     local function rank(widget)
         -- An open world menu is in front of everything; the game drives it, the graph follows.
-        if widget.name == "WorldContextMenu" then return worldMenuOpen(widget) and 11 or 0 end
+        -- Seen closed, by the game or the layer, it is told to the menu's reader, so the next
+        -- opening is a new menu.
+        if widget.name == "WorldContextMenu" then
+            if worldMenuOpen(widget) then return 11 end
+            worldMenuClosed(); return 0
+        end
         local declared = followRank(widget)
         if declared then return declared end
         if characterTwin(widget) then return 4 end
@@ -622,6 +628,7 @@ local function tutorialAdapterFor()
     return tutorialAdapter
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
+worldMenuClosed = function() if inventoryAdapter then inventoryAdapter.worldMenuClosed() end end
 local function characterAdapterFor()
     if not characterAdapter then
         if not _G.CharacterGraph then return nil end
@@ -1226,47 +1233,147 @@ local function keyboardInterface()
     return true
 end
 
--- A followed scan slower than this is logged by its parts (2026-12-07: the bags and the character
--- sheet took 16 ms on average, every 100 ms, against 3 to 9 elsewhere), as the world logs its own.
+-- A scan slower than this is logged by its parts (2026-12-07: the bags and the character sheet
+-- took 16 ms on average, every 100 ms, against 3 to 9 elsewhere), as the world logs its own.
+-- Keyboard screens are logged too since 2026-12-09, when the action bar took 17 ms a scan.
 local SCAN_SLOW_MS = 10
 local function clock() local micro = Ext.Utils and Ext.Utils.MicrosecTime; return micro and micro() / 1000 or H.time() end
--- A settled screen (an adapter's SETTLED set: the bags, trade) changes only when the player acts
--- or its focus moves. While the pad has been still for PAD_SETTLE_MS and the game's focus is on
--- the same element with the same view model, the last read stands, for up to SETTLED_REREAD_MS;
--- each scan in between reads only the focus, live. Nothing is reused across a change: a moved
--- focus, a press, another screen or the time limit reads the whole screen again.
-local PAD_SETTLE_MS, SETTLED_REREAD_MS = 400, 1000
-local settled, padSeen, padAt
+-- When a screen is read whole: one rule for the keyboard and the pad. The graph scans ten times
+-- a second and on every press, and a whole read of the action bar, the journal or the bags took
+-- 7 to 17 ms (2026-12-08), most of it reading again what had not changed. A screen that says
+-- how it changes (its adapter's SETTLED twins, or a read that carries `settled` or a `mark`) is
+-- read whole only when
+--   (a) the player pressed something: a key or pad chord reached the graph, or the pad moved at
+--       all, within INPUT_SETTLE_MS. The game answers a press over a few frames, so every scan
+--       in that time reads the screen whole;
+--   (b) its mark changed: the widget, the game's focused element and that element's view model,
+--       and whatever the adapter's own `mark` adds (the action bar: its character, resources and
+--       turn). A change the mark catches is heard at the next scan;
+--   (c) another screen came up, or this one is younger than ARRIVAL_MS: a screen fills in after
+--       it opens (the save list loads, the main menu shows its buttons 100 ms apart);
+--   (d) REREAD_MS passed since the last whole read: the safety net for what no mark covers (an
+--       item the game moves by itself, a label it rewrites), which is heard within that time.
+-- In between, a scan reads the widget list and the mark, and the last read stands. A screen
+-- that says nothing is read whole on every scan, as before. No action uses a kept read:
+-- H.perform, H.tooltip and the rest inspect the live screen themselves.
+-- REREAD_MS is a second: the bound the pad's settled screens have been heard with since
+-- 2026-12-07, short enough that a change nobody pressed for is not missed by a player waiting
+-- on it, and a tenth of the scans. INPUT_SETTLE_MS is the pad's old PAD_SETTLE_MS.
+local INPUT_SETTLE_MS, REREAD_MS, ARRIVAL_MS = 400, 1000, 1000
+local lastRead -- { widget, mark, at, snapshot }: the last whole read of a screen with a mark
+local inputAt, padSeen, padAt, shownWidget, shownAt
+-- A key or pad chord reached the graph (a11y-graph-nav, before it scans).
+function H.inputSeen(at) inputAt = at end
+-- Whether the player is pressing: a key the graph took, or anything on the pad (any button or
+-- stick, either way), within INPUT_SETTLE_MS. Called on every scan, to see the pad change.
+local function settling(now)
+    local pad = _G.Pad and _G.Pad.lastPad
+    if pad ~= padSeen then padSeen, padAt = pad, now end
+    return (inputAt ~= nil and now - inputAt < INPUT_SETTLE_MS) or (padAt ~= nil and now - padAt < INPUT_SETTLE_MS)
+end
 local function settledScreen(widget)
     local adapter = _G[followedBy(widget) or ""]
     local claim = adapter and adapter.SETTLED
     return claim ~= nil and claim[tostring(read(widget.object, "Name") or "")] == true
 end
--- The live mark of a settled screen, or nil while the pad is in use (any button, either way).
-local function settledMark(widget, now)
-    local pad = _G.Pad and _G.Pad.lastPad
-    if pad ~= padSeen then padSeen, padAt = pad, now end
-    if padAt and now - padAt < PAD_SETTLE_MS then return nil end
+local function marked(widget, snapshot)
+    return snapshot.mark ~= nil or snapshot.settled == true or settledScreen(widget)
+end
+-- The screen's mark, read live; nil when the adapter cannot tell, and the screen is read whole.
+-- The adapter's own mark is handed the live widget: the snapshot it was made with may be a tick
+-- old, and every game object in it is dead by then (the extender ends their lifetime with the
+-- tick). A mark that fails is logged, once per error, since the screen then never keeps a read.
+local markError
+local function screenMark(widget, snapshot)
     local element = gameFocus(widget.object)
-    return table.concat({ tostring(widget.object), tostring(element), tostring(element and read(element, "DataContext")) }, "|")
+    local parts = { tostring(widget.object), tostring(element), tostring(element and read(element, "DataContext")) }
+    if snapshot.mark then
+        local ok, own = pcall(snapshot.mark, widget)
+        if not ok and markError ~= tostring(own) then
+            markError = tostring(own)
+            H.trace("mark failed " .. tostring(widget.name) .. ": " .. markError)
+        end
+        if not ok or own == nil then return nil end
+        parts[#parts + 1] = tostring(own)
+    end
+    return table.concat(parts, "|")
+end
+-- The last whole read while it still stands for the screen on display, or nil and why not:
+-- first (no read kept), arrival, input, interval or mark, as the refresh line counts them.
+local function kept(widget, now, pressed)
+    local last = lastRead
+    if not last or last.widget ~= tostring(widget.object) then return nil, "first" end
+    if now - shownAt < ARRIVAL_MS then return nil, "arrival" end
+    if pressed or last.pressed then return nil, "input" end
+    if now - last.at >= REREAD_MS then return nil, "interval" end
+    local mark = screenMark(widget, last.snapshot)
+    if not mark or mark ~= last.mark then return nil, "mark" end
+    return last.snapshot
+end
+-- A read made while the player presses is not kept: the next scan after the press settles
+-- reads whole again, and that read is kept.
+local function remember(widget, snapshot, now, pressed)
+    lastRead = nil
+    if not marked(widget, snapshot) then return end
+    if pressed then lastRead = { widget = tostring(widget.object), pressed = true }; return end
+    local mark = screenMark(widget, snapshot)
+    if mark then lastRead = { widget = tostring(widget.object), mark = mark, at = now, snapshot = snapshot } end
+end
+-- How a marked screen was read, one line per screen and at most every REFRESH_LINE_MS:
+-- "refresh HotBar: whole 25 (input 10, mark 6, interval 9) 14.2 ms avg, kept 270 0.4 ms avg".
+-- The next session's answer to what the rule saves, and which reason still reads most.
+local REFRESH_LINE_MS = 30000
+local REASONS = { "input", "mark", "interval", "arrival", "first" }
+local tally
+local function flushTally()
+    if tally and tally.whole + tally.kept > 0 then
+        local reasons = {}
+        for _, why in ipairs(REASONS) do
+            if tally.reasons[why] then reasons[#reasons + 1] = why .. " " .. tally.reasons[why] end
+        end
+        H.trace(string.format("refresh %s: whole %d (%s) %.1f ms avg, kept %d %.1f ms avg", tally.name, tally.whole,
+            table.concat(reasons, ", "), tally.wholeMs / math.max(tally.whole, 1), tally.kept, tally.keptMs / math.max(tally.kept, 1)))
+    end
+    tally = nil
+end
+local function tallied(widget, why, cost, now)
+    local id = tostring(widget.object)
+    if tally and (tally.widget ~= id or now - tally.since >= REFRESH_LINE_MS) then flushTally() end
+    tally = tally or { widget = id, name = tostring(widget.name), since = now, whole = 0, kept = 0, wholeMs = 0, keptMs = 0, reasons = {} }
+    if why == "kept" then tally.kept, tally.keptMs = tally.kept + 1, tally.keptMs + cost
+    else
+        tally.whole, tally.wholeMs = tally.whole + 1, tally.wholeMs + cost
+        tally.reasons[why] = (tally.reasons[why] or 0) + 1
+    end
+end
+-- A kept read, said in the log when even that was slow (an adapter's mark that costs too much).
+local function keptScan(widget, snapshot, started, listed, now)
+    local finished = clock()
+    if finished - started >= SCAN_SLOW_MS then
+        H.trace(string.format("slow kept scan %s: widgets %.1f, mark %.1f, total %.1f ms",
+            tostring(widget.name), listed - started, finished - listed, finished - started))
+    end
+    tallied(widget, "kept", finished - started, now)
+    return snapshot
 end
 function H.snapshot()
     if not api().IsAvailable() then return nil, "native UI mappings unavailable" end
     local started = clock()
     walked = 0
     local widget, reason = current()
+    local listed, now = clock(), H.time()
+    local pressed = settling(now)
+    if tally and (not widget or tostring(widget.object) ~= tally.widget) then flushTally() end
+    if widget and tostring(widget.object) ~= shownWidget then shownWidget, shownAt = tostring(widget.object), now end
     if widget and followedTwin(widget) then
-        local scanned, adapted, focused, placed = clock()
         padInterfaceSeen = true
         -- The game owns input here; the graph only needs a focused window to be heard in.
         -- IsWindowFocused is a later fork function; an older fork reads regardless.
         if api().IsWindowFocused and not api().IsWindowFocused() then return nil, "game window unfocused" end
-        local now = H.time()
-        local mark = settledScreen(widget) and settledMark(widget, now) or nil
-        if mark and settled and settled.mark == mark and now - settled.at < SETTLED_REREAD_MS then
-            return settled.snapshot
-        end
-        settled = nil
+        local stands, why = kept(widget, now, pressed)
+        if stands then return keptScan(widget, stands, started, listed, now) end
+        lastRead = nil
+        local adapted, focused, placed
         local snapshot, details = inspect(widget, function(found, bindings)
             adapted = clock()
             -- An adapter that knows its screen's cursor (a model selection) sets focusKey itself.
@@ -1293,12 +1400,13 @@ function H.snapshot()
         if finished - started >= SCAN_SLOW_MS then
             local function span(from, to) return from and to and to - from or 0 end
             H.trace(string.format("slow scan %s: widgets %.1f, adapter %.1f, focus %.1f, place %.1f, total %.1f ms, %d elements",
-                tostring(widget.name), scanned - started, span(scanned, adapted), span(adapted, focused),
+                tostring(widget.name), listed - started, span(listed, adapted), span(adapted, focused),
                 span(focused, placed), finished - started, walked))
         end
         if not snapshot then return nil, details end
         snapshot.follow = true
-        if mark then settled = { mark = mark, at = now, snapshot = snapshot } end
+        remember(widget, snapshot, now, pressed)
+        if marked(widget, snapshot) then tallied(widget, why, finished - started, now) end
         return snapshot
     end
     -- A keyboard screen the game put up while the extender still counts the pad is read without
@@ -1314,9 +1422,22 @@ function H.snapshot()
         if not api().CanOwnInput() then return nil, "game window unfocused" end
     end
     if not widget then return nil, reason end
+    local stands, why = kept(widget, now, pressed)
+    if stands then
+        stands.awaitingKeys = awaitingKeys
+        return keptScan(widget, stands, started, listed, now)
+    end
+    lastRead = nil
     local snapshot, details = inspect(widget)
+    local finished = clock()
+    if finished - started >= SCAN_SLOW_MS then
+        H.trace(string.format("slow scan keyboard %s: widgets %.1f, adapter %.1f, total %.1f ms, %d elements",
+            tostring(widget.name), listed - started, finished - listed, finished - started, walked))
+    end
     if not snapshot then return nil, details end
     snapshot.awaitingKeys = awaitingKeys
+    remember(widget, snapshot, now, pressed)
+    if marked(widget, snapshot) then tallied(widget, why, finished - started, now) end
     return snapshot
 end
 
@@ -1574,6 +1695,8 @@ function H.tooltip(context, key, target)
 end
 
 function H.perform(context, key, action, direction, large)
+    -- What the graph does on the game's screen is a press too: the screen is read whole after it.
+    inputAt = H.time()
     local widget = current()
     if not widget then return false end
     -- The game performs every press on a screen it drives.
@@ -1753,25 +1876,21 @@ function H.speak(line, interrupt)
     line = clean and clean(line) or line
     if line and line ~= "" then return _G.A11y.say(line, interrupt) end
 end
--- Black box (2026-11-27, after a crash with corrupted memory in two threads): the last
--- actions the layer performed on the game, written to Script Extender/A11y/blackbox.json
--- on every entry, so the file survives a crash and shows what ran just before it.
-local blackbox, blackboxSeq = {}, 0
+-- Black box (2026-11-27, after a crash with corrupted memory in two threads): the actions the
+-- layer performed on the game, in the layer's log (a11y-log, channel blackbox), written at once
+-- on every entry so the file survives a crash and shows what ran just before it. Until
+-- 2026-12-09 blackbox.json kept the last 120 and was rewritten whole on every entry.
 function H.blackbox(kind, detail)
-    blackboxSeq = blackboxSeq + 1
-    local okTime, now = pcall(function() return math.floor(Ext.Utils.MonotonicTime()) end)
-    local entry = { n = blackboxSeq, t = okTime and now or nil, kind = tostring(kind) }
+    local entry = {}
     if type(detail) == "table" then
         for k, v in pairs(detail) do
             if type(v) ~= "table" and type(v) ~= "userdata" and type(v) ~= "function" then entry[k] = v end
         end
     elseif detail ~= nil then entry.detail = tostring(detail) end
-    blackbox[#blackbox + 1] = entry
     if (kind == "attach" or kind == "detach") and _G.Playtest then
         _G.Playtest.record("screen", { state = kind, screen = entry.screen, reason = entry.reason, entries = entry.entries })
     end
-    if #blackbox > 120 then table.remove(blackbox, 1) end
-    pcall(function() Ext.IO.SaveFile("A11y/blackbox.json", Ext.Json.Stringify(blackbox)) end)
+    if _G.Log then _G.Log.channel("blackbox", { immediate = true }).record(tostring(kind), entry) end
 end
 
 -- A count kept across reloads in Script Extender/A11y/<file>: per entry the count, the first
@@ -1812,5 +1931,10 @@ end
 function H.playtest(kind, detail)
     if _G.Playtest then _G.Playtest.record(kind, detail) end
 end
-function H.trace(message) Ext.Utils.Print("[graph] " .. tostring(message)) end
+-- The graph's trace in the layer's log (a11y-log, channel graph, and the extender log); printed
+-- alone without it.
+function H.trace(message)
+    if _G.Log then _G.Log.channel("graph", { console = true }).line(tostring(message)); return end
+    Ext.Utils.Print("[graph] " .. tostring(message))
+end
 return H

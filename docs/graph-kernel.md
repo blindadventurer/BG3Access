@@ -128,7 +128,11 @@ No game assets are included in the source change.
 | Escape | Invoke the screen's actual close command when one is available |
 | Space | Open the focused entry's tooltip reader |
 
-Ctrl/Alt/system shortcuts and ordinary text keys pass through, except Ctrl+Up/Down
+Ctrl/Alt/system shortcuts and ordinary text keys pass through, except Ctrl+F1, which
+names the keys the graph takes on the focused entry (Enter where it activates, Backspace where
+it has a right click, Left and Right where it adjusts, Space for the tooltip, Ctrl+Up/Down
+where it has zones, Tab where the screen has more than one stop, Escape where it has a close
+command; the arrows are left out, moving is the same everywhere), and Ctrl+Up/Down
 while focus is in a stop with zones: entries carry `region`, the navigator calls
 `setRegion` while building and `Graph:moveRegion` on the chord, and announces the
 zone's `regionTitles` name when focus crosses into it. The navigator publishes those
@@ -1283,6 +1287,58 @@ item's description, value and weight are read on the pad only when they are aske
 the pad's 3D figure (`PaperDollGrid`) as the keyboard's paperdoll; the pad's stat column stays,
 as the game's focus lands on its level-up button, attack lines, ratings and stat entries.
 
+The keyboard had the same cost and no rule at all: in an evening's session on 2026-12-08 a read of
+the action bar took 17 ms on average, the journal 12.6, the bags 11.6, the loot window 8.1, each
+ten times a second and on every key. So the rule moved into the host and is now one for both
+devices (`H.snapshot`). A screen says how it changes: a controller twin in its adapter's `SETTLED`
+set, as before, or a read that carries `settled = true`, or a read with a `mark`, a function the
+host calls to learn what the adapter knows can change on its own. Such a screen is read whole
+when the player pressed something (a key or pad chord reached the graph, an action ran, or the
+pad moved at all) within the last 400 ms; when its mark changed, the mark being the widget, the
+game's focused element and its view model, and the adapter's own part; for the first second after
+it came up, since screens fill in after they open; and at the latest a second after the last whole
+read. In between a scan reads the widget list and the mark, and the last read stands. No action
+uses a kept read: `H.perform` and the tooltip reader inspect the live screen. A screen that says
+nothing is read on every scan, as before. What the rule saved is counted in the log, one line per
+screen every thirty seconds and when it goes: `refresh HotBar: whole 25 (input 10, mark 6,
+interval 9) 14.2 ms avg, kept 270 0.4 ms avg`, the reasons being input, mark, interval, arrival,
+and first. A keyboard read of 10 ms or more is a `slow scan keyboard` line, as the pad's is, and a
+kept scan that is still slow, an adapter's mark costing too much, is a `slow kept scan` line.
+
+The journal says it is settled, its controller twin with it: its list changes when the player
+acts or the game's focus moves, and a quest the story updates while it is open is heard within
+the second. The
+keyboard's bags mark nothing of their own, as their pad twin, except that while a context menu
+Backspace asked for has yet to open every scan reads, to find it. The loot window's mark is which
+item lies in each slot, so an item taken, by a key or by the game, is read at once; a count
+changing in place waits for the second. The save list is left reading every scan for now: its
+details may arrive after the selection moves, and how late has not been heard.
+
+The action bar marks what changes on it without a key, read from the view model and the combat
+layer, never from the tree: its character, deck and switches; resources and movement left, from
+the bar's preview and the character's own, so an action spent is heard at the next scan; the
+fight, whose turn it is and who acts, and the turn order's length, health and who acts now, so a
+turn passing is heard at once. A slot's own state alone (a cooldown, a count), the reactions'
+switches and a caption wait for the second. While a resource filter is on, the bar has no mark
+and is read whole on every scan, as before: a crash in the filtered bar (`SingleHotBar`) is still
+being looked into, and what is read there stays as it was.
+
+A keyboard screen may move the player on where the game does: a snapshot's `landKey` names the
+entry the cursor goes to. The navigator focuses it once, as soon as the entry is listed, and says
+the move as any move; while the screen keeps naming the same key the player walks on from it.
+The action bar uses it for a spell's variants deck and for the way back (`docs/combat.md`).
+
+A kept read holds no game object anyone touches again. The extender ends the lifetime of every
+game object it hands to Lua when the event call that fetched it returns, so a control or a view
+model is dead at the next tick, and touching it fails with "whose lifetime has expired". The first
+version of this rule kept the action bar's named controls and resource buttons between reads, to
+spare the walk of up to 6000 elements that finds them; on 2026-12-09 every read of the bar then
+failed on a kept control and the bar detached at once ("adapter error"). The bar walks for them on
+every whole read again, and the whole reads are what the rule makes rare. For the same reason a
+mark is handed the live widget (`snapshot.mark(widget)`) and reads the view model from it, never
+the one of the read it came with. A mark that fails is a `mark failed` line, once per error: the
+screen then never keeps a read, and that would otherwise go unnoticed.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from
@@ -1314,8 +1370,9 @@ Rule: speak only what a sighted player can see, so the game's own settings decid
 - `a11y-notices.lua` walks the visible OverheadInfo tree. `InnerDialogSubtitle` (the ambient
   subtitle, faded by Opacity) is read as rendered, "Speaker: line". Every visible text over a
   character on screen is read: barks, status messages, damage numbers, the targeting text, and
-  passive rolls once Finished, with Success/Failure from the roll's view model because the game
-  shows the outcome only as an icon. The death saving throw overhead is icons only and not read.
+  passive rolls once Finished, as their own text, which names the outcome ("Saved!", "[1]
+  Failed"). Until 2026-12-10 a Success/Failure word of ours from the roll's view model followed
+  it, and the outcome was said twice. The death saving throw overhead is icons only and not read.
   Characters off screen are collapsed, and so not read.
 - Each text is spoken once while it shows, without interrupting. A bark repeating the subtitle beside
   it is said once, and a line the dialogue window shows (`ActiveDialogue.BodyText`) is left to the
@@ -1423,6 +1480,10 @@ navigation settings menu (`padMenu`): there is no second button table.
 - Back + X says what can be pressed: every entry whose value is a pad button (the prompts the
   adapters list with `buttonName`), label and button, in screen order, and "unavailable" after
   a disabled one. The host recognises such a value with `isPadButton`.
+- Both triggers pulled together (the fork's `TriggerPair`) say the same prompts, then the
+  layer's own buttons: Back for the tooltip reader and Back + Y for the game's Back; inside the
+  reader, its own. Only the bare pair is bound here: under B it would make B a modifier and hold
+  back the game's own B on every screen.
 - While the reader is open, and only then, the d-pad, A and B are the graph's as bare buttons,
   mapped onto the reader's own keys: up and down are the lines, left and right the first and
   last line (Home and End), A follows the line's reference (Enter), B goes back one level
@@ -1597,7 +1658,9 @@ the game's XAML names, and asserts that no key is taken and nothing is pressed.
   had never been read, on either device. The keyboard has no such page: its portraits are clicked
   on the HUD. Each portrait is an `LSEntityObject` named `CharacterCore` whose model is the
   character, and the game's focus is that element, so a row is bound to it and says the name,
-  health (or down, or dead), summon or follower, acting now, concentration with its spell, level
+  health (or dead; down, the game's own status among the effects names it, since 2026-12-10),
+  its effects by name (`StatusEffects`, the icons the portrait shows;
+  since 2026-12-09), summon or follower, acting now, concentration with its spell, level
   up, and chosen for grouping. The one in control is selected. The linked groups come from the
   model's `Data.Players[].PartyGroups[].Characters[]`; with more than one, each is a stop and is
   named when the cursor enters it. A summon or follower is not in those lists and goes with the
@@ -1717,3 +1780,16 @@ are removed. What stays is what the world and other modules use: the world pass 
 checks, the scanner's rebuild, level, place, camera and quest watches, ambient subtitles, the
 saving notice, a raised tooltip), `findWidgets`, `readerScope`, `HUD_WIDGETS`, `contextPopup`,
 the journal book, and the speech and localisation helpers.
+
+Quiet on every screen, it still cost 47 s of slow frames in an evening's session on the keyboard
+(2026-12-08), about 10 ms each time, nearly all of it in the world. Two things there were nobody's
+any more. The scanner's rebuild swept the level once a second for a list only the reader's own
+keys read (`M.KEYS`: Page Up and the rest), and those reach it only where the world layer does not
+own the keyboard; each of them takes the list again when it has gone stale, so the sweep now runs
+only for a minute after one of them was used. And the widget list, walked on every frame to learn
+whether this was the world, is walked once a pass (five times a second), or at once when a key or
+the stick's stop is waiting. The rest of the pass stays as it was, on both devices: the walk and
+stop watches, level, place, camera and quest, the raised tooltip, the saving notice and the
+subtitle check that gives way to the notices module. A pass of 10 ms or more is logged by its
+parts, `[pad] slow pass: world 14.2 ms (list sweep 0.0), the rest 1.1 ms`, which says whether
+what is left is worth its own look.

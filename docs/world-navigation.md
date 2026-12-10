@@ -36,8 +36,11 @@ at the exploration cursor, and I requests the action on the review target.
 | Shift plus a review shortcut | Review the previous entry in that group |
 | Ctrl+comma / Ctrl+period | Browse the next walkable surface above / below |
 | Semicolon | Ping the review target's route |
+| Shift+Semicolon (Ö on a German keyboard) | In a fight: who can reach the planned spot next turn, else the character |
 | Ctrl+Shift+O | Cycle continuous cursor, cell cursor and overlay off |
-| Ctrl+Shift+F1 / Ctrl+Shift+F2 | Cycle wall tones / sonar: off, while moving, continuous |
+| Ctrl+Shift+F1 | Cycle wall tones: off, while moving, changes, continuous |
+| Ctrl+F1 | Name the keys that matter here: cursor, acting, scanner, describe; in a fight its keys too |
+| Ctrl+Shift+F2 | Cycle sonar: off, while moving, continuous |
 | Shift+F1 / Shift+F2, held | Play wall tones / sonar while held |
 | Y / apostrophe | Request game examination of review / cursor target |
 | Tab | Open the action bar (combat HUD, `docs/combat.md`) |
@@ -70,9 +73,11 @@ character changes and a 500 ms expired native lease discard pending commands.
 Characters are sorted into enemies, allies, neutrals and corpses. A dead
 character is neither an enemy nor an ally to the game, so death is checked first
 (`Osi.IsDead` on the server, the `Death` component in the client fallback);
-corpses have their own subcategory under Characters and use the corpse sonar
-sound, and the neutral list holds only living characters. Corpses have no
-review shortcut yet; reach them with the category and subcategory keys.
+corpses use the corpse sonar sound, and the neutral list holds only living
+characters. Corpses were a subcategory of Characters until 2026-12-07; a body is
+searched as a chest is, and a player stepping through the living did not want
+the dead among them, so they are now a subcategory of Interactables, beside
+containers, and come with M.
 
 The player's own party (the client's `PartyMember` component) are allies the
 player already knows by name, and they walk with the cursor. A party member is
@@ -82,6 +87,23 @@ and never pings the controlled character itself, which stands at the cursor.
 The cursor's enter and leave sounds pass over the party in the same way.
 No entry repeats the kind its list is made of: inside the enemies subcategory,
 or on comma's review of allies, the kind word is left out.
+
+Furniture and tableware are set aside. In the chapel of the Overgrown Ruins (2026-12-04) 16
+chairs, 13 candles, 24 bedrolls, 8 benches and 11 tables stood among 206 object lines, and the
+puzzle's cracked stones and levers were lost between them; in its kitchen some 45 forks,
+plates, cups and milk cans filled the items. The game has no clutter or junk flag, and the item
+template's `Unimportant` could not be read, but every object's stats inherit from a family
+(`Object.txt`: `OBJ_Chair` using `_Furniture`, `OBJ_Candle` using `_LightSource`, a fork using
+`OBJ_KitchenwareGeneric`). An object whose stats come down from `_Furniture`, `_LightSource` or
+`_Decoration` is furniture, as long as it offers nothing but what furniture offers (chairs and
+benches `Sit`, bedrolls `Lie`, candles and braziers `StoryUse`); one from the kitchenware,
+plate, cup, bowl or bucket entries is tableware; an entry of the story's own (`QUEST_...`, the
+camp's bedroll) is neither. With "Furniture and tableware only in their own subcategory"
+(`hideFurnishings`, on by default) they are in no list but their own, "furniture" under
+Interactables and "tableware" under Items, Everything included; a story mark or the game's map
+marker keeps one in the lists. They stay in the scanner, so the cursor still names them and an
+action still reaches one. With the setting off they are listed as before, and their own
+subcategories hold them as well.
 
 The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
 through the game's `ServerSightAggregatedData` to visible entity handles. Network
@@ -98,6 +120,13 @@ Hazard scanning samples known ground and clouds along the same eight directions,
 reporting the nearest encountered hazard of each surface type with the game's
 surface name and description. It excludes invisible surface types. It does not
 yet group every disconnected surface region or enumerate authored hazard volumes.
+
+A walk says the hazard its route meets after "Moving": "ends in Fire" when the route's end
+is in one, else "on the way: Fire, in 4 metres" for the first it crosses, sampled each metre
+over the first 60 m. Ending in a hazard outranks crossing another, and the hazard the walker
+already stands in is skipped until the route has left it (Rogue Trader Access's path preview:
+"Ends in fire" over "Crosses fire", the starting tile skipped). In a fight the same part follows
+the path length said where the cursor comes to rest, where it can still change the choice.
 
 Terrain exploration remembers checked ground for the current character and scene
 in the current Lua session. The live player does not carry an AI ground viewshed;
@@ -124,8 +153,16 @@ physical obstacles; visibility boundaries alone do not count as walls. In
 while-moving mode they remain active while a movement key presses against a wall.
 Short movement taps queued between ticks also advance the cursor once.
 Sonar uses stereo pan, distance
-attenuation and pitch for relative height. Wall distance controls volume; ascent
-and descent use different loops and pitch. Turning changes this navigation audio
+attenuation and pitch for relative height. Wall distance controls volume. The
+slope tone was a loop, `up` or `down`, that sounded every change of the cursor's
+height over a millimetre, pitched by their sum; the AI grid's floor is never
+level, so it played over all walkable ground (heard 2026-12-09). It is now one
+short `up` or `down` each time the cursor has climbed or dropped the game's
+high-ground height since the last (`HighGroundThreshold` in Data.txt, 2.3 m: an
+attack from that much above gains +2, from below loses 2; the tooltip says
+2.5 m). A cursor set down somewhere new starts the count over; on the pad the
+cursor follows the camera's spot or the walking character, and only a jump of
+over 3 m does. Turning changes this navigation audio
 listener. BG3's ambient/audio listener stays game-controlled. These cues use a
 native WinMM stereo mixer rather than WotR's Unity/OpenAL backend.
 
@@ -188,6 +225,28 @@ an upper level. Looting a corpse installed Loot (type 20). Using items with a
 so the character walked toward the item instead of using it. Examination is not implemented;
 `ActAt` refuses it before preparing a target.
 
+Installed still is not done, and the player heard no difference: on 2026-12-10 lenar stood still
+for four objects, three cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and
+nothing told why. So an interaction with an object on the keyboard now has the game's own answer
+around this route, as I has in a fight (`h.actChecked`). The object is hovered first, as a click
+would (the combat host's aim override), and the game's preview read: a refusal (`CanExecute`
+false, with the game's reason lines) is said, and nothing installed, when the preview is one of
+the object's own tasks (use, loot, pick up, talk and the like). On an object the character could
+attack, the hover's preview is the default attack (`DefaultTargetAction`), and its "no" is the
+attack's, not the interaction's: that one is logged (`interaction-preview-other`) and the
+interaction goes ahead. An object out of reach
+(over 2.5 m) is then followed (`h.followAct`): the character moving, or a screen over the world
+(loot, dialogue, a menu), is the interaction under way; neither within 1.5 s and the game's
+reason is read again and said, or "Nothing happened". An object within reach changes nothing
+that can be watched (a lever, a door beside the character) and is not followed. The pad keeps the
+route alone, since its target and preview are the game's own there. The records are
+`interaction-refused` and `interaction-outcome`.
+The preview is for the hover's own action, which need not be the task `ActAt` chose: a cocoon
+2.5 m up that can be destroyed was previewed as possible with no reason, and lenar stood still
+twice (2026-12-10). With no reason from the game, its pathfinder is asked for a way to the object,
+as the scanner asks for reach, and "No way there", with the height when it is a metre or more,
+is said; "Nothing happened" only when a way exists. The record carries `way`.
+
 A read-only probe recorded the game's own picking state while the OS pointer
 hovered targets. `PlayerPickingHelperInner2.Flags` is a hit kind. An item hover
 sets `Flags=1`, `Item`, `Tooltip` and `PlaceableEntity`, while
@@ -206,6 +265,16 @@ Ghidra project's June 4 executable by byte patterns taken from the running
 September 21 build (Steam build 25605617); the project's addresses do not match
 the running game. Item use and dialogue with the corrected layout, examination,
 and lower-floor routes still require live confirmation.
+
+The living character's kind was read from the running build on 2026-12-09 (Steam,
+`bg3_dx11.exe`, capstone over `.pdata`, no Ghidra). `Flags` is two bits rather than a kind
+number: bit 0 an item, bit 1 a character, living or dead, the handle telling the two apart.
+The mouse's raycast job sets `2` for every character it hits (`0x141c44a81`) and `1` for an
+item (`0x141c44c73`), and the game's own hover for a chosen entity (`0x141c49310`) writes
+`Character`, `Tooltip` and `field_58` and sets `2` (`0x141c495d7`). Living characters had been
+written with `0`, a guess: attacks worked, but the game's `ContextMenu` on a party member
+opened nothing and its cursor took the hit for ground ("target point unreachable"). They
+are written with `2` now; the menu on a character still needs live confirmation.
 
 On the pad, MoveTo refuses unless the game's pad cursor is out, so a walk to a point is
 evaluated as the pointer path evaluates it. Found in a test on 2026-12-02, where dialogue,
@@ -246,14 +315,56 @@ pad they do not. On the pad the game moves along the menu and the graph follows 
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
 
-`Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
-command, controller and cursor records, including path completion and endpoint
-checks, terrain rejection reasons and audio state. These distinguish input
-delivery and query results from actions actually completed in the game. The file is written at
-most once a second; every record is in the extender log at once.
-A record with a field the extender cannot write is kept with its detail alone, marked `cut`,
-and a `[world-nav] ... record cut to its detail` warning names the reason once per kind. Before
-that, one such field lost every command record in silence (2026-12-04, afternoon on).
+Y and apostrophe open the game's Examine page for the review and cursor target the same
+way, with the game's `UIPinTooltip` event ("Examine entity" in the key settings). Until
+2026-12-10 they went to `ActAt`, which refuses examination, and said only "Inspection
+unavailable", so the one way to a creature's resistances was the menu. The menu cannot be
+opened with an action readied: its event is taken as a cancel, and Shift+I went unanswered
+six times during an aimed attack that day. A sighted player does not cancel either. The
+cursor's card (`CursorText.xaml`, `ExamineInput`) turns that key into `ExamineCommand` on
+whatever the hover names, readied action or not, and the Examine page opens as a substate
+of the player's interface rather than in place of it. The pad has its own examine, d-pad
+down on the game's target (`ExamineTarget` on `ActionResources_c`), and is left to it.
+The event itself did nothing: fired sixteen times in game the same day, on a cocoon and with
+Fire Bolt readied on an Ettercap, it was taken and no page opened. `ExamineInput` is an
+`LSInputBinding` on the card, which hears the widget's own input, not the game's event
+dispatch. The keys now run its command natively instead (`Ext.Graph.RunCommand`, as the
+world menu's rows are run), so its parameter stays the game's boxed handle of the hover.
+From 2026-12-08 to 2026-12-10 Shift+I opened nothing: every press was dispatched, and no
+menu came, fifteen presses in two sessions. The fork had begun to send each event with the
+raw input of the player's own binding, and read the binding table with an eight-byte entry
+where the game keeps six (bg3_dx11.exe steps the table by index * 3 * 2). Every binding
+after the first was read out of step: ContextMenu went out as raw input 260, which is no
+input at all, and Action1 found no binding and kept the old default. The entry is six
+bytes in the fork since 2026-12-10.
+
+Every context, command, controller and cursor record, including path completion and endpoint
+checks, terrain rejection reasons and audio state, goes to the layer's log (`a11y-log`, channel
+`world-nav`): `Script Extender/A11y/log-<session>-world-nav-<part>.txt` and the extender log,
+one line each, `[world-nav] <seconds> <kind> <compact JSON>`. These distinguish input
+delivery and query results from actions actually completed in the game. Nothing is dropped: a
+full part is sealed with a line naming the next one, and each launch or loaded save is a new
+session. The same record again is counted and said once as "repeated: the line above N times in
+all". Files and the extender log are written at most once a second. Until 2026-12-09 each record
+was printed as JSON over a hundred lines, which cost 40 to 100 ms a record, and
+`world-diagnostics.json` kept only the last 100.
+A record with a field JSON cannot take is written with that field as text, and the log says so
+once per kind. Before that, one such field lost every command record in silence (2026-12-04,
+afternoon on). The radar's lines (`[radar]`) and the slow-tick lines below (`[world-time]`) go
+through the same log, each in its own channel.
+
+A world tick that takes 20 ms or more writes one `[world-time]` line to the extender log: the
+whole tick, the game's monotonic time in seconds (so the gap between slow ticks shows), the
+number of scanner items, each part of the tick in order (context, pad, walk and
+hazard, publish, keys, pad chords, movement, refresh, room and cues, settle, audio), the parts of the context read that took a millisecond or more (gate, widgets,
+character, hud, camera, movement state, level, picking, actor, jump, sight request, rooms), then every
+command it ran, every scan (forced or not, its item count, and in brackets each part of the scan that took a
+millisecond or more: visible, remembered, marks, quests, unexplored, other levels, room exits,
+portals, hazards), every list rebuild and every
+diagnostic record, each with its time and count. A combat tick of 20 ms or more writes its own
+`[world-time] combat tick` line. The d-pad lagged on 2026-12-06, and the log could only say that
+the world's Tick handler took 50 ms or more some 39 times a minute, not which part of it did.
+A fast tick builds nothing but its laps.
 
 ## On the pad
 
@@ -266,6 +377,9 @@ Hold B:
 - A: act on the review target (I). X: the game's menu for it (Shift+I). Y: describe.
 - RB / LB: next / previous subcategory.
 - R3: exits (V). Back: objects (M). Start: navigation settings.
+- Left trigger: in a fight, who can reach the planned spot (Shift+Semicolon). The triggers are
+  chord buttons through the fork too (virtual buttons 22 and 23, pulled past half); one the
+  layer takes is shown to the game at rest until it is let go.
 - L3: the cursor to the review target (Home). In a fight the game's hover goes there too, a
   metre short of it on the character's side, so the game's own A walks there as Backspace does
   (A on the target itself is its action, and there is none on an ally). Out of a fight the
@@ -283,8 +397,20 @@ Hold Back:
   order. Start: fight summary. LB / RB: combat log older / newer. R3: ping the review target's
   route. L3: markers.
 
+Both triggers, pulled together, name the buttons that matter on the world: the game's stick, A
+and X, the scanner, acting on and describing the review target, and in a fight the information
+chords for it, each said with its action's own name from the keyboard table. B and both triggers
+name every B and Back chord of the current layout, leaving out what only a fight answers while
+there is none. The pair is one more virtual button in the fork (21, `TriggerPair`), and nothing
+is held back for it: a trigger pulled alone stays the game's at once (LT its party management,
+RT its shortcut wheel), and only from the moment both are off rest are both shown to the game at
+rest. Whether the game still opens something from the first trigger's short pull is for a live
+test to say. Under B, B + left trigger waits for the trigger to come back alone, so B and both
+triggers never also asks who can reach the spot.
+
 On followed screens Back means something else: Back alone opens the tooltip reader, Back + X
-says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md`).
+says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md`). Both
+triggers say the prompts and then those Back buttons.
 
 Two layouts, the "Pad layout" setting:
 - dpad (default): the scanner on the bare d-pad (left / right the previous / next object, up /
@@ -303,7 +429,13 @@ since they tell how far it has gone. The navigation listener faces the camera's 
 its eye or, when that cannot be read, from its rotation. "Keep the camera facing north" (on by
 default, both devices) holds the camera north as Mazzle's Whispering Eye does, so the stick, the
 listener and the wall tones' four directions mean the compass; turned off, the camera gets back the
-turning speeds it had.
+turning speeds it had. We learned the values from Whispering Eye and traced them in the game
+afterwards (2026-12-10, `bg3_dx11.exe`): 45 is the camera's own reset angle (0x141fea9e0), the
+camera adds 45.0 to the yaw it stores as `RotationY` (0x141e0d790) and takes pi/4 off when it
+builds the view (0x141feb9b0), so the view's bearing is `RotationY` minus 45, 0 along +Z, the
+journal map's up. Its input handler (0x141e0ee20) turns the camera only through
+`XRotationSpeed` and `XRotationSpeedMouse`, it passes input only to a camera whose `Camera`
+component `AcceptsInput` (0x141e0b7ab), and it never recomputes `RotationY`, so a write holds.
 
 The game's own target on the pad (its d-pad cycle, and what it picks by itself as the character
 walks) is said with period's line, kind included, but without period's "3 of 4": that place
@@ -323,25 +455,126 @@ the cursor: it glides onto any walkable AI-grid ground, `fog_enter`/`fog_exit` p
 crosses the fog boundary, and wall tones report walls under the fog as well. Hazards are still
 only reported on explored ground. A blocked diagonal carries on along the free axis; tangent
 sliding stays the opt-in "Slide along walls". Gliding is silent apart from earcons
-(`object_enter`/`object_exit` on an object's footprint); on settling the object under the
-cursor is named only when it changed. Home stands the cursor on walkable ground at the target.
+(`object_enter`/`object_exit` on an object's footprint, and with "Hazard sounds under the
+cursor", on by default, `hazard-zone` on crossing onto a dangerous surface and the same half an
+octave lower on crossing off it); on settling the object under the cursor is named only when
+it changed, and settling on a dangerous surface plays `hazard-zone` once more. That is for
+sweeping fire quickly to find where it ends, without the route's "ends in" after each step.
+A loop while over the surface, and naming it, were judged too much noise (2026-12-09); the
+hazard is the hazard scanner's list, the same as the route's.
+
+Home stands the cursor on walkable ground at the target.
+
+"Footsteps under the cursor" (off by default; "Footstep volume" very quiet, quiet or medium) is
+WrathAccess's terrain sound: one of the game's own steps each 0.75 m the cursor travels, so
+its pace is heard, on the ground's material, from the centre, as the cursor's own. In
+WrathAccess the listener sits on the cursor and its steps are centred too, and the layer
+hears everything else from the cursor as well. Silent while the character itself walks (its
+real steps play then; on the pad the cursor is the walking character) and across a jump of
+the cursor. The material is the AI grid tile's (`Material` in the fork's `SampleTile`, the
+`MaterialType` names: Stone, Wood, Grass, WaterPuddle and so on).
+
+The steps are the game's recordings, played from our own bank, `BG3ACCESS_FOOTSTEPS`
+(`BG3Access/Public/BG3Access/Assets/Sound/`, built by `tools/build-footstep-bank.py` from the
+game's `MOVEMENT.bnk`). It is registered as the hazard prototype's fire bank is, by
+`SoundBanks.lsf` and `GameplaySoundBanks.lsf` beside it and a Sound resource per event naming
+its file (`Content/Assets/Sounds/BG3Access/[PAK]_Footsteps/_merged.lsf`), and loaded with
+`Ext.Audio.LoadBank` at the first step: the game finds the bank by its registration but does
+not load it itself. It holds no audio: like the fire bank it copies the game's sound objects
+under new IDs and names the recordings by media ID, streamed (type 2), so they are read from
+`SharedSounds.pak` when they play and stay in the player's game.
+
+The game's own `Movement_Footstep` plays under a chain of switches the game sets on a character
+before each step: `Steps_Type` (the footwear, the only one with a default, Leather), then
+`Character_Weight`, `Steps_Speed` and `Material_Type`. The bank copies, per material, what that
+chain plays for Leather, a heavy character and running: a random container of eight
+recordings, or for water, deep water, wood and forest both containers of their layer, played
+together. The copies are cut from their parents, where the 3D and the distance curve come from,
+so they play in 2D, from the centre, as the cursor's own. They go to the effects bus
+`SFX_Surfaces`, as the fire did, not to the footstep bus the game turns down
+(`FootstepMixdownTime`, `Mix_Footsteps_Timer_RTPC`). Each material has three events,
+`BG3A_Footstep_<Material>_<VeryQuiet|Quiet|Medium>`, at -6, 0 and +6 dB over the copied mixer
+path's volume (very quiet, quiet, medium; medium the default). They are posted on the steered
+character's own sound object: a 2D sound does not care where its object stands, but only an
+object the game listens to is heard. 32 materials have a step; one without (Book, Scroll, Snow,
+FoodSolid and the bank's `nothing` share one empty recording, or one the bank has no state
+for) steps as Stone. The `footstep-bank` and `footstep` diagnostics log the loading and each
+change of material with the game's answer.
+
+What the way there taught about Wwise banks, all heard on 2026-12-09: the game refuses a bank
+whose containers are written before their recordings, registered or not, loose or packed, and
+Wwise writes children first, so the builder does too. A recording the bank marks as kept in
+memory (stream type 0) is there only for the game's own event that loads it; our copies
+posted silence until they were marked streamed. And only an object the game listens to sounds:
+on the `HUD`, `Listener` and `PlayerEmitter` objects the game answered true to every post,
+ours or its own step, and nothing was ever heard. The levels were tried at +6, +12 and +18 dB
+first; +12 was too loud and +6 still rather loud.
 
 A cell step reads, joined by "; ": bearing and distance from the party; "walkable",
-"walkable, up/down X", "edge, drop X" (over 0.6 m) or "not walkable"; "fog of war"; the names
-of what is in the cell.
+"walkable, up/down X", "edge, drop X", "fall damage, drop X", "too high to climb, up X" or
+"not walkable"; "fog of war"; the names of what is in the cell. The bands are the radar's
+below.
+
+Height bands. Until 2026-12-09 the cursor stopped at any change of height over the character's
+step (`MovementStepUpHeight`, 0.6 m for the party), the radar called a rise over it a wall,
+and the cell readout and the radar called a drop over 0.6 m an edge. But the game walks
+further than a step. A route the player clicks climbs and drops ledges up to the template's
+`WorldClimbingHeight` when `IsWorldClimbingEnabled` (2.1 m, `StepHeight` 0.6 m, in the
+click routes MazzleLib recorded; both are the engine's defaults, set in the game's character
+template constructor, which no party template changes), and the stick walks did the same: on 2026-12-08 they
+climbed ledges of 0.6 to 1.8 m and dropped 0.7 to 1.9 m, mostly straight up or down, which
+is the climb, not stairs. So the "40% stuck, mostly into walls and edges" of that day held
+many a wall and edge the walk crossed. The host now gives each character a climb height: the
+higher of its step, its climbing height (none when the template does not climb) and the Jump
+spell's `TargetCeiling` (0.8 m, the most a jump rises, as Strength only adds range); 2.1 m
+when the template cannot be read. A `climb-height` diagnostic logs each character's values
+once. Until 2026-12-10 that log showed every character at step 0.45 with no climbing value:
+the host read the template's values with `.Value`, but the extender hands them to Lua as plain
+numbers and booleans, so every read failed and the fallbacks stood in. The climb height was
+right by luck, since 2.1 m is the engine's own default (set in the game's character template
+constructor, with step 0.6 m) and no party template changes either; the room map linked floor
+by 0.45 m plus its margin instead of 0.6 m, and a summon or form with other values (a mephit
+climbs 2.6 m, a bear steps 1 m) got the party's. The cursor glides up and down what that height allows. The radar and the cell readout
+read a drop down to it, or a rise up to it, as walkable; a deeper drop is an edge (no way
+back up), one deeper than the game's `FallDamageMinimumDistance` (4 m) a fall, which hurts;
+a higher rise is a wall. A drop to an edge or a fall is one-way, which is why these two are
+still said. What `TargetCeiling` means is not written anywhere; the pattern of the spells
+that set it (small jumpers 2.5 and 3 m, levitation 18 m, a 9 m leap 32 m) says height, and
+one readied Jump at a 1.5 m ledge would settle it. The room map still links floor by the step
+height alone.
 
 Rooms (`a11y-world-rooms.lua`) are a Lua port of WH40KRTAccess's RoomSegmenter (from
 WrathAccess's RoomMap). The host samples the AI grid into a 0.5 m raster over the explored
 area of the level at the party's height (one layer, plus or minus 8 m), segments it in a
 coroutine a few milliseconds per frame (about 0.5 s of game time on the Nautiloid) and rebuilds
-when the explored area grows. Two BG3 changes to the thresholds: a doorway may be up to 5 m
+when the explored area grows. It also rebuilt at once whenever the character stood 4 m off the
+height it was built at, and in a fight on the spider ledges on 2026-12-08 every climb and drop
+started a full build that knew nothing new. Now only a character beyond the layer rebuilds at
+once; inside it, a rebuild waits until the ground the map sampled under the character's feet is
+another floor, more than 2 m off, and the map is 5 s old. The map also belongs to the level now,
+not to the character it was built for: each turn handed to the next party member in a fight threw
+it away and built it again. The few milliseconds were first a count of 3000 steps, and the
+loops that step once a row of the raster let a single frame run for seconds: in the Emerald
+Grove on 2026-12-07 a build slice took 63 ms on average, more than a second 67 times and 12 s
+at worst, while the player walked. The build now yields on the host's clock when the frame's
+4 ms are spent, each loop weighing its step by the work in it. That held only in the loops
+that paced: the furniture and small-room merges, the mask morphs, the watershed's ordering and
+seeding and the filling of whole-raster tables had no pace at all, and the room part of a slow
+tick still reached 2.2 s in a fight on 2026-12-08. Every loop over the raster or a list as long
+now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Since 2026-12-10
+the build is one job of the host's background work (`h.startJob`, `h.advanceJobs`): every long
+map job runs as a coroutine, and all of them share the frame's 4 ms, taking turns to start a
+frame, so the room build and the opening search below never stack their slices. The build's loops
+hand the frame back through the same pace as the search (`h.pace`, asked every 200 weighed
+steps), with no clock of their own. Two BG3 changes to the thresholds: a doorway may be up to 5 m
 wide (Nautiloid passages are 4-5 m), and a split also needs a constriction, narrower than 0.6 of
 the wider space, because a corridor's own cross-section otherwise read as a doorway every few
 metres. Stairs need a 0.5 rise/run and a 1.5 m climb; the organic floor read as stairs at 0.35.
-Room numbers are stable: the first build numbers rooms by centroid (south to north, west to
-east); afterwards each room keeps up to 16 floor points, a rebuilt room takes the number whose
-points it covers most, and only uncovered rooms get the next free number. The numbers are kept
-per level in `Script Extender/A11y/rooms-<level>.json`, so they survive reloads. Rooms are classed as in WH40KRTAccess: "Room 4, corridor", then
+Each build numbers its rooms by centroid (south to north, west to east), and a rebuild numbers
+them afresh. An attempt to keep numbers across rebuilds, by floor points saved per level, matched
+almost nothing after the window moved: on 2026-12-08 its list held 6676 rooms of one level, and
+matching and saving it froze the game for up to 1.3 s after each rebuild. Stable
+numbers need a room map built once per level. Rooms are classed as in WH40KRTAccess: "Room 4, corridor", then
 ", 40% unexplored" or ", unexplored". The room is said when the cursor glides into another one
 (not on fogged ground), with K, and with Z, which also says "unexplored" on a fogged spot.
 
@@ -371,8 +604,78 @@ pockets is never offered; results are cached for 2 s.
 
 The memory chain behind `GetShroud` was reversed from bg3_dx11 v4.76.31.656 (NETMSG_SHROUD_UPDATE
 handler); every link is checked for readable memory and the grid layout is validated before reading.
+The grid was read again every half second. On WLD_Main_A (529 by 305 cells) each such read cost
+70 to 80 ms on 2026-12-08, some 160 s of a 40-minute session, logged under whatever asked first:
+the room part of the context, or a scan's remembered, hazards or unexplored part. It is now read
+again only when the character has moved a metre and 2 s have passed, or after 10 s, and a read
+of 5 ms or more writes a `[world-time] shroud read` line. Why one read costs that much is not
+known yet: copying 160 KB should take well under a millisecond.
 Open: on platform levels (the Nautiloid) the explored area did not line up with world positions; the
 `frontier` diagnostic records the grid, the cursor's cell and `Ext.Navigation.GetSubgridInfo` to settle it.
+
+## What a scan reads anew, and what it keeps (2026-12-07)
+
+The d-pad lagged on 2026-12-06, and the timed session the next day put most of the scanner's own
+time in reading, for every object every 0.4 s, all its component names with a match on each.
+An entity's components, name and furniture mark are now read once and kept; its place,
+health, death and the server's states are still read on every scan. The kept facts are
+dropped:
+
+- when the game creates or destroys `Death`, `InventoryMember`, `ItemDestroyed`, `HasOpened`
+  or `InteractionDisabled` on the entity;
+- for every entity on a new scene, a jump of more than 15 m, a fight beginning or ending, and
+  a dialogue's end;
+- for ten seconds after the layer acts on the entity, since the action lands after the walk;
+- before the object is said (`h.recheck`);
+- after about five seconds, whatever happened, staggered so they do not all expire at once.
+
+Three records say whether these rules hold in the game: `facts-watch` once, with the event
+names the extender took and refused; `facts-event` the first time each event arrives;
+`facts-changed-unseen` when the timeout finds a change no event reported; and
+`facts-stale-on-speech` when an object about to be said differed from the list. A switch of
+category still scans, since only the cheap part is read anew.
+
+How much of an unexplored opening's room is still fogged is kept per room until the map of
+rooms or the explored area changes.
+
+The second timed session (2026-12-07, afternoon) showed what the timeout found: 711 changes,
+nearly all components the engine turns over constantly (sound rooms, outlines, culling,
+one-frame markers), and 35 entities kept while the game was still streaming them in, with no
+level component and often no name. So the timeout now logs only a change in a component the
+scanner reads, or in the name, with a count of the others; and an entity without a level
+component or a name is read anew on every scan, with a running total in `facts-loading`.
+
+The same session found the two costs left in a category switch, both game route searches:
+
+- **A spoken route.** Saying a far target searched its route again every time, and a target
+  with no way there tried the ground around it as well: 470 to 700 ms on every switch back to
+  one quest target 150 to 240 m away. The answer is now kept for ten seconds while the party
+  stays within a metre of where it was asked (`h.keptRoute`). A target with no way there stays
+  so within ten metres. Kept routes are dropped with the kept facts, on a watched game event
+  on the target, and for ten seconds after the layer acts. All of them, and whether each
+  opening can be reached, go only when the game destroys an item (an obstacle, a door broken
+  down), since no other watched event opens or closes a way: were a death or a pickup
+  anywhere to drop them all, each death in a fight would send every opening's route back to
+  the game. A kept answer that the next search
+  contradicts is logged as `route-changed`. Walks always search afresh.
+- **Unexplored openings.** Each time new fog cleared, every opening was asked again whether
+  the party reaches it: 67 to 250 ms. The answer is now kept per opening (its first fog cell)
+  for thirty seconds, since a way within the level stays a way as the party walks, and
+  dropped with the kept facts. The `frontier` record counts the routes asked and kept. In a
+  day's walking (2026-12-07) it kept 1547 and asked 6256 again, up to 33 in one search, 0.86 s
+  of frozen game: as the fog recedes an opening's first cell moves, and with it the opening's
+  name. The answer is now kept on every fog cell of the opening, and an opening any of whose
+  cells has one takes it.
+  In play on 2026-12-10 the explored area changed seldom, searches came 31 to 437 s apart, past
+  the thirty seconds, and each asked all 39 routes in the scan's frame: 0.85 to 0.92 s held.
+  The search is now background work in the shared frame budget, one route a step and the fog
+  walk paced by rows; the scan places the last finished search's openings until the new one
+  ends. The `frontier` record gives the slices it took (`searchSlices`).
+  It writes each route's verdict before it hands the frame back, and a clear of the kept facts
+  while it runs ends it with nothing more written. Paced between asking a route and writing
+  the answer, a door opened or facts forgotten in between would get the old answer back, and
+  after a level change an old search running on would write the old level's answers under fog
+  cell keys, which carry no level, for thirty seconds.
 
 ## Object state: doors and containers (2026-11-20)
 
@@ -381,19 +684,87 @@ The scanner speaks the state a sighted player sees, in the game's own words:
 - **Doors:** open or closed, and locked. The server reads them with `Osi.IsOpened` and
   `Osi.IsLocked` and sends them in the sight snapshot as `states[uuid] = {open, locked}`.
   Locked is also sent for any other item carrying a lock component, such as a chest.
+  One word is said: "open", else "locked", else "closed", since a locked door is closed and
+  an open one can be walked through whatever its lock says. "Open" is the layer's own string:
+  the game's handle for it is the button, and German reads it as "Öffnen", an order rather
+  than a state (2026-12-08).
 - **Containers and corpses:** "empty" when opened with nothing left, "not searched" when
   never opened. This mirrors the game's `ContainerState` in `WorldTooltips.xaml`, which shows
   "Name - Empty" and "Name*". The client reads `HasOpened` and the contents; contents of a
   never-opened container are not trusted, because they may not be replicated yet.
 
-Levers and switches have no general state in the game. Each lever puzzle keeps its own story
-database (for example `DB_SHA_Trials_ElevatorPosition`), and a lever that is used up is
-switched off with `SetCanInteract(item, 0)`, so it stops being offered. The server item flag
-`Activated` might be a general on/off state; that is unverified.
+Levers and switches have no state in their templates (all of them are `StoryUse`), and many
+lever puzzles keep their meaning in a story database of their own (for example
+`DB_SHA_Trials_ElevatorPosition`). What a sighted player sees of them is kept in other places,
+read since 2026-12-08 from the game's item scripts (Shared.pak, `Public/Shared/Scripts`), the
+constellation scripts (`Mods/Shared/Scripts/constellations`) and the story goals:
+
+- **Where a lever, button or plate stands.** The two-position item scripts
+  (`PUZZLE_Lever_2ST`, `PUZZLE_ButtonOnOff`, `PUZZLE_PressurePlateOnOff`) keep it in the script
+  variable `CurrentState`, 0 off (the closed pose), 1 on (the open pose), which the story itself
+  reads with `GetVarInteger`. The server asks `Osi.GetVarInteger(item, "CurrentState")` for
+  every usable object in sight and sends `switch` ("on", "off"). The spring-back scripts
+  (`PUZZLE_Lever`, `PUZZLE_Button`, the base lever template) have the variable too, but swing
+  back at once and keep no position; their scripts fire one `Event` where the two-position ones
+  fire a pair, so an object answering `GetVarString(item, "Event")` says nothing. Constellation
+  levers (`Lever.cln`) keep it in the blackboard fact `Cnst.AnimationState.CurrentState`, 0 and
+  2 the two sides, 4 and 5 on the way; whether `GetVarInteger` reaches the blackboard is
+  unverified, so the reading goes to the log (`object-state-reading`). An object with neither
+  variable is not asked again (`M.noSwitch`).
+- **Lit.** Torches, candles and braziers tie their flame and light to the `BURNING` status
+  (the `BurningItem` script's `StatusDrivenLight`), and the story lights and puts out braziers
+  with it. The client reads the item's `StatusContainer`; "lit" is said only with the setting
+  "Say which lights are lit" on (`sayLit`, off by default: every torch would have it).
+- **Glow and other visible effects.** A status with a `StatusEffect` on an item shows on it:
+  the druid library's runes, active gems, a door's arcane lock. It is said in the game's own
+  name when the game shows that name (no `DisablePortraitIndicator`), else "glowing" for the
+  light group (`SG_Light`) and "with a visible effect" for the rest; most of these have only a
+  placeholder name (`%%% EMPTY`, German "LEER"), which counts as none. It is told by the
+  placeholder's own text in the player's language, read from one of its handles, so no
+  language's word for it is written in the layer. Surface statuses (`SG_Surface`) come from the
+  ground and are left out. Each status is logged once with its first object
+  (`object-status-look`), so a status that sits on everything can be found and ruled out.
+- **Facing.** Said only for an object the story turned or moved (`ItemRotateY`, `ItemMoveTo`),
+  which the server item flag `TransformChanged` is taken to mean; every chest has a facing and
+  saying it would be noise. Whether the flag stays set, and survives a save, is unverified; the
+  flags go to the log with the switch reading, and each facing said to `object-facing`, with
+  both quaternion readings.
+
+None of this is said for an object remembered out of sight, as a door's state is not. Sockets
+need nothing more: filling one mostly replaces the item with one of a new name ("Leerer Sockel",
+then "Rune des Elchs"). A few keep their name filled and empty; they are still open. Whether the
+server item flag `Activated` is a general on/off is unverified; it is in the logged flags.
 
 Door detection accepts both `IsDoor` and `Door`: the client's component set turns
 `eoc::item::DoorComponent` into `Door`, so a check of `IsDoor` alone may have dropped doors
 (unconfirmed in game).
+
+## Hidden (2026-12-06)
+
+A sighted player who sneaks has two things the blind player did not: the sun on the cursor,
+which shows the light where it points (full, half or hollow for clear, lightly and heavily
+obscured), and the sneak cones, each creature's sight drawn on the ground (the game's "Show
+Sneak Cones", for creatures within about 30 m). So while the character is hidden (the game's
+SNEAKING status), the cursor coming to rest says, queued after the rest, the light there when it
+differs from the last spot said, in the game's own words ("Lightly Obscured"), and who would
+notice the character there: "seen by Andorn", "Stealth check, Haseid". A spot no one sees says
+nothing more. It is the same in a fight and out of one.
+
+Who notices is the game's rule, as its own tooltips state it and its sight setup confirms
+(read from the executable on 2026-12-06): a creature sees up to its sight range (16 m by
+default) inside its cone (90 degrees by default, up and down too), and every creature has at
+least 2 m of darkvision. In a clear area anyone who sees the spot sees the character. Lightly
+obscured, it rolls against Stealth, unless the spot is within its darkvision, where it sees it.
+Heavily obscured, only a creature close enough for its darkvision notices, and then with a
+roll. Distance counts only through the sight range and that darkvision zone. The odds are not
+said: what the roll is made against was not found.
+
+The light at the spot, the cone with the range, and the line of sight are the game's own tests,
+asked through the fork's `Ext.Navigation.SightAt(observer, position, target)`, the character as
+the target standing there; without a target it gives the light alone. The light is the function
+behind the cursor's sun, the cone the one behind the game's IsInSightPyramid condition, the line
+of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
+not asked, as a sighted player sees no cone for them either.
 
 ## Ladders and quest targets (2026-11-27)
 
@@ -484,6 +855,17 @@ levels but "off"):
   journal" (`noTarget="explored"`).
 
 Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); not yet heard in play.
+
+In play (2026-12-04) this had a cost nobody had heard offline: every quest without a target took
+the same nearest unexplored place, so four or five rows in Quest targets said one point, and the
+category had to be stepped through past them each time. The player wanted the category to hold
+only quests there is somewhere to walk for. "Hide quests without a target" in the navigation
+settings (`hideTargetless`, off by default, so the rule above stands for whoever wants the
+category as a short journal) leaves out a quest row that has no target or only the stand-in
+above (`noTarget` set: combat, map or explored). A quest led to another level (a shrine, a
+passage toward the target) keeps its row, and so do Other story items. Rows hidden this way are
+only kept out of the list: the journal and the quest helper's level are untouched, and a quest
+comes back the moment the game marks something for it.
 
 ## The way to a target on another level (2026-11-30, goal 4)
 
@@ -636,7 +1018,29 @@ the screen gives a sighted player can turn them off, as with story item hints.
 **Remember seen objects.** Doors, containers, usable objects, items, exits, traps and bodies
 that were in sight stay in the scanner once out of sight, as "Chest, containers, seen
 earlier, ...", at the place they were last seen and within the scanner range. Living
-characters are not remembered, since they move. When the client still holds the object it is
+characters are not remembered, since they move. A body remembered and alive again (most likely a fight
+reloaded: the memory file does not go back with the save) is forgotten, not listed. On
+2026-12-04 such bodies were listed as the living creatures they were, with their side from the
+fight; on 2026-12-05 that turned out to list five bandits out of anyone's sight, live place and
+health included, "seen earlier", while the game's own target cycle left them out. A creature is
+in the scanner only while it is in sight.
+A body tells no hit points: every body read up to 2026-12-06 said 0 of its maximum, 368 times,
+and that it is a body is said by its kind. A character at 0 who is not dead is downed (dying or
+knocked out) and is said with the game's own word for it, "Downed" ("Sterbend"), not as "0 of
+14": Gale lay dying for four rounds of a fight heard just as a body is (2026-12-05).
+After its health a living creature's effects are said, as the target panel shows them under its
+health bar when it is hovered: each status with a name that the game does not keep off the
+portraits (`DisablePortraitIndicator`), then "concentration" and the spell it holds. Until
+2026-12-10 a burning spider or a caster holding a spell was heard only by name and health; a
+sighted player saw both at a glance. Each status is logged once (`creature-status`) with the name
+it was said under, or false when it was left out, so a status said that the panel does not show
+can be found.
+Since the effects are said, a downed creature's state comes from them alone: the game's own
+status (`DOWNED`, "Sterbend"), and the word of ours from its 0 is no longer said beside it. With
+both, Astarion was heard as "Sterbend, Bedroht, Sterbend" (2026-12-10). The same holds for the
+party list and for R, which say the effects too; the turn order and the harm report, which say
+none, keep the word.
+When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
 drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
 game's approach to the object, or within 3 m of where it was last seen). The setting takes an
@@ -644,6 +1048,10 @@ emptied one out of the lists, not out of the world: the exploration cursor resti
 the pad's target passing over it, says "Imp, corpses, empty" without a place in a list. Before
 2026-12-03 the pad's target found it nowhere and said its bare name, which a player took for
 a body still worth searching.
+It is not lost to the lists either: a subcategory of its own, "searched", the last under
+Interactables, holds emptied bodies and containers together and nothing else. Before 2026-12-07 nothing listed them, and a looted drow could be found
+only by running the cursor over it. With the setting off they are in the lists again,
+"searched" is empty, and the subcategory keys pass it over as they pass every empty one.
 
 **Own marks.** Ctrl+Shift+B (free in the game's bindings and away from NVDA's Insert,
 CapsLock and numpad) places a mark where the exploration cursor stands, named after the
@@ -657,3 +1065,92 @@ game's own map is explored in the current save (the shroud grid, checked live on
 Nautiloid: visited places explored, the Dead Thrall's corridor and the helm not), so another
 playthrough of the same level does not inherit them. Tests cover both; in play the binding
 and settings are confirmed, the lists themselves are not yet heard.
+## Wall tones that sound only when the way changes (2026-12-02)
+
+"Changes" is a fourth wall-tone mode (Ctrl+Shift+F1 cycles off, moving, changes and
+continuous, and from continuous back to off; or the Wall tones row in settings). The four directions of the wall tones, ahead, behind, right and left of the listener,
+stay; what changes is when they sound. Each direction answers one question about the cursor: can
+a body walk on this way, and what stops it? A direction sounds once when that answer flips and
+the flip has held for a little travel, and is silent otherwise. Gliding down a corridor or
+standing still is quiet; a side opening, a wall ahead, a door, an edge, a fall or fire is heard once.
+Holding Shift+F1 still plays the continuous tones. A wall is a rise over the climb height or a
+tile flagged `WalkBlock`, `WalkBlock2`, `WalkBlockItem`, `StaticBlock` or `GenericBlock`. A
+`Blocker` tile never reaches the radar with its flag: the extender's height and tile reads skip
+it, so it is a spot with no floor ("void").
+
+The rules are those of the radar in Diablo II Resurrected Access (d2r-access, Ali-Bueno), which found the same trouble with continuous
+tones: its own were off by default, and a first version sounding every change of distance gave
+538 cues in ten minutes. A wall, door, edge or hazard must hold for 0.5 m of travel, an
+opening for 1 m (the narrowest real passage measured on the Nautiloid's floor), or 0.1 s once
+the cursor stands still. Backing away from a wall is not an opening, so walking at it again
+warns again. After leaving a corridor, the way just come through is taken as read once. A
+direction opens at most every half second; blockers never wait. A small obstacle standing alone,
+a pillar or crate at most 2.5 m across with floor all round it, has its own lighter cue.
+
+What a direction reaches is measured as a body, not a ray: a lane 1.5 m wide on the AI grid,
+through which a body of one tile must fit, so a half-metre slit is not an opening and a one-metre
+doorway is. Within the lane, a simulated walk, as grimdark (ahicks92's Grim Dawn access mod) does it, asks the game's pathfinder how far pushing
+that way carries a body, step by step from the walk's own point. A wall the body would slide
+along, or a pillar it would be steered round, is therefore open. A straight walkable step asks
+no route. After a poll's first walk, routes stop once 12 ms have been spent, and each route
+searches no further than 500 (the horizon MazzleLib, a BG3 mod library, uses for distance checks;
+`SearchHorizon` counts the 0.5 m search tiles a search opens, the game's default is 32000, and
+in our logs a spent 32000 cost 19 to 46 ms where 500 stays under 1 ms). Reach 2 m or less is blocked, 3 m or more
+open, and between the two the last answer stands. A hazard is any surface of the hazard scanner's
+list; on the walker's own line it warns from 4 m and is never called open. The pathfinder routes
+round fire and over drops, so fire on the line, an edge, a fall or a door stands as the lane sees it.
+Edges, falls and walls of height are the height bands above.
+
+A wall is a 0.18 s burst of that direction's own wall tone, and a small obstacle a shorter
+burst. An opening was first the same burst a fifth higher; heard in game, a pitch step did not
+set it apart from a wall. It is now a whistle, the open way of poe2-access's second voice:
+rising ahead, level to the sides, falling behind (`radar/open-ahead`, `-side`, `-behind`). An
+opening is unexplored when the game's map is still fogged on its line within 6 m past the
+reach, and an unexplored opening is `unknown` instead, the sound the sonar plays for unexplored
+ground, so a room half seen says which ways lead somewhere new. Not the exit earcon
+`transition`: the sonar plays that for real exits, and a fogged opening is not one. A door is
+the door earcon, an edge `radar/edge`, a short low gust falling away (rendered by
+`tools/render-edge-sound.py`; not `down`, which the height tone plays), and a hazard
+`hazard-zone`; a fall is `hazard-zone` too, since a drop that hurts is a hazard. Each is panned as its direction's tone, quieter the further
+away the way ends or opens, and behind is pitched lower as well as quieter. A `radarSounds`
+table in `world-navigation.json` (keys `wall`, `small`, `open`, `unexplored`, `door`, `edge`,
+`fall`, `hazard`) can name any other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
+over silently.
+
+The decision is `a11y-world-radar.lua` and makes no game calls; `h.radar` in the host gives it
+the AI grid's heights and tile flags (answered for a second; the flags through the fork's
+`Ext.Navigation.SampleTile`, beside `SampleSurface`, since `Ext.Level.GetTileDebugInfo` keeps one
+shared record and hands back the previous tile when it finds none; on an extender without
+`SampleTile` the host refuses a debug answer that names the tile of the last column asked for
+another column, though the radar asks only where `GetHeightsAt` has just found floor over the same
+tiles, so such a miss is next to impossible) and the pathfinder, and
+`tests/world-radar.lua` runs it on drawn maps. It follows a point: the exploration cursor now,
+and any other point, such as a camera's aim, needs only a different argument. It is asked every
+50 ms while that point moves or the listener turns, and for half a second after, the time its
+own rule needs to confirm a change once the point stands; then not again until it moves. What
+it still waited on when it went quiet is logged as `radar-rest-waiting`.
+
+A walk with the stick in the "changes" mode on 2026-12-07 stuck 171 times in 37 minutes, and
+the log could say where but not what was heard: the radar wrote none of its verdicts. It now
+keeps a log of its own, `[radar]` lines in the extender log. A poll that decided something
+writes where and what, each direction's verdict, sounded or silent, with its reach and what
+stopped it, and a start-over with its reason (a turn or a jump, and by how much). While the
+stick is pushed or the character moves, a `walk` line every quarter second says where the
+stick pushed (the listener facing plus the stick's angle), where the character went and how
+fast, and calls it free, a slide (more than 25 degrees off the push) or stuck (under
+0.15 m/s): the two cases a walker heard as the same silence. The next walk (2026-12-08) showed
+the game's stick walk moving at full pace or not at all (810 of 838 stuck samples at 0.00 m/s),
+and that a turning stick reads as a slide while the character turns. A slide is now heard, stuck
+stays silent: with the stick held (turned 10 degrees or less since the last sample) and the walk
+off the push two samples in a row, each sample plays a soft 0.12 s burst of the wall tone on the
+wall's side, across the push on the side the walk turned away from; the walk line ends
+"heard right" and the like. Of that walk's 269 samples off the push, 33 such slides remained.
+The lines are kept in a list and
+written together once a second, with no JSON, because a diagnostic record cost 5 to 8 ms in
+the same session's tick timing; a write that takes a millisecond or more says so in the next
+batch. The thresholds
+come from a prototype on D2R Access's radar rules, walked seven times on the Nautiloid with a
+character steered by a controller (2026-11-30), where it was judged functional. The wall-tone
+"changes" mode on this port was heard in the game on 2026-12-03 (the pitch step above); the
+whistle, the unexplored and edge sounds and `SampleTile` are still to be heard.
+

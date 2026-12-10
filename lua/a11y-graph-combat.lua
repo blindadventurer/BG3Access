@@ -42,6 +42,12 @@ local QUICK_MENU = { CharacterSheet = "hf76cbcb4g83ddg49d3gb01cgd00359f84713", S
 local QUICK_PROMPTS = { MenuButton = true, QuickSave = true, QuickLoad = "UIMessageBoxX", PingButton = true, CancelButton = true }
 M.open = false
 M.expanded = {}
+-- The variants deck (HotBar.xaml IsShowingAContainerWithVariants): a click on a spell with
+-- variants (Knowledge of the Ages, Chromatic Orb) readies nothing; the game shows its variants
+-- in the SingleHotBar where the actions were. The bar stays open and the cursor lands on the
+-- first variant (landing); the deck's close button, on Escape, brings the cursor back to the
+-- spell it came from (returning). Each holds the slot's key until the cursor has landed.
+M.landing, M.returning = nil, nil
 local AREA = { Zone = true, Cone = true, Wall = true, Cylinder = true, Storm = true }
 local SELF = { Shout = true }
 local POINT = { Teleportation = true, Throw = true, Projectile_Point = true }
@@ -62,7 +68,8 @@ local NAMED = { ClassIcon = true, MeleeWeapon = true, RangedWeapon = true, Melee
     ShortRestItem = true, LongRestItem = true, GoToCampItem = true, LockHotbarButton = true,
     IncreaseHotbarRowsButton = true, DecreaseHotbarRowsButton = true,
     HotbarDeckButton_Common = true, HotbarDeckButton_Class = true, HotbarDeckButton_Items = true,
-    HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true, ReactionsLineBtn = true, ActionResourcesList = true }
+    HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true, ReactionsLineBtn = true, ActionResourcesList = true,
+    CloseFilterBtn = true }
 
 function M.keyboard(widget) return M.open == true and M.WIDGETS[widget.name] == true end
 
@@ -394,6 +401,49 @@ function M.new(ui)
         return snapshot, bindings
     end
 
+    -- The bar's mark for the host's refresh rule (a11y-graph-host H.snapshot): what changes on the
+    -- bar without a key, read from the view model and the combat layer, never from the tree. The
+    -- model is read from the live widget the host hands in, never kept from the read that made the
+    -- mark: the extender ends every game object's lifetime when the tick that fetched it returns,
+    -- and touching a kept one fails ("FrameworkElement whose lifetime has expired", 2026-12-09:
+    -- the bar kept its named controls between ticks and every read of it failed). Its
+    -- character, deck and switches; resources and movement left, from the bar's preview and the
+    -- character's own (so an action spent is heard at the next scan); the fight, the turn, who
+    -- acts, and the turn order's length, health and who acts now (so a turn passing is heard at
+    -- once). Left to the one-second reread: a slot's own state alone (a cooldown, a count), the
+    -- reactions' switches and a caption. nil while a resource filter is on: the filtered bar
+    -- (SingleHotBar) is read whole on every scan, unchanged, while a crash there is looked into.
+    local function barMark(model, combat)
+        if (plain(read(model, "CurrentSingleHotbarFilter")) or "") ~= "" then return nil end
+        local player = read(model, "CurrentPlayer")
+        local character = player and read(player, "SelectedCharacter")
+        local pcp = character and read(character, "PlayerCharacterProperties")
+        local uiData = player and read(player, "UIData")
+        local parts = { tostring(read(character, "EntityUUID")), tostring(enum(read(read(model, "CurrentShownDeck"), "HotBarType"))),
+            tostring(read(model, "IsShowingPassivesDeck")), tostring(read(model, "IsShowingCustomDeck")),
+            tostring(read(pcp, "HasRangedSetActive")), tostring(read(pcp, "IsDualWieldingToggledOn")), tostring(read(pcp, "HotBarUnlocked")) }
+        local move = read(uiData, "MovementResourceCostPreview")
+        parts[#parts + 1] = tostring(read(move, "Value") or read(read(move, "ActionResource"), "Value"))
+        for _, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
+            parts[#parts + 1] = tostring(read(r, "Value") or read(read(r, "ActionResource"), "Value")) .. "/" .. tostring(read(r, "MaxValue"))
+        end
+        local state = combat and combat.state and combat.state()
+        if state then
+            local actor, res = state.actor or {}, state.resources or {}
+            parts[#parts + 1] = table.concat({ tostring(state.inCombat), tostring(state.myTurn), tostring(state.endTurnRequested),
+                tostring(actor.health and actor.health.hp), table.concat(state.acting or {}, ","),
+                tostring(res.action), tostring(res.bonus), tostring(res.reaction), tostring(res.movement) }, ";")
+            if state.inCombat and combat.order then
+                local order = combat.order()
+                parts[#parts + 1] = tostring(#order)
+                for _, who in ipairs(order) do
+                    parts[#parts + 1] = tostring(who.name) .. ":" .. tostring(who.health and who.health.hp) .. ":" .. tostring(who.current)
+                end
+            end
+        end
+        return table.concat(parts, "|")
+    end
+
     function G.inspect(widget)
         local root = widget.object
         local rootName = read(root, "Name")
@@ -434,13 +484,21 @@ function M.new(ui)
         end
         local function command(name, arg) return { command = name, arg = arg } end
 
-        -- The visible named controls.
+        -- The visible named controls, found by a walk on every whole read: a control is a game
+        -- object, dead at the next tick, so none is kept (barMark). The host's refresh rule makes
+        -- whole reads rare instead. A filtered bar has no mark and is read whole on every scan.
+        local state = combat and combat.state and combat.state()
+        local filterName = plain(read(model, "CurrentSingleHotbarFilter")) or ""
+        local filtering = filterName ~= ""
         local named = {}
         if ui.walk then
             pcall(ui.walk, root, function(object)
                 local name = tostring(read(object, "Name") or "")
                 if NAMED[name] and not named[name] then named[name] = object end
             end, 6000, 80)
+        end
+        if not filtering then
+            snapshot.mark = function(live) return barMark(read(live.object, "DataContext"), combat) end
         end
         local function enabled(name) return named[name] ~= nil and read(named[name], "IsEnabled") ~= false end
         -- Enter clicks the game's own button (HotBar.xaml): its Click triggers pick the command
@@ -503,7 +561,6 @@ function M.new(ui)
         end
 
         -- Character: portrait name and health, the class icon (character sheet), movement left.
-        local state = combat and combat.state and combat.state()
         local actor = state and state.actor
         if actor then
             local line = actor.name
@@ -555,8 +612,12 @@ function M.new(ui)
         -- to CurrentShownDeck (HYPOTHESIS: the side bar goes with Common), or shows all.
         local deckShown = enum(read(read(model, "CurrentShownDeck"), "HotBarType"))
         local filterText = plain(read(model, "CurrentSingleHotbarFilter"))
+        local variants = read(model, "IsShowingAContainerWithVariants") == true and read(model, "SingleHotBar") ~= nil
         local bars, forced = list(pcp, "KeyboardHotBars"), nil
-        if read(model, "IsShowingPassivesDeck") == true and read(pcp, "PassivesHotBar") then
+        if variants then
+            -- The variants, untitled: the spell's name is in each of them.
+            bars, forced = { read(model, "SingleHotBar") }, "SingleHotBar"
+        elseif read(model, "IsShowingPassivesDeck") == true and read(pcp, "PassivesHotBar") then
             bars, forced = { read(pcp, "PassivesHotBar") }, "PassivesHotBar"
         elseif read(model, "IsShowingCustomDeck") == true and read(pcp, "CustomHotBar") then
             bars, forced = { read(pcp, "CustomHotBar") }, "CustomHotBar"
@@ -606,6 +667,27 @@ function M.new(ui)
                     { passive = true, bar = bar })
             end
         end
+        -- The variants deck: the cursor lands on the first variant once the game shows them, and
+        -- Escape is the deck's own close button (its click cancels and clears the deck), not the
+        -- bar's close; back on the bar, the cursor lands on the spell again.
+        if variants then
+            local first
+            for _, entry in ipairs(snapshot.entries) do
+                if entry.stop == "actions" then first = entry.key break end
+            end
+            if M.landing and first then snapshot.landKey, M.landing = first, nil end
+            if named.CloseFilterBtn then
+                local close = clickBinding(named.CloseFilterBtn, command("ClearSingleHotbarCommand"))
+                if close then
+                    close.closesVariants, close.combat, close.model = true, true, model
+                    bindings.closeVariants, snapshot.back = close, "closeVariants"
+                end
+            end
+        elseif M.returning then
+            for _, entry in ipairs(snapshot.entries) do
+                if entry.key == M.returning then snapshot.landKey, M.returning = entry.key, nil break end
+            end
+        end
 
         -- Resources: what the turn has left; a click filters the bar to actions that use it, and
         -- a click on the filtering one shows every action again (the button's Click triggers).
@@ -622,15 +704,30 @@ function M.new(ui)
         for i, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
             local res = read(r, "ActionResource")
             local name = plain(read(res, "Name")) or plain(read(r, "Name"))
-            local have, max = tonumber(read(r, "Value") or read(res, "Value")), tonumber(read(r, "MaxValue"))
+            -- The bar's own counter (HotBar.xaml) binds MaxValue on the ActionResource: the entry
+            -- itself has none, and the row said "Channel Divinity, 1.0" (2026-12-09). The game
+            -- keeps the counts as floats; whole ones are said without ".0".
+            local function count(v) v = tonumber(v); return v and (v == math.floor(v) and string.format("%d", v) or tostring(v)) end
+            local have = count(read(r, "Value") or read(res, "Value"))
+            local max = count(read(r, "MaxValue") or read(res, "MaxValue"))
+            -- Said in words, not "1/1": a German voice read that as a date and the full count went
+            -- unheard, where "0/1" was said as numbers (2026-12-09).
             if name then
                 local label = name
-                if have and max then label = label .. ", " .. have .. "/" .. max elseif have then label = label .. ", " .. have end
+                if have and max then label = label .. ", " .. F("CombatResourceLeft", "%s of %s left", have, max)
+                elseif have then label = label .. ", " .. F("CombatQuantity", "%s left", have) end
+                if filterName == name then label = label .. ", " .. T("CombatFilterOn", "filter on") end
                 add({ key = "resources/" .. i .. "/" .. name, label = label, stop = "resources" }, clickBinding(resourceButtons[tostring(r)], command("FilterActionResourceCommand", r)))
             end
         end
-        if named.CantripResourceButton and plain(TIP.Cantrips) then
-            add({ key = "resources/cantrips", label = plain(TIP.Cantrips), stop = "resources" }, clickBinding(named.CantripResourceButton, command("FilterCantripsCommand", TIP.Cantrips)))
+        -- The filtering row says so, as the game marks its button (HotBar.xaml: the bar's
+        -- CurrentSingleHotbarFilter equals the resource's Name). The row under the cursor is said
+        -- again when its words change, so Enter is heard as "filter on", and its absence when the
+        -- filter is lifted; a bar opened with a filter still on says it on that row.
+        local cantrips = plain(TIP.Cantrips)
+        if named.CantripResourceButton and cantrips then
+            local label = filterName == cantrips and (cantrips .. ", " .. T("CombatFilterOn", "filter on")) or cantrips
+            add({ key = "resources/cantrips", label = label, stop = "resources" }, clickBinding(named.CantripResourceButton, command("FilterCantripsCommand", TIP.Cantrips)))
         end
 
         -- Reactions: each with its on/off state. They are switched on the character panel's
@@ -730,6 +827,8 @@ function M.new(ui)
             return true
         end
         if binding.passive then return false end
+        -- Escape on the variants deck: back on the bar, the cursor returns to the spell.
+        if binding.closesVariants and action == "activate" then M.returning = M.variantsFrom end
         if action == "secondary" and key and binding.slot then
             M.expanded[key] = not M.expanded[key] or nil
             return true
@@ -756,6 +855,20 @@ function M.new(ui)
         local command = read(binding.model, "UseSlotCommand")
         if not command then return false end
         local ok = pcall(function() command:Execute(binding.slot) end)
+        -- A spell with variants readies nothing: the game shows its variants on the bar, and the
+        -- bar stays open on them (M.landing). Known by its own variants list alone (2026-12-09:
+        -- Knowledge of the Ages lists 5, each variant none). The open deck is no sign: it is
+        -- still open when a variant is pressed, and taking it for one kept the bar open on every
+        -- variant and put the cursor back on the first instead of aiming.
+        local content = ok and read(binding.slot, "Content")
+        local variantCount = content and #list(content, "SpellVariants") or 0
+        if ok and variantCount > 0 then
+            if ui.trace then
+                ui.trace(string.format("variants %s: %d listed", tostring(plain(read(content, "Name"))), variantCount))
+            end
+            M.landing, M.variantsFrom = key or true, key
+            return true
+        end
         -- Back to the world: aiming happens there (period, comma, I, Enter, Backspace).
         if ok then
             M.open = false
@@ -764,7 +877,7 @@ function M.new(ui)
             local content = read(binding.slot, "Content")
             local combat = _G.WorldUI and _G.WorldUI.combat
             if content and combat and combat.chose then
-                combat.chose(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name")))
+                combat.chose(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name")), read(content, "SpellSlotLevel"))
             end
         end
         return ok

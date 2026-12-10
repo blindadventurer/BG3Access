@@ -168,6 +168,73 @@ do
     loot.key("PAGEDOWN")
     check(not (loot.spoken[#loot.spoken] or ""):find("Imp",1,true),"browsing still passes over it")
 end
+-- Bodies are listed with containers under Interactables, not under Characters (the player's
+-- choice, 2026-12-07). What the setting hides is listed in "searched" there, bodies and
+-- containers together, and nowhere else (live 2026-12-07: a looted drow was in no list at all).
+-- With the setting off it is in the lists again and "searched" is empty, so stepping the
+-- subcategories passes it over.
+do
+    local loot=fixture()
+    for _,item in ipairs({
+        {id="emptyChest",name="Chest",kind="containers",contents="empty",position={1,0,0},visible=true},
+        {id="emptyBody",name="Drow",kind="corpses",contents="empty",position={2,0,0},visible=true},
+        {id="bareBody",name="Mind flayer",kind="corpses",contents="none",position={3,0,0},visible=true},
+        {id="newBody",name="Goblin",kind="corpses",contents="unsearched",position={4,0,0},visible=true},
+    }) do loot.items[#loot.items+1]=item end
+    local function view(category,sub)
+        loot.nav.category,loot.nav.subcategory=category,sub; loot.tick(1)
+        local ids={}; for _,item in ipairs(loot.nav.view) do ids[item.id]=true end
+        return ids
+    end
+    check(not view(4,1).newBody,"Characters no longer list bodies")
+    check(view(5,1).newBody and view(5,3).newBody and not view(5,3).emptyBody,
+        "Interactables and their corpses list the body still to search")
+    local searched=view(5,6)
+    check(searched.emptyBody and searched.bareBody and searched.emptyChest and not searched.newBody,
+        "Interactables, searched lists the emptied bodies and chest together")
+    check(not view(1,1).emptyBody and not view(5,2).emptyChest,"they stay out of Everything and containers")
+    loot.nav.category,loot.nav.subcategory=5,5; loot.tick(1); loot.key("PAGEDOWN",1)
+    local said=loot.spoken[#loot.spoken] or ""
+    check(said:find("^searched, Chest, containers, empty") and said:find("1 of 3",1,true),
+        "the subcategory names itself, then the nearest with its place: "..said)
+    check(loot.nav.selected=="emptyChest","a searched one can be the selection, so I walks to it")
+    loot.nav.config.hideLooted=false
+    check(view(5,3).emptyBody and not next(view(5,6)),"with the setting off they are back and searched is empty")
+    loot.nav.category,loot.nav.subcategory=5,5; loot.tick(1); loot.key("PAGEDOWN",1)
+    check(not (loot.spoken[#loot.spoken] or ""):find("^searched"),"and stepping the subcategories passes searched over")
+end
+-- Furniture and tableware (the host's clutter mark) are out of every list, Everything too, and
+-- listed in their own subcategory; a story mark or the game's map marker keeps one in the lists.
+-- They stay in the scanner: the game's own target still describes one. The setting lists them
+-- everywhere again, and their subcategories keep them.
+do
+    local room=fixture()
+    for _,item in ipairs({
+        {id="chair",entity="chair",name="Rickety Chair",kind="objects",clutter="furniture",position={1,0,0},visible=true},
+        {id="fork",name="Fork",kind="items",clutter="tableware",position={2,0,0},visible=true},
+        {id="altar",name="Altar",kind="objects",clutter="furniture",story=true,position={3,0,0},visible=true},
+        {id="statue",name="Statue",kind="objects",clutter="furniture",poi=true,position={4,0,0},visible=true},
+        {id="lever",name="Lever",kind="objects",position={5,0,0},visible=true},
+    }) do room.items[#room.items+1]=item end
+    local function view(category,sub)
+        room.nav.category,room.nav.subcategory=category,sub; room.tick(1)
+        local ids={}; for _,item in ipairs(room.nav.view) do ids[item.id]=true end
+        return ids
+    end
+    local everything=view(1,1)
+    check(not everything.chair and not everything.fork and everything.altar and everything.statue and everything.lever,
+        "Everything leaves out chair and fork, keeps the story, marked and lever")
+    local objects=view(5,1)
+    check(not objects.chair and objects.lever,"Interactables leave out the chair")
+    local furniture=view(5,5)
+    check(furniture.chair and furniture.altar and not furniture.lever and not furniture.fork,"the furniture subcategory lists furniture alone")
+    local tableware=view(7,3)
+    check(tableware.fork and not tableware.chair,"the tableware subcategory lists the fork")
+    check(room.nav.describeEntity("chair")==true,"the pad's target on a set-aside chair is described")
+    room.nav.config.hideFurnishings=false
+    check(view(1,1).chair and view(7,1).fork,"turning the setting off lists them everywhere again")
+    check(view(5,5).chair,"and their subcategory keeps them")
+end
 -- A story item in sight says so, unless the setting is off. A body holding one does not: what
 -- is inside stays unknown until searched (no-spoilers rule, 2026-11-30).
 do
@@ -184,6 +251,23 @@ do
         "a story item in sight is marked: "..tostring(story.spoken[#story.spoken]))
     story.nav.config.questHelp="off"; story.key("PAGEUP"); story.key("PAGEDOWN")
     check(not (story.spoken[#story.spoken] or ""):find("story item",1,true),"the quest helper off turns story-item hints off")
+end
+-- What an object shows, said after its name (2026-12-08): one door word (open, else locked, else
+-- closed); a lever's position, a glow, a named effect and the facing of a moved object; a flame
+-- only with the lights setting on.
+do
+    local shown=fixture()
+    shown.items[#shown.items+1]={id="gate",name="Gate",kind="doors",closed=true,locked=true,position={0.5,0,0},visible=true}
+    shown.items[#shown.items+1]={id="lever",name="Lever",kind="objects",switch="on",lit=true,glow=true,
+        effects={"Force Curtain"},facing="east",position={0.6,0,0},visible=true}
+    shown.tick(1); shown.key("PAGEDOWN")
+    local said=shown.spoken[#shown.spoken] or ""
+    check(said:find("Gate, doors, locked",1,true) and not said:find("closed",1,true),"a locked door says locked alone: "..said)
+    shown.key("PAGEDOWN"); said=shown.spoken[#shown.spoken] or ""
+    check(said:find("Lever, objects, on, Force Curtain, glowing, facing east",1,true) and not said:find("lit",1,true),
+        "a lever says its position, effects and facing, and no flame with the setting off: "..said)
+    shown.nav.config.sayLit=true; shown.key("PAGEUP"); shown.key("PAGEDOWN"); said=shown.spoken[#shown.spoken] or ""
+    check(said:find("Lever, objects, on, lit, Force Curtain",1,true),"with the setting on a flame is said: "..said)
 end
 -- Quest targets: one row per quest, followed first; its targets are stepped inside the row.
 do
@@ -405,7 +489,7 @@ end
 local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight","reachable route plays original review cue")
 check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
 a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")
-check(a.loops[0].name=="walltones/1/north" and a.loops[4].name=="up","original wall and slope assets selected")
+check(a.loops[0].name=="walltones/1/north" and a.loops[4]==nil,"original wall assets selected, and no slope loop on level ground")
 check(a.host.north==true,"the camera is kept facing north by default")
 a.nav.config.northUp=false; a.nav.tick(); check(a.host.north==false,"northUp false lets the camera turn")
 local wall=fixture(); wall.nav.config.walls="moving"; wall.block(true); wall.hold("W")
@@ -452,6 +536,69 @@ check(allyPings(3)==0,"the player's own character never pings")
 party.key("PAGEDOWN",1)
 check(party.spoken[#party.spoken]:find("Upper",1,true)~=nil and party.spoken[#party.spoken]:find("Upper, enemies",1,true)==nil,
     "the enemies subcategory does not repeat enemies: "..tostring(party.spoken[#party.spoken]))
+-- The change-only radar is the fourth wall-tone mode (a11y-world-radar, tests/world-radar.lua).
+local modes=fixture(); local heard={}
+for _=1,4 do modes.key("F1",3); heard[#heard+1]=modes.nav.config.walls end
+check(table.concat(heard,",")=="off,moving,changes,continuous","Ctrl+Shift+F1 turns continuous off in one press and passes changes on the way back")
+check(modes.spoken[#modes.spoken-1]=="Wall tones, changes","the changes mode is announced")
+-- The radar is asked while the cursor moves and for half a second after, then not until it
+-- moves again (2026-12-07, the d-pad lag).
+do
+    local still=fixture(); local polls=0
+    still.nav.config.walls="changes"
+    still.host.radar=function() polls=polls+1; return {} end
+    still.tick(0.1); still.tick(0.1)
+    local early=polls
+    for _=1,10 do still.tick(0.1) end
+    local rested=polls
+    for _=1,10 do still.tick(0.1) end
+    check(early>0 and rested>early and polls==rested,"a resting cursor stops the radar's polls: "..early..", "..rested..", "..polls)
+    still.nav.cursor={still.nav.cursor[1]+1,still.nav.cursor[2],still.nav.cursor[3]}; still.tick(0.1)
+    check(polls>rested,"and a moved cursor asks again")
+end
+local sonar=fixture(); local sonarHeard={}
+for _=1,3 do sonar.key("F2",3); sonarHeard[#sonarHeard+1]=sonar.nav.config.sonar end
+check(table.concat(sonarHeard,",")=="off,moving,continuous","the sonar cycle has no changes mode")
+-- A slide is heard on the wall's side, stuck is not (2026-12-08): the stick held while the walk
+-- goes more than 25 degrees off the push, two quarter-second samples in a row; a turning stick
+-- or a single sample says nothing.
+do
+    local function walk(steps)
+        local f=fixture(); local lines={}
+        f.nav.config.walls="changes"
+        f.host.radar=function() return {} end
+        f.host.radarLog=function(line) lines[#lines+1]=line end
+        local x,z,stick=0,0,{1,0}
+        f.host.stick=function() return stick[1],stick[2],true end
+        local heard={}
+        for _,step in ipairs(steps) do
+            stick=step.stick; x,z=x+step.dx,z+step.dz
+            f.actor({context="A/player",position={x,0,z},entity="player",name="Player",combat=false})
+            f.tick(0.25); f.tick(0.02)
+            for slot=0,3 do
+                local l=f.loops[slot]
+                if l and l.gain>0 then heard[#heard+1]=l.name end
+            end
+        end
+        return heard,lines
+    end
+    -- Pushed east, the walk bends north-east: the wall stands east, the right wall tone sounds.
+    local east={}; for k=1,4 do east[k]={stick={1,0},dx=0.4,dz=0.7} end
+    local heard,lines=walk(east)
+    check(#heard>0 and heard[1]=="walltones/1/east","a held slide plays the wall tone on the wall's side: "..table.concat(heard,","))
+    check(lines[#lines]:find(": slide, heard right",1,true)~=nil,"and the walk line says so: "..tostring(lines[#lines]))
+    -- The same bend with the stick swinging 30 degrees each sample is the character still turning.
+    local turning={}
+    for k=1,4 do local a=math.rad(k%2==0 and 90 or 120); turning[k]={stick={math.sin(a),-math.cos(a)},dx=0.4,dz=0.7} end
+    heard=walk(turning)
+    check(#heard==0,"a turning stick is no slide: "..table.concat(heard,","))
+    -- One sample off the push alone is no slide.
+    heard=walk({{stick={1,0},dx=0.7,dz=0},{stick={1,0},dx=0.4,dz=0.7},{stick={1,0},dx=0.7,dz=0}})
+    check(#heard==0,"a single sample off the push says nothing: "..table.concat(heard,","))
+    -- Stuck stays silent.
+    heard=walk({{stick={1,0},dx=0,dz=0},{stick={1,0},dx=0,dz=0},{stick={1,0},dx=0,dz=0}})
+    check(#heard==0,"stuck plays nothing")
+end
 local Fixture=assert(loadfile(root.."/tests/localization-fixture.lua"))()
 local ru=Fixture.read(root,"Russian")
 for _,entry in ipairs(Keys.defaults) do check(type(ru["BG3AccessWorldBinding"..entry.id])=="string","Russian binding label: "..entry.label) end
@@ -523,6 +670,24 @@ do
     none.tick(1); none.key("PAGEUP",2); none.key("PAGEDOWN",2)
     check((none.spoken[#none.spoken] or ""):find("this level is explored: look in the journal",1,true),
         "a fully explored level says to look in the journal")
+    -- The player's setting (2026-12-04): Quest targets lists only quests with a target to walk to.
+    local marker={id="quest/m1",name="Helm",kind="quests",questMarker=true,marker=true,near=3,position={0,0,4},visible=true}
+    none.items[#none.items+1]={id="questrow/marked",questRow=true,questId="MARKED",name="Marked Quest",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,4},targets={marker}}
+    none.items[#none.items+1]={id="questrow/bare",questRow=true,questId="BARE",name="Bare Quest",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,0},targets={}}
+    none.items[#none.items+1]={id="questrow/story",questRow=true,storyRow=true,name="Other story items",
+        kind="quests",marker=true,visible=true,position={0,0,2},targets={marker}}
+    row.noTarget="map"; row.targets={explore}
+    none.tick(1)
+    local before=none.nav.status().items
+    none.nav.config.hideTargetless=true; none.tick(1)
+    check(none.nav.status().items==before-2,"hidden: the quest offered only an unexplored place and the quest with no target")
+    none.key("PAGEUP",2); none.key("PAGEDOWN",2)
+    local first=none.spoken[#none.spoken] or ""
+    check(first:find("Marked Quest",1,true) and not first:find("Lost Quest",1,true),"the quest with a marker stays: "..first)
+    none.nav.config.hideTargetless=false; none.tick(1)
+    check(none.nav.status().items==before,"turning the setting off lists them again")
 end
 -- No route to a far target (live 2026-11-30: a quest lead 160 m off, ErrorCause 1): walk part of
 -- the way toward it instead of saying "no path".
@@ -656,6 +821,14 @@ do
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
 end
+-- A route that ends in a hazard says that, not what it crosses (WH40KRTAccess's path preview).
+do
+    local d=fixture()
+    d.host.path=function() return {reached=true,cost=9,destination={0,0,9},nodes={{0,0,4},{0,0,9}}} end
+    d.host.hazardOnRoute=function() return {name="Acid",at=9,ends=true} end
+    d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("BACKSPACE")
+    check((d.spoken[#d.spoken] or ""):find("ends in Acid",1,true),"a route ending in acid says so: "..tostring(d.spoken[#d.spoken]))
+end
 -- Danger out of a fight (2026-12-01): a walk started in calm stops at harm; one started right
 -- after harm (the player getting away) goes on; a found trap is said once with its place; the
 -- attacker a log line begins with is placed by the scanner; a route through fire says so.
@@ -692,6 +865,8 @@ for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do
 do
     local ids={}
     for _,binding in ipairs(Keys.defaults) do ids[binding.id]=true end
+    -- The pad's own key lists: both triggers, and B with both triggers.
+    ids.padHelp,ids.padHoldHelp=true,true
     for _,layout in ipairs({"dpad","chords"}) do
         local seen,layers,bare={},{},{}
         for _,entry in ipairs(Keys.padFor(layout)) do
@@ -699,7 +874,9 @@ do
                 layout..": pad chord "..tostring(entry.id or entry.tap).." runs an existing keyboard action or a game button")
             check(not seen[entry.chord],layout..": pad chord "..tostring(entry.id or entry.tap).." is unique"); seen[entry.chord]=true
             local modifier=entry.chord//32-1
-            if modifier<0 then check(entry.plain,"a bare button is only taken on the plain HUD"); bare[entry.chord%32]=entry.id
+            if modifier<0 and entry.id=="padHelp" then
+                check(entry.chord==Keys.padButtons.TRIGGERS,"both triggers alone name the keys, wherever the world is")
+            elseif modifier<0 then check(entry.plain,"a bare button is only taken on the plain HUD"); bare[entry.chord%32]=entry.id
             else
                 check(modifier==Keys.padButtons.B or modifier==Keys.padButtons.BACK,"every chord holds B or Back")
                 layers[modifier]=(layers[modifier] or 0)+1
@@ -707,12 +884,13 @@ do
         end
         check(layers[Keys.padButtons.BACK]==9,layout..": nine information chords (markers among them)")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==21,"chords only: thirteen navigation chords, eight flicks and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==23,"chords only: fifteen navigation chords (the threat on the left trigger, the list on both), eight flicks and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==21,"scanner on d-pad: thirteen B chords, Jump and Sneak among them, and eight flicks")
+            check(layers[b.B]==23,"scanner on d-pad: fifteen B chords, Jump, Sneak, the threat on the left trigger and the list on both among them, and eight flicks")
+            check(Keys.padChord("LEFTTRIGGER","B")==22+(1+1)*32,"the left trigger is the extender's virtual button 22")
         end
     end
     -- Scanner on the d-pad, the default.
@@ -753,6 +931,40 @@ do
         and published(d,"DPAD_UP","B"),"aiming: bare up and down are the scanner's, left and right the game's")
     d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour",radials=true}); d.tick()
     check(not published(d,"DPAD_UP") and not published(d,"DPAD_DOWN"),"on the radial the bare d-pad is the game's")
+    check(published(d,"TRIGGERS") and published(d,"TRIGGERS","B"),"both triggers name the keys even on the radial")
+    -- The key lists: Ctrl+F1 on the keyboard, both triggers on the pad, B and both triggers for every chord.
+    do
+        local h=fixture()
+        h.actor(plainHud); h.tick()
+        h.key("F1",2)
+        local said=h.spoken[#h.spoken] or ""
+        check(said:find("^W, A, S, D, move the cursor%. Interact at cursor, RETURN%. Move to cursor, BACKSPACE")
+            and said:find("Game menu for review target, Shift%+I") and not said:find("Turn order"),"Ctrl+F1 names the world's keys: "..said)
+        local planned=0; h.host.path=function() planned=planned+1; return {reached=true,cost=2,straight=true} end
+        h.button("TRIGGERS")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("^Left stick, walk%. A, the game's interact") and said:find("Next scanner item, D%-pad Right")
+            and said:find("Interact with review target, B %+ A") and said:find("Describe review target, B %+ Y, Right stick press")
+            and said:find("Hold B for navigation, hold View button for information"),"both triggers name the pad's: "..said)
+        h.button("TRIGGERS","B")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("Interact with review target, B %+ A") and said:find("B %+ left stick, step the cursor one cell")
+            and said:find("Jump, B %+ D%-pad Up") and said:find("Where am I, View button %+ A")
+            and not said:find("Who can reach") and not said:find("Turn order") and not said:find("both triggers"),
+            "B and both triggers name every chord, the fight's left out in calm: "..said)
+        h.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,plain=true}); h.tick()
+        h.button("TRIGGERS","B")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("Who can reach the spot, B %+ Left trigger") and said:find("Character status, View button %+ Y, while aiming Aiming details"),
+            "in a fight the B list has the fight's chords: "..said)
+        h.button("TRIGGERS")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("^Left stick, the game's cursor") and said:find("Turn order, View button %+ X"),"in a fight the pad list adds the fight's: "..said)
+        h.key("F1",2)
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("Open the action bar, TAB") and said:find("Who can reach the spot, Shift%+SEMICOLON"),"in a fight Ctrl+F1 adds the fight's keys: "..said)
+        check(planned==0,"asking for the keys plans no move")
+    end
     -- Chords only.
     local keyed,padded=fixture(),fixture()
     padded.nav.config.padLayout="chords"; padded.tick()
@@ -818,8 +1030,66 @@ do
     said=sel.spoken[#sel.spoken] or ""
     check(said=="Path length, 4.0 metres, Remaining movement, 9.0 metres","the path is said when the selector rests: "..said)
     sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
+    -- A resting place in fire is said with the path, where it can still change the choice.
+    sel.host.hazardOnRoute=function() return {name="Fire",at=4,ends=true} end
+    fighter({0,0,6},true); sel.tick(0.2); fighter({0,0,6}); sel.tick(0.2); sel.tick(0.3)
+    said=sel.spoken[#sel.spoken] or ""
+    check(said=="Path length, 4.0 metres, Remaining movement, 9.0 metres, ends in Fire","a resting place in fire says so: "..said)
+    sel.host.hazardOnRoute=nil
+    -- With an action readied that is used at the ground (Jump), a resting place is where it
+    -- goes: no walking route, and the combat module answers for the point.
+    local rested={}
+    local jumping=fixture({aimsAtGround=function() return true end,restAt=function(p) rested[#rested+1]=p end,
+        review=function() end,planSpot=function() error("no planned spot while jumping") end,clearSpot=function() end})
+    jumping.route({reached=true,cost=4,straight=true})
+    local function jumper(selector,stick)
+        jumping.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector=selector,stick=stick,movement=9,yaw=0})
+    end
+    jumper({0,0,1}); jumping.tick()
+    for z=2,4 do jumper({0,0,z},true); jumping.tick(0.2) end
+    jumper({0,0,4}); jumping.tick(0.2); jumping.tick(0.3)
+    local routes=0
+    for _,line in ipairs(jumping.spoken) do if line:find("Path length",1,true) then routes=routes+1 end end
+    check(routes==0 and #rested>=1,"aiming at the ground, a resting place gets no walking route but the game's answer")
     fighter(nil); sel.tick()
     check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
+    -- Hidden, out of a fight: where the cursor rests, the light there when it changed, then who
+    -- would see the character there or roll against its Stealth, by the game's rule.
+    do
+        local hid=fixture()
+        local answer
+        hid.host.stealthAt=function(point,items) return answer end
+        local function settle(z)
+            hid.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,z},stick=true})
+            hid.tick()
+            hid.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,z}})
+            hid.tick(0.5)
+            return hid.spoken[#hid.spoken] or ""
+        end
+        answer={light=2,watchers={
+            {name="Andorn",inSight=true,distance=8,darkvision=0},
+            {name="Haseid",inSight=true,distance=1.5,darkvision=0},
+            {name="Mari",inSight=false,distance=4,darkvision=12},
+            {name="Barton",inSight=true,distance=10,darkvision=12}}}
+        local said=settle(3)
+        check(said=="Lightly Obscured, seen by Haseid, Barton, Stealth check, Andorn",
+            "lightly obscured: inside darkvision or 2 m seen, else a Stealth check, unseen not named: "..said)
+        answer={light=2,watchers={}}
+        local count=#hid.spoken
+        settle(5)
+        check(#hid.spoken==count,"the same light and no one watching says nothing: "..tostring(hid.spoken[#hid.spoken]))
+        answer={light=3,watchers={{name="Andorn",inSight=true,distance=8,darkvision=0},{name="Haseid",inSight=true,distance=1.5,darkvision=0}}}
+        said=settle(7)
+        check(said=="Heavily Obscured, Stealth check, Haseid","heavily obscured: only within darkvision, and then a roll: "..said)
+        answer={light=1,watchers={{name="Andorn",inSight=true,distance=14,darkvision=0}}}
+        said=settle(9)
+        check(said=="Clear Area, seen by Andorn","a clear area is seen by anyone who sees the spot: "..said)
+        answer=nil; settle(11)
+        answer={light=1,watchers={}}
+        said=settle(13)
+        check(said=="Clear Area","after the character was not hidden, the light is said again: "..said)
+    end
     -- Resting on the character itself asks for no path: the game has no route to the ground it
     -- stands on, and that was said as "No path to cursor" (heard 2026-12-04).
     local me=fixture()
@@ -861,6 +1131,12 @@ do
     aimCombat.armed={name="Sacred Flame"}
     selectorAt(8); am.tick(); am.tick(0.5)
     check(am.nav.status().cursor[3]==3 and #am.spoken==heard,"aiming: the selector's jump moves no cursor and says nothing")
+    -- A move the stick makes while aiming is followed and heard, as without an action.
+    selectorAt(6,true); am.tick(); selectorAt(6); am.tick(0.5)
+    check(am.nav.status().cursor[3]==6 and (am.spoken[#am.spoken] or ""):find("^Path length"),"aiming: the stick's own move is followed and heard")
+    selectorAt(8); am.tick(); am.tick(0.5)
+    heard=#am.spoken
+    check(am.nav.status().cursor[3]==6,"and the selector's next jump on its own is not")
     aimCombat.armed=nil
     am.tick(); am.tick(0.5)
     check(am.nav.status().cursor[3]==8 and #am.spoken==heard,"the action done, the cursor joins the selector without a word")
@@ -875,6 +1151,37 @@ do
     check(am.nav.status().cursor[3]==1 and #am.spoken==heard,"a move the stick did not make is followed without a word")
     selectorAt(4,true); am.tick(); selectorAt(4); am.tick(0.5)
     check(#am.spoken==heard+1 and (am.spoken[#am.spoken] or ""):find("^Path length"),"the stick's next move is said again")
+    -- The stick at rest in a fight with nothing readied plants the planned spot (a11y-combat's
+    -- planSpot): a reachable one is kept, one beyond the movement left is given up.
+    local planned,cleared={},0
+    local rests={}
+    local planCombat={action=function() return false end,review=function() end,planSpot=function(p) planned[#planned+1]=p end,clearSpot=function() cleared=cleared+1 end,
+        restAt=function(p) rests[#rests+1]=p end}
+    local ps=fixture(planCombat)
+    ps.route({reached=true,cost=3,straight=true})
+    local function stickTo(z,stick)
+        ps.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector={0,0,z},stick=stick,movement=9,yaw=0})
+    end
+    stickTo(0); ps.tick(); stickTo(4,true); ps.tick(); stickTo(4); ps.tick(0.5)
+    check(#planned==1 and planned[1][3]==4,"the stick at rest plants the planned spot there")
+    ps.route({reached=true,cost=12,straight=true})
+    stickTo(7,true); ps.tick(); stickTo(7); ps.tick(0.5)
+    check(#planned==1 and cleared>=1,"a spot beyond the movement left is no planned spot")
+    planCombat.armed={name="Fire Bolt"}
+    local before=#planned
+    ps.route({reached=true,cost=3,straight=true})
+    stickTo(2,true); ps.tick(); stickTo(2); ps.tick(0.5)
+    check(#planned==before+1 and planned[#planned][3]==2,"with an action readied the stick at rest plants the spot too")
+    check(rests[#rests] and rests[#rests][3]==2,"and each rest is handed to combat for an area readied (restAt)")
+    -- With a planned spot in a fight, places are said from there, as the preview is.
+    local spotCombat={action=function() return false end,review=function() end,spot={point={0,0,10}}}
+    local sp=fixture(spotCombat)
+    sp.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=true,yaw=0})
+    sp.tick(); sp.tick(0.5)
+    local doorLine
+    for _=1,4 do sp.nav.action("next"); local last=sp.spoken[#sp.spoken] or ""; if last:find("^Door") then doorLine=last end end
+    check(doorLine and doorLine:find("south",1,true),"the door 8 m south of the planned spot is said from there: "..tostring(doorLine))
     -- B and a flick of the left stick: one step of Shift+W, A, S, D, said the same way.
     local kb,fl=fixture(),fixture()
     fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0})
@@ -976,5 +1283,64 @@ do
     fight.button("Y","BACK"); check(calls[#calls]=="combatStatus","Back + Y is character status")
     combat.armed={name="Fire Bolt"}
     fight.button("Y","BACK"); check(calls[#calls]=="aimDetails","Back + Y is aiming details while an action is readied")
+end
+do
+    -- A slow tick is logged with its parts, the command it ran and the scan that took the time;
+    -- a fast tick logs nothing.
+    local timed=fixture()
+    local ms,lines=0,{}
+    timed.host.clock=function() return ms end
+    timed.host.timing=function(line) lines[#lines+1]=line end
+    local scan=timed.host.scan
+    timed.host.scan=function(...) ms=ms+30; return scan(...) end
+    timed.tick(1)
+    check(#lines==1 and lines[1]:find("^tick 30%.0 ms at ") and lines[1]:find("scans 30.0 x1",1,true),"a slow scan is logged: "..tostring(lines[1]))
+    timed.host.scan=scan; lines={}
+    timed.tick(0.02)
+    check(#lines==0,"a fast tick logs nothing")
+    timed.host.scan=function(...) ms=ms+25; return scan(...) end
+    lines={}
+    for _,entry in ipairs(Keys.padFor("dpad")) do if entry.id=="categoryNext" then timed.pad.queue[#timed.pad.queue+1]={timed.pad.context,entry.chord} end end
+    timed.tick(0.02)
+    check(#lines==1 and lines[1]:find("commands 25.0 x1 (categoryNext)",1,true) and lines[1]:find("forced",1,true),
+        "a category switch names its command and its forced scan: "..tostring(lines[1]))
+end
+do
+    -- Hazard sounds under the cursor: crossing onto fire plays the hazard sound, crossing off
+    -- it the same lower, and coming to rest on it plays it once more. No loop, nothing spoken.
+    local h=fixture()
+    h.host.hazardAt=function(p) return (p[3]>1 and p[3]<2 or p[3]>3) and "Fire" or nil end
+    local function hazards() local out={}; for _,c in ipairs(h.cues) do if c.name=="hazard-zone" then out[#out+1]=c end end return out end
+    h.key("C"); local said=#h.spoken; h.hold("W")
+    while h.nav.cursor[3]<2.6 do h.tick() end
+    local crossed=hazards()
+    check(#crossed==2 and crossed[1].pitch==1 and crossed[2].pitch<1,"crossing a strip of fire plays the hazard sound on, and lower off: "..#crossed)
+    check(#h.spoken==said,"nothing is spoken while crossing it: "..tostring(h.spoken[#h.spoken]))
+    while h.nav.cursor[3]<6 do h.tick() end
+    h.unhold(); for _=1,20 do h.tick() end
+    local rested=hazards()
+    check(#rested==4 and rested[4].pitch==1,"stopping on fire plays it once more: "..#rested)
+    h.nav.config.hazardCues=false; h.hold("S")
+    while h.nav.cursor[3]>0.5 do h.tick() end
+    check(#hazards()==4,"with the setting off nothing plays")
+end
+do
+    -- Footsteps under the cursor, off by default: one of the game's steps on the ground's
+    -- material each 0.75 m of travel, none while the character itself walks.
+    local f=fixture(); local steps={}
+    local grassFrom=math.huge
+    f.host.groundMaterial=function(p) return p[3]<grassFrom and "Stone" or "Grass" end
+    f.host.footstep=function(m,level) steps[#steps+1]=m; f.level=level; return true end
+    f.key("C"); f.hold("W"); for _=1,30 do f.tick() end
+    check(#steps==0,"footsteps are off by default")
+    f.unhold(); f.nav.config.footsteps=true
+    local z=f.nav.cursor[3]; grassFrom=z+2; f.hold("W")
+    while f.nav.cursor[3]<z+3.4 do f.tick() end
+    check(#steps==4 and steps[1]=="Stone" and steps[4]=="Grass","a step each 0.75 m, on the material under the cursor: "..table.concat(steps,", "))
+    f.unhold(); local n=#steps; f.hold("W")
+    for _=1,30 do f.tick(); local a=f.host.context(); a.position={a.position[1],0,a.position[3]+0.1} end
+    check(#steps==n,"silent while the character itself walks")
+    local logged; for _,d in ipairs(f.diagnostics) do if d.kind=="footstep" then logged=d.data.detail end end
+    check(logged and logged.material=="Grass" and logged.level=="Medium","each change of material is logged with the loudness")
 end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

@@ -4,8 +4,8 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,questHelp="hints",
-    rememberSeen=true,marks=true,bindings={},northUp=true}
+    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",
+    rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -22,18 +22,23 @@ local categories={
     {id="quests",label="Quest targets",subs={"all"}},
     -- The player's own marks (Ctrl+Shift+B), kept per level.
     {id="marks",label="Marks",subs={"all"}},
-    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses"}},
-    {id="objects",label="Interactables",subs={"all","containers","objects"}},
+    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals"}},
+    -- Bodies are searched as containers are, so they are listed with them, not with the living
+    -- (the player's choice, 2026-12-07).
+    {id="objects",label="Interactables",subs={"all","containers","corpses","objects","furniture","searched"}},
     -- Doors and ways out live only here and on V: the exits of the cursor's room.
     {id="exits",label="Exits",subs={"all"}},
-    {id="items",label="Items",subs={"all","items"}},
+    {id="items",label="Items",subs={"all","items","tableware"}},
     {id="hazards",label="Hazards",subs={"all","hazards","traps"}},
     {id="markers",label="Points of interest",subs={"all","markers"}},
     {id="unexplored",label="Unexplored",subs={"all","unexplored"}},
 }
-local characterKinds={enemies=true,allies=true,neutrals=true,corpses=true}
-local objectKinds={containers=true,objects=true}
+local characterKinds={enemies=true,allies=true,neutrals=true}
+local objectKinds={containers=true,corpses=true,objects=true}
 local function copy(p) return {p[1],p[2],p[3]} end
+-- The footstep volume setting's values and the levels of the footstep bank's events
+-- (a11y-world-host h.footstep).
+local FOOTSTEP_LEVELS={veryQuiet="VeryQuiet",quiet="Quiet",medium="Medium"}
 local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
 local function same(a,b) return a and b and distance(a,b)<0.001 end
 local function matches(kind,cat)
@@ -42,7 +47,12 @@ local function matches(kind,cat)
         or cat=="markers" and kind=="markers"
 end
 -- "exits" are the ways out of the cursor's room (doors, ladders, gaps), as V in WrathAccess.
+-- Furniture and tableware the setting sets aside (item.aside) are in no list but their own
+-- subcategory, which rebuild fills from item.clutter. Searched empty containers and bodies the
+-- setting hides (n.looted) have theirs too, "searched", under Interactables.
+local clutterKinds={furniture=true,tableware=true}
 local function itemMatches(item,cat)
+    if item.aside then return false end
     if cat=="exits" then return item.roomExit==true end
     -- A quest is one row in Quest targets and nowhere else (its targets live inside it).
     if item.questRow or cat=="quests" then return cat=="quests" and item.questRow==true end
@@ -64,7 +74,8 @@ function M.new(host,keys,audio,combat)
         n.config[key]=type(value)=="number" and value==value and math.max(bounds[1],math.min(bounds[2],value)) or defaults[key]
     end
     for _,key in ipairs({"walls","sonar"}) do
-        if n.config[key]~="off" and n.config[key]~="moving" and n.config[key]~="continuous" then n.config[key]="continuous" end
+        if n.config[key]~="off" and n.config[key]~="moving" and n.config[key]~="continuous"
+            and not (key=="walls" and n.config[key]=="changes") then n.config[key]="continuous" end
     end
     if n.config.primary~="continuous" and n.config.primary~="steps" then n.config.primary="continuous" end
     -- Saved before the helper existed: "Story item hints" off becomes helper off.
@@ -74,6 +85,7 @@ function M.new(host,keys,audio,combat)
     if not knownHelp then n.config.questHelp=defaults.questHelp end
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
     if n.config.padLayout~="dpad" and n.config.padLayout~="chords" then n.config.padLayout="dpad" end
+    if not FOOTSTEP_LEVELS[n.config.footstepVolume] then n.config.footstepVolume=defaults.footstepVolume end
     n.overlay=n.config.primary
     -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
     -- when the layer starts, not only once the world first has a character.
@@ -83,11 +95,49 @@ function M.new(host,keys,audio,combat)
     n.padMenu={}
     for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
+    -- Where a slow frame goes. The d-pad lagged on 2026-12-06: the world tick ran 50 ms or more
+    -- some 39 times a minute, a category switch 51 to 78 ms, and the log could not say which part
+    -- of the tick took it. Each part of a tick is timed; a tick over SLOW_MS is logged whole,
+    -- with every part, every command it ran, every scan and every diagnostic record. Nothing is
+    -- built for a fast tick but the laps.
+    local SLOW_MS=20
+    local watch
+    local function clock() return host.clock and host.clock() or host.time()*1000 end
+    local function lap(name)
+        if not watch then return end
+        local now=clock()
+        watch.parts[#watch.parts+1]={name,now-watch.last}; watch.last=now
+    end
+    local function tally(field,ms,label)
+        if not watch then return end
+        local t=watch[field] or {ms=0,count=0,labels={}}; watch[field]=t
+        t.ms=t.ms+ms; t.count=t.count+1; if label then t.labels[#t.labels+1]=label end
+    end
+    local function report()
+        local w=watch; watch=nil
+        if not w or not host.timing then return end
+        local total=clock()-w.start
+        if total<SLOW_MS then return end
+        local out={}
+        for _,part in ipairs(w.parts) do
+            if part[2]>=0.5 then out[#out+1]=string.format("%s %.1f",part[1],part[2]) end
+        end
+        if w.contextParts then out[#out+1]="context parts ["..w.contextParts.."]" end
+        for _,field in ipairs({"commands","scans","rebuilds","diagnostics"}) do
+            local t=w[field]
+            if t then
+                out[#out+1]=string.format("%s %.1f x%d%s",field,t.ms,t.count,#t.labels>0 and " ("..table.concat(t.labels,", ")..")" or "")
+            end
+        end
+        host.timing(string.format("tick %.1f ms at %.2f s, items %d: %s",total,host.time(),#n.items,table.concat(out,"; ")))
+    end
     local function diagnose(kind,data)
         if not host.diagnostic then return end
+        local started=clock()
         host.diagnostic(kind,{detail=data,state=n.status(),
             actor=n.actor and {id=n.actor.id,name=n.actor.name,position=copy(n.actor.position),combat=n.actor.combat},
             game=host.status and host.status(),surface=host.lastSurface,path=host.lastPath})
+        tally("diagnostics",clock()-started,kind)
     end
     local function T(key, fallback) return host.translate(key, fallback) end
     local function E(value) return T("World" .. value, value) end
@@ -96,8 +146,52 @@ function M.new(host,keys,audio,combat)
     local function length(value)
         return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,E(n.config.units))
     end
+    -- The hazard a route meets (host.hazardOnRoute), said after the route: the one it ends in,
+    -- else the first it crosses and how far on; "" for a clean route.
+    local function hazardPart(hazard)
+        if not hazard then return "" end
+        if hazard.ends then return ", "..F("HazardAtRouteEnd", "ends in %s",hazard.name) end
+        return ", "..F("HazardOnRoute", "on the way: %s, in %s",hazard.name,length(hazard.at))
+    end
+    -- Hidden, where the cursor rests: the light there when it differs from the last spot said
+    -- (the game's own words, the sun on a sighted player's cursor), then who would notice the
+    -- character there. The rule is the game's, in its own Hide and obscurity tooltips and its
+    -- sight setup (docs/world-navigation.md, "Hidden"): in a clear area a creature that sees the
+    -- spot sees the character; lightly obscured, it rolls against Stealth, unless the spot is
+    -- within its darkvision (at least 2 m for every creature), where it sees it; heavily
+    -- obscured, only within its darkvision, and then with a Stealth roll. Nothing about a spot
+    -- no one sees. No odds: what the roll is made against is not known yet.
+    local LIGHT={"ha1abb758gd2ebg44c4gbe30g9861a7cd29bc","h93ccabd3gd59cg472fg89f6g00be555f328e","h743922a5g69b3g43bdga085gde1265c94ede"}
+    local LIGHT_FALLBACK={"Clear Area","Lightly Obscured","Heavily Obscured"}
+    local DETECTION_FLOOR=2
+    local function noticed(watcher,light)
+        if not watcher.inSight or not light then return nil end
+        local close=watcher.distance<=math.max(watcher.darkvision or 0,DETECTION_FLOOR)
+        if light==1 then return "seen" end
+        if light==2 then return close and "seen" or "check" end
+        if light==3 and close then return "check" end
+    end
+    local function stealthText(stealth)
+        local parts={}
+        if stealth.light and LIGHT[stealth.light] and stealth.light~=n.stealthLight then
+            parts[#parts+1]=T(LIGHT[stealth.light],LIGHT_FALLBACK[stealth.light])
+        end
+        n.stealthLight=stealth.light
+        local seen,check={},{}
+        for _,w in ipairs(stealth.watchers or {}) do
+            local outcome=noticed(w,stealth.light)
+            if outcome=="seen" then seen[#seen+1]=w.name elseif outcome=="check" then check[#check+1]=w.name end
+        end
+        if #seen>0 then parts[#parts+1]=F("StealthSeenBy","seen by %s",table.concat(seen,", ")) end
+        if #check>0 then parts[#parts+1]=F("StealthCheckBy","Stealth check, %s",table.concat(check,", ")) end
+        return #parts>0 and table.concat(parts,", ") or nil
+    end
+    -- In a fight with a planned spot (a11y-combat's planSpot), places are said from there, as
+    -- the preview is: the game swings its selector back to the character while aiming, and the
+    -- distances were from where the character stood (heard 2026-12-05).
     local function spatial(point,reference)
-        reference=reference or n.cursor
+        local spot=n.actor and n.actor.combat and combat and combat.spot and combat.spot.point
+        reference=reference or spot or n.cursor
         local dx,dz=point[1]-reference[1],point[3]-reference[3]
         local yaw=(math.atan(dx,dz)*180/math.pi)%360
         local names={"north","northeast","east","southeast","south","southwest","west","northwest"}
@@ -109,16 +203,32 @@ function M.new(host,keys,audio,combat)
     end
     local function selected()
         for _,item in ipairs(n.items) do if item.id==n.selected then return item end end
+        for _,item in ipairs(n.looted or {}) do if item.id==n.selected then return item end end
     end
     local function rebuild()
+        local started=clock()
         n.view={}; local cat=categories[n.category]; local sub=cat.subs[n.subcategory]
         -- The sonar plays the party only where the player is looking for it (a11y-world-audio).
         n.partyAudible=cat.id=="characters" and (sub=="all" or sub=="allies")
         for _,item in ipairs(n.items) do
             -- A subcategory is one kind; "objects" and "hazards" are also category names that
             -- would take in every interactable or trap.
-            local inSub=sub=="all" or item.kind==sub or sub=="markers" and item.poi==true
-            if itemMatches(item,cat.id) and inSub then n.view[#n.view+1]=item end
+            -- Furniture and tableware: their own subcategory lists them, set aside or not.
+            if clutterKinds[sub] then
+                if item.clutter==sub then n.view[#n.view+1]=item end
+            elseif sub=="searched" then -- n.looted fills it, below
+            else
+                local inSub=sub=="all" or item.kind==sub or sub=="markers" and item.poi==true
+                if itemMatches(item,cat.id) and inSub then n.view[#n.view+1]=item end
+            end
+        end
+        -- Searched and empty: out of every other list, here alone, so a body or chest already
+        -- emptied can still be found (2026-12-07: a looted drow, heard only when the cursor
+        -- passed over it). With the setting off there are none, and switch passes it over.
+        if sub=="searched" then
+            for _,item in ipairs(n.looted or {}) do
+                if matches(item.kind,cat.id) then n.view[#n.view+1]=item end
+            end
         end
         -- Followed quests first, then the journal's own order (main story, then its section's
         -- priority), then nearest. Other story items come last.
@@ -130,11 +240,15 @@ function M.new(host,keys,audio,combat)
                 return a.distance<b.distance
             end)
         end
+        tally("rebuilds",clock()-started)
     end
     local function refresh(now,force)
         if not force and now-n.lastScan<0.4 then return end
         n.lastScan=now
+        local started=clock()
         local found=host.scan(n.cursor,n.config.range,n.actor,n.config)
+        tally("scans",clock()-started,(force and "forced " or "")..(found and #found or 0)
+            ..(host.scanParts and " ["..host.scanParts.."]" or ""))
         n.scanAvailable=found~=nil; n.items=found or {}
         local unique,seen,out,hidden={},{},{},{}
         for _,item in ipairs(n.items) do
@@ -142,14 +256,27 @@ function M.new(host,keys,audio,combat)
             -- the player asked not to step through them again (setting, on by default).
             local looted=n.config.hideLooted and (item.contents=="empty" or item.contents=="none")
                 and (item.kind=="containers" or item.kind=="corpses")
-            if item.visible==true and item.id and item.position and not seen[item.id] then
-                seen[item.id]=true; unique[item.id]=not looted or nil; item.distance=distance(n.cursor,item.position)
+            -- A quest the game marks nothing for on this level or another: in a fight, or offered
+            -- only the nearest unexplored place, the same for every such quest. A player who wants
+            -- Quest targets to list only quests to walk to hides them (setting, off by default).
+            local targetless=n.config.hideTargetless and item.questRow and not item.storyRow
+                and (item.noTarget~=nil or #(item.targets or {})==0)
+            -- Furniture and tableware (the host's clutter mark) are set aside from every list,
+            -- Everything too, and kept in their own subcategory: in the chapel of the Overgrown
+            -- Ruins they were most of what was listed (2026-12-04). They stay in the scanner, so the
+            -- cursor still names them and an action still reaches one. A story mark or the game's
+            -- map marker keeps one in the lists.
+            item.aside=n.config.hideFurnishings and item.clutter~=nil and not item.story
+                and not item.storyInside and not item.poi or nil
+            if item.visible==true and item.id and item.position and not seen[item.id] and not targetless then
+                seen[item.id]=true; unique[item.id]=true; item.distance=distance(n.cursor,item.position)
                 if looted then hidden[#hidden+1]=item else out[#out+1]=item end
             end
         end
         -- Kept aside, not stepped through: the game's own target can still land on one.
         n.items,n.looted=out,hidden
-        table.sort(n.items,function(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end)
+        local function nearest(a,b) return a.distance==b.distance and tostring(a.id)<tostring(b.id) or a.distance<b.distance end
+        table.sort(n.items,nearest); table.sort(n.looted,nearest)
         if n.selected and not unique[n.selected] then n.selected=nil end
         rebuild()
         -- A trap the party has just found (the game shows one once a check spots it), said once
@@ -182,7 +309,9 @@ function M.new(host,keys,audio,combat)
     end
     local function routeText(t)
         if not n.actor then return "" end
-        local route=reach(n.actor.position,t.position,n.actor.entity,nil,t.near)
+        -- Said, not walked: a kept answer serves (host.keptRoute).
+        local route=host.keptRoute and host.keptRoute("reach",n.actor.position,t.position,n.actor.entity,nil,t.near)
+            or reach(n.actor.position,t.position,n.actor.entity,nil,t.near)
         if route and route.reached then
             local text=", "..F("RouteLength","route %s",length(route.cost))
             if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end
@@ -232,15 +361,31 @@ function M.new(host,keys,audio,combat)
     local function describe(item,index,count,prefix,listed,noCue)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
         if item.questRow then return describeQuest(item,index,count,prefix) end
+        if host.recheck then host.recheck(item) end
         local text=item.name
         if not item.party and item.kind~=listed then text=text..", "..E(item.kind) end
         -- Seen before and out of sight now: its place is where it was last seen.
         if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
-        -- State in the game's own words (open/closed, locked, empty), before the position so
-        -- it is heard with the name it belongs to.
-        if item.open then text=text..", "..T("h6a84976cg0c34g40e9gbe49g97a2a05ab2e9", "open")
+        -- State as a sighted player sees it (open, closed or locked, empty), before the position
+        -- so it is heard with the name it belongs to. One word: a locked door is closed, and an
+        -- open one is open whatever its lock says. "Open" is our own word: the game's handle for
+        -- it is the button, which German reads as "Öffnen", an order to open a door already
+        -- open (heard 2026-12-08).
+        if item.open then text=text..", "..T("OpenState", "open")
+        elseif item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked")
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
-        if item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked") end
+        -- What else a sighted player sees on it (docs/world-navigation.md, object state): where a
+        -- lever, button or plate stands, a flame (only with sayLit: every torch would have it),
+        -- a visible effect in the game's name or ours, and the facing of what the story turned.
+        if item.switch then
+            text=text..", "..(item.switch=="on" and T("On", "on") or item.switch=="off" and T("Off", "off")
+                or T("SwitchMoving", "moving"))
+        end
+        if item.lit and n.config.sayLit then text=text..", "..T("LitState", "lit") end
+        if item.effects then text=text..", "..table.concat(item.effects,", ") end
+        if item.glow then text=text..", "..T("Glowing", "glowing")
+        elseif item.effect then text=text..", "..T("VisibleEffect", "with a visible effect") end
+        if item.facing then text=text..", "..F("FacingTo", "facing %s", E(item.facing)) end
         if item.leads then text=text..", "..item.leads end
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
         elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched")
@@ -252,7 +397,13 @@ function M.new(host,keys,audio,combat)
         end
         text=text..", "..spatial(item.position)
         if item.breakable then text=text..", "..T("Breakable", "can be broken") end
+        -- A downed creature has no health said (record leaves it out): its state is the game's own
+        -- status in the effects below ("Sterbend"), not a word of ours from its 0, which said it
+        -- twice beside the status (heard 2026-12-10: "Sterbend, Bedroht, Sterbend").
         if item.health then text=text..", "..T("Health", "health").." "..item.health end
+        -- A creature's effects after its health, as the target panel shows them under its bar.
+        if item.statuses then text=text..", "..table.concat(item.statuses,", ") end
+        if item.concentration then text=text..", "..T("CombatConcentration", "concentration")..", "..item.concentration end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(lead(prefix,text)); if not noCue then n.audio.review(item,n) end
         if combat then combat.review(item) end
@@ -384,6 +535,7 @@ function M.new(host,keys,audio,combat)
         dropPadAim()
         n.padTargetKey=nil; n.padFrom=nil; n.padWalkedAt=nil; n.padWalking=nil
         n.padSteering=nil; n.padMovedAt=nil; n.padReadied=nil; n.padPressSeen=nil
+        n.padAimSteering=nil; n.padAimLogged=nil
     end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
@@ -504,8 +656,8 @@ function M.new(host,keys,audio,combat)
         end
         if (fresh or near) and not hopLeft then ground=route.destination end
         if not ground then what.route="noRoute"; journal("walk",what); speak(T("NoPathToCursor", "No path to cursor")); return end
-        -- In a fight the server walks the move (host.combatMove): the controller order and the
-        -- click were refused there. The ground is the end of the game's own route.
+        -- In a fight the move is the game's own click on the ground (host.combatMove): the
+        -- controller order is refused there. The ground is the end of the game's own route.
         local ok,reason,stop,leg
         if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground); stop=ground
         else ok,stop,reason,leg=order(route,ground) end
@@ -514,8 +666,8 @@ function M.new(host,keys,audio,combat)
         -- A hazard the game's route crosses (fire, acid, a poison cloud on explored ground) is
         -- said with the start, as a sighted player sees the path run through it.
         local hazard=ok and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-        local onWay=hazard and (", "..F("HazardOnRoute", "on the way: %s, in %s",hazard.name,length(hazard.at))) or ""
-        if hazard then what.hazard=hazard.name end
+        local onWay=hazardPart(hazard)
+        if hazard then what.hazard=hazard.name; what.hazardEnds=hazard.ends end
         journal("walk",what)
         -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
         -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
@@ -633,8 +785,13 @@ function M.new(host,keys,audio,combat)
         -- Resolve the entity, visibility and position again immediately before acting.
         local fresh=host.resolve(item.id,n.actor)
         if not fresh or fresh.visible~=true then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
-        local ok,reason=host.act(n.actor,fresh.position,fresh.entity,false)
-        speak(ok and (fresh.entity and F("InteractingWithTarget", "Interacting with %s", fresh.name) or T("ActionAtCursor", "Action at cursor")) or (reason or T("InteractionUnavailable", "Interaction unavailable")))
+        local function said(ok,reason)
+            speak(ok and (fresh.entity and F("InteractingWithTarget", "Interacting with %s", fresh.name) or T("ActionAtCursor", "Action at cursor")) or (reason or T("InteractionUnavailable", "Interaction unavailable")))
+        end
+        -- An object is asked of the game first and followed after (host.actChecked): its reason
+        -- when it will not, or when nothing came of it.
+        if fresh.entity and host.actChecked then host.actChecked(n.actor,fresh.position,fresh.entity,said)
+        else said(host.act(n.actor,fresh.position,fresh.entity,false)) end
         release()
     end
     local rows={
@@ -644,9 +801,15 @@ function M.new(host,keys,audio,combat)
         {key="units",label="Distance units",values={"metres","feet"}},
         {key="wallSlide",label="Slide along walls",boolean=true},
         {key="northUp",label="Keep the camera facing north",boolean=true},
-        {key="walls",label="Wall tones",values={"off","moving","continuous"}},
+        -- "changes": a11y-world-radar sounds a direction only when its way opens or closes.
+        {key="walls",label="Wall tones",values={"off","moving","changes","continuous"}},
         {key="sonar",label="Sonar",values={"off","moving","continuous"}},
-        {key="slope",label="Slope tone",boolean=true},
+        -- The height tone (a beep per high-ground height); its id is the old slope tone's, kept
+        -- for saved settings.
+        {key="slope",label="Height tone",boolean=true},
+        {key="hazardCues",label="Hazard sounds under the cursor",boolean=true},
+        {key="footsteps",label="Footsteps under the cursor",boolean=true},
+        {key="footstepVolume",label="Footstep volume",values={"veryQuiet","quiet","medium"}},
         {key="volume",label="Navigation audio volume",delta=0.1,min=0,max=1},
         {key="sonarRange",label="Sonar range",delta=1,min=2,max=50},
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
@@ -654,8 +817,11 @@ function M.new(host,keys,audio,combat)
         {key="padChords",label="Pad chords",boolean=true},
         {key="padLayout",label="Pad layout",values={"dpad","chords"}},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
+        {key="hideFurnishings",label="Furniture and tableware only in their own subcategory",boolean=true},
         {key="questHelp",label="Quest helper",values=QUEST_HELP},
+        {key="hideTargetless",label="Hide quests without a target",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
+        {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
     }
     local function menuRows()
@@ -713,11 +879,96 @@ function M.new(host,keys,audio,combat)
             save(); menuSpeak()
         end
     end
+    -- The key list (Ctrl+F1, both triggers, B and both triggers): the keys that matter on the world,
+    -- named from the tables they are bound in, so a rebinding is said as it is. A fight adds its
+    -- own keys; a modifier's list leaves out what only works in a fight while there is none.
+    local HELP={"interactCursor","move","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe"}
+    local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatSummary","combatLog","aimDetails","combatThreat"}
+    local FIGHT_ONLY={combatHud=true,combatOrder=true,combatSummary=true,aimDetails=true,combatThreat=true}
+    local function bindingNamed(id) for _,b in ipairs(n.bindings) do if b.id==id then return b end end end
+    local function actionName(id) local b=bindingNamed(id); return b and T("WorldBinding" .. id, b.label) or id end
+    local function padName(button)
+        local name=keys.padNames[button]
+        return name and (name[1] and T(name[1],name[2]) or name[2]) or tostring(button)
+    end
+    local function padChordName(chord)
+        local button,modifier=keys.padParts(chord)
+        if not modifier then return padName(button) end
+        return F("PadChord", "%s + %s", padName(modifier), padName(button))
+    end
+    local function helpIds(fight)
+        local ids={}
+        for _,id in ipairs(HELP) do ids[#ids+1]=id end
+        if fight then for _,id in ipairs(HELP_FIGHT) do ids[#ids+1]=id end end
+        return ids
+    end
+    local function sayKeys()
+        local fight=n.actor and n.actor.combat
+        local lines={}
+        local move={}
+        for _,id in ipairs({"forward","left","backward","right"}) do
+            local b=bindingNamed(id); if b and b.chords[1] then move[#move+1]=keys.label(b.chords[1]) end
+        end
+        lines[1]=F("KeysCursor", "%s, move the cursor", table.concat(move,", "))
+        for _,id in ipairs(helpIds(fight)) do
+            local b=bindingNamed(id)
+            if b and #b.chords>0 then
+                local names={}; for _,chord in ipairs(b.chords) do names[#names+1]=keys.label(chord) end
+                lines[#lines+1]=F("PadPrompt", "%s, %s", actionName(id), table.concat(names,", "))
+            end
+        end
+        speak(table.concat(lines,". "))
+    end
+    local function padEntries() return keys.padFor(n.config.padLayout) end
+    -- An action and every pad chord that runs it (Describe: bare R3 and B + Y).
+    local function padLine(entry,chords)
+        local names={}; for _,chord in ipairs(chords or {entry.chord}) do names[#names+1]=padChordName(chord) end
+        local line=F("PadPrompt", "%s, %s", actionName(entry.id), table.concat(names,", "))
+        if entry.armed then line=line..", "..F("KeysWhileAiming", "while aiming %s", actionName(entry.armed)) end
+        return line
+    end
+    local function sayPadKeys()
+        local fight=n.actor and n.actor.combat
+        -- In a fight the game's stick moves its cursor and A walks there (combat on the pad).
+        local lines={fight and T("KeysPadStickFight", "Left stick, the game's cursor, A goes or acts there")
+            or T("KeysPadStick", "Left stick, walk"), T("KeysPadA", "A, the game's interact on what it selects"),
+            T("KeysPadX", "X, the game's menu for it")}
+        for _,id in ipairs(helpIds(fight)) do
+            local first,chords=nil,{}
+            for _,entry in ipairs(padEntries()) do
+                if entry.id==id then first=first or entry; chords[#chords+1]=entry.chord end
+            end
+            if first then lines[#lines+1]=padLine(first,chords) end
+        end
+        lines[#lines+1]=F("KeysPadHolds", "Hold %s for navigation, hold %s for information. %s and both triggers name them all",
+            padName("B"), padName("BACK"), padName("B"))
+        speak(table.concat(lines,". "))
+    end
+    local function sayPadHolds()
+        local fight=n.actor and n.actor.combat
+        local lines,flick={},false
+        for _,modifier in ipairs({"B","BACK"}) do
+            for _,entry in ipairs(padEntries()) do
+                local _,held=keys.padParts(entry.chord)
+                if held==modifier and entry.id~="padHoldHelp" and not (FIGHT_ONLY[entry.id] and not fight) then
+                    if entry.step then
+                        if not flick then flick=true; lines[#lines+1]=F("KeysPadFlick", "%s + left stick, step the cursor one cell", padName(modifier)) end
+                    elseif entry.tap then
+                        lines[#lines+1]=F("PadPrompt", "%s, %s", T("KeysPadTap" .. (entry.label or entry.tap), entry.label or entry.tap), padChordName(entry.chord))
+                    elseif entry.id then lines[#lines+1]=padLine(entry) end
+                end
+            end
+        end
+        speak(table.concat(lines,". "))
+    end
     function n.action(id)
         diagnose("command",{action=id})
         if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak((n.enabled and T("NavigationFocusOn", "Navigation focus on") or T("NavigationFocusOff", "Navigation focus off"))); return end
         if not n.enabled then return end
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
+        if id=="keyHelp" then sayKeys(); return end
+        if id=="padHelp" then sayPadKeys(); return end
+        if id=="padHoldHelp" then sayPadHolds(); return end
         if combat then
             local actor=n.actor
             local target=activeTarget(selected())
@@ -903,7 +1154,10 @@ function M.new(host,keys,audio,combat)
             n.audio.stop(); speak(T("NavigationOverlay", "Navigation overlay")..", "..E(n.overlay))
         elseif id=="wallMode" or id=="sonarMode" then
             local key=id=="wallMode" and "walls" or "sonar"
-            n.config[key]=n.config[key]=="off" and "moving" or n.config[key]=="moving" and "continuous" or "off"
+            -- "changes" sits before "continuous", so continuous still turns off in one press.
+            n.config[key]=n.config[key]=="off" and "moving"
+                or key=="walls" and n.config[key]=="moving" and "changes"
+                or (n.config[key]=="moving" or n.config[key]=="changes") and "continuous" or "off"
             save(); speak((id=="wallMode" and T("WallTones", "Wall tones") or T("Sonar", "Sonar"))..", "..E(n.config[key]))
         elseif id=="turnStepLeft" or id=="turnStepRight" then
             n.facing=((math.floor(n.facing/45)+(id=="turnStepLeft" and -1 or 1))*45)%360
@@ -913,6 +1167,12 @@ function M.new(host,keys,audio,combat)
             local group=previous or id
             if matches(group,"all") and (characterKinds[group] or objectKinds[group] or group=="markers" or group=="unexplored" or group=="exits") then browse(previous and -1 or 1,group) end
         end
+    end
+    -- Each command is timed into the tick that ran it (a slow tick names it).
+    do
+        local act=n.action
+        local function timed(id,started,...) tally("commands",clock()-started,id); return ... end
+        function n.action(id) return timed(id,clock(),act(id)) end
     end
     -- One cell of the cursor grid (dx right, dz forward, turned to the facing's 45-degree
     -- sector), with WrathAccess's cell readout. Held step keys repeat it; on the pad, B and a
@@ -933,8 +1193,14 @@ function M.new(host,keys,audio,combat)
         local floor,fogged=host.surface(n.cursor)
         if not floor then parts[#parts+1]=T("NotWalkable", "not walkable")
         else
+            -- The radar's bands: walked up to the character's climb height, then an edge down
+            -- (no way back up), a fall where the drop hurts, and too high up.
             local dy=floor[2]-n.stepFrom[2]
-            if dy<-0.6 then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
+            local climb=n.actor.climbHeight or 2.1
+            local fall=host.extraData and host.extraData("FallDamageMinimumDistance",4) or 4
+            if dy<-fall then parts[#parts+1]=F("FallDrop", "fall damage, drop %s", length(-dy))
+            elseif dy<-climb then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
+            elseif dy>climb then parts[#parts+1]=F("TooHighUp", "too high to climb, up %s", length(dy))
             elseif dy>0.15 then parts[#parts+1]=F("WalkableUp", "walkable, up %s", length(dy))
             elseif dy<-0.15 then parts[#parts+1]=F("WalkableDown", "walkable, down %s", length(-dy))
             else parts[#parts+1]=T("Walkable", "walkable") end
@@ -1049,8 +1315,16 @@ function M.new(host,keys,audio,combat)
             end
         end
     end
+    local tickBody
     function n.tick()
+        watch={start=clock(),parts={}}; watch.last=watch.start
+        tickBody()
+        lap("rest"); report()
+    end
+    function tickBody()
         local actor=host.context()
+        lap("context")
+        if watch then watch.contextParts=host.contextParts end
         if not actor then
             if n.actor then release(); n.audio.stop() end
             forgetPad(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
@@ -1079,8 +1353,20 @@ function M.new(host,keys,audio,combat)
             elseif own and own.aim and host.aimPoint then host.aimPoint(own.aim) end
             n.padAt=copy(at)
             -- Aiming, the game jumps its selector onto the target it picks; the keyboard's cursor
-            -- stays where it was while period and comma choose, so the pad's does too.
+            -- stays where it was while period and comma choose, so the pad's does too. A move the
+            -- left stick made is followed while aiming as well, so a spot can be planned with an
+            -- action readied (2026-12-06; held still for every move since 1336678).
             local aiming=actor.combat and combat and combat.armed~=nil
+            if aiming and actor.stick and not n.padAimLogged then
+                n.padAimLogged=true
+                diagnose("pad-aim-stick",{selector=actor.selector and copy(actor.selector) or nil,cursor=copy(n.cursor),armed=combat.armed and combat.armed.name})
+            elseif not actor.stick then n.padAimLogged=nil end
+            -- Only a push made with the action already readied and the radial shut: the stick
+            -- that points on the radial is the same stick, and the selector jumps onto the
+            -- target right after the pick.
+            if aiming and actor.stick and not actor.radials then n.padAimSteering=true
+            elseif not n.padSteering then n.padAimSteering=nil end
+            if aiming and n.padAimSteering and aim~=nil then aiming=false end
             -- The cursor follows the camera's spot always, but speaks only for a move the left
             -- stick made: from the push until it has rested after the stick is let go. The game
             -- moves that spot by itself too (onto whoever acts, back to the character, onto the
@@ -1095,7 +1381,10 @@ function M.new(host,keys,audio,combat)
                     end
                     n.padQuietAt=now
                 end
-                n.cursor=copy(at); n.audio.lastHeight=nil
+                -- The height tone counts on along a glide (the stick's pan, the character
+                -- walking); a jump onto another spot starts it over, as the radar does.
+                if distance(n.cursor,at)>3 then n.audio.lastHeight=nil end
+                n.cursor=copy(at)
             end
             if padMoved then n.padMovedAt=now; n.lastMoveStepped=false
             elseif n.padSteering and not actor.stick and (n.padMovedAt==nil or now-n.padMovedAt>=PAD_SETTLE) then
@@ -1151,6 +1440,7 @@ function M.new(host,keys,audio,combat)
                 end
             end
         else forgetPad() end
+        lap("pad")
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
             -- Switched off from the pad's own settings: nothing could close them then.
@@ -1165,7 +1455,9 @@ function M.new(host,keys,audio,combat)
             if name and name~=n.standingIn then speak(F("StandingInHazard", "Standing in: %s",name)) end
             n.standingIn=name
         end
+        lap("walk and hazard")
         publish()
+        lap("publish")
         local context=n.context
         local pressedHeld={}
         for _=1,96 do
@@ -1185,7 +1477,9 @@ function M.new(host,keys,audio,combat)
                 if n.context~=context or not n.actor or context~="world/"..n.actor.context.."/"..n.serial then break end
             end
         end
+        lap("keys")
         if host.padPoll and n.actor then padPoll() end
+        lap("pad chords")
         n.held={}
         for _,chord in ipairs(host.held() or {}) do
             local binding=n.keymap[chord]; if binding then n.held[binding.id]=true end
@@ -1206,6 +1500,7 @@ function M.new(host,keys,audio,combat)
             local padGliding=n.padMovedAt~=nil and now-n.padMovedAt<PAD_SETTLE
             local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved or padGliding or n.padStepped==true
             n.padStepped=nil
+            lap("movement")
             local attempting=n.held.forward or n.held.backward or n.held.left or n.held.right
                 or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
             local outcome=attempting and (moved and "moving" or "blocked") or "idle"
@@ -1214,6 +1509,7 @@ function M.new(host,keys,audio,combat)
                 n.lastMovementOutcome=outcome; n.lastMovementDiagnostic=now
             end
             refresh(now,false)
+            lap("refresh")
             -- Crossing into another room is said once, without cutting off other speech, and
             -- not on ground the fog still hides (WH40KRTAccess).
             local fogged=moved and host.fogAt and host.fogAt(n.cursor)==false
@@ -1221,6 +1517,29 @@ function M.new(host,keys,audio,combat)
             if room and room.id~=n.roomId then
                 if n.roomId then speak(host.roomDescription(room),false) end
                 n.roomId=room.id
+            end
+            -- Footsteps (WrathAccess's terrain sound under the cursor): the game's own step on
+            -- the ground's material each 0.75 m the cursor travels, so its pace is heard. Not
+            -- while the character itself walks, whose real steps play then (on the pad the
+            -- cursor is the walking character), and not across a jump of the cursor.
+            local footFrom,footActor=n.footFrom,n.footActor
+            n.footFrom,n.footActor=copy(n.cursor),copy(n.actor.position)
+            if n.config.footsteps and moved and footFrom and host.footstep
+                and not (footActor and distance(footActor,n.actor.position)>0.02) then
+                local d=distance(footFrom,n.cursor)
+                n.footTravel=d>3 and 0 or (n.footTravel or 0)+d
+                if n.footTravel>=0.75 then
+                    n.footTravel=0
+                    local material=host.groundMaterial and host.groundMaterial(n.cursor)
+                    local level=FOOTSTEP_LEVELS[n.config.footstepVolume] or "Medium"
+                    local posted=material and host.footstep(material,level) or false
+                    -- Each change of material, or of the game's answer, is logged once.
+                    local said=tostring(material)..":"..tostring(posted)
+                    if said~=n.footLogged then
+                        n.footLogged=said
+                        diagnose("footstep",{material=material,level=level,posted=posted})
+                    end
+                end
             end
             -- Earcons while gliding: crossing the fog boundary, entering and leaving an
             -- object's footprint (WrathAccess fog_enter/fog_exit, object_enter/object_exit).
@@ -1239,8 +1558,23 @@ function M.new(host,keys,audio,combat)
                     n.audio.cue(id and "object_enter" or "object_exit",n.cursor,under and under.position or n.cursor,n.facing,n.config.volume)
                     n.underId=id
                 end
+                -- Crossing onto a dangerous surface plays the hazard sound, crossing off it the
+                -- same sound lower, so a quick sweep hears where each patch begins and ends
+                -- (the player's design, 2026-12-09: no loop, no name).
+                local hazard=host.hazardAt and host.hazardAt(n.cursor)~=nil
+                if n.config.hazardCues and n.onHazard~=nil and hazard~=n.onHazard then
+                    n.audio.cue("hazard-zone",n.cursor,n.cursor,n.facing,n.config.volume,hazard and 1 or 0.7)
+                    n.hazardCueAt=now
+                end
+                n.onHazard=hazard
             end
+            lap("room and cues")
             if n.wasMoving and not moved then
+                -- On settling on a dangerous surface, its sound once more: the spot the party
+                -- would be sent to. Not twice when the crossing itself has just sounded.
+                if n.config.hazardCues and host.hazardAt and host.hazardAt(n.cursor) and now-(n.hazardCueAt or -math.huge)>=0.3 then
+                    n.audio.cue("hazard-zone",n.cursor,n.cursor,n.facing,n.config.volume)
+                end
                 -- On settling, the object under the cursor, only when it changed.
                 local item=cursorItem()
                 if item and item.id~=n.settledId then describe(item) end
@@ -1248,17 +1582,48 @@ function M.new(host,keys,audio,combat)
                 -- Resting on the character itself is no place to walk to: the game finds no
                 -- route to the ground it stands on, which was said as "No path to cursor"
                 -- (heard 2026-12-04).
-                if n.actor.combat and not (item and item.id==n.actor.id) then
+                -- In a fight, a reachable resting place is the planned spot, with an action
+                -- readied or not (2026-12-06): a target's preview then answers from there
+                -- (a11y-combat's planSpot, the pad's first Backspace). Resting on the character
+                -- gives it up.
+                -- With an action readied that is used at the ground (Jump), the resting place is
+                -- where it goes, not a walk: no planned spot and no route; a11y-combat's restAt
+                -- below says the game's answer for the point (heard 2026-12-09: the walking route
+                -- said at every rest while aiming a jump).
+                local atGround=n.actor.combat and combat and combat.aimsAtGround and combat.aimsAtGround()
+                local planning=n.actor.combat and combat and combat.planSpot and not atGround
+                if planning and item and item.id==n.actor.id then combat.clearSpot() end
+                if n.actor.combat and not atGround and not (item and item.id==n.actor.id) then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
-                    -- After a step it follows the cell readout instead of cutting it off.
+                    if planning then
+                        local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
+                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot() end
+                    end
+                    -- After a step it follows the cell readout instead of cutting it off. A hazard
+                    -- the walk there ends in or crosses follows, where it can still change the
+                    -- choice (WH40KRTAccess's path preview).
+                    local hazard=route and route.reached and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
                     speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
-                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"),
+                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")
+                        ..hazardPart(hazard)) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end
+                -- With an area spell readied, who the area would catch where the cursor rests
+                -- (a11y-combat's restAt), queued after the path once the game has aimed there;
+                -- on the creature aimed at, its preview stays the answer.
+                if combat and combat.restAt then combat.restAt(copy(n.cursor),item and item.id) end
+                -- Hidden, in a fight or not: what the spot would be like, queued after the rest.
+                local stealth=host.stealthAt and host.stealthAt(n.cursor,n.items)
+                if stealth then
+                    local text=stealthText(stealth)
+                    if text then speak(text,false) end
+                else n.stealthLight=nil end
             end
+            lap("settle")
             -- "While moving" includes pressing against a wall, so the cue
             -- explaining the stop remains audible while movement is attempted.
             n.wasMoving=moved; n.audio.tick(n,now,moved or not not attempting)
+            lap("audio")
         else n.audio.stop() end
     end
     function n.stop()

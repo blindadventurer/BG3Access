@@ -120,6 +120,31 @@ check(executed[#executed].parameter == dagger, "Enter on the focused item takes 
 slots[3].props.Object = nil
 tick(nav)
 check(not spoken[#spoken]:find("Dagger", 1, true), "focus moves off a taken item")
+-- One refresh rule for both devices (a11y-graph-host H.snapshot). With no key for a while, a scan
+-- whose mark (the item in each slot) is unchanged keeps the last read; a change the mark does not
+-- cover waits for the reread a second after the last whole read; an item leaving, or a key, reads
+-- the window whole at once.
+for _ = 1, 12 do tick(nav) end
+now = now + 1000
+local whole = assert(Host.snapshot())
+now = now + 100
+check(Host.snapshot() == whole, "an unchanged window keeps its last read")
+potion.props.Count = 4
+now = now + 100
+check(Host.snapshot() == whole, "a count changed in place waits for the reread")
+now = now + 900
+local reread = assert(Host.snapshot())
+check(reread ~= whole and entry(reread, "item/1/p-1").label == "Potion of Healing, quantity 4", "and is heard within a second")
+key(nav, "UP")
+check(Host.snapshot() ~= reread, "a key reads the window whole")
+for _ = 1, 5 do tick(nav) end
+local settled = assert(Host.snapshot())
+now = now + 100
+check(Host.snapshot() == settled, "and once the key has settled the read is kept again")
+slots[1].props.Object = nil
+now = now + 100
+check(not entry(assert(Host.snapshot()), "item/1/p-1"), "an item taken by the game changes the mark and is read at once")
+slots[1].props.Object = potion; potion.props.Count = 3
 
 opened[1] = nil
 check(not Host.snapshot(), "a closed loot list releases input")

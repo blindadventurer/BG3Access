@@ -29,6 +29,9 @@ local ORDER = {
     { name = "a11y-lang",      global = "Lang",      optional = true },
     -- The live test's journal (playtest-<date>.jsonl); every module may record into it.
     { name = "a11y-playtest",  global = "Playtest",  optional = true },
+    -- One way to log (A11y/log-<session>-<channel>-<part>.txt, nothing dropped); every module
+    -- may write into it, and without it they print to the extender log alone.
+    { name = "a11y-log",       global = "Log",       optional = true },
     { name = "a11y-questdata", global = "QuestData", optional = true },
     { name = "a11y-questtriggers", global = "QuestTriggers", optional = true },
     { name = "a11y-placedata", global = "PlaceData", optional = true },
@@ -65,6 +68,7 @@ local ORDER = {
     { name = "a11y-world", global = "WorldCore" },
     { name = "a11y-world-frontier", global = "WorldFrontier" },
     { name = "a11y-world-rooms", global = "WorldRooms" },
+    { name = "a11y-world-radar", global = "WorldRadar" },
     { name = "a11y-world-host", global = "WorldHost" },
     { name = "a11y-combat", global = "CombatCore" },
     { name = "a11y-combat-host", global = "CombatHost" },
@@ -217,6 +221,7 @@ local function stopLayer()
     end
     if G.Pad ~= nil and G.Pad.stop ~= nil then pcall(G.Pad.stop) end
     if Ext.Speech then soft(Ext.Speech.Stop) end
+    if G.Log then soft(G.Log.flush, true) end
 end
 
 local function startLayer()

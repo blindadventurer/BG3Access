@@ -12,6 +12,8 @@ local function check(ok, message) checks = checks + 1; assert(ok, message) end
 local BACK_Y, BACK_X = P.padChord("Y", "BACK"), P.padChord("X", "BACK")
 -- Back alone opens the reader; Back + Y is the game's own Back (pinning a tooltip), tapped through.
 local OPEN = P.padChord("BACK")
+-- Both triggers: the prompts and the layer's own buttons.
+local BOTH = P.padChord("TRIGGERS")
 local UP, DOWN, RIGHT = P.padChord("DPAD_UP"), P.padChord("DPAD_DOWN"), P.padChord("DPAD_RIGHT")
 local A, B = P.padChord("A"), P.padChord("B")
 
@@ -94,7 +96,7 @@ end
 current = screen("b")
 tick()
 check(has(last(), "Test screen") and has(last(), "Beta"), "the followed screen is said on the game's cursor")
-check(owned() == set(OPEN, BACK_Y, BACK_X), "closed reader: the graph owns Back, Back + Y and Back + X only")
+check(owned() == set(OPEN, BACK_Y, BACK_X, BOTH), "closed reader: the graph owns Back, Back + Y, Back + X and both triggers only")
 check(keyPublished == 0, "a followed screen takes no keyboard keys")
 press(DOWN); press(A); press(B)
 tick()
@@ -103,6 +105,9 @@ check(#pad.queue == 0 and has(last(), "Beta"), "the d-pad, A and B stay the game
 -- Back + X: what can I press.
 press(BACK_X); tick()
 check(last() == "Accept, A. Back, B, unavailable", "Back + X says the prompts with their buttons, in screen order")
+press(BOTH); tick()
+check(last() == "Accept, A. Back, B, unavailable. View button, tooltip reader. View button + Y, the game's own View button",
+    "both triggers say the prompts, then the layer's own buttons: " .. tostring(last()))
 
 -- Back + Y gives the game its own Back.
 press(BACK_Y); tick()
@@ -119,7 +124,7 @@ tick()
 -- Back alone opens the reader on the entry under the game's cursor.
 press(OPEN); tick()
 check(n.status().tooltipDepth == 1 and starts(last(), "Beta. Line one"), "Back alone opens the reader on the first line")
-check(owned() == set(OPEN, BACK_Y, BACK_X, UP, DOWN, P.padChord("DPAD_LEFT"), RIGHT, A, B),
+check(owned() == set(OPEN, BACK_Y, BACK_X, BOTH, UP, DOWN, P.padChord("DPAD_LEFT"), RIGHT, A, B),
     "an open reader owns the d-pad, A and B as bare buttons")
 press(DOWN); tick()
 check(starts(last(), "Line two has Advantage"), "d-pad down reads the next line")
@@ -141,7 +146,7 @@ press(B); tick()
 -- B at the top level closes the reader: the game's control again.
 press(B); tick()
 check(n.status().tooltipDepth == 0 and has(last(), "Beta"), "B at the top closes the reader and says the entry")
-check(owned() == set(OPEN, BACK_Y, BACK_X), "a closed reader gives the bare buttons back to the game")
+check(owned() == set(OPEN, BACK_Y, BACK_X, BOTH), "a closed reader gives the bare buttons back to the game")
 -- An entry with no tooltip says so and opens nothing.
 current = screen("a"); tick()
 check(has(last(), "Alpha"), "the game's cursor moving is followed")
@@ -153,7 +158,7 @@ current = screen("b"); tick()
 press(OPEN); tick()
 check(n.status().tooltipDepth == 1, "reader open again")
 current = screen("a"); tick()
-check(n.status().tooltipDepth == 0 and owned() == set(OPEN, BACK_Y, BACK_X), "a moved game cursor discards the reader")
+check(n.status().tooltipDepth == 0 and owned() == set(OPEN, BACK_Y, BACK_X, BOTH), "a moved game cursor discards the reader")
 
 -- Chords switched off: nothing is owned and nothing is read from the pad.
 pad.enabled = false
@@ -165,7 +170,7 @@ tick(); tick()
 check(pad.publishes == publishes and pad.published == nil, "chords off publishes nothing")
 pad.enabled = true
 tick()
-check(owned() == set(OPEN, BACK_Y, BACK_X), "chords on again: the Back chords return")
+check(owned() == set(OPEN, BACK_Y, BACK_X, BOTH), "chords on again: the Back chords return")
 
 -- A keyboard screen: the pad context is released and never published.
 current = screen("a", false)
@@ -186,7 +191,7 @@ local history = { key = "DialogueHistory", context = "history", follow = true, f
     } }
 current = history; tick()
 check(has(last(), "We must reach the helm"), "the history opens on its latest line")
-check(owned() == set(OPEN, BACK_Y, BACK_X, UP, DOWN), "the history owns the bare d-pad up and down, not A or B")
+check(owned() == set(OPEN, BACK_Y, BACK_X, BOTH, UP, DOWN), "the history owns the bare d-pad up and down, not A or B")
 press(UP); tick()
 check(has(last(), "Tsk'va") and n.status().focus == "history/2", "d-pad up reads the line before")
 local count = #spoken
@@ -216,6 +221,33 @@ pad.published = nil
 current = screen("b")
 plain.tick()
 check(pad.published == nil, "no pad keys, no pad context")
+
+-- A keyboard screen that moves the player on as the game does names the entry the cursor goes
+-- to (landKey): the cursor lands there once the entry is listed, once, and the move is said.
+do
+    local performed = host.perform
+    host.perform = function() return true end
+    local function bar(keys, land)
+        local entries = {}
+        for _, key in ipairs(keys) do entries[#entries + 1] = { key = key, label = key, stop = "actions" } end
+        return { key = "Bar", context = "Bar:1", title = "Bar", entries = entries, initialKey = keys[1], landKey = land }
+    end
+    local land = Nav.new(host, K, T)
+    current = bar({ "jump", "knowledge" })
+    land.tick()
+    current = bar({ "jump", "knowledge" }, "missing")
+    now = now + 200; land.tick()
+    check(land.state.curKey.key == "jump", "a land key not listed yet moves nothing")
+    local before = #spoken
+    current = bar({ "charisma", "wisdom" }, "charisma")
+    now = now + 200; land.tick()
+    check(land.state.curKey.key == "charisma" and spoken[#spoken]:find("charisma", 1, true) and #spoken > before,
+        "the cursor lands on the named entry and the move is said: " .. tostring(spoken[#spoken]))
+    current = bar({ "charisma", "wisdom" }, "charisma")
+    now = now + 200; land.tick()
+    check(land.state.curKey.key == "charisma", "listed again, it stays where the player is")
+    host.perform = performed
+end
 
 -- The host: which values are pad buttons, and no pad on an extender without its chords.
 Ext = { Graph = {} }

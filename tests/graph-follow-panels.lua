@@ -324,9 +324,13 @@ local gale = member("ResStr_2395164499", 14, 14, { EntityUUID = "gale-uuid" })
 local savedNav = _G.Nav
 _G.Nav = { nameOf = function(entity) return entity and entity.name end }
 Ext.Entity = { Get = function(uuid) return uuid == "gale-uuid" and { name = "Gale" } or nil end }
-local lae = member("Lae'zel", 0, 15, { DownedInfo = node("ls.Downed", { Active = true }) })
+-- Down, the game's own status names her state; no 0 and no word of ours beside it (2026-12-10).
+local lae = member("Lae'zel", 0, 15, { DownedInfo = node("ls.Downed", { Active = true }),
+    StatusEffects = { node("ls.VMStatus", { Name = "Downed" }) } })
 local cat = member("Summoned Cat", 2, 2, { CharacterType = "Summon" })
-local wyll = member("Wyll", 9, 12, { ConcentrationSpell = node("ls.Spell", { Name = "Hex" }) })
+-- Its effects come after its health, as the portrait shows their icons (StatusEffects).
+local wyll = member("Wyll", 9, 12, { ConcentrationSpell = node("ls.Spell", { Name = "Hex" }),
+    StatusEffects = { node("ls.VMStatus", { Name = "Bless" }), node("ls.VMStatus", { Name = "Poisoned" }) } })
 local function core(who) return node("ls.LSEntityObject", { Name = "CharacterCore", DataContext = who }) end
 local galeCore, laeCore, catCore, wyllCore = core(gale), core(lae), core(cat), core(wyll)
 local lineModel = node("ls.DCPartyLine", { CurrentPlayer = node("ls.Player", { SelectedCharacter = gale }),
@@ -351,17 +355,17 @@ snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "PartyLine" and snapshot.title == "Party", "the open party line is followed")
 check(snapshot.focusKey == find(snapshot, "Gale, 14 of 14 health").key and find(snapshot, "Gale, 14 of 14 health").selected,
     "the cursor is the portrait the game focuses, and the one in control is selected")
-check(find(snapshot, "Lae'zel, down") and find(snapshot, "Summoned Cat, 2 of 2 health, summon")
-    and find(snapshot, "Wyll, 9 of 12 health, concentration, Hex"), "each portrait says its state")
-check(find(snapshot, "Summoned Cat, 2 of 2 health, summon").stop == find(snapshot, "Lae'zel, down").stop
-    and find(snapshot, "Wyll, 9 of 12 health, concentration, Hex").stop ~= find(snapshot, "Gale, 14 of 14 health").stop,
+check(find(snapshot, "Lae'zel, Downed") and find(snapshot, "Summoned Cat, 2 of 2 health, summon")
+    and find(snapshot, "Wyll, 9 of 12 health, Bless, Poisoned, concentration, Hex"), "each portrait says its state")
+check(find(snapshot, "Summoned Cat, 2 of 2 health, summon").stop == find(snapshot, "Lae'zel, Downed").stop
+    and find(snapshot, "Wyll, 9 of 12 health, Bless, Poisoned, concentration, Hex").stop ~= find(snapshot, "Gale, 14 of 14 health").stop,
     "a summon goes with the group before it; another linked group is a stop of its own")
 check(find(snapshot, "Select").value == "A" and find(snapshot, "Back").value == "B" and find(snapshot, "Group")
     and not find(snapshot, "Listen"), "the prompts the game shows are listed with their buttons, hidden ones are not")
 fresh(); Nav.start(); tick()
 check(has(last(), "Party") and has(last(), "Gale, 14 of 14 health"), "opening says the line and the portrait: " .. last())
 activeLine.props.FocusedElement = laeCore; tick()
-check(has(last(), "Lae'zel, down") and not has(last(), "Party."), "moving says the next portrait only: " .. last())
+check(has(last(), "Lae'zel, Downed") and not has(last(), "Party."), "moving says the next portrait only: " .. last())
 -- A d-pad press the game answers without moving (the line's end; the game still clicks) says the
 -- portrait again, on the frame after the press; one that moves is said once.
 local padSerial = 0
@@ -371,7 +375,7 @@ local count = #spoken
 padSerial = padSerial + 1; tick()
 check(#spoken == count, "not on the press's own frame")
 tick()
-check(#spoken == count + 1 and has(last(), "Lae'zel, down"), "a press that leaves the focus says it again: " .. last())
+check(#spoken == count + 1 and has(last(), "Lae'zel, Downed"), "a press that leaves the focus says it again: " .. last())
 padSerial = padSerial + 1; tick(); activeLine.props.FocusedElement = galeCore; tick(); tick()
 check(#spoken == count + 2 and has(last(), "Gale"), "a press the game answers a frame late is said once: " .. last())
 activeLine.props.FocusedElement = laeCore; tick()

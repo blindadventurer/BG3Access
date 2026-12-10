@@ -75,12 +75,50 @@ function M.new(host)
         end, 4000, 48)
     end
     -- Everything visible over the characters on screen: barks, status messages, damage
-    -- numbers, the targeting text and passive rolls. A passive roll shows its outcome as an
-    -- icon (img_result), so the outcome comes from its view model once Finished.
-    local SUCCESS, FAILURE = "hc8aa88d2g41f9g49d5ga0fbgfd343e4c5353", "hd26939aeg1617g490ag8118g82040da0d566"
+    -- numbers, the targeting text and passive rolls. A finished passive roll's own text says its
+    -- outcome: the game keeps its result texts side by side, "Saved!", "Save Failed!", "[1]
+    -- Successful", "[1] Failed" and "Initiative: [1]", which has none. Until 2026-12-10 a word of
+    -- ours followed from the view model, and "Saving throw succeeded!. (Spread Infestation).
+    -- Success" said the outcome twice.
+    -- Parts joined as sentences, a part's own "!" kept without a full stop after it.
+    local sentences = host.sentences or function(parts) return table.concat(parts, ". ") end
+    -- Whose overhead a roll is on: the roll shows over the character who rolls, and a sighted
+    -- player sees whom; heard without it, five "Initiative: 6. Success" at a fight's start and
+    -- "Armor of Agathys. Saving throw succeeded!" with no name (2026-12-09). Each character's
+    -- overheads are one ls:LocalPlayerEntityOverheads (OverheadInfo.xaml, the presenter that
+    -- holds EntityOverheads), whose only fields are EntityOverheads and IsOnScreen (the game's
+    -- reflection strings). The character is the ls.EntityOverheads' TargetObject, the one the
+    -- page itself asks whether it is in a fight (TargetObject.Combat); its name is read as the
+    -- turn order reads a combatant's, by Name or else its EntityUUID. Until 2026-12-10 the
+    -- presenter itself was asked, and seven sessions said every roll without a name.
+    local OWNER_FIELDS = { "Name", "DisplayName", "EntityUUID", "Entity", "EntityHandle" }
+    local function ownerOf(ui, data)
+        local overheads = ui.read(data, "EntityOverheads")
+        local character = overheads and ui.read(overheads, "TargetObject")
+        if character == nil then return nil end
+        for _, field in ipairs(OWNER_FIELDS) do
+            local value = ui.read(character, field)
+            local name
+            if type(value) == "string" and not value:find("^%x+%-%x+%-") then name = ui.text(value)
+            elseif value ~= nil and type(value) ~= "boolean" and type(value) ~= "number" then name = host.nameOf and host.nameOf(value) end
+            if name and name ~= "" then
+                if not N.ownerField then N.ownerField = field; host.log("[notices] a roll's character is read from " .. tostring(ui.class(character)) .. "." .. field) end
+                return name
+            end
+        end
+        if not N.ownerUnread then
+            N.ownerUnread = true
+            host.log("[notices] a roll's character is unread; tried " .. table.concat(OWNER_FIELDS, ", ") .. " on " .. tostring(ui.class(character)))
+        end
+    end
     local function overheads(ui, widget, out, subtitles, unsaid)
+        local owner
         ui.walk(widget, function(object)
             local kind = ui.class(object)
+            if kind:match("ContentPresenter$") then
+                local data = ui.read(object, "DataContext")
+                if data and ui.read(data, "EntityOverheads") ~= nil then owner = ownerOf(ui, data) end
+            end
             local said = kind:match("ContentPresenter$") and typeOf(ui, object)
             local talk = ui.read(object, "Name") == M.SUBTITLE and "subtitle" or M.TALK[said or ""] and said
             if talk and not subtitles then
@@ -95,13 +133,9 @@ function M.new(host)
                 local finished = roll and ui.read(roll, "Finished")
                 if finished ~= nil and ui.read(roll, "Successful") ~= nil then
                     if finished ~= true then return true end
-                    local words = {}
+                    local words = { owner }
                     textsIn(ui, object, words)
-                    local success = ui.read(roll, "Successful")
-                    if type(success) == "boolean" then
-                        words[#words + 1] = ui.text(success and SUCCESS or FAILURE) or (success and "Success" or "Failure")
-                    end
-                    if #words > 0 then out[#out + 1] = table.concat(words, ". ") end
+                    if #words > 0 then out[#out + 1] = sentences(words) end
                     return true
                 end
             end
@@ -178,7 +212,7 @@ function M.new(host)
             end
         end
         N.shown = present
-        if #fresh > 0 then host.speak(table.concat(fresh, ". "), false) end
+        if #fresh > 0 then host.speak(sentences(fresh), false) end
     end
     return N
 end
@@ -188,7 +222,16 @@ function M.start()
     if subscription or not Ext.Graph or not _G.GraphHost then return false end
     local H = _G.GraphHost
     instance = M.new({
-        ui = H.ui, speak = H.speak, log = H.log, time = H.time,
+        ui = H.ui, speak = H.speak, log = H.log, time = H.time, sentences = H.sentences,
+        -- A character's name from an entity or its UUID.
+        nameOf = function(value)
+            local ok, name = pcall(function()
+                local entity = type(value) == "string" and value:find("^%x+%-%x+%-") and Ext.Entity.Get(value) or value
+                if type(entity) == "string" then return nil end
+                return entity and _G.Nav and _G.Nav.nameOf(entity)
+            end)
+            return ok and name or nil
+        end,
         root = function() return Ext.Graph.GetRoot() end,
         available = function() return Ext.Graph.IsAvailable() end,
     })

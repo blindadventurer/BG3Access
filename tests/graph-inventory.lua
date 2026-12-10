@@ -293,6 +293,20 @@ key(nav, "ESCAPE")
 check(cells[1].menu.props.IsOpen == false, "Escape closes the menu")
 now = now + 2000
 tick(nav); tick(nav)
+-- The same menu element opened again, as the game's one menu for world objects is, is a new
+-- menu too: left on Close, it opens on its first entry again.
+key(nav, "BACKSPACE")
+tick(nav)
+key(nav, "END")
+key(nav, "ESCAPE")
+now = now + 2000
+tick(nav); tick(nav)
+key(nav, "BACKSPACE")
+tick(nav)
+check(last():find("Drink (Tav)", 1, true), "the same menu opened again starts on its first entry: " .. last())
+key(nav, "ESCAPE")
+now = now + 2000
+tick(nav); tick(nav)
 gameHandles = true
 
 -- Equipment: Enter shows the available equipment, a screen of its own until closed.
@@ -329,8 +343,10 @@ now = now + 2000
 check(Host.snapshot().key == "Inventory", "the inventory returns")
 
 -- The spellbook page: each spell prepares or unprepares through its own button.
+-- The player turned the page (a press: the host reads the screen whole after one).
 sheet.props.Visibility = "Collapsed"
 widget.children[6].props.Visibility = "Visible"
+Host.inputSeen(now)
 snapshot = assert(Host.snapshot())
 check(not entry(snapshot, "page/unsupported") and not entry(snapshot, "item/potion"), "the spellbook page is adapted")
 check(entry(snapshot, "spell/Bless").label == "Bless, level 1, prepared" and snapshot.stopTitles[entry(snapshot, "spell/Bless").stop] == "Level 1",
