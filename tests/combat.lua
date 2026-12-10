@@ -47,8 +47,12 @@ local function fixture(spellsOn, extra)
         logLines = function() return f.lines end,
         openHud = function() f.hud = f.hud + 1; return true end,
         position = function() return f.position end,
-        firingSpot = function() return f.firing end,
-        shot = function() return f.shot end,
+        -- The aim's readings, all the aimed creature's unless a test says otherwise.
+        aimReadings = function()
+            return { preview = f.preview, previewFor = f.previewFor, previewSpellFor = f.previewSpellFor, firing = f.firing, firingFor = f.firingFor,
+                shot = f.shot, shotFor = f.shotFor, agree = f.agree }
+        end,
+        logAim = function(row) f.aimLog = row end,
         previewFrom = function(target, spell, point, base)
             f.askedFrom = { target = target, spell = spell, point = point }
             return f.fromThere
@@ -162,7 +166,35 @@ check(f.last() == "firing spot 12 m, 2 m higher, 85% to hit, 2 to 7 damage", "th
 f.firing = { distance = 12, walk = 14.5, rise = 2 }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "firing spot route 14.5 m, 2 m higher, 85% to hit, 2 to 7 damage", "by the game's walking route when it has one: " .. f.last())
-f.firing = nil
+-- A reading that names another creature is waited for, and left out when it never catches up:
+-- the last creature's firing spot is not said for this one.
+f.firing = { point = { 4, 0, 4 }, distance = 4.2, walk = 4.2, rise = 0 }
+f.firingFor = false
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
+local spokenBefore = #f.spoken
+f.tick(0.25)
+check(#f.spoken == spokenBefore, "nothing is said while the firing spot is another creature's")
+f.tick(0.5); f.tick(0.5)
+check(f.last() == "85% to hit, 2 to 7 damage", "a firing spot that stays another's is left out: " .. f.last())
+check(f.aimLog and f.aimLog.readings.gaveUp == true and f.aimLog.from == "here", "and the log says it was given up")
+f.firingFor = true
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
+check(f.last() == "firing spot route 4.2 m, 85% to hit, 2 to 7 damage", "once it is this creature's it is said: " .. f.last())
+-- A flight that starts elsewhere than the firing spot is not yet settled; both are left out.
+f.shot = { interrupted = true, blockers = { "Crate" }, finish = { 3, 2, 0 } }
+f.agree = false
+f.combat.review(imp); f.tick(0.2); f.tick(0.02); f.tick(0.5); f.tick(0.5); f.tick(0.25)
+check(f.last() == "85% to hit, 2 to 7 damage", "a firing spot and flight that never agree are both left out: " .. f.last())
+f.firing, f.firingFor, f.shot, f.agree = nil, nil, nil, nil
+-- A tooltip still for the action readied before is waited for; its damage is never said for this one.
+f.previewSpellFor = false
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
+spokenBefore = #f.spoken
+f.tick(0.25)
+check(#f.spoken == spokenBefore, "nothing is said while the tooltip is the last action's")
+f.previewSpellFor = true; f.tick(0.02)
+check(f.last() == "85% to hit, 2 to 7 damage", "once it is this action's it is said: " .. f.last())
+f.previewSpellFor = nil
 -- A planned spot (the pad's stick at rest, the first Backspace): the game's answer from there,
 -- said as such; it goes once the character moves.
 f.position = { 0, 0, 0 }
