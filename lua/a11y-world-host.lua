@@ -2786,11 +2786,15 @@ function M.new()
             h.speak(reason or h.translate("InteractionNothingHappened","Nothing happened"),true)
         end)
     end
+    -- The game's Examine page for the target, through the combat host's aim override as its
+    -- menu is, so it opens with an action readied too. The fork's ActAt refuses examination
+    -- ("examination action unavailable"), so the inspect keys said only "Inspection unavailable".
     function h.inspect(item)
         local fresh=h.resolve(item.id,h.actor)
-        if not fresh or not fresh.entity then return false end
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        if not fresh or not fresh.entity or not combat or not combat.examine then return false end
         if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-inspect",{target=fresh.id}) end
-        local ok,detail=api.ActAt(h.actor.entity,fresh.position,fresh.entity,false,true)
+        local ok,detail=combat.examine(fresh.entity)
         h.diagnostic("controller-inspect",{accepted=ok,reason=detail,target=fresh.id})
         return ok
     end

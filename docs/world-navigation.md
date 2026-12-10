@@ -314,6 +314,22 @@ click before any binding while the keyboard and mouse belong to no player, which
 pad they do not. On the pad the game moves along the menu and the graph follows it; on the
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
+
+Y and apostrophe open the game's Examine page for the review and cursor target the same
+way, with the game's `UIPinTooltip` event ("Examine entity" in the key settings). Until
+2026-12-10 they went to `ActAt`, which refuses examination, and said only "Inspection
+unavailable", so the one way to a creature's resistances was the menu. The menu cannot be
+opened with an action readied: its event is taken as a cancel, and Shift+I went unanswered
+six times during an aimed attack that day. A sighted player does not cancel either. The
+cursor's card (`CursorText.xaml`, `ExamineInput`) turns that key into `ExamineCommand` on
+whatever the hover names, readied action or not, and the Examine page opens as a substate
+of the player's interface rather than in place of it. The pad has its own examine, d-pad
+down on the game's target (`ExamineTarget` on `ActionResources_c`), and is left to it.
+The event itself did nothing: fired sixteen times in game the same day, on a cocoon and with
+Fire Bolt readied on an Ettercap, it was taken and no page opened. `ExamineInput` is an
+`LSInputBinding` on the card, which hears the widget's own input, not the game's event
+dispatch. The keys now run its command natively instead (`Ext.Graph.RunCommand`, as the
+world menu's rows are run), so its parameter stays the game's boxed handle of the hover.
 From 2026-12-08 to 2026-12-10 Shift+I opened nothing: every press was dispatched, and no
 menu came, fifteen presses in two sessions. The fork had begun to send each event with the
 raw input of the player's own binding, and read the binding table with an eight-byte entry
