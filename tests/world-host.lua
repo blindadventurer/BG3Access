@@ -107,7 +107,13 @@ Ext={
     Loca={GetTranslatedString=function(handle) return "Localized "..handle end},
 }
 _G.Nav={me=function() return player end,positionOf=function(e) return e.Transform.Transform.Translate end,
-    nameOf=function(e) return e.Uuid.EntityUuid end,compSet=function(e) return e._components end,
+    nameOf=function(e) return e.Uuid.EntityUuid end,
+    -- Every entity the game has loaded carries its level; one still streaming in has none yet.
+    compSet=function(e)
+        local set={}; for k,v in pairs(e._components) do set[k]=v end
+        if not e._loading then set["ls::LevelComponent"]=true end
+        return set
+    end,
     contentsOf=function(e) return e==looted and {} or {{name="loot"}} end,
     say=function(text) spoken[#spoken+1]=text end,placeOf=function() return "Localized place" end,levelName=function() return "Localized level" end}
 _G.A11y=module("a11y-menu")
@@ -199,7 +205,8 @@ do
     h.facts.scenery.due=0
     h.scan({0,0,0},10,actor)
     local note=h.diagnostics[#h.diagnostics]
-    check(reads==first+1 and note.kind=="facts-changed-unseen" and note.data.added[1]=="eoc::item_template::CanMoveComponent",
+    local added={}; for _,name in ipairs(note.data.added or {}) do added[name]=true end
+    check(reads==first+1 and note.kind=="facts-changed-unseen" and added["eoc::item_template::CanMoveComponent"] and added.Health,
         "the timeout reads one entity anew and logs what no event reported")
     scenery._components=plain; h.forgetFacts("scenery")
     local listed; for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="item" then listed=entry end end
@@ -208,6 +215,14 @@ do
     note=h.diagnostics[#h.diagnostics]
     check(note.kind=="facts-stale-on-speech" and note.data.was.name=="Old name" and listed.name~="Old name",
         "an object said with a stale name is read anew, and the difference logged")
+    -- One the game is still streaming in (no level component yet) is read anew on every scan.
+    scenery._loading=true; h.forgetFacts("scenery"); h.loadingLogged=nil
+    h.scan({0,0,0},10,actor); local before=reads
+    h.scan({0,0,0},10,actor)
+    local loadingNote; for _,d in ipairs(h.diagnostics) do if d.kind=="facts-loading" then loadingNote=d end end
+    check(reads==before+1 and not h.facts.scenery.complete and loadingNote and loadingNote.data.notKept>=1,
+        "an entity still loading is not kept")
+    scenery._loading=nil; h.forgetFacts("scenery")
     _G.Nav.compSet=compSet
 end
 check(snapshot.states.door.open==false and snapshot.states.door.locked and snapshot.states.openDoor.open
@@ -382,6 +397,55 @@ do
     h.path=function() return {reached=true,cost=2,destination={0,0,2}} end
     check(not h.reach({0,0,0},{0,0,2},player).approach,"a route to the target itself is not an approach")
     h.path=realPath
+end
+-- A spoken route is kept while the party stands (2026-12-07: a quest target with no way
+-- there searched 470 to 700 ms on every switch back to it); one with no way there stays so
+-- within 10 m; the game's events and the layer acting drop them, and a kept answer the next
+-- search contradicts is logged.
+do
+    local realReach=h.reach; local calls=0; local answer=true
+    h.reach=function() calls=calls+1; return {reached=answer,cost=5} end
+    h.forgetFacts(); h.routesFreshUntil=nil
+    h.keptRoute("reach",{0,0,0},{50,0,0},player)
+    h.keptRoute("reach",{0.5,0,0},{50,0,0},player)
+    check(calls==1,"a route asked again from where the party stands is kept")
+    h.keptRoute("reach",{3,0,0},{50,0,0},player)
+    check(calls==2,"a route asked after a walk is searched again")
+    answer=false; h.forgetFacts()
+    h.keptRoute("reach",{3,0,0},{50,0,0},player); h.keptRoute("reach",{9,0,0},{50,0,0},player)
+    check(calls==3,"no way there stays so while the party walks within 10 m")
+    now=now+11000; answer=true
+    h.keptRoute("reach",{3,0,0},{50,0,0},player)
+    local note=h.diagnostics[#h.diagnostics]
+    check(calls==4 and note.kind=="route-changed" and note.data.was==false and note.data.now==true,
+        "a kept answer runs out, and one the next search contradicts is logged")
+    h.act(actor,{1,0,0}); actions[#actions]=nil; table.remove(h.diagnostics)
+    h.keptRoute("reach",{3,0,0},{50,0,0},player); h.keptRoute("reach",{3,0,0},{50,0,0},player)
+    check(calls==6,"right after the layer acts, routes are searched every time")
+    now=now-11000; h.reach=realReach; h.forgetFacts(); h.routesFreshUntil=nil
+end
+-- A death or a pickup drops that entity's facts and the routes to it, nothing else; an item
+-- destroyed (an obstacle, a door broken down) can open a way and drops every route and verdict.
+do
+    local handlers={}
+    Ext.Entity.OnCreate=function(name,fn) handlers[name]=fn; return name end
+    Ext.Entity.OnDestroy=function() return "destroy" end
+    local wh=Host.new()
+    local calls=0
+    wh.reach=function() calls=calls+1; return {reached=true,cost=5} end
+    wh.keptRoute("reach",{0,0,0},{50,0,0},player)
+    wh.keptRoute("reach",{0,0,0},{2,0,3},player,lootBody)
+    wh.reachable={far={yes=true,due=math.huge}}; wh.facts.lootBody={}
+    handlers.Death(lootBody)
+    check(wh.facts.lootBody==nil and wh.reachable.far and calls==2,"a death keeps the openings' verdicts")
+    wh.keptRoute("reach",{0,0,0},{50,0,0},player); wh.keptRoute("reach",{0,0,0},{2,0,3},player,lootBody)
+    check(calls==3,"and the other routes, dropping only the route to the one who died: "..calls)
+    handlers.InventoryMember(item)
+    check(wh.reachable.far,"a pickup keeps them too")
+    handlers.ItemDestroyed(item)
+    wh.keptRoute("reach",{0,0,0},{50,0,0},player)
+    check(not wh.reachable.far and calls==4,"an item destroyed drops every route and verdict")
+    Ext.Entity.OnCreate,Ext.Entity.OnDestroy=nil,nil
 end
 -- The game's map markers (HUD data context, CurrentPlayer.WorldMap.Markers).
 local function uiObject(values) return {GetAllProperties=function() return values end,GetProperty=function(_,key) return values[key] end} end
@@ -652,6 +716,7 @@ for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" 
 check(kept and kept.remembered and kept.name=="chest","an object the client no longer holds is kept as last seen")
 entities.chest=chest
 chest._components["eoc::inventory::MemberComponent"]=true; chest.InventoryMember={Inventory="bag"}
+h.forgetFacts("chest") -- the game's InventoryMember event
 local gone=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then gone=false end end
 check(gone,"an object picked up is forgotten")
@@ -903,6 +968,21 @@ do
     seen,fogged=fogHost.surface({5,0,1})
     check(seen and fogged==true,"fogged walkable ground is browsable and reported as fog")
     check(fogHost.fogAt({5,0,1})==false and fogHost.fogAt({1,0,1})==true,"fog lookup follows the shroud cells")
+    -- Whether the party reaches an opening is asked once and kept while new fog is cleared
+    -- (2026-12-07: asking every opening again was 67 to 250 ms a time).
+    local asked=0
+    fogHost.reaches=function() asked=asked+1; return true end
+    local walker={entity=player,position={1,0,1}}
+    local first=fogHost.frontier({1,0,1},math.huge,walker)
+    cells=string.char(255,0,0,0); now=now+4000
+    Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=16,MaxZ=16,Width=2,Height=2,Cells=cells} end
+    local second=fogHost.frontier({1,0,1},math.huge,walker)
+    check(#first>0 and #second>0 and asked==1 and fogHost.frontierCache.kept==1,
+        "an opening's way is asked once and kept when the fog changes: "..#first..", "..asked)
+    fogHost.forgetFacts(); cells=string.char(255,0,0,1); now=now+4000
+    fogHost.frontier({1,0,1},math.huge,walker)
+    check(asked==2,"a scene change, jump, fight or game event asks again")
+    now=now-8000
     Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
 end
 -- Room numbers stay with their rooms across rebuilds: a room found later to the south (which

@@ -33,6 +33,14 @@ local ids = {}
 for _, o in ipairs(openings) do ids[o.id] = o end
 check(ids["frontier/1:4"] and ids["frontier/5:4"], "openings at the west and east ends of the explored stretch")
 check(ids["frontier/1:4"].cells == 2 and ids["frontier/5:4"].cells == 2, "each end spans both corridor rows")
+do
+    -- Every cell of an opening is named, so what is known of it outlasts its first cell.
+    local found = {}
+    for _, o in ipairs(F.openings(shroud(), sample, 0)) do found[o.id] = o end
+    local keys = found["frontier/1:4"] and found["frontier/1:4"].keys or {}
+    table.sort(keys)
+    check(#keys == 2 and keys[1] == "1:4" and keys[2] == "1:5", "an opening lists all its cells: " .. table.concat(keys, ","))
+end
 local west = ids["frontier/1:4"].position
 check(colOf(west[1]) == 1 and (rowOf(west[3]) == 4 or rowOf(west[3]) == 5),
     "an opening is placed on walkable ground inside its own frontier cell")

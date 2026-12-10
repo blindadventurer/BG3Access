@@ -218,7 +218,9 @@ function M.new(host,keys,audio,combat)
     end
     local function routeText(t)
         if not n.actor then return "" end
-        local route=reach(n.actor.position,t.position,n.actor.entity,nil,t.near)
+        -- Said, not walked: a kept answer serves (host.keptRoute).
+        local route=host.keptRoute and host.keptRoute("reach",n.actor.position,t.position,n.actor.entity,nil,t.near)
+            or reach(n.actor.position,t.position,n.actor.entity,nil,t.near)
         if route and route.reached then
             local text=", "..F("RouteLength","route %s",length(route.cost))
             if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end

@@ -711,6 +711,35 @@ function M.new()
         h.lastReach={to=copy(to),tried=tried}
         return route
     end
+    -- A route's answer is kept for ROUTE_FOR seconds while the party stays within ROUTE_MOVE
+    -- metres of where it was asked: saying the same far target again searched again, and a
+    -- target with no way there tried the ground around it too, 470 to 700 ms on every switch
+    -- back to it (2026-12-07). A target found unreachable stays so within ROUTE_FAR metres.
+    -- Kept routes go with the kept facts (the game's events on the target, an item destroyed
+    -- anywhere, a scene change, a jump, a fight beginning or ending, a dialogue's end) and for
+    -- FRESH_AFTER_ACT seconds after the layer acts. A kept answer the next search contradicts
+    -- is logged.
+    local ROUTE_FOR,ROUTE_MOVE,ROUTE_FAR=10,1,10
+    h.routes={}
+    local function routeKey(kind,to,target,near)
+        return string.format("%s|%.1f|%.1f|%.1f|%s|%s",kind,to[1],to[2],to[3],target and uuid(target) or "",tostring(near or ""))
+    end
+    function h.keptRoute(kind,from,to,entity,target,near)
+        local now=h.time()
+        local key=routeKey(kind,to,target,near)
+        local kept=h.routes[key]
+        if kept and now<kept.due and not (h.routesFreshUntil and now<h.routesFreshUntil) then
+            local moved=distance(kept.from,from)
+            if moved<=ROUTE_MOVE or not kept.reached and moved<=ROUTE_FAR then return kept.route end
+        end
+        local route=(kind=="reach" and h.reach or h.path)(from,to,entity,target,near)
+        local reached=route and route.reached==true or false
+        if kept and kept.reached~=reached and distance(kept.from,from)<=ROUTE_FAR then
+            h.diagnostic("route-changed",{to=copy(to),was=kept.reached,now=reached,age=now-kept.at,kind=kind})
+        end
+        h.routes[key]={route=route,reached=reached,from=copy(from),at=now,due=now+ROUTE_FOR}
+        return route
+    end
     -- An entity's components, name and furniture mark are read once and kept: all its
     -- component names with a match on each, for every item every 0.4 s, were most of a scan
     -- (2026-12-07, the d-pad lag). What changes is still read fresh in record: place, health,
@@ -722,23 +751,49 @@ function M.new()
     local FACTS_FOR,FRESH_AFTER_ACT=5,10
     local WATCHED={"Death","InventoryMember","ItemDestroyed","HasOpened","InteractionDisabled"}
     h.facts,h.freshUntil={},{}
-    function h.forgetFacts(id) if id then h.facts[id]=nil else h.facts={} end end
+    function h.forgetFacts(id) if id then h.facts[id]=nil else h.facts={}; h.routes={}; h.reachable={} end end
+    -- The components record reads. Only a change in one of these, or in the name, is a miss
+    -- worth logging: the first session logged 711, nearly all sound, outline, culling and
+    -- one-frame components the engine turns over all the time (2026-12-07). How many other
+    -- components changed is still counted in the record.
+    local READ={}
+    for _,name in ipairs({"eoc::inventory::MemberComponent","InventoryMember","ecl::Item","ClientItem","Health",
+        "CanBeTargeted","eoc::item_template::CanMoveComponent","InteractionDisabled","eoc::item_template::DestroyedComponent",
+        "UseAction","Ladder","IsDoor","Door","eoc::item::PortalComponent","ItemPortal","LevelTransition","Trap","CanInteract",
+        "eoc::inventory::OwnerComponent","InventoryOwner","ecl::Character","ClientCharacter","HasOpened",
+        "eoc::item::HasOpenedComponent","eoc::item::MapMarkerStyleComponent","MapMarkerStyle"}) do READ[name]=true end
     local function changed(old,new)
-        local added,removed={},{}
-        for name in pairs(new.components) do if name:find("::",1,true) and not old.components[name] then added[#added+1]=name end end
-        for name in pairs(old.components) do if name:find("::",1,true) and not new.components[name] then removed[#removed+1]=name end end
-        if #added>0 or #removed>0 or old.name~=new.name then return added,removed end
+        local added,removed,others={},{},0
+        for name in pairs(new.components) do
+            if not old.components[name] then if READ[name] then added[#added+1]=name else others=others+1 end end
+        end
+        for name in pairs(old.components) do
+            if not new.components[name] then if READ[name] then removed[#removed+1]=name else others=others+1 end end
+        end
+        if #added>0 or #removed>0 or old.name~=new.name then return added,removed,others end
     end
+    -- An entity the game is still streaming in or out has no level component and often no
+    -- name yet; 35 were kept half loaded and about 20 were nameless for up to FACTS_FOR
+    -- seconds (2026-12-07). Such facts serve this scan only. How many were not kept is
+    -- logged as a running total, at most every 10 seconds.
+    local loading=0
     local function facts(entity,id)
         local now=h.time()
         local f=h.facts[id]
         if f and now<f.due and not (h.freshUntil[id] and now<h.freshUntil[id]) then return f end
         local fresh={components=_G.Nav.compSet(entity) or {},name=_G.Nav.nameOf(entity),at=now,
             due=now+FACTS_FOR*(0.8+0.4*math.random())}
-        if f and now>=f.due then
-            local added,removed=changed(f,fresh)
+        if f and now>=f.due and f.complete then
+            local added,removed,others=changed(f,fresh)
             if added then
-                h.diagnostic("facts-changed-unseen",{name=fresh.name,was=f.name,added=added,removed=removed,age=now-f.at})
+                h.diagnostic("facts-changed-unseen",{name=fresh.name,was=f.name,added=added,removed=removed,others=others,age=now-f.at})
+            end
+        end
+        fresh.complete=fresh.name~=nil and (fresh.components["ls::LevelComponent"] or fresh.components.Level)~=nil
+        if not fresh.complete then
+            fresh.due=now; loading=loading+1
+            if not h.loadingLogged or now-h.loadingLogged>=10 then
+                h.loadingLogged=now; h.diagnostic("facts-loading",{notKept=loading,name=fresh.name})
             end
         end
         h.facts[id]=fresh
@@ -749,10 +804,19 @@ function M.new()
     do
         local ids,taken,refused={},{},{}
         local seen={}
+        -- Of the watched events only an item destroyed (an obstacle, a door broken down) can
+        -- open or close a way: it drops every kept route and the openings' verdicts. Any other
+        -- drops the entity's own facts and the routes to it: dropping them all, each death in a
+        -- fight would send every opening's route back to the game.
+        local WAYS={ItemDestroyed=true}
         local function drop(event,name)
             return function(entity)
                 local id=uuid(entity)
-                if id then h.facts[id]=nil end
+                if id then
+                    h.facts[id]=nil
+                    for key in pairs(h.routes) do if key:find("|"..id.."|",1,true) then h.routes[key]=nil end end
+                end
+                if WAYS[name] then h.routes={}; h.reachable={} end
                 if not seen[name..event] then
                     seen[name..event]=true
                     h.diagnostic("facts-event",{component=name,event=event,entity=id})
@@ -1104,12 +1168,36 @@ function M.new()
                 end,center[2])}
                 -- Fog the party cannot walk into (ground seen far below a deck, a sealed
                 -- area) is no lead: keep the openings the game can find a path to.
-                local reachable={}
+                -- Whether the party reaches an opening is kept per fog cell of it: one way within
+                -- the level stays a way as the party walks, and asking every opening again on
+                -- every new patch of fog was 67 to 250 ms a time, most of the fog part of a scan
+                -- (2026-12-07). Kept by the opening's first cell, it was asked again 6256 times
+                -- and kept 1547 in a day's walking (2026-12-07): the first cell moves as the fog
+                -- recedes, the rest of the opening stays. An opening any of whose cells has a
+                -- verdict takes it. Kept until a scene change, a jump, a fight beginning or
+                -- ending, a game event that can open or close a way, or the layer acting
+                -- (h.forgetFacts), and REACH_FOR seconds at most.
+                local REACH_FOR=30
+                h.reachable=h.reachable or {}
+                local reachable,asked,kept={},0,0
                 for _,opening in ipairs(cache.openings) do
                     local target=actor and _G.WorldFrontier.place({opening},actor.position,math.huge)[1]
-                    if not actor or (target and h.reaches(actor.entity,target.position)) then reachable[#reachable+1]=opening end
+                    local ok=not actor
+                    if target then
+                        local keys=opening.keys or {opening.id}
+                        local verdict
+                        for _,key in ipairs(keys) do
+                            local v=h.reachable[key]
+                            if v and now<v.due then verdict=v; break end
+                        end
+                        if verdict then kept=kept+1
+                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),due=now+REACH_FOR} end
+                        for _,key in ipairs(keys) do h.reachable[key]=verdict end
+                        ok=verdict.yes
+                    end
+                    if ok then reachable[#reachable+1]=opening end
                 end
-                cache.found=#cache.openings; cache.openings=reachable
+                cache.found=#cache.openings; cache.openings=reachable; cache.asked=asked; cache.kept=kept
                 cache.ms=(h.time()-began)*1000
                 h.frontierCache=cache
             end
@@ -1117,6 +1205,7 @@ function M.new()
         end
         -- Where the party stands on the shroud grid, for checking its coordinates live.
         local probe={reason=reason,openings=#openings,found=h.frontierCache and h.frontierCache.found,searchMs=h.frontierCache and h.frontierCache.ms,
+            routesAsked=h.frontierCache and h.frontierCache.asked,routesKept=h.frontierCache and h.frontierCache.kept,
             nearest=openings[1] and {position=copy(openings[1].position),distance=openings[1].distance,cells=openings[1].cells}}
         if shroud and (not h.frontierLogged or now-h.frontierLogged>10) then
             -- The grid is in AI tile units (0.5 m); see a11y-world-frontier.
@@ -2161,6 +2250,7 @@ function M.new()
         -- The action lands after the walk there: its target is read fresh for a while.
         local targetId=target and uuid(target)
         if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
+        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={}; h.reachable={} end
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         return ok,moveOnly and h.translate("MovementUnavailable", "Movement unavailable")

@@ -51,7 +51,8 @@ function M.new(host)
         return host.cue(name,(gain or 0.65)*volume*rear,pan,(pitch or 1)*height)
     end
     function a.review(item,state)
-        local route=host.path(state.actor.position,item.position,state.actor.entity,item.entity,item.near)
+        local route=(host.keptRoute and function(...) return host.keptRoute("path",...) end or host.path)(
+            state.actor.position,item.position,state.actor.entity,item.entity,item.near)
         local name=route and route.reached and (route.straight and "review_straight" or "review_path") or "review_unreachable"
         if route and route.visible==false then name="review_los" end
         a.cue(name,state.cursor,item.position,state.facing,state.config.volume)

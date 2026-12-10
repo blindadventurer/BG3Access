@@ -418,6 +418,35 @@ category still scans, since only the cheap part is read anew.
 How much of an unexplored opening's room is still fogged is kept per room until the map of
 rooms or the explored area changes.
 
+The second timed session (2026-12-07, afternoon) showed what the timeout found: 711 changes,
+nearly all components the engine turns over constantly (sound rooms, outlines, culling,
+one-frame markers), and 35 entities kept while the game was still streaming them in, with no
+level component and often no name. So the timeout now logs only a change in a component the
+scanner reads, or in the name, with a count of the others; and an entity without a level
+component or a name is read anew on every scan, with a running total in `facts-loading`.
+
+The same session found the two costs left in a category switch, both game route searches:
+
+- **A spoken route.** Saying a far target searched its route again every time, and a target
+  with no way there tried the ground around it as well: 470 to 700 ms on every switch back to
+  one quest target 150 to 240 m away. The answer is now kept for ten seconds while the party
+  stays within a metre of where it was asked (`h.keptRoute`). A target with no way there stays
+  so within ten metres. Kept routes are dropped with the kept facts, on a watched game event
+  on the target, and for ten seconds after the layer acts. All of them, and whether each
+  opening can be reached, go only when the game destroys an item (an obstacle, a door broken
+  down), since no other watched event opens or closes a way: were a death or a pickup
+  anywhere to drop them all, each death in a fight would send every opening's route back to
+  the game. A kept answer that the next search
+  contradicts is logged as `route-changed`. Walks always search afresh.
+- **Unexplored openings.** Each time new fog cleared, every opening was asked again whether
+  the party reaches it: 67 to 250 ms. The answer is now kept per opening (its first fog cell)
+  for thirty seconds, since a way within the level stays a way as the party walks, and
+  dropped with the kept facts. The `frontier` record counts the routes asked and kept. In a
+  day's walking (2026-12-07) it kept 1547 and asked 6256 again, up to 33 in one search, 0.86 s
+  of frozen game: as the fog recedes an opening's first cell moves, and with it the opening's
+  name. The answer is now kept on every fog cell of the opening, and an opening any of whose
+  cells has one takes it.
+
 ## Object state: doors and containers (2026-11-20)
 
 The scanner speaks the state a sighted player sees, in the game's own words:
