@@ -319,6 +319,7 @@ function M.new()
             aoo = prop(task, "AoOWarning") == true, info = info,
             hit = tonumber(prop(hit, "TotalHitChance")), base = tonumber(prop(hit, "BaseHitChance")),
             advantages = strings(hit, "Advantages"), disadvantages = strings(hit, "Disadvantages"),
+            advantage = #list(hit, "Advantages") > 0, disadvantage = #list(hit, "Disadvantages") > 0,
             modifiers = strings(hit, "Modifiers"),
             min = tonumber(prop(damage, "Min")), max = tonumber(prop(damage, "Max")) }
     end

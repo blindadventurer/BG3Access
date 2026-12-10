@@ -147,6 +147,11 @@ check(f.aimed[#f.aimed] == false, "objects are not aimed at")
 check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Backspace cancels the readied action")
 f.tick()
 check(not f.combat.status().armed, "after cancel nothing is readied")
+-- The game's cursor shows one word under the hit chance; the short preview says it too.
+local short = f.combat.previewText({ canExecute = true, hit = 30, min = 2, max = 7, info = {}, disadvantage = true })
+check(short == "30% to hit, Disadvantage, 2 to 7 damage", "disadvantage is said as the cursor shows it: " .. short)
+short = f.combat.previewText({ canExecute = true, hit = 91, min = 2, max = 7, info = {}, advantage = true, disadvantage = true })
+check(short == "91% to hit, Advantage, Disadvantage, 2 to 7 damage", "both, when both apply: " .. short)
 
 -- I on an enemy with nothing readied attacks it; on anyone else the world interacts.
 f.preview = refused

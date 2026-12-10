@@ -52,6 +52,10 @@ function M.new(host)
         local parts = {}
         if p.hit and p.hit > 0 then parts[#parts + 1] = F("CombatHitChance", "%s%% to hit", number(p.hit)) end
         if full and p.base and p.base ~= p.hit then parts[#parts + 1] = F("CombatBaseChance", "base %s%%", number(p.base)) end
+        -- The one word the game's cursor shows under the hit chance (CursorText.xaml), each when
+        -- any applies; the reasons only in the full form.
+        if p.advantage then parts[#parts + 1] = T("h986f906agb172g4956g9567g5cbd32150349", "Advantage") end
+        if p.disadvantage then parts[#parts + 1] = T("had6da506gedf2g4c86g9324g452e287e3c47", "Disadvantage") end
         if full then
             for _, a in ipairs(p.advantages or {}) do parts[#parts + 1] = F("CombatAdvantageFrom", "advantage: %s", a) end
             for _, d in ipairs(p.disadvantages or {}) do parts[#parts + 1] = F("CombatDisadvantageFrom", "disadvantage: %s", d) end
