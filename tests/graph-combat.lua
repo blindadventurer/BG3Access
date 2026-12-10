@@ -255,4 +255,50 @@ do
         "a filtered bar has no mark and walks on every read, as before")
     model.CurrentSingleHotbarFilter = nil; model.SingleHotBar = nil
 end
+-- A spell with variants (Knowledge of the Ages): Enter clicks the slot as for any action, but
+-- the bar stays open; once the game shows the variants deck the cursor lands on the first
+-- variant, Escape is the deck's own close button, and back on the bar the cursor lands on the
+-- spell again. Nothing is said of its own: the cursor's move is said as any move is.
+do
+    local knowledge = slot("Knowledge of the Ages", { id = "Shout_KnowledgeOfTheAges", cost = "Action" })
+    knowledge.Content.SpellVariants = { {}, {} }
+    local classBar = pcp.KeyboardHotBars[2]
+    classBar.SlotList[#classBar.SlotList + 1] = knowledge
+    local K = CombatGraph.new(ui)
+    CombatGraph.open = true
+    local bar, keys = K.inspect(widget)
+    local spellKey = "slot/ClassHotBar/Shout_KnowledgeOfTheAges"
+    check(bar.landKey == nil and keys[spellKey], "the spell is an action like any")
+    check(K.perform(keys[spellKey], "activate", spellKey) and CombatGraph.open == true,
+        "Enter on a spell with variants keeps the bar open")
+    local deck = K.inspect(widget)
+    check(deck.landKey == nil, "nothing to land on before the game shows the variants")
+    model.IsShowingAContainerWithVariants = true
+    model.SingleHotBar = { HotBarType = "InvalidHotBar", SlotList = {
+        slot("Knowledge of the Ages: Charisma", { id = "Shout_KnowledgeOfTheAges_Charisma" }),
+        slot("Knowledge of the Ages: Wisdom", { id = "Shout_KnowledgeOfTheAges_Wisdom" }) } }
+    local close = { Name = "CloseFilterBtn", Type = "ls.LSButton", IsEnabled = true }
+    controls[#controls + 1] = close
+    local shown, shownKeys = K.inspect(widget)
+    local listed = {}
+    for _, e in ipairs(shown.entries) do if e.stop == "actions" then listed[#listed + 1] = e.key end end
+    check(#listed == 2 and shown.landKey == "slot/SingleHotBar/Shout_KnowledgeOfTheAges_Charisma",
+        "the variants are the actions, and the cursor lands on the first: " .. tostring(shown.landKey))
+    check(shown.regionTitles["zone/SingleHotBar"] == nil, "the variants carry no title of their own")
+    check(K.inspect(widget).landKey == nil, "it lands once; the player walks on from there")
+    -- A variant is an action: Enter readies it and the bar closes for aiming, though the deck is
+    -- still open (2026-12-09: the open deck was taken for a spell with variants, and every
+    -- variant put the cursor back on the first).
+    local variantKey = "slot/SingleHotBar/Shout_KnowledgeOfTheAges_Wisdom"
+    check(K.perform(shownKeys[variantKey], "activate", variantKey) and CombatGraph.open == false
+        and K.inspect(widget).landKey == nil, "Enter on a variant readies it and closes the bar")
+    CombatGraph.open = true
+    check(shown.back == "closeVariants" and K.perform(shownKeys.closeVariants, "activate") and ran[#ran][2] == "CloseFilterBtn",
+        "Escape presses the deck's own close button")
+    table.remove(controls)
+    model.IsShowingAContainerWithVariants = nil; model.SingleHotBar = nil
+    local back = K.inspect(widget)
+    check(back.landKey == spellKey and back.back == "close", "back on the bar, the cursor lands on the spell again")
+    table.remove(classBar.SlotList)
+end
 print("Graph combat: " .. checks .. " action bar layout and command checks passed")

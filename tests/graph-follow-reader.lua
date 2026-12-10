@@ -222,6 +222,33 @@ current = screen("b")
 plain.tick()
 check(pad.published == nil, "no pad keys, no pad context")
 
+-- A keyboard screen that moves the player on as the game does names the entry the cursor goes
+-- to (landKey): the cursor lands there once the entry is listed, once, and the move is said.
+do
+    local performed = host.perform
+    host.perform = function() return true end
+    local function bar(keys, land)
+        local entries = {}
+        for _, key in ipairs(keys) do entries[#entries + 1] = { key = key, label = key, stop = "actions" } end
+        return { key = "Bar", context = "Bar:1", title = "Bar", entries = entries, initialKey = keys[1], landKey = land }
+    end
+    local land = Nav.new(host, K, T)
+    current = bar({ "jump", "knowledge" })
+    land.tick()
+    current = bar({ "jump", "knowledge" }, "missing")
+    now = now + 200; land.tick()
+    check(land.state.curKey.key == "jump", "a land key not listed yet moves nothing")
+    local before = #spoken
+    current = bar({ "charisma", "wisdom" }, "charisma")
+    now = now + 200; land.tick()
+    check(land.state.curKey.key == "charisma" and spoken[#spoken]:find("charisma", 1, true) and #spoken > before,
+        "the cursor lands on the named entry and the move is said: " .. tostring(spoken[#spoken]))
+    current = bar({ "charisma", "wisdom" }, "charisma")
+    now = now + 200; land.tick()
+    check(land.state.curKey.key == "charisma", "listed again, it stays where the player is")
+    host.perform = performed
+end
+
 -- The host: which values are pad buttons, and no pad on an extender without its chords.
 Ext = { Graph = {} }
 Pad = {}

@@ -42,6 +42,12 @@ local QUICK_MENU = { CharacterSheet = "hf76cbcb4g83ddg49d3gb01cgd00359f84713", S
 local QUICK_PROMPTS = { MenuButton = true, QuickSave = true, QuickLoad = "UIMessageBoxX", PingButton = true, CancelButton = true }
 M.open = false
 M.expanded = {}
+-- The variants deck (HotBar.xaml IsShowingAContainerWithVariants): a click on a spell with
+-- variants (Knowledge of the Ages, Chromatic Orb) readies nothing; the game shows its variants
+-- in the SingleHotBar where the actions were. The bar stays open and the cursor lands on the
+-- first variant (landing); the deck's close button, on Escape, brings the cursor back to the
+-- spell it came from (returning). Each holds the slot's key until the cursor has landed.
+M.landing, M.returning = nil, nil
 local AREA = { Zone = true, Cone = true, Wall = true, Cylinder = true, Storm = true }
 local SELF = { Shout = true }
 local POINT = { Teleportation = true, Throw = true, Projectile_Point = true }
@@ -62,7 +68,8 @@ local NAMED = { ClassIcon = true, MeleeWeapon = true, RangedWeapon = true, Melee
     ShortRestItem = true, LongRestItem = true, GoToCampItem = true, LockHotbarButton = true,
     IncreaseHotbarRowsButton = true, DecreaseHotbarRowsButton = true,
     HotbarDeckButton_Common = true, HotbarDeckButton_Class = true, HotbarDeckButton_Items = true,
-    HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true, ReactionsLineBtn = true, ActionResourcesList = true }
+    HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true, ReactionsLineBtn = true, ActionResourcesList = true,
+    CloseFilterBtn = true }
 
 function M.keyboard(widget) return M.open == true and M.WIDGETS[widget.name] == true end
 
@@ -605,8 +612,12 @@ function M.new(ui)
         -- to CurrentShownDeck (HYPOTHESIS: the side bar goes with Common), or shows all.
         local deckShown = enum(read(read(model, "CurrentShownDeck"), "HotBarType"))
         local filterText = plain(read(model, "CurrentSingleHotbarFilter"))
+        local variants = read(model, "IsShowingAContainerWithVariants") == true and read(model, "SingleHotBar") ~= nil
         local bars, forced = list(pcp, "KeyboardHotBars"), nil
-        if read(model, "IsShowingPassivesDeck") == true and read(pcp, "PassivesHotBar") then
+        if variants then
+            -- The variants, untitled: the spell's name is in each of them.
+            bars, forced = { read(model, "SingleHotBar") }, "SingleHotBar"
+        elseif read(model, "IsShowingPassivesDeck") == true and read(pcp, "PassivesHotBar") then
             bars, forced = { read(pcp, "PassivesHotBar") }, "PassivesHotBar"
         elseif read(model, "IsShowingCustomDeck") == true and read(pcp, "CustomHotBar") then
             bars, forced = { read(pcp, "CustomHotBar") }, "CustomHotBar"
@@ -654,6 +665,27 @@ function M.new(ui)
                 -- The empty Custom bar is still on screen, to drop actions on.
                 add({ key = "slot/CustomHotBar/empty", label = barTitle(kind), stop = "actions", region = region, role = "Text" },
                     { passive = true, bar = bar })
+            end
+        end
+        -- The variants deck: the cursor lands on the first variant once the game shows them, and
+        -- Escape is the deck's own close button (its click cancels and clears the deck), not the
+        -- bar's close; back on the bar, the cursor lands on the spell again.
+        if variants then
+            local first
+            for _, entry in ipairs(snapshot.entries) do
+                if entry.stop == "actions" then first = entry.key break end
+            end
+            if M.landing and first then snapshot.landKey, M.landing = first, nil end
+            if named.CloseFilterBtn then
+                local close = clickBinding(named.CloseFilterBtn, command("ClearSingleHotbarCommand"))
+                if close then
+                    close.closesVariants, close.combat, close.model = true, true, model
+                    bindings.closeVariants, snapshot.back = close, "closeVariants"
+                end
+            end
+        elseif M.returning then
+            for _, entry in ipairs(snapshot.entries) do
+                if entry.key == M.returning then snapshot.landKey, M.returning = entry.key, nil break end
             end
         end
 
@@ -795,6 +827,8 @@ function M.new(ui)
             return true
         end
         if binding.passive then return false end
+        -- Escape on the variants deck: back on the bar, the cursor returns to the spell.
+        if binding.closesVariants and action == "activate" then M.returning = M.variantsFrom end
         if action == "secondary" and key and binding.slot then
             M.expanded[key] = not M.expanded[key] or nil
             return true
@@ -821,6 +855,20 @@ function M.new(ui)
         local command = read(binding.model, "UseSlotCommand")
         if not command then return false end
         local ok = pcall(function() command:Execute(binding.slot) end)
+        -- A spell with variants readies nothing: the game shows its variants on the bar, and the
+        -- bar stays open on them (M.landing). Known by its own variants list alone (2026-12-09:
+        -- Knowledge of the Ages lists 5, each variant none). The open deck is no sign: it is
+        -- still open when a variant is pressed, and taking it for one kept the bar open on every
+        -- variant and put the cursor back on the first instead of aiming.
+        local content = ok and read(binding.slot, "Content")
+        local variantCount = content and #list(content, "SpellVariants") or 0
+        if ok and variantCount > 0 then
+            if ui.trace then
+                ui.trace(string.format("variants %s: %d listed", tostring(plain(read(content, "Name"))), variantCount))
+            end
+            M.landing, M.variantsFrom = key or true, key
+            return true
+        end
         -- Back to the world: aiming happens there (period, comma, I, Enter, Backspace).
         if ok then
             M.open = false
