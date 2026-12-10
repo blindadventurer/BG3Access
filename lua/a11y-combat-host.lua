@@ -159,24 +159,60 @@ function M.new()
         end
         return out
     end
-    local function overlayOrder()
-        local order = {}
+    -- The turn order overlay: each combatant's place, and its side as the game tints its
+    -- portrait (CurrentCombatant.PlayerRelation in TurnOrderLib.xaml: Enemy red, Ally green,
+    -- Regular neutral, Player ours).
+    local function overlay()
+        local order, sides = {}, {}
         for _, combatant in ipairs(list(dc("Combatants"), "Combatants")) do
-            local uuid = prop(prop(combatant, "CurrentCombatant"), "EntityUUID")
-            if uuid then order[tostring(uuid)] = tonumber(prop(combatant, "Order")) end
+            local current = prop(combatant, "CurrentCombatant")
+            local uuid = prop(current, "EntityUUID")
+            if uuid then
+                order[tostring(uuid)] = tonumber(prop(combatant, "Order"))
+                local side = prop(current, "PlayerRelation")
+                if side ~= nil then sides[tostring(uuid)] = tostring(side) end
+            end
         end
-        return order
+        return order, sides
     end
     local function active(e) return soft(function() return e.TurnBased.IsActiveCombatTurn end) == true end
-    local function isEnemy(e, mine) return not isPartyEntity(e) and team(e) ~= mine end
+    -- Enemy or not, by the game's portrait tint when the turn order shows the creature. A combat
+    -- team of its own is not hostility: the grove's tieflings, Zevlor and Wyll fight beside the
+    -- party in a team of theirs, and each was called an enemy on its turn and counted for the
+    -- reach sounds (fight of 2026-12-07). The team stands in only when the overlay is not there.
+    local GAME_SIDES = { Enemy = "enemies", Ally = "allies", Player = "allies", Regular = "neutrals" }
+    local unknownSides = {}
+    local function gameSide(e, sides)
+        local side = sides and sides[uuidOf(e) or ""]
+        if side and not GAME_SIDES[side] and not unknownSides[side] then
+            unknownSides[side] = true
+            soft(function() Ext.Utils.PrintWarning("[combat] unknown turn order PlayerRelation: " .. side) end)
+        end
+        return side and GAME_SIDES[side]
+    end
+    -- The one rule for a creature's side, for the turn, the reach sounds and the scanner's
+    -- creatures alike: ours; else the turn order's tint; else what the server's relation said in
+    -- the world's last scan (Osi.IsEnemy, a11y-world-server); else, only when neither is there, a
+    -- combat team other than ours. Returns "allies", "enemies" or "neutrals".
+    local SCANNED = { allies = true, enemies = true, neutrals = true }
+    local function sideOf(e, mine, sides)
+        if isPartyEntity(e) then return "allies" end
+        local side = gameSide(e, sides)
+        if side then return side end
+        local world = _G.WorldUI and _G.WorldUI.host
+        local scanned = world and world.visible and world.visible[uuidOf(e) or ""]
+        if SCANNED[scanned] then return scanned end
+        local theirs = team(e)
+        return mine and theirs and theirs ~= mine and "enemies" or "neutrals"
+    end
+    local function isEnemy(e, mine, sides) return sideOf(e, mine, sides) == "enemies" end
     -- Which side a creature is on, in the scanner's kinds, for one the world scanner does not hold
     -- (a11y-world-host targetItem): ours, an enemy in this fight, or neither.
     function h.relation(e)
         if isPartyEntity(e) then return "allies" end
+        local _, sides = overlay()
         local _, _, me = selected()
-        local mine = me and team(me)
-        if mine and team(e) and isEnemy(e, mine) then return "enemies" end
-        return "neutrals"
+        return sideOf(e, me and team(me), sides)
     end
     local function entityName(e) return _G.Nav.nameOf(e) or h.translate("CombatSomeone", "someone") end
 
@@ -216,10 +252,11 @@ function M.new()
         s.myTurn = s.partyTurn and prop(vm, "IsCurrentTurn") == true
         if not s.partyTurn then
             local mine = team(entity)
+            local _, sides = overlay()
             for _, e in ipairs(fighters) do
                 if active(e) then
                     s.acting[#s.acting + 1] = entityName(e)
-                    if isEnemy(e, mine) then s.actingEnemy = true end
+                    if isEnemy(e, mine, sides) then s.actingEnemy = true end
                     -- One of ours acts, but the HUD's list of the party in turn is still empty:
                     -- it fills a moment later, and the turn is said from it.
                     if isPartyEntity(e) then s.partyPending = true end
@@ -234,11 +271,12 @@ function M.new()
         local _, _, me = selected()
         local fighters = me and roster(me)
         if not fighters then return out end
-        local mine, order = team(me), overlayOrder()
+        local mine = team(me)
+        local order, sides = overlay()
         for _, e in ipairs(fighters) do
             local initiative = tonumber(soft(function() return e.CombatParticipant.InitiativeRoll end)) or 0
             out[#out + 1] = { name = entityName(e), order = order[uuidOf(e) or ""], initiative = initiative,
-                current = active(e), health = health(e), enemy = isEnemy(e, mine), entity = e }
+                current = active(e), health = health(e), enemy = isEnemy(e, mine, sides), entity = e }
         end
         -- The overlay's order when it has one, otherwise initiative, highest first.
         table.sort(out, function(x, y)
