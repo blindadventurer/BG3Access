@@ -12,8 +12,10 @@ local NAME = "a11y-nav-server"
 -- The words this side invents - "lever", "hatch", the name a nameless object is given - are
 -- resolved through BG3's native localization repository in this context too.
 -- The helper is optional; call-site English remains the missing-resource fallback.
+-- The layer's log (a11y-log): this side's lines go to files of their own, as the client's do.
 local EXTRA = {
     { name = "a11y-lang", global = "Lang" },
+    { name = "a11y-log", global = "Log" },
 }
 
 local ENV = _ENV
