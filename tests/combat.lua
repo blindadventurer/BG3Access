@@ -467,6 +467,31 @@ do
     k.armed = { key = "Target_HoldPerson/3", name = "Hold Person", spell = "Target_HoldPerson" }; k.tick(0.25)
     check(#k.spoken == said + 1, "another level of it is another action")
 end
+-- An action aimed at the ground only (Jump: it cannot target a character or an item) takes no
+-- creature as its target, and where the cursor rests gets the game's own answer for that point.
+do
+    local traced = {}
+    local j
+    j = fixture({ groundOnly = function(spell) return spell == "Projectile_Jump" end,
+        aimArea = function() return true end, trace = function(line) traced[#traced + 1] = line end,
+        pointPreviewMatches = function() return j and j.pointMatch end })
+    j.tick(1)
+    j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
+    check(j.combat.aimsAtGround(), "Jump is aimed at the ground")
+    local aimedBefore = #j.aimed
+    j.combat.review({ id = "spider", entity = "SPIDER", name = "Spider", kind = "enemies", position = { 0, 0, 5 } })
+    j.tick(0.2); j.tick(2)
+    check(j.combat.status().aim == nil and not j.last():find("No preview", 1, true),
+        "a creature is not aimed at with it, and no preview is waited for: " .. j.last())
+    j.pointMatch = true
+    j.preview = { canExecute = false, info = { "Not enough space" } }
+    j.combat.restAt({ 4, 0, 4 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "Not enough space", "a refused point says the game's reason: " .. j.last())
+    j.preview = { canExecute = true, info = {} }
+    j.combat.restAt({ 5, 0, 5 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "can be used here" and #traced == 2, "a point it takes says so: " .. j.last())
+end
 -- A breakable object is aimed at and struck like a creature (a cage's weak bottom, 2026-11-30).
 local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
 g.tick(2); g.combat.review(bottom)
@@ -635,6 +660,15 @@ do
     a.answer({ { name = "Goblin archer", side = "enemies" }, { name = "Lae'zel", side = "allies" } }); a.tick(0.02)
     check(a.last() == "85% to hit, hits allies: Lae'zel, catches Goblin archer",
         "the blast's others after the preview: " .. a.last())
+    -- The cursor coming to rest on the goblin aimed at keeps its preview, the area's others
+    -- after it: the point's aim cleared it (2026-12-10).
+    local aimsBefore = #a.areaAims
+    a.combat.review({ id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 1, 0, 1 } })
+    a.combat.restAt({ 1, 0, 1 }, "gob"); a.tick(0.05); a.tick(0.1)
+    check(#a.areaAims == aimsBefore and a.watch and a.watch.want.entity == "GOB",
+        "resting on the creature aimed at leaves its aim alone")
+    a.answer({ { name = "Goblin archer", side = "enemies" } }); a.tick(0.02)
+    check(a.last() == "85% to hit, catches Goblin archer", "and its preview is said: " .. a.last())
     -- No answer: the preview alone, after the give-up.
     a.combat.review({ id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 1, 0, 1 } })
     a.tick(0.05); a.tick(0.1); a.tick(0.6); a.tick(0.5)

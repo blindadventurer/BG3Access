@@ -544,6 +544,24 @@ function M.new()
         end
         return areaKinds[spell] or nil
     end
+    -- Whether the spell is aimed at the ground only: its SpellFlags say it cannot target a
+    -- character or an item (Jump: "CannotTargetCharacter;CannotTargetItems"). Such an action is
+    -- used at a point, and a creature is no target for it (2026-12-09: Jump aimed at each spider
+    -- said "No preview for this target", and resting the cursor said the walking route).
+    local groundOnly = {}
+    function h.groundOnly(spell)
+        if type(spell) ~= "string" or spell == "" then return false end
+        if groundOnly[spell] == nil then
+            groundOnly[spell] = soft(function()
+                local flags = Ext.Stats.Get(spell).SpellFlags
+                local set = {}
+                if type(flags) == "table" then for _, f in pairs(flags) do set[tostring(f)] = true end
+                else for f in tostring(flags or ""):gmatch("[^;]+") do set[f] = true end end
+                return set.CannotTargetCharacter == true and set.CannotTargetItems == true
+            end) == true
+        end
+        return groundOnly[spell]
+    end
     -- The caught set once the game has worked out the area for our aim, not after a guessed wait:
     -- right after the spell preview system's update (its post-update, nothing runs between),
     -- when the cast's own targeting, which that system reads (ClientSpellCastTargeting), names
@@ -775,6 +793,19 @@ function M.new()
     -- PathDistance. Returns true, false, or nil when the controller cannot be read; and the
     -- task's kind, target position and {calculated, distance}.
     local WALK_NEAR = 1.0
+    -- Whether the game's preview is the readied spell at a point (a ground-only action aimed
+    -- where the cursor rests): a Spell task for it whose target lies within WALK_NEAR.
+    function h.pointPreviewMatches(point, spell)
+        local _, _, me = selected()
+        local controller = me and soft(function() return me.ClientCharacter.InputController end)
+        if not controller or type(point) ~= "table" then return nil end
+        local task = soft(function() return controller.PreviewTask end)
+        if not task then return false end
+        if soft(function() return tostring(task.TaskType) end) ~= "Spell" then return false end
+        if sameSpell(soft(function() return task.Spell.Prototype end), spell) ~= true then return false end
+        local at = soft(function() local p = task.Target.Position; return { p[1], p[2], p[3] } end)
+        return at ~= nil and math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= WALK_NEAR
+    end
     function h.walkPreviewMatches(point)
         local _, _, me = selected()
         local controller = me and soft(function() return me.ClientCharacter.InputController end)

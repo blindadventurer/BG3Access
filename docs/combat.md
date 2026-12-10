@@ -145,6 +145,12 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from
   here and the nearest free spot is beyond the movement left.
 - I uses the action on the selected creature; Enter uses it at the cursor; Backspace cancels.
+- An action used at the ground only, whose SpellFlags say it cannot target a character or an
+  item (Jump), takes no creature as its target, and where the cursor rests is where it goes:
+  no walking route and no planned spot there, but the game's own answer for that point once
+  its preview is the action there ("Not enough space", "Target is too far!", else "can be used
+  here"; traced as "point preview"). Until 2026-12-09 a jump aimed at each spider said "No
+  preview for this target" and every rest said the walking route.
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
 - I on an enemy with nothing readied attacks it with the main hand, as a click does.
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
@@ -165,7 +171,9 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     second is only logged, as the set then still belongs to an earlier aim. The answer: "hits allies: Lae'zel, you, catches Goblin, Goblin archer", or
     "catches nobody". WrathAccess's readout on the stop, not on every step. Allies come first
     and always by name; more than four others are counted ("catches 6 others"). The same set
-    at the next rest is not said again. On the pad the game's cursor is already there.
+    at the next rest is not said again. On the pad the game's cursor is already there. Resting
+    on the creature aimed at keeps that aim: its preview and the others its area catches are the
+    answer there (the point's aim had cleared Ice Knife's hit chance on the goblin, 2026-12-10).
   - After an aimed creature's preview, waiting in the same way for the game's answer for that
     creature, the others its area catches (Ice Knife's blast, a
     Fireball on a goblin): "85% to hit, hits allies: Lae'zel, catches Goblin
