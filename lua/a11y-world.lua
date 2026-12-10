@@ -146,6 +146,39 @@ function M.new(host,keys,audio,combat)
     local function length(value)
         return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,E(n.config.units))
     end
+    -- Hidden, where the cursor rests: the light there when it differs from the last spot said
+    -- (the game's own words, the sun on a sighted player's cursor), then who would notice the
+    -- character there. The rule is the game's, in its own Hide and obscurity tooltips and its
+    -- sight setup (docs/world-navigation.md, "Hidden"): in a clear area a creature that sees the
+    -- spot sees the character; lightly obscured, it rolls against Stealth, unless the spot is
+    -- within its darkvision (at least 2 m for every creature), where it sees it; heavily
+    -- obscured, only within its darkvision, and then with a Stealth roll. Nothing about a spot
+    -- no one sees. No odds: what the roll is made against is not known yet.
+    local LIGHT={"ha1abb758gd2ebg44c4gbe30g9861a7cd29bc","h93ccabd3gd59cg472fg89f6g00be555f328e","h743922a5g69b3g43bdga085gde1265c94ede"}
+    local LIGHT_FALLBACK={"Clear Area","Lightly Obscured","Heavily Obscured"}
+    local DETECTION_FLOOR=2
+    local function noticed(watcher,light)
+        if not watcher.inSight or not light then return nil end
+        local close=watcher.distance<=math.max(watcher.darkvision or 0,DETECTION_FLOOR)
+        if light==1 then return "seen" end
+        if light==2 then return close and "seen" or "check" end
+        if light==3 and close then return "check" end
+    end
+    local function stealthText(stealth)
+        local parts={}
+        if stealth.light and LIGHT[stealth.light] and stealth.light~=n.stealthLight then
+            parts[#parts+1]=T(LIGHT[stealth.light],LIGHT_FALLBACK[stealth.light])
+        end
+        n.stealthLight=stealth.light
+        local seen,check={},{}
+        for _,w in ipairs(stealth.watchers or {}) do
+            local outcome=noticed(w,stealth.light)
+            if outcome=="seen" then seen[#seen+1]=w.name elseif outcome=="check" then check[#check+1]=w.name end
+        end
+        if #seen>0 then parts[#parts+1]=F("StealthSeenBy","seen by %s",table.concat(seen,", ")) end
+        if #check>0 then parts[#parts+1]=F("StealthCheckBy","Stealth check, %s",table.concat(check,", ")) end
+        return #parts>0 and table.concat(parts,", ") or nil
+    end
     -- In a fight with a planned spot (a11y-combat's planSpot), places are said from there, as
     -- the preview is: the game swings its selector back to the character while aiming, and the
     -- distances were from where the character stood (heard 2026-12-05).
@@ -1468,6 +1501,12 @@ function M.new(host,keys,audio,combat)
                         ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end
+                -- Hidden, in a fight or not: what the spot would be like, queued after the rest.
+                local stealth=host.stealthAt and host.stealthAt(n.cursor,n.items)
+                if stealth then
+                    local text=stealthText(stealth)
+                    if text then speak(text,false) end
+                else n.stealthLight=nil end
             end
             lap("settle")
             -- "While moving" includes pressing against a wall, so the cue

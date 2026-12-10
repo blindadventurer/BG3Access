@@ -813,6 +813,44 @@ function M.new()
         h.lastPath.durationMs=(h.time()-began)*1000
         return ok and result or nil
     end
+    -- While the character is hidden (the game's SNEAKING status), what a spot would be like for
+    -- it: the light there (Obscurity 1 clear, 2 lightly, 3 heavily obscured, as the cursor's sun
+    -- shows it) and, for each creature not on our side within the sneak cones' 30 m, whether the
+    -- spot lies in its sight (cone, range and line of sight, the game's own tests through the
+    -- fork's Ext.Navigation.SightAt, the character as the one standing there), how far, and its
+    -- darkvision. nil when not hidden or the
+    -- extender cannot ask. The rule that turns this into "seen" or "Stealth check" is
+    -- a11y-world's (docs/world-navigation.md, "Hidden").
+    local CONE_REACH=30
+    function h.stealthAt(point,items)
+        local me=h.actor and h.actor.entity
+        if not point or not me or not (api and api.SightAt) then return nil end
+        local hidden=soft(function()
+            for _,name in pairs(me.StatusContainer.Statuses) do if tostring(name)=="SNEAKING" then return true end end
+        end)
+        if not hidden then return nil end
+        local ok,own,why=pcall(api.SightAt,me,point)
+        local out={light=ok and type(own)=="table" and tonumber(own.Obscurity) or nil,watchers={}}
+        -- Each answer is logged for the first live test: the light here beside the game's own
+        -- value where the character stands (Darkness.Obscurity), and every creature's reply.
+        local log={point=point,light=out.light,lightReason=not out.light and tostring(ok and why or own) or nil,
+            standing=soft(function() return me.Darkness.Obscurity end),watchers={}}
+        for _,item in ipairs(items or {}) do
+            if (item.kind=="enemies" or item.kind=="neutrals") and item.entity and item.position
+                and distance(item.position,point)<=CONE_REACH then
+                local fine,r,reason=pcall(api.SightAt,item.entity,point,me)
+                if fine and type(r)=="table" then
+                    out.watchers[#out.watchers+1]={name=item.name,inSight=r.InPyramid==true and r.LineOfSight==true,
+                        distance=tonumber(r.Distance) or distance(item.position,point),
+                        darkvision=tonumber(r.DarkvisionRange) or 0}
+                    log.watchers[#log.watchers+1]={name=item.name,pyramid=r.InPyramid,los=r.LineOfSight,
+                        distance=r.Distance,sight=r.Sight,fov=r.FOV,darkvision=r.DarkvisionRange}
+                else log.watchers[#log.watchers+1]={name=item.name,reason=tostring(fine and reason or r)} end
+            end
+        end
+        h.diagnostic("stealth-at",log)
+        return out
+    end
     -- A target can stand where nobody walks: live 2026-11-30, a quest character 160 m away
     -- stood on a rock 4 m above the ground (heights 26.7 and 22.8 at her spot). Every route to
     -- her, as an entity or a point, failed (ErrorCause 1), while the ground below and around

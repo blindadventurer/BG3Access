@@ -1072,4 +1072,6 @@
   <content contentuid="BG3AccessCombatThreatMelee" version="1">Ближний бой: [1]</content>
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Дальний бой: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Кто достанет до точки</content>
+  <content contentuid="BG3AccessStealthSeenBy" version="1">заметит [1]</content>
+  <content contentuid="BG3AccessStealthCheckBy" version="1">проверка скрытности, [1]</content>
 </contentList>

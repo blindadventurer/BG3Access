@@ -1072,4 +1072,6 @@
   <content contentuid="BG3AccessCombatThreatMelee" version="1">Melee: [1]</content>
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Ranged: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Who can reach the spot</content>
+  <content contentuid="BG3AccessStealthSeenBy" version="1">seen by [1]</content>
+  <content contentuid="BG3AccessStealthCheckBy" version="1">Stealth check, [1]</content>
 </contentList>
