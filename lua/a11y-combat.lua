@@ -1152,7 +1152,13 @@ function M.new(host)
                 end
                 if not p then say(T("CombatNoPreview", "No preview for this target"), false)
                 elseif p.canExecute == false then say(previewText(p, false), false)
-                else say(T("CombatCanUseHere", "can be used here"), false) end
+                else
+                    -- The game's warning goes with it: a jump that first walks out of a foe's
+                    -- reach provokes as a walk does (Astarion, 2026-12-10: the cursor said so,
+                    -- "can be used here" alone did not, and the ettercap struck).
+                    say(join({ T("CombatCanUseHere", "can be used here"),
+                        p.aoo and T("CombatProvokes", "provokes attacks of opportunity") or nil }), false)
+                end
             end
         end
         if c.pending and c.armed then

@@ -491,6 +491,10 @@ do
     j.preview = { canExecute = true, info = {} }
     j.combat.restAt({ 5, 0, 5 }); j.tick(0.05); j.tick(0.05)
     check(j.last() == "can be used here" and #traced == 2, "a point it takes says so: " .. j.last())
+    j.preview = { canExecute = true, aoo = true, info = {} }
+    j.combat.restAt({ 6, 0, 6 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "can be used here, provokes attacks of opportunity",
+        "and the game's warning when the way there provokes: " .. j.last())
 end
 -- A breakable object is aimed at and struck like a creature (a cage's weak bottom, 2026-11-30).
 local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
