@@ -1365,8 +1365,9 @@ Rule: speak only what a sighted player can see, so the game's own settings decid
 - `a11y-notices.lua` walks the visible OverheadInfo tree. `InnerDialogSubtitle` (the ambient
   subtitle, faded by Opacity) is read as rendered, "Speaker: line". Every visible text over a
   character on screen is read: barks, status messages, damage numbers, the targeting text, and
-  passive rolls once Finished, with Success/Failure from the roll's view model because the game
-  shows the outcome only as an icon. The death saving throw overhead is icons only and not read.
+  passive rolls once Finished, as their own text, which names the outcome ("Saved!", "[1]
+  Failed"). Until 2026-12-10 a Success/Failure word of ours from the roll's view model followed
+  it, and the outcome was said twice. The death saving throw overhead is icons only and not read.
   Characters off screen are collapsed, and so not read.
 - Each text is spoken once while it shows, without interrupting. A bark repeating the subtitle beside
   it is said once, and a line the dialogue window shows (`ActiveDialogue.BodyText`) is left to the

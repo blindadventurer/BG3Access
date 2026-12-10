@@ -75,9 +75,13 @@ function M.new(host)
         end, 4000, 48)
     end
     -- Everything visible over the characters on screen: barks, status messages, damage
-    -- numbers, the targeting text and passive rolls. A passive roll shows its outcome as an
-    -- icon (img_result), so the outcome comes from its view model once Finished.
-    local SUCCESS, FAILURE = "hc8aa88d2g41f9g49d5ga0fbgfd343e4c5353", "hd26939aeg1617g490ag8118g82040da0d566"
+    -- numbers, the targeting text and passive rolls. A finished passive roll's own text says its
+    -- outcome: the game keeps its result texts side by side, "Saved!", "Save Failed!", "[1]
+    -- Successful", "[1] Failed" and "Initiative: [1]", which has none. Until 2026-12-10 a word of
+    -- ours followed from the view model, and "Saving throw succeeded!. (Spread Infestation).
+    -- Success" said the outcome twice.
+    -- Parts joined as sentences, a part's own "!" kept without a full stop after it.
+    local sentences = host.sentences or function(parts) return table.concat(parts, ". ") end
     -- Whose overhead a roll is on: the roll shows over the character who rolls, and a sighted
     -- player sees whom; heard without it, five "Initiative: 6. Success" at a fight's start and
     -- "Armor of Agathys. Saving throw succeeded!" with no name (2026-12-09). Each character's
@@ -131,13 +135,7 @@ function M.new(host)
                     if finished ~= true then return true end
                     local words = { owner }
                     textsIn(ui, object, words)
-                    -- An initiative roll has no outcome (OverheadPassives.xaml tells it by Type).
-                    local success = ui.read(roll, "Successful")
-                    local initiative = tostring(ui.read(roll, "Type") or ""):match("Initiative$") ~= nil
-                    if type(success) == "boolean" and not initiative then
-                        words[#words + 1] = ui.text(success and SUCCESS or FAILURE) or (success and "Success" or "Failure")
-                    end
-                    if #words > 0 then out[#out + 1] = table.concat(words, ". ") end
+                    if #words > 0 then out[#out + 1] = sentences(words) end
                     return true
                 end
             end
@@ -214,7 +212,7 @@ function M.new(host)
             end
         end
         N.shown = present
-        if #fresh > 0 then host.speak(table.concat(fresh, ". "), false) end
+        if #fresh > 0 then host.speak(sentences(fresh), false) end
     end
     return N
 end
@@ -224,7 +222,7 @@ function M.start()
     if subscription or not Ext.Graph or not _G.GraphHost then return false end
     local H = _G.GraphHost
     instance = M.new({
-        ui = H.ui, speak = H.speak, log = H.log, time = H.time,
+        ui = H.ui, speak = H.speak, log = H.log, time = H.time, sentences = H.sentences,
         -- A character's name from an entity or its UUID.
         nameOf = function(value)
             local ok, name = pcall(function()
