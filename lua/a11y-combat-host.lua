@@ -352,8 +352,8 @@ function M.new()
         end
         return out
     end
-    -- The game's message for each targeting verdict code (its table at 0x141b46190;
-    -- docs/desired-position/plan.md). 1 is valid; 0, 8, 19, 20 and 24 have none.
+    -- The game's message for each targeting verdict code, from the game's own table of them.
+    -- 1 is valid; 0, 8, 19, 20 and 24 have none.
     local VERDICTS = { [2] = "h30f76b44g7455g411egb394g589508d00e75", [3] = "he51fc5efg7d81g41e7g82eag5c5a677a74d8",
         [4] = "hf6d623d1geb63g4339gb3d3g0905286806a6", [5] = "hbc475923g5b83g42a6g933agfe1b301f7a70",
         [6] = "h5412b600g8189g4712ga2edgb0b3a7e4a590", [7] = "hb4a78bccg2de6g4573gb923ga711175811b7",
@@ -366,8 +366,8 @@ function M.new()
         [23] = "h79b6dc4egf450g4037gad34g8bfd57289b9a" }
     -- The game's answer for the readied action on a target as if the character stood at point:
     -- its targeting verdict and its hit chance, through the fork's Ext.Navigation.ValidateFrom
-    -- and GetHitChance (docs/desired-position/plan.md; both match the game's own preview from
-    -- the character's spot, heard 2026-12-05). Damage is kept from the game's own preview (base).
+    -- and GetHitChance (docs/combat.md, "Targeting"; both match the game's own preview from the
+    -- character's spot). Damage is kept from the game's own preview (base).
     -- nil when either cannot answer.
     function h.previewFrom(target, spell, point, base)
         local nav = Ext.Navigation
@@ -411,7 +411,7 @@ function M.new()
         return a == b or containerOf(a) == b or containerOf(b) == a
     end
     -- The game's own preview of the readied action on the aimed creature, all its parts taken
-    -- in one go (docs/desired-position/plan.md, "One answer per aim"). The game works the parts
+    -- in one go (docs/combat.md, "Targeting"). The game works the parts
     -- out apart, each in its own time, and a part can still be the creature aimed at before:
     -- heard 2026-12-07 as the last creature's firing spot said for the next. So each part says
     -- whose it is, as the game records it: its "for" is true when it names target, false when
@@ -598,9 +598,8 @@ function M.new()
     -- came from, our own check from the same spot beside the game's, and the sentence.
     function h.logAim(row) soft(function() Ext.Utils.Print("[aim] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
 
-    -- Reach from a planned spot, heard as sounds (docs/desired-position/plan.md, "Safe spot and
-    -- attack spot"; the user's choices of 2026-12-06): can the character attack an enemy from
-    -- there, and can any enemy attack the character there next turn.
+    -- Reach from a planned spot, heard as sounds (docs/combat.md, "Targeting"): can the character
+    -- attack an enemy from there, and can any enemy attack the character there next turn.
     local MELEE_SPELL, RANGED_SPELL = "Target_MainHandAttack", "Projectile_MainHandAttack"
     -- How close an enemy has to walk to strike: the game's melee range, 1.5 m, with room for a
     -- reach weapon. Counted generously, as a wrong "safe" costs more than a missed one.

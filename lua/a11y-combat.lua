@@ -316,10 +316,11 @@ function M.new(host)
     -- Through fields: the attack, above, is declared before these.
     c.movePart, c.keepGoal = movePart, keepGoal
 
-    -- The planned spot (Rogue Trader Access's "desired position"; docs/desired-position/plan.md):
+    -- The planned spot (Rogue Trader Access's "desired position"; docs/combat.md, "Targeting"):
     -- where the cursor came to rest in a fight with nothing readied (the pad's stick, W, A, S, D)
     -- or the first Backspace planted a reachable move. While it stands, a target's preview is
-    -- the game's answer from there; it goes when the character moves or the fight ends.
+    -- the game's answer from there; it goes when the character moves, the turn passes or the
+    -- fight ends.
     -- The walk there is checked by the game's own move preview, as a sighted player's cursor
     -- resting on the spot shows it: when the game says it provokes attacks of opportunity, that
     -- follows the route, queued (Rogue Trader Access's plant line; a 4.4 m walk past Andorn drew
@@ -404,7 +405,7 @@ function M.new(host)
         if math.abs(v) < 0.5 then return nil end
         return v > 0 and F("CombatHigher", "%s higher", metres(v)) or F("CombatLower", "%s lower", metres(-v))
     end
-    -- One answer per aim (docs/desired-position/plan.md, "One answer per aim"). The game's own
+    -- One answer per aim (docs/combat.md, "Targeting"). The game's own
     -- preview answers for where the character stands, or for its firing spot when it would walk
     -- there first; the fork's checks answer for a planned spot, where the game has no preview.
     -- Either way the answer has one shape, { from = "here" | "firing" | "planned", point, firing,

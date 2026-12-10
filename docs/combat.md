@@ -86,8 +86,8 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   the first Backspace plants a move is the planned spot. While it stands, a target's preview is
   the game's own answer from there, said as "From there": its targeting verdict (too far, out
   of sight, too high ...) and its hit chance with Advantage / Disadvantage, through the fork's
-  `Ext.Navigation.ValidateFrom` and `GetHitChance`. It goes when the character moves or the
-  fight ends; resting the cursor on the character gives it up. While it stands, places (a
+  `Ext.Navigation.ValidateFrom` and `GetHitChance`. It goes when the character moves, the turn
+  passes or the fight ends; resting the cursor on the character gives it up. While it stands, places (a
   target's direction and distance, the scanner's) are said from it too. The game itself only ever
   previews from where the character stands or from the spot it would walk to first; the stick
   does not move that spot (logged 2026-12-05).

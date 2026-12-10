@@ -20,8 +20,7 @@ Every event is a Play action on a random container with one sound in it, so one 
   necromancy     Spell_Cast_Damage_Necrotic_InflictWounds_L1to3   383831568   1.08 s   0.190 s + 0.30 s
   transmutation  Spell_Cast_Utility_Longstrider_L1to3             293059070   2.00 s   0.030 s + 0.25 s
 
-The other three are the user's picks by ear (2026-12-06, the workspace's docs/sounds/position-sounds)
-among the variants of three game events in COMBAT.bnk and ITEMS_OBJECTS.bnk. Played by name, the
+The other three were picked by ear among the variants of three game events in COMBAT.bnk and ITEMS_OBJECTS.bnk. Played by name, the
 events pick a variant at random, the bow's only behind a weapon switch the layer cannot set, so
 the chosen variant is cut and shipped:
 
