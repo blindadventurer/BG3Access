@@ -679,6 +679,59 @@ do
     check(enemy.bandit == true and enemy.late == false, "with neither, the combat team decides")
 end
 
+-- The readings an aim's answer is built from (h.aimReadings), each saying whose it is, so a part
+-- the game has not yet moved on from the creature aimed at before is never said for this one.
+do
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local imp, mari = { Uuid = { EntityUuid = "imp" } }, { Uuid = { EntityUuid = "mari" } }
+    local entry = { PathInterrupted = false, BlockedByRoof = false, ReachesTarget = true, EndPosition = { 10, 0, 0 },
+        LaunchPosition = { 0, 1, 0 }, AimPosition = { 10, 1, 0 }, Target = imp, Blockers = {} }
+    local targeting = { Target = { Target = imp }, CastStartPosition = { 0, 0, 0 } }
+    local cast = { ClientSpellCastTargeting = targeting, ClientSpellPreviewTargeting = { CurrentIndex = 0 },
+        ClientSpellPreviewProjectilePath = { Entries = { entry } } }
+    local me = { Uuid = { EntityUuid = "tav" }, SpellCastIsCasting = { Cast = cast } }
+    local task = { TaskTarget = vm({ EntityUUID = "imp" }), RootCastSpell = vm({ PrototypeID = "Projectile_FireBolt" }) }
+    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav" }), UIData = vm({ ActiveTask = vm(task) }) })
+    local hotbar = { Type = "ls::UIWidget", GetProperty = function(_, key)
+        return ({ Name = "HotBar", ContextName = "HotBar", DataContext = vm({ CurrentPlayer = player }) })[key] end }
+    local root = { Type = "Canvas", VisualChildrenCount = 1, VisualChild = function() return hotbar end }
+    local entities = { tav = me, imp = imp, mari = mari }
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    local routes = 0
+    _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(u) return entities[u] end },
+        Stats = { Get = function() return nil end } }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end,
+        positionOf = function(e) return e == me and { 0, 0, 0 } or { 10, 0, 0 } end }
+    _G.WorldUI = { host = { path = function() routes = routes + 1; return { reached = true, cost = 7 } end } }
+    local h = module("a11y-combat-host").new()
+    local r = h.aimReadings(imp, "Projectile_FireBolt")
+    check(r.previewFor == true and r.previewSpellFor == true and r.shotFor == true and r.agree == true and r.firing == nil,
+        "every part the game has for the creature and action aimed at is its own")
+    task.TaskTarget = vm({ EntityUUID = "mari" }); entry.Target = mari
+    task.RootCastSpell = vm({ PrototypeID = "Target_MainHandAttack" })
+    r = h.aimReadings(imp, "Projectile_FireBolt")
+    check(r.previewFor == false and r.shotFor == false and r.previewSpellFor == false,
+        "a tooltip and flight still for the last creature and action say so")
+    task.TaskTarget = vm({ EntityUUID = "imp" }); entry.Target = imp
+    targeting.CastStartPosition = { 6, 2, 0 }
+    r = h.aimReadings(imp, "Projectile_FireBolt")
+    check(r.firing and r.firing.walk == 7 and r.firing.rise == 2 and r.agree == false,
+        "a firing spot 6 m off, walked 7 m: a flight launched from the character is not from there yet")
+    entry.LaunchPosition = { 6, 3, 0 }
+    r = h.aimReadings(imp, "Projectile_FireBolt")
+    check(r.agree == true and routes == 1, "the flight from the firing spot agrees, and the walk there is asked once")
+    -- The game's preview task: a readied action is previewed as a Spell task; the default
+    -- attack's hover preview counts only while nothing is readied (h.previewMatches).
+    local preview = { TaskType = "DefaultTargetAction", Target = { Target = imp } }
+    me.ClientCharacter = { InputController = { PreviewTask = preview } }
+    check(h.previewMatches(imp, "Projectile_FireBolt") == false, "the hover's default attack is no preview of a readied spell")
+    check(h.previewMatches(imp, nil) == true, "with nothing readied it is the preview")
+    preview.TaskType, preview.Spell = "Spell", { Prototype = "Projectile_FireBolt" }
+    check(h.previewMatches(imp, "Projectile_FireBolt") == true, "the readied spell's own task is")
+    check(h.previewMatches(mari, "Projectile_FireBolt") == false, "but not for another creature")
+    _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
+end
+
 -- The controller HUD has no HotBar: the player comes from the Minimap (or ActionResources_c).
 do
     local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
