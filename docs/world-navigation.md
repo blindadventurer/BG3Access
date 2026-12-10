@@ -266,6 +266,16 @@ September 21 build (Steam build 25605617); the project's addresses do not match
 the running game. Item use and dialogue with the corrected layout, examination,
 and lower-floor routes still require live confirmation.
 
+The living character's kind was read from the running build on 2026-12-09 (Steam,
+`bg3_dx11.exe`, capstone over `.pdata`, no Ghidra). `Flags` is two bits rather than a kind
+number: bit 0 an item, bit 1 a character, living or dead, the handle telling the two apart.
+The mouse's raycast job sets `2` for every character it hits (`0x141c44a81`) and `1` for an
+item (`0x141c44c73`), and the game's own hover for a chosen entity (`0x141c49310`) writes
+`Character`, `Tooltip` and `field_58` and sets `2` (`0x141c495d7`). Living characters had been
+written with `0`, a guess: attacks worked, but the game's `ContextMenu` on a party member
+opened nothing and its cursor took the hit for ground ("target point unreachable"). They
+are written with `2` now; the menu on a character still needs live confirmation.
+
 On the pad, MoveTo refuses unless the game's pad cursor is out, so a walk to a point is
 evaluated as the pointer path evaluates it. Found in a test on 2026-12-02, where dialogue,
 loot and pickup ran from the pad but every walk to a point was refused before any candidate.
@@ -304,6 +314,13 @@ click before any binding while the keyboard and mouse belong to no player, which
 pad they do not. On the pad the game moves along the menu and the graph follows it; on the
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
+From 2026-12-08 to 2026-12-10 Shift+I opened nothing: every press was dispatched, and no
+menu came, fifteen presses in two sessions. The fork had begun to send each event with the
+raw input of the player's own binding, and read the binding table with an eight-byte entry
+where the game keeps six (bg3_dx11.exe steps the table by index * 3 * 2). Every binding
+after the first was read out of step: ContextMenu went out as raw input 260, which is no
+input at all, and Action1 found no binding and kept the old default. The entry is six
+bytes in the fork since 2026-12-10.
 
 Every context, command, controller and cursor record, including path completion and endpoint
 checks, terrain rejection reasons and audio state, goes to the layer's log (`a11y-log`, channel

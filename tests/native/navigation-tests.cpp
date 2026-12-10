@@ -54,8 +54,10 @@ int main(int argc,char** argv) {
           Check(hover.Inner[0].DeadCharacter==6&&hover.Inner[0].Tooltip==0&&hover.Inner[0].Flags==2&&hover.PlaceableEntity==0,
               "a corpse hit names only the corpse");
           action::PlaceHover(hover,at); action::AimHover(hover,uint64_t{7},at,action::HitKind::Character);
-          Check(hover.Inner[0].Character==7&&hover.Inner[0].Tooltip==7&&hover.Inner[0].Item==0&&hover.Inner[0].Flags==0
-              &&hover.PlaceableObject==7&&hover.PlaceableEntity==7,"a living character carries the tooltip too"); }
+          // Flags is bit 0 item, bit 1 character (bg3_dx11.exe 0x141c44a81, 2026-12-09): a living
+          // character is 2, as a corpse is; the handle tells the two apart.
+          Check(hover.Inner[0].Character==7&&hover.Inner[0].Tooltip==7&&hover.Inner[0].Item==0&&hover.Inner[0].Flags==2
+              &&hover.PlaceableObject==7&&hover.PlaceableEntity==7,"a living character carries the tooltip too, kind 2"); }
         Check(!press(26),"inactive world key passes");
         input.Publish("world/A",bindings,time);
         Check(!press(26,0,true)&&input.Held(time).empty(),"cannot steal a key already held by the game");
