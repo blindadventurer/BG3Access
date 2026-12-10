@@ -262,20 +262,32 @@ function M.new(host)
     -- to where the flight is cut off and how far up or down. No direction: the target's ping
     -- gives it.
     local INTERRUPTED = "h5596cd8ega626g4d6fg9c49ge6e1e293ad48"
-    local function blockText(shot)
+    local function blockText(shot, from)
         if not shot or not shot.interrupted or shot.roof then return nil end
         if #shot.blockers > 0 then return F("CombatBlockedBy", "blocked by %s", table.concat(shot.blockers, ", ")) end
-        local at = host.position and host.position()
+        local at = from or (host.position and host.position())
         if not at or not shot.finish then return nil end
         local d = math.sqrt((shot.finish[1] - at[1]) ^ 2 + (shot.finish[3] - at[3]) ^ 2)
         return join({ F("CombatBlockedAt", "blocked, %s", metres(d)), rise(shot.finish[2] - at[2]) })
     end
     local function aimText()
         local p = host.preview()
-        if host.probeShot and c.aim then pcall(host.probeShot, c.aim.entity, c.spot and c.spot.point) end
+        if host.probeShot and c.aim then pcall(host.probeShot, c.aim.entity, c.spot and c.spot.point, c.armed and c.armed.spell) end
         local spot = c.spot and c.aim and c.armed and c.armed.spell and host.previewFrom
             and host.previewFrom(c.aim.entity, c.armed.spell, c.spot.point, p)
-        if spot then return T("CombatFromThere", "From there") .. ", " .. previewText(spot, false) end
+        if spot then
+            -- A free target check but a blocked flight from there is said as from the
+            -- character's own spot: what blocks it, measured from the planned spot.
+            if spot.canExecute and spot.shot and spot.shot.interrupted then
+                local copy = {}; for k, v in pairs(spot) do copy[k] = v end
+                spot = copy
+                spot.canExecute = false
+                spot.info = { blockText(spot.shot, c.spot.point)
+                    or (spot.shot.roof and T("ha9c46cfbg407fg43b0g994cg054ef0335ad4", "Path blocked by roof!"))
+                    or T(INTERRUPTED, "Path is interrupted!") }
+            end
+            return T("CombatFromThere", "From there") .. ", " .. previewText(spot, false)
+        end
         local block = p and blockText(host.shot and host.shot())
         if block then
             local interrupted = T(INTERRUPTED, "Path is interrupted!")
@@ -289,9 +301,13 @@ function M.new(host)
             p = copy
         end
         local text = previewText(p, false)
+        -- The game's numbers are from its firing spot when it would walk the character there
+        -- first: the spot is said first, so they are heard as belonging to it (the user's rule,
+        -- 2026-12-05).
         local firing = host.firingSpot and host.firingSpot()
         if firing then
-            text = join({ text, F("CombatFiringSpot", "firing spot %s", metres(firing.distance)), rise(firing.rise) })
+            local how = firing.walk and F("RouteLength", "route %s", metres(firing.walk)) or metres(firing.distance)
+            text = join({ F("CombatFiringSpot", "firing spot %s", how), rise(firing.rise), text })
         end
         return text
     end

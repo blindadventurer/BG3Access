@@ -342,6 +342,19 @@ function M.new()
             p.hit, p.base, p.advantage, p.disadvantage = hit.Total, hit.Base, hit.Advantage, hit.Disadvantage
         end
         p.canExecute = verdict.Valid == true
+        -- The flight from there, checked as the game checks it from the character's own spot
+        -- (the fork's ProjectilePathFrom; non-projectile spells have none).
+        if nav.ProjectilePathFrom then
+            local okShot, shot = pcall(nav.ProjectilePathFrom, me, spell, target, point)
+            if okShot and type(shot) == "table" then
+                local blockers = {}
+                local name = shot.Blocker and soft(function() return _G.Nav.nameOf(shot.Blocker) end)
+                if name and name ~= "" then blockers[1] = name end
+                local function v(q) return q and { q[1], q[2], q[3] } or nil end
+                p.shot = { interrupted = shot.Interrupted == true, roof = shot.BlockedByRoof == true,
+                    reaches = shot.ReachesTarget == true, finish = v(shot.End), blockers = blockers }
+            end
+        end
         if not p.canExecute then
             local handle = VERDICTS[verdict.Code]
             local text = handle and soft(function() return Ext.Loca.GetTranslatedString(handle) end)
@@ -365,7 +378,12 @@ function M.new()
         local dx, dz = start[1] - at[1], start[3] - at[3]
         local d = math.sqrt(dx * dx + dz * dz)
         if d < 1 then return nil end
-        return { distance = d, rise = start[2] - at[2] }
+        -- The walk there by the game's own pathfinder (the user's wish, 2026-12-05: to compare
+        -- with the movement left; up a ramp it is longer than the straight line).
+        local world = _G.WorldUI and _G.WorldUI.host
+        local route = world and world.path and soft(function() return world.path(at, start, me) end)
+        local walk = route and route.reached and tonumber(route.cost) or nil
+        return { distance = d, walk = walk, rise = start[2] - at[2] }
     end
     -- The game's own flight preview for the aimed target, from where the character stands
     -- (the fork's ClientSpellPreviewProjectilePath on the cast entity, the entry its
@@ -397,12 +415,26 @@ function M.new()
     -- from where the character stands; the game's firing spot and the real walking length to
     -- it (the game's pathfinder); and, with a planned spot, a straight physics ray from there
     -- at launch height to the target (where and what it hits). Taken out once read.
-    function h.probeShot(target, spot)
+    function h.probeShot(target, spot, spell)
         local _, _, me = selected()
         local at = me and _G.Nav.positionOf(me)
         local to = target and _G.Nav.positionOf(target)
         if not at or not to then return end
         local row = { target = entityName(target), shot = h.shot() }
+        -- ProjectilePathFrom from the own spot must match the game's own entry (shot above).
+        local nav = Ext.Navigation
+        if nav and nav.ProjectilePathFrom and type(spell) == "string" then
+            local function check(point)
+                local ok, r, reason = pcall(nav.ProjectilePathFrom, me, spell, target, point)
+                if not ok then return { error = tostring(r) } end
+                if type(r) ~= "table" then return { reason = tostring(reason) } end
+                local function v(q) return q and { q[1], q[2], q[3] } or nil end
+                return { interrupted = r.Interrupted, roof = r.BlockedByRoof, reaches = r.ReachesTarget, finish = v(r.End),
+                    launch = v(r.Launch), blocker = r.Blocker and entityName(r.Blocker) or nil, template = r.Template }
+            end
+            row.ownCheck = check(nil)
+            if spot then row.spotCheck = check(spot) end
+        end
         local start = soft(function()
             local t = me.SpellCastIsCasting.Cast.ClientSpellCastTargeting
             return t.CastStartPosition and { t.CastStartPosition[1], t.CastStartPosition[2], t.CastStartPosition[3] }
