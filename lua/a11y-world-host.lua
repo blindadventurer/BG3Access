@@ -845,6 +845,7 @@ function M.new()
             end
             return c.value
         end
+        function grid.explored(x,z) return h.fogAt({x,0,z}) end
         local began=now
         local nav={routes=0}
         function nav.exhausted() return h.time()-began>0.012 end

@@ -63,6 +63,19 @@ do
     check(#run(R.new(band),corridor,6,10,6,10)==0,"standing still in the corridor is silent")
 end
 do
+    -- The map still fogged from 5 m east: the doorway east opens into unexplored ground.
+    local function opened(explored)
+        local g=setmetatable({explored=explored},{__index=corridor})
+        local _,all=run(R.new(band),g,6,15,6,2)
+        for _,e in ipairs(all) do if e.kind=="open" and e.dir=="east" then return e end end
+    end
+    local fogged=opened(function(x) return x<5 end)
+    check(fogged and fogged.unexplored,"an opening towards fog is marked unexplored")
+    local seen=opened(function() return true end)
+    check(seen and not seen.unexplored,"an opening into explored ground is not")
+    check(not opened(nil).unexplored,"without fog data no opening is marked")
+end
+do
     local ledge=drawn({"........vvvv","........vvvv","........vvvv","........vvvv","........vvvv"})
     check(has(run(R.new(band),ledge,1,3,7,3),"edge east"),"a metre drop ahead sounds as an edge")
 end
@@ -138,15 +151,16 @@ do
 end
 do
     -- The sound: "changes" polls the host's radar at the cursor and plays each verdict panned
-    -- as its direction's wall tone; walls and openings as bursts of that tone, others as cues.
+    -- as its direction's wall tone; walls as bursts of that tone, openings as the whistle of
+    -- their direction or the exit earcon into fog, others as cues.
     local clock,loops,cues,asked,resets=0,{},{},0,0
     local scripted={{kind="wall",index=3,dir="east",reading={reach=1}},{kind="door",index=4,dir="west",reading={reach=1.5}},
-        {kind="open",index=2,dir="south",reading={reach=4}}}
+        {kind="open",index=2,dir="south",reading={reach=4}},{kind="open",index=1,dir="north",reading={reach=4},unexplored=true}}
     local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,
         loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch} end,
         cue=function(name,gain,pan,pitch) cues[#cues+1]={name=name,gain=gain,pan=pan,pitch=pitch} end,
         radar=function(point,facing) asked=asked+1; local e=scripted; scripted={}; return e end,
-        radarReset=function() resets=resets+1 end}
+        radarReset=function() resets=resets+1 end,trace=function() return nil end}
     local a=Audio.new(host)
     local state={enabled=true,overlay="continuous",config={walls="changes",sonar="off",slope=false,volume=0.6,wallRange=4.572,sonarRange=12},
         cursor={0,0,0},facing=0,held={},items={}}
@@ -154,10 +168,12 @@ do
     for _=1,8 do tick() end
     check(asked>=1,"changes mode asks the radar at the cursor")
     check(loops[2].gain>0 and loops[2].pan==1 and loops[2].name=="walltones/1/east","a wall to the right is a burst of the right wall tone")
-    check(#cues==1 and cues[1].name=="door" and cues[1].pan==-1,"a door to the left is the door cue, panned left")
-    check(loops[1].gain>0 and loops[1].pitch<1.5 and loops[1].pitch>1,"an opening behind is the behind tone a fifth up, lowered for behind")
+    for _=1,2 do tick() end
+    check(#cues==3 and cues[1].name=="door" and cues[1].pan==-1,"a door to the left is the door cue, panned left")
+    check(cues[2].name=="radar/open-behind" and cues[2].pitch<1 and loops[1].gain==0,"an opening behind is the falling whistle, lowered for behind, not the wall tone")
+    check(cues[3].name=="unknown" and cues[3].pan==0,"an opening ahead into fog is the sonar's unexplored sound, not the exit earcon")
     for _=1,20 do tick() end
-    check(loops[2].gain==0 and loops[1].gain==0,"the bursts are short; nothing sounds continuously")
+    check(loops[2].gain==0,"the bursts are short; nothing sounds continuously")
     state.config.walls="continuous"; tick()
     check(resets==1,"leaving changes mode forgets the verdicts")
 end

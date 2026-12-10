@@ -1,10 +1,15 @@
 -- Altered BG3 port of Wrath Access's sonar, wall and slope feedback.
 local M={}
 -- The wall tones' "changes" mode (a11y-world-radar): each verdict and the sound it makes.
--- "tone" is a short burst of that direction's own wall tone, an opening a fifth higher; the
--- others are the layer's earcons. A world-navigation.json "radarSounds" table overrides any.
-local radarSounds={wall="tone",small="tone",open="tone",door="door",edge="down",hazard="hazard-zone"}
-local burstLength={wall=0.18,small=0.07,open=0.18}
+-- "tone" is a short burst of that direction's own wall tone. An opening is a whistle, rising
+-- ahead, level to the sides and falling behind ("radar/open" plays radar/open-ahead, -side or
+-- -behind), the second voice of poe2-access's radar, ahead and behind set further apart
+-- (1000-2000 Hz and 400-200 Hz, theirs both from 600) to be told apart by ear; one into fog
+-- is `unknown`, the sonar's sound for unexplored ground (the exit earcon is the sonar's exits).
+-- The others are the layer's earcons. A world-navigation.json "radarSounds" table overrides any.
+local radarSounds={wall="tone",small="tone",open="radar/open",unexplored="unknown",door="door",edge="down",hazard="hazard-zone"}
+local burstLength={wall=0.18,small=0.07,open=0.18,unexplored=0.18}
+local whistle={"ahead","behind","side","side"}
 function M.new(host)
     local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},
         wallDistances={},nextRadar=0,radarQueue={},bursts={}}
@@ -41,8 +46,10 @@ function M.new(host)
         local reach=math.max(0.5,e.reading and e.reading.reach or 1)
         local gain=cfg.volume*0.5/(1+reach/3)*(i==2 and 0.55 or 1)
         local pitch=i==2 and 0.84 or 1
-        local name=type(cfg.radarSounds)=="table" and type(cfg.radarSounds[e.kind])=="string" and cfg.radarSounds[e.kind] or radarSounds[e.kind]
-        if name=="tone" then a.bursts[i]={untilAt=now+burstLength[e.kind],gain=gain,pitch=pitch*(e.kind=="open" and 1.5 or 1)}
+        local kind=e.kind=="open" and e.unexplored and "unexplored" or e.kind
+        local name=type(cfg.radarSounds)=="table" and type(cfg.radarSounds[kind])=="string" and cfg.radarSounds[kind] or radarSounds[kind]
+        if name=="radar/open" then name=name.."-"..whistle[i] end
+        if name=="tone" then a.bursts[i]={untilAt=now+burstLength[kind],gain=gain,pitch=pitch}
         else host.cue(name,gain*1.3,dir[3],pitch) end
     end
     function a.tick(state,now,moving)

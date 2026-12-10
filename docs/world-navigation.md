@@ -687,12 +687,18 @@ open, and between the two the last answer stands. A hazard is any surface of the
 list; on the walker's own line it warns from 4 m and is never called open. The pathfinder routes
 round fire and over drops, so fire on the line, an edge or a door stands as the lane sees it.
 
-Walls and openings are a 0.18 s burst of that direction's own wall tone, an opening a fifth
-higher, and a small obstacle a shorter burst. A door is the door earcon, an edge `down` and a
-hazard `hazard-zone`. Each is panned as its direction's tone, quieter the further away the way
-ends or opens, and behind is pitched lower as well as quieter. A `radarSounds` table in
-`world-navigation.json` (keys `wall`, `small`, `open`, `door`, `edge`, `hazard`) can name any
-other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
+A wall is a 0.18 s burst of that direction's own wall tone, and a small obstacle a shorter
+burst. An opening was first the same burst a fifth higher; heard in game, a pitch step did not
+set it apart from a wall. It is now a whistle, the open way of poe2-access's second voice:
+rising ahead, level to the sides, falling behind (`radar/open-ahead`, `-side`, `-behind`). An
+opening is unexplored when the game's map is still fogged on its line within 6 m past the
+reach, and an unexplored opening is `unknown` instead, the sound the sonar plays for unexplored
+ground, so a room half seen says which ways lead somewhere new. Not the exit earcon
+`transition`: the sonar plays that for real exits, and a fogged opening is not one. A door is the door earcon, an edge
+`down` and a hazard `hazard-zone`. Each is panned as its direction's tone, quieter the further
+away the way ends or opens, and behind is pitched lower as well as quieter. A `radarSounds`
+table in `world-navigation.json` (keys `wall`, `small`, `open`, `unexplored`, `door`, `edge`,
+`hazard`) can name any other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
 over silently.
 
 The decision is `a11y-world-radar.lua` and makes no game calls; `h.radar` in the host gives it
@@ -702,3 +708,4 @@ and any other point, such as a camera's aim, needs only a different argument. Th
 come from a workspace prototype of ours, walked seven times on the Nautiloid with a character
 steered by a controller, where it was judged functional. This port to the cursor and the
 layer's own mixer has not yet been heard in the game.
+

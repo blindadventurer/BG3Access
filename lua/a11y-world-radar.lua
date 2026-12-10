@@ -14,6 +14,7 @@
 --                         tile; Danger=true marks a surface the layer reports as a hazard
 --   nav.path(from,to)  -> route points {{x,y,z},...} from near `from` towards `to`, or nil
 --   nav.exhausted()    -> optional: true once this poll's pathfinding time is spent
+--   grid.explored(x,z) -> optional: false where the game's map is still fogged
 local M={}
 M.defaults={
     cell=0.5,           -- AI grid tile, metres
@@ -42,6 +43,8 @@ M.defaults={
     frontierSide=10.0,  -- the wall is remembered while the walker stays this close sideways
     resetJump=3.0,      -- moved further than this between polls: start over, silently
     resetTurn=1.0,      -- the listener turned by more than this many degrees: start over
+    unexploredPast=6.0, -- an opening is unexplored when fog lies on its line within this many
+                        -- metres past the reach; the reach stops at maxReach, fog is often further
     probeShape="cone",  -- "cone": the simulated walk; "band": the straight body-wide lane only
     walkLook=1.25,      -- cone: each step asks for the point this far ahead (grimdark 1.25)
     walkStep=0.25,      -- cone: and moves this far along the route (grimdark 0.25)
@@ -509,6 +512,17 @@ function M.new(options)
             end
         end
         S.carry,S.readings,S.skipped=carry,readings,skipped
+        -- An opening into ground the map has not shown yet is news a known one is not.
+        if grid.explored then
+            for _,e in ipairs(events) do
+                if e.kind=="open" then
+                    local dir=S[e.index].dir
+                    for d=1,math.floor(e.reading.reach+cfg.unexploredPast) do
+                        if grid.explored(p[1]+dir.dx*d,p[3]+dir.dz*d)==false then e.unexplored=true; break end
+                    end
+                end
+            end
+        end
         local back=trackPassage(p)
         if back then
             -- The way back usually opens in the very poll that leaves the passage, before
