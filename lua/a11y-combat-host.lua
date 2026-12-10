@@ -531,11 +531,15 @@ function M.new()
     -- game inserts a late line under its attack, above lines it already showed (live
     -- 2026-12-04: a third damage line and the death came in above Astarion's remark; the
     -- remark, now last, was said again and the damage never).
+    -- Every new entry is read, however many come at once (2026-12-06: Gale's Ice Knife on
+    -- Haseid logged more than eight lines in one poll, Cefrey's death among them, and a cap of
+    -- eight said none of them). The one batch not read is the game's refill of the whole log
+    -- after a load: there no entry known before is left, every one is a new object.
     local logPending = {}
     local logKnown = {}
     local logSigs = {}
-    local function traceLog(all)
-        for i = math.max(1, #all - 11), #all do
+    local function traceLog(all, from)
+        for i = math.max(1, math.min(from or #all, #all - 11)), #all do
             local g = all[i]
             local types = {}
             for _, e in ipairs(list(g, "Entries")) do types[#types + 1] = tostring(soft(function() return e.Type end) or "?") end
@@ -547,17 +551,20 @@ function M.new()
     function h.logSince(seen)
         if not widget("Minimap") then return nil end
         local all = groups()
-        if seen then soft(traceLog, all) end
         local now = h.time()
-        local known, index, added = {}, {}, {}
+        local known, index, added, first = {}, {}, {}, nil
         for i, g in ipairs(all) do
             local id = tostring(g)
             known[id], index[id] = true, i
-            if not logKnown[id] then added[#added + 1] = id end
+            if not logKnown[id] then added[#added + 1] = id; first = first or i end
         end
+        local rebuilt = #all > 0 and #added == #all and next(logKnown) ~= nil
         logKnown = known
-        if not seen or #all < seen then logPending = {}
-        elseif #added <= 16 then
+        if seen then soft(traceLog, all, first) end
+        if not seen or #all < seen or rebuilt then
+            logPending = {}
+            if seen then trace(string.format("log rebuilt: %d entries taken as read, none said", #all)) end
+        else
             for _, id in ipairs(added) do logPending[id] = logPending[id] or now end
         end
         local ready = {}
@@ -565,7 +572,10 @@ function M.new()
             local i = index[id]
             local line = i and render(all[i])
             if line then ready[#ready + 1] = { i, line }; logPending[id] = nil
-            elseif not i or now - since > 3 then logPending[id] = nil end
+            elseif not i or now - since > 3 then
+                logPending[id] = nil
+                trace(i and string.format("#%d dropped: no text after 3 s", i) or "an entry left the log before it had text")
+            end
         end
         table.sort(ready, function(x, y) return x[1] < y[1] end)
         -- Each line with its entry types (ls.VMHitDamagedEntry, ls.VMRollFinishedEntry, ...),

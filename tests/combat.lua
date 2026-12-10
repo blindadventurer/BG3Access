@@ -95,9 +95,11 @@ f.lines[#f.lines + 1] = "Imp hits Tav for 4"
 f.lines[#f.lines + 1] = "Tav is bleeding"
 f.tick()
 check(f.queued[4] == "Imp hits Tav for 4" and f.queued[5] == "Tav is bleeding", "new log lines queue in order")
+-- However many lines come at once, all are said (2026-12-06: an Ice Knife's eight-plus lines,
+-- a death among them, were all lost to a cap). The refill after a load is the host's to leave out.
 for i = 1, 20 do f.lines[#f.lines + 1] = "refill " .. i end
 f.tick()
-check(#f.queued == 5, "a refill burst after loading is not read out")
+check(#f.queued == 25 and f.queued[6] == "refill 1" and f.queued[25] == "refill 20", "a burst of twenty lines is read in full: " .. #f.queued)
 check(f.combat.action("combatLog") and f.last() == "refill 20", "L reads the newest line")
 f.combat.action("combatLog")
 check(f.last() == "refill 19", "L again goes one older")
@@ -450,6 +452,16 @@ do
     groups[#groups + 1] = entry("Lae'zel used Charge.")
     count, fresh = h.logSince(count)
     check(count == 6 and #fresh == 1 and fresh[1] == "Lae'zel used Charge.", "a line added at the end is read once")
+    for i = 1, 20 do groups[#groups + 1] = entry("Line " .. i) end
+    count, fresh = h.logSince(count)
+    check(count == 26 and #fresh == 20 and fresh[20] == "Line 20", "twenty lines at once are all read: " .. #fresh)
+    -- A load refills the log with new objects only: taken as read, nothing said.
+    for i = 1, #groups do groups[i] = entry("Old " .. i) end
+    count, fresh = h.logSince(count)
+    check(count == 26 and #fresh == 0, "the log refilled after a load is not read out: " .. #fresh)
+    groups[#groups + 1] = entry("Mari used Ranged Attack.")
+    count, fresh = h.logSince(count)
+    check(#fresh == 1 and fresh[1] == "Mari used Ranged Attack.", "a line after the refill is read")
     _G.Ext = saved.Ext
 end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
