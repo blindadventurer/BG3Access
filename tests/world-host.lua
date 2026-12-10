@@ -591,6 +591,28 @@ h.addMinimapPeople(noRange)
 check(noRange.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and not noRange.entities["aaaaaaaa-0000-0000-0000-000000000004"],
     "a trader counts within the last known sight range when the answer has none")
 h.sightRange=nil
+-- The party on the controlled character's level, wherever it stands (U): not a companion in
+-- camp, nor a dead one; a member at 0 is marked downed.
+do
+    local near=entity("partyNear",{5,0,0},{["ecl::Character"]=true}); near.Health={Hp=0}
+    local far=entity("partyFar",{300,0,0},{["ecl::Character"]=true})
+    local camp=entity("partyCamp",{1,0,0},{["ecl::Character"]=true}); camp.Level={LevelName="CAMP"}
+    local dead=entity("partyDead",{2,0,0},{["ecl::Character"]=true}); dead.Death={}
+    local query=Ext.Entity.GetAllEntitiesWithComponent
+    Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+        if kind=="PartyMember" then return {player,near,far,camp,dead} end
+        return query(kind)
+    end
+    local actorBefore=h.actor
+    h.actor={entity=player,id="player",position={0,0,0}}
+    local party=h.party() or {}
+    local ids={}
+    for _,m in ipairs(party) do ids[m.id]=m end
+    check(ids.player and ids.partyNear and ids.partyFar and not ids.partyCamp and not ids.partyDead,
+        "the party is every living member on this level, however far")
+    check(ids.partyNear.downed and not ids.partyFar.downed and ids.partyFar.position[1]==300,"with its place, and a member at 0 marked downed")
+    h.actor=actorBefore; Ext.Entity.GetAllEntitiesWithComponent=query
+end
 h.questMarkers=realMarkers
 h.questCache={at=h.time(),scene=h.scene,list=quests,journal=journal}
 _G.QuestData={oh={hreach="ESC_Reach",hfree="RES_Free"},obj={ESC_Reach={"ESC"},RES_Free={"RES"}},

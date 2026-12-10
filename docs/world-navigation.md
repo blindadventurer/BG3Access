@@ -45,7 +45,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Y / apostrophe | Request game examination of review / cursor target |
 | Tab | Open the action bar (combat HUD, `docs/combat.md`) |
 | R / Shift+R | Character status / turn order |
-| U | Fight summary |
+| U / Shift+U | Who is around, in groups / the same as a list |
 | L / Shift+L | Combat log: one line older / newer |
 | O | While aiming: hit chance and damage breakdown |
 
@@ -394,7 +394,7 @@ Hold B:
 
 Hold Back:
 - A: where am I. B: position. Y: status, or while aiming the hit chance and damage. X: turn
-  order. Start: fight summary. LB / RB: combat log older / newer. R3: ping the review target's
+  order. Start: who is around. LB / RB: combat log older / newer. R3: ping the review target's
   route. L3: markers.
 
 Both triggers, pulled together, name the buttons that matter on the world: the game's stick, A
@@ -1194,3 +1194,59 @@ list of sight cut at its limit, and traders left out for want of a sight range a
 when they begin and end. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
+
+## Who is around, in groups (2026-12-10)
+
+Stepping through the enemies with period, each with its ping, places them one at a time. By
+the eighth the first two are forgotten, and whether the third and fourth stood together or
+apart is lost. U was a fight summary: how many on each side, the nearest enemy and its
+distance. It said nothing of where anyone stood. Now U gives the shape of the field instead,
+in one line: "5 enemies, 4 allies. Party together, except Astarion far north. 2 Goblin close
+north. Spider far west, above." Shift+U gives the same as a list, one line each, in the
+navigation settings' menu (below).
+
+Who is counted is the scanner's people, so U and period always speak of the same creatures,
+under the same rules of sight. A creature seen earlier is left out, as the game's minimap
+leaves it out. The party alone comes from the game's own list of members on this level,
+wherever they stand, since a sighted player has every portrait and every member on the minimap:
+a companion 60 m off, beyond the scanner's range, is still said to be apart. Companions waiting
+in camp are on the camp's level and are not counted. An ally outside the party, a summons or a
+friendly stranger, is a group like any other, after the enemies and before the neutrals; in the
+Grove the tieflings would otherwise have been "the party, apart". U works out of a fight too, as a sense of who is near; in a market that can be
+many groups, and U says three and counts the rest ("and 2 more groups").
+
+Groups are chains, not circles. A creature joins a group when it stands within 9 m of any
+member and no more than 2.3 m above or below it; 2.3 m is the game's high ground, so archers on
+a ledge are a group of their own. A radius around a centre imposes a size and cuts or merges at
+random, where a chain follows the real shape. The 9 m was tried on the game's own placements of
+the 48 fights of three or more in Act 1 and the Underdark (`Levels/WLD_Main_A/Characters`, by
+CombatGroupID): it left one group in 15 fights, a main group with one or two apart in 28, and
+everyone alone in 5. At 3 m most fights fell apart into single creatures (23); at 18 m nearly all
+were one group (38). Those are the places before a fight, though, and a fight spreads people
+out: every U and Shift+U is logged with every person counted and where (`field-summary`,
+`field-list`), so real fights can say whether 9 m holds.
+
+The words are kept short, the distance before the direction: "close" up to 9 m, no word to 18
+m, "far" beyond. They are fixed numbers, not the movement left, so the words do not shift as a
+turn is spent. The direction is the compass the scanner already speaks; a group that fills
+more than a quarter of the circle is said from one end to the other ("north to east"), more
+than half, "around". A member standing right at the point places are said from has no
+direction and does not make its group "around": the cursor resting on one goblin of two says
+where the other is. Same names count together: "2 Goblin, 1 Worg". The game's names are
+singular, and no plural is built for them.
+
+Places are said from where the scanner says them from: the planned spot in a fight, otherwise
+the cursor. Each character therefore has its own view of the field, which in a fight is the
+view of whoever acts. When the cursor stands more than 3 m from the character, or a spot is
+planned, the line begins "From the cursor:" or "From the planned spot:", so a changed view is
+heard as such and not as wrong directions. The party is judged from the character wherever
+the cursor is: "Party together", "Party together, except ...", or "Party apart: ...".
+
+The list is the navigation settings' own menu, opened with rows of its own instead of a second
+menu beside it: Up and Down, Home and End, Escape, "3 of 7" and the pad's menu buttons are the
+same. Each group's line pings the member nearest its centre, as period pings a creature. Enter
+opens a group into its members, Escape goes back, and Enter on a member chooses it in the
+scanner as period would. The party's members are said from the character, as the party's line
+is. Where Enter has nothing to open or choose (the counts, a member beyond the scanner's
+range), it says the line again rather than nothing. The list is read once, when it opens, so its lines do not move while
+it is read. Shift+U has no pad chord yet.

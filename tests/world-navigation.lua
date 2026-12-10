@@ -1,5 +1,6 @@
 local root=assert(arg[1]); local function module(name) return assert(loadfile(root.."/lua/"..name..".lua"))() end
 local Keys,Core,Audio=module("a11y-world-keys"),module("a11y-world"),module("a11y-world-audio")
+local Field=module("a11y-world-field")
 local checks=0
 local function check(ok,message) checks=checks+1; assert(ok,message) end
 local function near(a,b) return math.abs(a-b)<0.0001 end
@@ -41,7 +42,7 @@ local function fixture(combat,savedConfig)
         loop=function(slot,name,gain,pan,pitch) loops[slot]={name=name,gain=gain,pan=pan,pitch=pitch}; return true end,
         audioActive=function() end,stopAudio=function() end,tone=function() end}
     function host.keepNorth(enabled) host.north=enabled end
-    local nav=Core.new(host,Keys,Audio,combat)
+    local nav=Core.new(host,Keys,Audio,combat,Field)
     local f={nav=nav,spoken=spoken,acted=acted,cues=cues,loops=loops,items=items,host=host,diagnostics=diagnostics,pad=pad,marks=marks}
     function f.button(button,modifier)
         if not pad.context then f.tick(0) end
@@ -1342,5 +1343,59 @@ do
     check(#steps==n,"silent while the character itself walks")
     local logged; for _,d in ipairs(f.diagnostics) do if d.kind=="footstep" then logged=d.data.detail end end
     check(logged and logged.material=="Grass" and logged.level=="Medium","each change of material is logged with the loudness")
+end
+-- U and Shift+U: who is around, as groups, from the scanner's people (a11y-world-field). Out of
+-- a fight too; a creature seen earlier is not counted.
+do
+    local PLURAL={enemy="enemies",ally="allies"}
+    local function plural(count,_,word) return count.." "..(count==1 and word or PLURAL[word] or word.."s") end
+    local f=fixture(); f.host.plural=plural
+    local add=function(item) item.visible=true; f.items[#f.items+1]=item end
+    add({id="gob1",entity="gob1",name="Goblin",kind="enemies",position={0,0,8}})
+    add({id="gob2",entity="gob2",name="Goblin",kind="enemies",position={1,0,8}})
+    add({id="lae",entity="lae",name="Lae'zel",kind="allies",party=true,position={1,0,1}})
+    add({id="old",entity="old",name="Ghoul",kind="enemies",remembered=true,position={0,0,-5}})
+    f.key("U")
+    check(f.spoken[#f.spoken]=="3 enemies, 2 allies. Party together. Upper here, above. 2 Goblin close north",
+        "U says the field: "..f.spoken[#f.spoken])
+    local logged; for _,d in ipairs(f.diagnostics) do if d.kind=="field-summary" then logged=d.data.detail end end
+    check(logged and #logged.people==5 and logged.said==f.spoken[#f.spoken],"U logs every person counted and where")
+    f.key("U",1)
+    check(f.nav.menu and f.spoken[#f.spoken]=="3 enemies, 2 allies, 1 of 4","Shift+U opens the list on the counts: "..f.spoken[#f.spoken])
+    f.key("DOWN"); check(f.spoken[#f.spoken]=="Party together, 2 of 4","then the party: "..f.spoken[#f.spoken])
+    f.key("END"); local cues=#f.cues
+    check(f.spoken[#f.spoken]=="2 Goblin, 8.0 metres north, 1.0 metres across, 4 of 4","then each group in metres: "..f.spoken[#f.spoken])
+    f.key("UP"); check(#f.cues>cues,"a group's line pings it")
+    f.key("DOWN"); f.key("RETURN")
+    check(f.spoken[#f.spoken]=="Goblin, north, 8.0 metres, 1 of 2","Enter opens a group into its members: "..f.spoken[#f.spoken])
+    f.key("ESCAPE"); check(f.nav.menu and f.spoken[#f.spoken]:find("^2 Goblin") and f.spoken[#f.spoken]:find("4 of 4$"),
+        "Escape goes back to the groups: "..f.spoken[#f.spoken])
+    f.key("RETURN"); f.key("DOWN"); f.key("RETURN")
+    check(not f.nav.menu and f.nav.selected=="gob2" and f.spoken[#f.spoken]:find("^Goblin"),"Enter on a member chooses it in the scanner")
+    f.key("U",1); f.key("ESCAPE")
+    check(not f.nav.menu and f.spoken[#f.spoken]=="List closed","Escape closes the list")
+    -- Said from the cursor when it stands away from the character.
+    f.key("C"); f.nav.cursor={0,0,20}; f.key("U")
+    check(f.spoken[#f.spoken]:find("^From the cursor: 3 enemies, 2 allies%. Party together%."),"from the cursor: "..f.spoken[#f.spoken])
+    -- The settings menu is the same menu, unchanged.
+    f.key("M",3); check(f.spoken[#f.spoken]:find(", 1 of ",1,true) and not f.spoken[#f.spoken]:find("enemies",1,true),"settings still open as settings")
+    f.key("ESCAPE"); check(f.spoken[#f.spoken]=="Navigation settings closed","and close as settings")
+    -- The party from the game's own list, wherever its members stand: Gale, 60 m off and out of
+    -- the scanner's range, is apart; her line in the list is said from the character, and Enter
+    -- on the counts or on a member with no scanner item says the line again.
+    f.key("C")
+    f.host.party=function() return {{id="lae",name="Lae'zel",position={1,0,1}},{id="gale",name="Gale",position={0,0,60}}} end
+    f.key("U")
+    check(f.spoken[#f.spoken]=="3 enemies, 3 allies. Party together, except Gale far north. Upper here, above. 2 Goblin close north",
+        "the party from the game's list: "..f.spoken[#f.spoken])
+    f.key("U",1); f.key("RETURN")
+    check(f.nav.menu and f.spoken[#f.spoken]=="3 enemies, 3 allies, 1 of 4","Enter on the counts says them again: "..f.spoken[#f.spoken])
+    f.key("DOWN"); f.key("RETURN")
+    check(f.spoken[#f.spoken]=="Lae'zel, northeast, 1.4 metres, 1 of 2","the party's members, from the character: "..f.spoken[#f.spoken])
+    f.key("DOWN"); f.key("RETURN")
+    check(f.nav.menu and f.spoken[#f.spoken]=="Gale, north, 60.0 metres, 2 of 2","Enter on a member out of range says it again: "..f.spoken[#f.spoken])
+    f.key("ESCAPE"); f.key("ESCAPE"); f.host.party=nil
+    local alone=fixture(); alone.host.plural=plural; for i=#alone.items,1,-1 do if alone.items[i].kind=="enemies" then table.remove(alone.items,i) end end
+    alone.key("U"); check(alone.spoken[#alone.spoken]=="Nobody around","alone: "..alone.spoken[#alone.spoken])
 end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

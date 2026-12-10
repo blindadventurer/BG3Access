@@ -134,6 +134,8 @@ add_test(NAME world-rooms COMMAND lua-check "${ROOT}/tests/world-rooms.lua" "${R
 set_tests_properties(world-rooms PROPERTIES TIMEOUT 15)
 add_test(NAME world-radar COMMAND lua-check "${ROOT}/tests/world-radar.lua" "${ROOT}")
 set_tests_properties(world-radar PROPERTIES TIMEOUT 15)
+add_test(NAME world-field COMMAND lua-check "${ROOT}/tests/world-field.lua" "${ROOT}")
+set_tests_properties(world-field PROPERTIES TIMEOUT 15)
 
 add_test(NAME localization COMMAND lua-check "${ROOT}/tests/localization.lua" "${ROOT}")
 set_tests_properties(localization PROPERTIES TIMEOUT 15)
