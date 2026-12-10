@@ -933,7 +933,11 @@ the screen gives a sighted player can turn them off, as with story item hints.
 **Remember seen objects.** Doors, containers, usable objects, items, exits, traps and bodies
 that were in sight stay in the scanner once out of sight, as "Chest, containers, seen
 earlier, ...", at the place they were last seen and within the scanner range. Living
-characters are not remembered, since they move. When the client still holds the object it is
+characters are not remembered, since they move. A body remembered and alive again (most likely a fight
+reloaded: the memory file does not go back with the save) is listed as the living creature it
+is, with its side from the fight, as the pad's target is (2026-12-04: the bandits on the
+gallery were "neutral, seen earlier", and B + A walked toward Mari instead of attacking her).
+When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
 drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
 game's approach to the object, or within 3 m of where it was last seen). The setting takes an
