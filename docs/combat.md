@@ -73,7 +73,8 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   neither, and read a fixed 0.12 s after aiming they were at times the last target's: Command
   on Mari with the ranged attack's damage, Holy Flame with "Target cannot be self" and
   Lae'zel's main-hand damage (2026-12-05). After a second without it, "No preview for this
-  target" is said and the game's task is traced in `combat-trace.txt`.
+  target" is said and the game's task is traced in `combat-trace.txt`. A task that cannot be read
+  counts as not naming it; the fixed wait that stood in for that case is gone (2026-12-07).
 - O: full breakdown (base chance, each advantage, disadvantage and modifier, damage range).
 - Shift+Semicolon (Ö on a German keyboard, the key right of L everywhere; B + left trigger on the
   pad), Rogue Trader Access's threat key: who can attack the planned spot on their next turn,
@@ -185,7 +186,14 @@ cursor (`CursorText.xaml`): on the keyboard the hover names the planned spot as 
 would (`previewWalk` in the combat host), on the pad the game's cursor already stands there. So
 the player hears exactly what the game shows, and nothing when the game shows nothing; which
 exemptions (Disengage, hiding, an enemy without its reaction) that flag already honours is being
-read from the game, not assumed. Rogue Trader Access names the enemy on its plant
+read from the game, not assumed. It is read a tick after the game's preview task is a move
+(`CharacterTask_MoveTo`) whose `Target.Position` lies within 1 m of the spot, so the warning is
+that walk's; before 2026-12-07 it was read a fixed 0.12 s after the hover. The first version
+also waited for the task's `PreviewPathCalculated`, and the fight that afternoon took it back:
+four planned walks, the task's target exactly on the spot each time, and the flag never set, so
+no warning could ever have been said. It is only traced now, with `PathDistance`, until someone
+learns what it marks. A move preview that does not come within a second says nothing and is
+traced. Rogue Trader Access names the enemy on its plant
 line; the game's flag does not, so neither do we yet. A 4.4 m walk past Andorn drew one with no
 warning (2026-12-05), which is why it is there.
 

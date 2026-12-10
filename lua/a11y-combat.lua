@@ -12,14 +12,15 @@
 local M = {}
 
 local CREATURES = { enemies = true, allies = true, neutrals = true }
--- The preview is read once the game's own preview task names the aimed target and the readied
--- action (host.previewMatches), one tick after it first does, so the numbers shown for it have
--- been written too. PREVIEW_GIVE_UP: a second without that, the game is not building one (it
--- is a few frames when it does); "no preview" is said and the task traced. PREVIEW_DELAY, the
--- old fixed wait (about seven frames at 60 fps, at times too short, 2026-12-05), is left only
--- where no task names what is previewed: a planned walk, and a task that cannot be read.
+-- A preview is read once the game's own preview task names what is aimed at, one tick after it
+-- first does, so the numbers shown for it have been written too: for a target, the task names
+-- the creature and the readied action (host.previewMatches); for a planned walk, it is a move
+-- whose target is the spot and whose path is worked out (host.walkPreviewMatches).
+-- PREVIEW_GIVE_UP: a second without that, the game is not building one (it is a few frames when
+-- it does); "no preview" is said, or for a walk nothing, and the task traced. A task that
+-- cannot be read counts as not matching: the fixed wait of 0.12 s that stood in for it read
+-- numbers that were at times the last target's (2026-12-05).
 local PREVIEW_GIVE_UP = 1.0
-local PREVIEW_DELAY = 0.12
 local POLL = 0.2
 
 function M.new(host)
@@ -355,7 +356,7 @@ function M.new(host)
         c.spot = { point = { point[1], point[2], point[3] }, from = host.position and host.position(), turn = c.turnKey }
         if not c.armed and host.previewWalk then
             host.previewWalk(c.spot.point)
-            c.walk = { at = host.time() }
+            c.walk = { at = host.time(), point = c.spot.point }
         end
         reachCues(c.spot.point)
     end
@@ -435,14 +436,9 @@ function M.new(host)
         end
         return join({ text, areaPart(answer) })
     end
-    -- nil while waiting; true once the preview is the target's; false when it never became so.
-    local function previewReady(pending, entity, spell, now)
-        local match, taskSpell, taskTarget
-        if host.previewMatches then match, taskSpell, taskTarget = host.previewMatches(entity, spell) end
-        if match == nil then
-            if now - pending.at >= PREVIEW_DELAY then return true end
-            return nil
-        end
+    -- nil while waiting; true a tick after the game's task first matched (match); false when it
+    -- never did within PREVIEW_GIVE_UP of pending.at.
+    local function settled(pending, match, now)
         if match then
             if pending.matchedAt and now > pending.matchedAt then return true end
             pending.matchedAt = pending.matchedAt or now
@@ -450,6 +446,14 @@ function M.new(host)
         end
         pending.matchedAt = nil
         if now - pending.at < PREVIEW_GIVE_UP then return nil end
+        return false
+    end
+    -- nil while waiting; true once the preview is the target's; false when it never became so.
+    local function previewReady(pending, entity, spell, now)
+        local match, taskSpell, taskTarget
+        if host.previewMatches then match, taskSpell, taskTarget = host.previewMatches(entity, spell) end
+        local ready = settled(pending, match, now)
+        if ready ~= false then return ready end
         if host.trace then
             host.trace(string.format("no preview for the aim: wanted %s, the game previews %s on %s",
                 tostring(spell), tostring(taskSpell), tostring(taskTarget)))
@@ -889,14 +893,21 @@ function M.new(host)
             local pending = c.attackPending; c.attackPending = nil
             attackNow(pending)
         end
-        if c.walk and c.walk.at and now - c.walk.at >= PREVIEW_DELAY then
-            -- Read once; the hover stays on the spot while it is planned.
-            c.walk.at = nil
-            local p = not c.armed and host.preview()
-            if host.trace then
-                host.trace(string.format("walk preview task=%s aoo=%s", tostring(p and p.task), tostring(p and p.aoo)))
+        if c.walk and c.walk.at then
+            local match, kind, at, path
+            if host.walkPreviewMatches then match, kind, at, path = host.walkPreviewMatches(c.walk.point) end
+            local ready = settled(c.walk, match, now)
+            if ready ~= nil then
+                -- Read once; the hover stays on the spot while it is planned.
+                c.walk.at = nil
+                local p = ready and not c.armed and host.preview() or nil
+                if host.trace then
+                    host.trace(string.format("walk preview ready=%s task=%s target=%s path=%s/%s aoo=%s", tostring(ready), tostring(kind),
+                        at and string.format("%.1f/%.1f/%.1f", at[1], at[2], at[3]) or "-",
+                        tostring(path and path.calculated), tostring(path and path.distance), tostring(p and p.aoo)))
+                end
+                if p and p.aoo then say(T("CombatProvokes", "provokes attacks of opportunity"), false) end
             end
-            if p and p.aoo then say(T("CombatProvokes", "provokes attacks of opportunity"), false) end
         end
         -- An area aimed at a resting point: said once the game has answered for it (watchArea).
         if c.area and not c.armed then host.watchArea(nil); c.area = nil end
