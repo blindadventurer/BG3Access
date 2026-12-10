@@ -151,8 +151,10 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   item (Jump), takes no creature as its target, and where the cursor rests is where it goes:
   no walking route and no planned spot there, but the game's own answer for that point once
   its preview is the action there ("Not enough space", "Target is too far!", else "can be used
-  here"; traced as "point preview"). Until 2026-12-09 a jump aimed at each spider said "No
-  preview for this target" and every rest said the walking route.
+  here", with "provokes attacks of opportunity" when the game warns of it; traced as "point
+  preview"). Until 2026-12-09 a jump aimed at each spider said "No preview for this target" and
+  every rest said the walking route. Until 2026-12-10 the warning was left out: a jump that
+  walked to its take-off spot out of an ettercap's reach drew its attack unannounced.
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
 - I on an enemy with nothing readied attacks it with the main hand, as a click does.
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
