@@ -1457,6 +1457,27 @@ function M.new()
         for index,room in ipairs(list) do room.id=index; rooms[room.label]=room end
         return {x0=x0,z0=z0,w=w,d=d,cell=ROOM_CELL,y=y,res=res,rooms=rooms,list=list,count=#list,refY=refY}
     end
+    local function roomCell(map,point)
+        if not map or not map.w then return nil end
+        local gx=math.floor((point[1]-map.x0)/map.cell); local gz=math.floor((point[3]-map.z0)/map.cell)
+        if gx<0 or gz<0 or gx>=map.w or gz>=map.d then return nil end
+        return gz*map.w+gx,gx,gz
+    end
+    -- Whether a room map holds the floor the character stands on. The map is one walkable layer,
+    -- ROOM_LAYER either side of the height it was built at, sampled at that height. It was
+    -- rebuilt whenever the character stood 4 m off that height, at once and however new the map:
+    -- in a fight on the spider ledges and webs (2026-12-08) every climb and drop between two
+    -- heights started a full build that knew nothing the last one had not. Now a character
+    -- beyond the layer, where no room can be found, still rebuilds at once; one inside it rebuilds
+    -- only when the ground the map sampled under its feet is another floor (more than 2 m off),
+    -- and no sooner than the map is 5 s old, as for the explored area. Coming back to a height the
+    -- map already sampled builds nothing.
+    -- A spot outside the map's window, or one the map holds no floor for (a web, a blocked
+    -- tile), says nothing about another floor: those wait for the explored area to change.
+    local function sampledFloor(map,p)
+        local i=roomCell(map,p)
+        return i==nil or map.res.label[i]<0 or math.abs(map.y[i]-p[2])<=2
+    end
     -- Advances (or starts) the room build; called every tick with a small time budget.
     function h.advanceRooms()
         if not _G.WorldRooms or not h.actor then return end
@@ -1466,8 +1487,9 @@ function M.new()
         if job and job.scene~=h.scene then job=nil; h.roomJob=nil end
         if not job then
             local map=h.roomMap
-            local stale=not map or map.scene~=h.scene or map.cells~=shroud.Cells and h.time()-map.at>=5
-                or math.abs(h.actor.position[2]-map.refY)>4
+            local p=h.actor.position
+            local stale=not map or map.scene~=h.scene or math.abs(p[2]-map.refY)>ROOM_LAYER
+                or h.time()-map.at>=5 and (map.cells~=shroud.Cells or map.w~=nil and not sampledFloor(map,p))
             if not stale then return end
             local refY,step,anchor,cells,scene=h.actor.position[2],h.actor.stepHeight or 0.45,copy(h.actor.position),shroud.Cells,h.scene
             job={scene=scene,began=h.time(),cells=cells,
@@ -1495,12 +1517,6 @@ function M.new()
                 return
             end
         end
-    end
-    local function roomCell(map,point)
-        if not map or not map.w then return nil end
-        local gx=math.floor((point[1]-map.x0)/map.cell); local gz=math.floor((point[3]-map.z0)/map.cell)
-        if gx<0 or gz<0 or gx>=map.w or gz>=map.d then return nil end
-        return gz*map.w+gx,gx,gz
     end
     local function cellCenter(map,i)
         return {map.x0+(i%map.w+0.5)*map.cell,map.y[i],map.z0+(i//map.w+0.5)*map.cell}

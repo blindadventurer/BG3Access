@@ -1129,4 +1129,28 @@ do
     check(hits>0 and stale==0,"a missed debug read is no tile, not the last column's: "..hits.." read, "..stale.." stale")
     Ext.Level.GetHeightsAt,Ext.Level.GetTileDebugInfo=heights,info; _G.WorldRadar=nil
 end
+-- The room map is one layer, sampled at the height it was built at: a character who climbs and
+-- drops between two heights it holds starts no build (2026-12-08, a fight on the spider ledges
+-- rebuilt on every climb); another floor under the feet waits for the map to be 5 s old, and a
+-- character beyond the layer rebuilds at once.
+do
+    _G.WorldRooms=module("a11y-world-rooms")
+    local rh=module("a11y-world-host").new()
+    local cells=string.char(0)
+    Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=8,MaxZ=8,Width=1,Height=1,Cells=cells} end
+    rh.scene="A/player"
+    local function built(height,floor,age)
+        local map={scene=rh.scene,cells=cells,at=rh.time()-age,refY=0,w=2,d=1,x0=-0.25,z0=-0.25,cell=0.5,
+            y={[0]=floor,[1]=floor},res={label={[0]=0,[1]=0}},rooms={},count=0}
+        rh.roomMap=map; rh.roomJob=nil; rh.actor={position={0,height,0}}; rh.shroudCache=nil
+        rh.advanceRooms()
+        return rh.roomMap~=map or rh.roomJob~=nil
+    end
+    check(not built(5,5,0),"a new map that sampled the ledge under the feet is kept")
+    check(not built(5,5,6) and not built(0,0,6),"climbing and dropping between floors the map holds builds nothing")
+    check(not built(5,0,1),"another floor under the feet waits for the map to be 5 s old")
+    check(built(5,0,6),"another floor under the feet rebuilds once the map is 5 s old")
+    check(built(9,9,0),"a character beyond the map's layer rebuilds at once")
+    Ext.Navigation.GetShroud=nil; _G.WorldRooms=nil
+end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")
