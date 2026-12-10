@@ -177,4 +177,21 @@ do
     state.config.walls="continuous"; tick()
     check(resets==1,"leaving changes mode forgets the verdicts")
 end
+do
+    -- A radarSounds override replaces a verdict's sound; one naming no sound keeps the default,
+    -- and is reported once.
+    local clock,cues,reported=0,{},{}
+    local scripted={{kind="door",index=1,dir="north",reading={reach=1}},{kind="edge",index=2,dir="south",reading={reach=1}}}
+    local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,loop=function() end,
+        cue=function(name) cues[#cues+1]=name; return name~="no-such-sound" end,
+        radar=function() local e=scripted; scripted={}; return e end,radarReset=function() end,trace=function() return nil end,
+        diagnostic=function(kind,data) reported[#reported+1]=kind..":"..data.name end}
+    local a=Audio.new(host)
+    local state={enabled=true,overlay="continuous",config={walls="changes",sonar="off",slope=false,volume=0.6,wallRange=4.572,sonarRange=12,
+        radarSounds={door="mechanism",edge="no-such-sound"}},cursor={0,0,0},facing=0,held={},items={}}
+    for _=1,15 do clock=clock+0.02; a.tick(state,clock,false) end
+    check(cues[1]=="mechanism","an override names the door's sound")
+    check(cues[2]=="no-such-sound" and cues[3]=="down","an override naming no sound falls back to the edge's own")
+    check(#reported==1 and reported[1]=="radar-sound-missing:no-such-sound","the missing sound is reported")
+end
 print("world-radar: "..checks.." checks passed")

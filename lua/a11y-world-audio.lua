@@ -12,7 +12,7 @@ local burstLength={wall=0.18,small=0.07,open=0.18,unexplored=0.18}
 local whistle={"ahead","behind","side","side"}
 function M.new(host)
     local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},
-        wallDistances={},nextRadar=0,radarQueue={},bursts={}}
+        wallDistances={},nextRadar=0,radarQueue={},bursts={},badSound={}}
     local sounds={enemies="units-enemy",allies="units-ally",neutrals="units-neutral",corpses="loot-corpse",doors="door",
         containers="loot-chest",items="loot-single",objects="mechanism",exits="transition",
         hazards="hazard-zone",traps="trap",markers="unknown",unexplored="unknown",quests="buff-zone",marks="loot-stash"}
@@ -47,10 +47,22 @@ function M.new(host)
         local gain=cfg.volume*0.5/(1+reach/3)*(i==2 and 0.55 or 1)
         local pitch=i==2 and 0.84 or 1
         local kind=e.kind=="open" and e.unexplored and "unexplored" or e.kind
-        local name=type(cfg.radarSounds)=="table" and type(cfg.radarSounds[kind])=="string" and cfg.radarSounds[kind] or radarSounds[kind]
-        if name=="radar/open" then name=name.."-"..whistle[i] end
-        if name=="tone" then a.bursts[i]={untilAt=now+burstLength[kind],gain=gain,pitch=pitch}
-        else host.cue(name,gain*1.3,dir[3],pitch) end
+        local override=type(cfg.radarSounds)=="table" and type(cfg.radarSounds[kind])=="string" and cfg.radarSounds[kind] or nil
+        local function play(name)
+            if name=="radar/open" then name=name.."-"..whistle[i] end
+            if name~="tone" then return host.cue(name,gain*1.3,dir[3],pitch) end
+            if not burstLength[kind] then return false end
+            a.bursts[i]={untilAt=now+burstLength[kind],gain=gain,pitch=pitch}
+            return true
+        end
+        if override and play(override) then return end
+        -- An override that names no sound (a typo in world-navigation.json) is said once in the
+        -- diagnostics, and the verdict keeps its own sound rather than going silent.
+        if override and not a.badSound[kind..override] then
+            a.badSound[kind..override]=true
+            if host.diagnostic then host.diagnostic("radar-sound-missing",{kind=kind,name=override}) end
+        end
+        play(radarSounds[kind])
     end
     function a.tick(state,now,moving)
         local cfg=state.config
