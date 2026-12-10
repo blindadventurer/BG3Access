@@ -313,6 +313,64 @@ function M.new()
         end
         return out
     end
+    -- The game's message for each targeting verdict code (its table at 0x141b46190;
+    -- docs/desired-position/plan.md). 1 is valid; 0, 8, 19, 20 and 24 have none.
+    local VERDICTS = { [2] = "h30f76b44g7455g411egb394g589508d00e75", [3] = "he51fc5efg7d81g41e7g82eag5c5a677a74d8",
+        [4] = "hf6d623d1geb63g4339gb3d3g0905286806a6", [5] = "hbc475923g5b83g42a6g933agfe1b301f7a70",
+        [6] = "h5412b600g8189g4712ga2edgb0b3a7e4a590", [7] = "hb4a78bccg2de6g4573gb923ga711175811b7",
+        [9] = "h326d4c74g4998g4193g9311g466d3c89250b", [10] = "h5596cd8ega626g4d6fg9c49ge6e1e293ad48",
+        [11] = "ha9c46cfbg407fg43b0g994cg054ef0335ad4", [12] = "hc828e1a2g078cg4e5aga0eeg508a23104f63",
+        [13] = "h28e58f18gb8f6g41dcgbb9eg0e86abe0a3a7", [14] = "he8978149gebc4g425fga23ag3d9934f01a3b",
+        [15] = "hf9e07fc9g6120g42c5gba25gae397826f98a", [16] = "h326d4c74g4998g4193g9311g466d3c89250b",
+        [17] = "h5412b600g8189g4712ga2edgb0b3a7e4a590", [18] = "h20c735e1gd50fg48fcga6bfg1eef99eadf58",
+        [21] = "hf138ef35g4924g4d62g9d65g6b92b0183fd6", [22] = "h54b2376bgde8cg4dffg9227gf05a597a4fcc",
+        [23] = "h79b6dc4egf450g4037gad34g8bfd57289b9a" }
+    -- The game's answer for the readied action on a target as if the character stood at point:
+    -- its targeting verdict and its hit chance, through the fork's Ext.Navigation.ValidateFrom
+    -- and GetHitChance (docs/desired-position/plan.md; both match the game's own preview from
+    -- the character's spot, heard 2026-12-05). Damage is kept from the game's own preview (base).
+    -- nil when either cannot answer.
+    function h.previewFrom(target, spell, point, base)
+        local nav = Ext.Navigation
+        local _, _, me = selected()
+        if not (nav and nav.GetHitChance and nav.ValidateFrom) or not me or not target or type(spell) ~= "string" or not point then return nil end
+        local okHit, hit = pcall(nav.GetHitChance, me, spell, target, point)
+        local okVerdict, verdict = pcall(nav.ValidateFrom, me, spell, target, point)
+        if not okHit or not okVerdict or type(verdict) ~= "table" then return nil end
+        local p = { min = base and base.min, max = base and base.max, lethal = base and base.lethal, info = {} }
+        if type(hit) == "table" then
+            p.hit, p.base, p.advantage, p.disadvantage = hit.Total, hit.Base, hit.Advantage, hit.Disadvantage
+        end
+        p.canExecute = verdict.Valid == true
+        if not p.canExecute then
+            local handle = VERDICTS[verdict.Code]
+            local text = handle and soft(function() return Ext.Loca.GetTranslatedString(handle) end)
+            if text and text ~= "" then p.info[1] = unmarkup(text) end
+        end
+        return p
+    end
+    -- Where the game would have the character stand to use the readied action on the target
+    -- it aims at (the cast's CastStartPosition; heard 2026-12-05: 12 m off and 2 m up for an
+    -- archer on a ledge, the source of "not enough movement"), when that is not where the
+    -- character stands: { distance, rise } in metres, else nil.
+    function h.firingSpot()
+        local _, _, me = selected()
+        local at = me and _G.Nav.positionOf(me)
+        local start = at and soft(function()
+            local cast = me.SpellCastIsCasting and me.SpellCastIsCasting.Cast
+            local t = cast and cast.ClientSpellCastTargeting
+            return t and t.CastStartPosition
+        end)
+        if type(start) ~= "table" or not tonumber(start[1]) then return nil end
+        local dx, dz = start[1] - at[1], start[3] - at[3]
+        local d = math.sqrt(dx * dx + dz * dz)
+        if d < 1 then return nil end
+        return { distance = d, rise = start[2] - at[2] }
+    end
+    function h.position()
+        local _, _, me = selected()
+        return me and _G.Nav.positionOf(me)
+    end
     function h.preview()
         local player = currentPlayer()
         local ui = prop(player, "UIData")

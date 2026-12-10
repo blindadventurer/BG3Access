@@ -68,6 +68,19 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   both apply), in the game's own words; the reasons only in O. It had been left out, and a 20%
   ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
 - O: full breakdown (base chance, each advantage, disadvantage and modifier, damage range).
+- The planned spot (Rogue Trader Access's "desired position"). In a fight with nothing readied,
+  where the cursor comes to rest within the movement left (the pad's stick, W, A, S, D) or where
+  the first Backspace plants a move is the planned spot. While it stands, a target's preview is
+  the game's own answer from there, said as "From there": its targeting verdict (too far, out
+  of sight, too high ...) and its hit chance with Advantage / Disadvantage, through the fork's
+  `Ext.Navigation.ValidateFrom` and `GetHitChance`. It goes when the character moves or the
+  fight ends; resting the cursor on the character gives it up. The game itself only ever
+  previews from where the character stands or from the spot it would walk to first; the stick
+  does not move that spot (logged 2026-12-05).
+- With no planned spot, the preview names the game's firing spot when the game would have the
+  character walk before acting: "firing spot 12 m, 2 m higher" (the cast's CastStartPosition).
+  That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from
+  here and the nearest free spot is beyond the movement left.
 - I uses the action on the selected creature; Enter uses it at the cursor; Backspace cancels.
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
 - I on an enemy with nothing readied attacks it with the main hand, as a click does.

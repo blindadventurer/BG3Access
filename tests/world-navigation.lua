@@ -1040,6 +1040,26 @@ do
     check(am.nav.status().cursor[3]==1 and #am.spoken==heard,"a move the stick did not make is followed without a word")
     selectorAt(4,true); am.tick(); selectorAt(4); am.tick(0.5)
     check(#am.spoken==heard+1 and (am.spoken[#am.spoken] or ""):find("^Path length"),"the stick's next move is said again")
+    -- The stick at rest in a fight with nothing readied plants the planned spot (a11y-combat's
+    -- planSpot): a reachable one is kept, one beyond the movement left is given up.
+    local planned,cleared={},0
+    local planCombat={action=function() return false end,planSpot=function(p) planned[#planned+1]=p end,clearSpot=function() cleared=cleared+1 end}
+    local ps=fixture(planCombat)
+    ps.route({reached=true,cost=3,straight=true})
+    local function stickTo(z,stick)
+        ps.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector={0,0,z},stick=stick,movement=9,yaw=0})
+    end
+    stickTo(0); ps.tick(); stickTo(4,true); ps.tick(); stickTo(4); ps.tick(0.5)
+    check(#planned==1 and planned[1][3]==4,"the stick at rest plants the planned spot there")
+    ps.route({reached=true,cost=12,straight=true})
+    stickTo(7,true); ps.tick(); stickTo(7); ps.tick(0.5)
+    check(#planned==1 and cleared>=1,"a spot beyond the movement left is no planned spot")
+    planCombat.armed={name="Fire Bolt"}
+    local before=#planned
+    ps.route({reached=true,cost=3,straight=true})
+    stickTo(2,true); ps.tick(); stickTo(2); ps.tick(0.5)
+    check(#planned==before,"while an action is readied the stick aims, it plants nothing")
     -- B and a flick of the left stick: one step of Shift+W, A, S, D, said the same way.
     local kb,fl=fixture(),fixture()
     fl.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,yaw=0})

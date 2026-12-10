@@ -1435,8 +1435,17 @@ function M.new(host,keys,audio,combat)
                 -- Resting on the character itself is no place to walk to: the game finds no
                 -- route to the ground it stands on, which was said as "No path to cursor"
                 -- (heard 2026-12-04).
+                -- In a fight with nothing readied, a reachable resting place is the planned spot:
+                -- a target's preview then answers from there (a11y-combat's planSpot, the pad's
+                -- first Backspace). Resting on the character gives it up.
+                local planning=n.actor.combat and combat and combat.planSpot and combat.armed==nil
+                if planning and item and item.id==n.actor.id then combat.clearSpot() end
                 if n.actor.combat and not (item and item.id==n.actor.id) then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
+                    if planning then
+                        local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
+                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot() end
+                    end
                     -- After a step it follows the cell readout instead of cutting it off.
                     speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
                         ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"),

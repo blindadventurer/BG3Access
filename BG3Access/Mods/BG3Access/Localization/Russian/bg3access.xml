@@ -1061,4 +1061,8 @@
   <content contentuid="BG3AccessGlowing" version="1">светится</content>
   <content contentuid="BG3AccessVisibleEffect" version="1">с видимым эффектом</content>
   <content contentuid="BG3AccessFacingTo" version="1">смотрит на [1]</content>
+  <content contentuid="BG3AccessCombatFromThere" version="1">Оттуда</content>
+  <content contentuid="BG3AccessCombatFiringSpot" version="1">позиция для атаки [1]</content>
+  <content contentuid="BG3AccessCombatHigher" version="1">на [1] выше</content>
+  <content contentuid="BG3AccessCombatLower" version="1">на [1] ниже</content>
 </contentList>
