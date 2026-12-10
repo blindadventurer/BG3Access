@@ -67,6 +67,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   cursor shows under the hit chance comes after it, "Advantage" or "Disadvantage" (both when
   both apply), in the game's own words; the reasons only in O. It had been left out, and a 20%
   ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
+  The preview is read once the game's preview task (`InputController.PreviewTask`, a
+  `CharacterTask_Spell` with its `Spell` and `Target`) names the aimed creature and the readied
+  action, or a variant of it, one tick after it first does. The numbers in `UIData` carry
+  neither, and read a fixed 0.12 s after aiming they were at times the last target's: Command
+  on Mari with the ranged attack's damage, Holy Flame with "Target cannot be self" and
+  Lae'zel's main-hand damage (2026-12-05). After a second without it, "No preview for this
+  target" is said and the game's task is traced in `combat-trace.txt`.
 - O: full breakdown (base chance, each advantage, disadvantage and modifier, damage range).
 - Shift+Semicolon (Ö on a German keyboard, the key right of L everywhere; B + left trigger on the
   pad), Rogue Trader Access's threat key: who can attack the planned spot on their next turn,

@@ -604,6 +604,31 @@ function M.new()
         local _, _, me = selected()
         return me and _G.Nav.positionOf(me)
     end
+    -- Whether the game's preview is about this target and this action yet: its preview task
+    -- (ecl::CharacterTask_Spell, or DefaultTargetAction for a hover on an enemy) names both.
+    -- The preview's numbers in UIData carry neither, and read a fixed moment after aiming they
+    -- were at times still the last target's (2026-12-05: Command on Mari with the ranged
+    -- attack's damage, Holy Flame with "Target cannot be self"). A variant (Command: Flee) is
+    -- previewed under its own spell, its container being the one readied.
+    -- Returns true, false, or nil when the task cannot be read; and the task's spell and target
+    -- for the trace.
+    local function containerOf(spell)
+        return soft(function() local s = Ext.Stats.Get(spell); return s and s.SpellContainerID end)
+    end
+    function h.previewMatches(entity, spell)
+        local _, _, me = selected()
+        local task = soft(function() return me.ClientCharacter.InputController.PreviewTask end)
+        if not task then return nil end
+        local kind = soft(function() return tostring(task.TaskType) end)
+        local target = soft(function() return task.Target.Target end)
+        local taskSpell = kind == "Spell" and soft(function() return task.Spell.Prototype end) or nil
+        local want = uuidOf(entity)
+        local sameTarget = want ~= nil and uuidOf(target) == want
+        local sameSpell = spell == nil or kind ~= "Spell"
+            or taskSpell == spell or containerOf(taskSpell) == spell or containerOf(spell) == taskSpell
+        if kind ~= "Spell" and kind ~= "DefaultTargetAction" then return false, kind, nil end
+        return sameTarget and sameSpell, taskSpell or kind, target and entityName(target)
+    end
     function h.preview()
         local player = currentPlayer()
         local ui = prop(player, "UIData")

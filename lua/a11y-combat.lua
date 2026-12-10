@@ -10,7 +10,13 @@
 local M = {}
 
 local CREATURES = { enemies = true, allies = true, neutrals = true }
--- The game needs a few frames to rebuild its preview for a newly aimed target.
+-- The preview is read once the game's own preview task names the aimed target and the readied
+-- action (host.previewMatches), one tick after it first does, so the numbers shown for it have
+-- been written too. PREVIEW_GIVE_UP: a second without that, the game is not building one (it
+-- is a few frames when it does); "no preview" is said and the task traced. PREVIEW_DELAY, the
+-- old fixed wait (about seven frames at 60 fps, at times too short, 2026-12-05), is left only
+-- where no task names what is previewed: a planned walk, and a task that cannot be read.
+local PREVIEW_GIVE_UP = 1.0
 local PREVIEW_DELAY = 0.12
 local POLL = 0.2
 
@@ -353,6 +359,28 @@ function M.new(host)
         end
         return text
     end
+    -- nil while waiting; true once the preview is the target's; false when it never became so.
+    local function previewReady(pending, entity, spell, now)
+        local match, taskSpell, taskTarget
+        if host.previewMatches then match, taskSpell, taskTarget = host.previewMatches(entity, spell) end
+        if match == nil then
+            if now - pending.at >= PREVIEW_DELAY then return true end
+            return nil
+        end
+        if match then
+            if pending.matchedAt and now > pending.matchedAt then return true end
+            pending.matchedAt = pending.matchedAt or now
+            return nil
+        end
+        pending.matchedAt = nil
+        if now - pending.at < PREVIEW_GIVE_UP then return nil end
+        if host.trace then
+            host.trace(string.format("no preview for the aim: wanted %s, the game previews %s on %s",
+                tostring(spell), tostring(taskSpell), tostring(taskTarget)))
+        end
+        return false
+    end
+
     -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
     local function planMove(ctx)
         local s = c.state
@@ -781,7 +809,7 @@ function M.new(host)
                 clearAim()
             end
         end
-        if c.attackPending and now - c.attackPending.at >= PREVIEW_DELAY then
+        if c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now) ~= nil then
             local pending = c.attackPending; c.attackPending = nil
             attackNow(pending)
         end
@@ -794,9 +822,12 @@ function M.new(host)
             end
             if p and p.aoo then say(T("CombatProvokes", "provokes attacks of opportunity"), false) end
         end
-        if c.pending and c.armed and now - c.pending.at >= PREVIEW_DELAY then
-            c.pending = nil
-            say(aimText(), false)
+        if c.pending and c.armed then
+            local ready = previewReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
+            if ready ~= nil then
+                c.pending = nil
+                say(ready and aimText() or T("CombatNoPreview", "No preview for this target"), false)
+            end
         end
     end
 
