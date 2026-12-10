@@ -555,8 +555,8 @@ local peopleNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMa
     uiObject({Type="CharacterParty",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000005"})}),
     uiObject({Type="CharacterNeutral"})}})})})})
 local people=h.readMinimapPeople(peopleNode)
-check(#people==4 and people[1].kind=="neutrals" and people[2].kind=="enemies" and people[3].trader,
-    "the minimap's people are read by entity with the marker's side; the party and markers without an entity are left out")
+check(#people==5 and people[1].kind=="neutrals" and people[2].kind=="enemies" and people[3].trader and people[5].kind=="allies",
+    "the minimap's people are read by entity with the marker's side, the party's own members as allies; markers without an entity are left out")
 entity("aaaaaaaa-0000-0000-0000-000000000003",{3,0,0},{["ecl::Character"]=true})
 entity("aaaaaaaa-0000-0000-0000-000000000004",{80,0,0},{["ecl::Character"]=true})
 local realMarkers=h.questMarkers
@@ -569,6 +569,8 @@ check(merged.entities["aaaaaaaa-0000-0000-0000-000000000001"]=="allies"
     "minimap people join the sight snapshot, and what the server sided keeps its side")
 check(merged.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and not merged.entities["aaaaaaaa-0000-0000-0000-000000000004"],
     "a trader's marker counts only within sight range")
+check(merged.entities["aaaaaaaa-0000-0000-0000-000000000005"]=="allies",
+    "a party member no one of the party sees is still listed, as the minimap draws the party everywhere")
 h.questMarkers=realMarkers
 h.questCache={at=h.time(),scene=h.scene,list=quests,journal=journal}
 _G.QuestData={oh={hreach="ESC_Reach",hfree="RES_Free"},obj={ESC_Reach={"ESC"},RES_Free={"RES"}},

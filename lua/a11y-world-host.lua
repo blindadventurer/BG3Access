@@ -1946,7 +1946,13 @@ function M.new()
     -- docs/world-navigation.md, "Who the scanner lists"). A sighted player has the minimap on screen at
     -- all times, so these are offered as seen (h.accept). A trader's marker shows at any
     -- distance; it counts here only within the controlled character's sight range.
-    local PEOPLE={CharacterEnemy="enemies",CharacterFriendly="allies",CharacterNeutral="neutrals",Trader="neutrals"}
+    -- The party's own members are CharacterParty, drawn in and out of the map's view (an arrow at
+    -- its edge, Map.MiniMarkerDataTemplateInAndOutViewport in DataTemplates.xaml): a sighted
+    -- player always knows where they are. Left out, one who stood where no one of the party could
+    -- see them was out of every list: lenar, 11 m down in the phase spiders' pit, was neither in
+    -- comma's allies nor counted by U (2026-12-10).
+    local PEOPLE={CharacterEnemy="enemies",CharacterFriendly="allies",CharacterNeutral="neutrals",Trader="neutrals",
+        CharacterParty="allies"}
     function h.readMinimapPeople(node)
         local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
         if not markers then return nil end
