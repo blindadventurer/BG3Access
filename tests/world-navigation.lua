@@ -1100,7 +1100,9 @@ do
     -- The stick at rest in a fight with nothing readied plants the planned spot (a11y-combat's
     -- planSpot): a reachable one is kept, one beyond the movement left is given up.
     local planned,cleared={},0
-    local planCombat={action=function() return false end,review=function() end,planSpot=function(p) planned[#planned+1]=p end,clearSpot=function() cleared=cleared+1 end}
+    local rests={}
+    local planCombat={action=function() return false end,review=function() end,planSpot=function(p) planned[#planned+1]=p end,clearSpot=function() cleared=cleared+1 end,
+        restAt=function(p) rests[#rests+1]=p end}
     local ps=fixture(planCombat)
     ps.route({reached=true,cost=3,straight=true})
     local function stickTo(z,stick)
@@ -1117,6 +1119,7 @@ do
     ps.route({reached=true,cost=3,straight=true})
     stickTo(2,true); ps.tick(); stickTo(2); ps.tick(0.5)
     check(#planned==before+1 and planned[#planned][3]==2,"with an action readied the stick at rest plants the spot too")
+    check(rests[#rests] and rests[#rests][3]==2,"and each rest is handed to combat for an area readied (restAt)")
     -- With a planned spot in a fight, places are said from there, as the preview is.
     local spotCombat={action=function() return false end,review=function() end,spot={point={0,0,10}}}
     local sp=fixture(spotCombat)

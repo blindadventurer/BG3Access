@@ -7,6 +7,8 @@
 --                  at; the game's preview for it is spoken a moment later, after the name.
 --   action(id,ctx) the combat keys, and I / Enter / Backspace while aiming.
 --   tick()         turn changes, the combat log, a readied action, the pending preview.
+--   restAt(point)  the cursor came to rest with an area spell readied: who the area catches
+--                  there is said once the game's spell preview has worked it out for the point.
 local M = {}
 
 local CREATURES = { enemies = true, allies = true, neutrals = true }
@@ -87,9 +89,39 @@ function M.new(host)
     end
     c.previewText = previewText
 
+    -- Who the readied spell's area catches, from the game's own outline set (host.caught):
+    -- allies first and always by name, friendly fire never folded into a number; then the
+    -- rest by name while there are few, else how many. empty: say "catches nobody" for an
+    -- empty set (a point aimed at), else nothing (a creature's preview already names it).
+    local AREA_NAMES = 4
+    local function caughtText(list, empty)
+        if not list then return nil end
+        local allies, others = {}, {}
+        for _, who in ipairs(list) do
+            if who.side == "self" then allies[#allies + 1] = T("CombatAreaYou", "you")
+            elseif who.side == "allies" then allies[#allies + 1] = who.name
+            else others[#others + 1] = who.name end
+        end
+        local parts = {}
+        if #allies > 0 then parts[#parts + 1] = F("CombatAreaAllies", "hits allies: %s", table.concat(allies, ", ")) end
+        if #others > AREA_NAMES then parts[#parts + 1] = F("CombatAreaCount", "catches %s others", #others)
+        elseif #others > 0 then parts[#parts + 1] = F("CombatAreaCatches", "catches %s", table.concat(others, ", ")) end
+        if #parts == 0 then return empty and T("CombatAreaNobody", "catches nobody") or nil end
+        return join(parts)
+    end
+    -- The same caught set twice in a row is said once (change-only, as the radar).
+    local function caughtKey(list)
+        local names = {}
+        for _, who in ipairs(list or {}) do names[#names + 1] = who.side .. ":" .. who.name end
+        table.sort(names)
+        return table.concat(names, "|")
+    end
+
     local function clearAim()
         if c.aim then host.aim(nil) end
-        c.aim, c.pending = nil, nil
+        if c.areaAim and host.aimArea then host.aimArea(nil) end
+        if c.area and host.watchArea then host.watchArea(nil) end
+        c.aim, c.pending, c.area, c.areaAim, c.areaSaid = nil, nil, nil, nil, nil
     end
 
     -- Called by the world scanner each time a creature is announced.
@@ -101,6 +133,34 @@ function M.new(host)
         c.aim = { id = item.id, entity = item.entity, name = item.name }
         host.aim(item.entity)
         c.pending = { id = item.id, at = host.time() }
+        if c.area and host.watchArea then host.watchArea(nil) end
+        c.area, c.areaAim = nil, nil
+    end
+
+    -- The game's answer for an area aim, once its spell preview has worked it out (host.watchArea
+    -- calls back right after that system's update, when the cast's targeting names the aim; no
+    -- guessed wait). c.area.ready holds it until tick says it. A watch the game never answers
+    -- (no preview for that point) is given up after PREVIEW_GIVE_UP and only logged: the set
+    -- then still belongs to an earlier aim.
+    local function watchArea(want)
+        local a = { at = host.time(), point = want.point, entity = want.entity }
+        c.area = a
+        if not (host.watchArea and host.watchArea(want, function(list, raw, info)
+            if c.area == a then a.ready = { list = list, raw = raw, info = info } end
+        end)) then c.area = nil end
+        return c.area ~= nil
+    end
+
+    -- The cursor came to rest (a11y-world's settle) with an area spell readied: the game is aimed
+    -- at the point, and who the area catches there is said once the game has worked it out (tick).
+    -- WrathAccess's area preview: the readout comes when the cursor stops, not on every step.
+    function c.restAt(point)
+        if not c.armed or type(point) ~= "table" then return end
+        if not (host.areaKind and host.areaKind(c.armed.spell)) or not host.caught then return end
+        if host.aimArea and host.aimArea(point) then c.areaAim = true end
+        -- The game's aim is the point now, not a creature chosen before.
+        c.aim, c.pending = nil, nil
+        watchArea({ point = { point[1], point[2], point[3] } })
     end
 
     -- Use is the player's click on the aimed target; the game decides costs, range and the rest.
@@ -321,7 +381,16 @@ function M.new(host)
         local d = math.sqrt((shot.finish[1] - at[1]) ^ 2 + (shot.finish[3] - at[3]) ^ 2)
         return join({ F("CombatBlockedAt", "blocked, %s", metres(d)), rise(shot.finish[2] - at[2]) })
     end
-    local function aimText()
+    -- Who else the readied spell catches around the aimed creature (Ice Knife's blast, a
+    -- Fireball on a goblin), after its preview; nothing for a spell without an area.
+    -- answer: the game's (c.area.ready), or nil when it never came, and then nothing is said.
+    local function areaPart(answer)
+        if not (c.armed and c.aim and answer) then return nil end
+        local text = caughtText(answer.list, false)
+        if host.logArea then host.logArea({ spell = c.armed.spell, target = c.aim.name, raw = answer.raw, caught = answer.list, said = text }) end
+        return text
+    end
+    local function aimText(answer)
         local p = host.preview()
         if host.probeShot and c.aim then pcall(host.probeShot, c.aim.entity, c.spot and c.spot.point, c.armed and c.armed.spell) end
         local spot = c.spot and c.aim and c.armed and c.armed.spell and host.previewFrom
@@ -337,7 +406,11 @@ function M.new(host)
                     or (spot.shot.roof and T("ha9c46cfbg407fg43b0g994cg054ef0335ad4", "Path blocked by roof!"))
                     or T(INTERRUPTED, "Path is interrupted!") }
             end
-            return T("CombatFromThere", "From there") .. ", " .. previewText(spot, false)
+            -- A cone or a square from the caster turns with where it stands; the game's outline
+            -- is from where it stands now, so it is not said for a planned spot.
+            local zone = host.areaKind and host.areaKind(c.armed.spell) == "zone"
+            return join({ T("CombatFromThere", "From there") .. ", " .. previewText(spot, false),
+                not zone and areaPart(answer) or nil })
         end
         local block = p and blockText(host.shot and host.shot())
         if block then
@@ -360,7 +433,7 @@ function M.new(host)
             local how = firing.walk and F("RouteLength", "route %s", metres(firing.walk)) or metres(firing.distance)
             text = join({ F("CombatFiringSpot", "firing spot %s", how), rise(firing.rise), text })
         end
-        return text
+        return join({ text, areaPart(answer) })
     end
     -- nil while waiting; true once the preview is the target's; false when it never became so.
     local function previewReady(pending, entity, spell, now)
@@ -801,7 +874,7 @@ function M.new(host)
             if armed and not before and c.hoverUntil and now < c.hoverUntil then armed = nil end
             if armed and (not before or before.key ~= armed.key) then
                 c.armed = armed
-                c.plan = nil
+                c.plan = nil; c.areaSaid = nil
                 -- A readied action previews itself; the walk's hover is given back.
                 dropWalk()
                 say(F("CombatAiming", "Aiming %s", armed.name))
@@ -825,12 +898,38 @@ function M.new(host)
             end
             if p and p.aoo then say(T("CombatProvokes", "provokes attacks of opportunity"), false) end
         end
+        -- An area aimed at a resting point: said once the game has answered for it (watchArea).
+        if c.area and not c.armed then host.watchArea(nil); c.area = nil end
+        local a = c.area
+        if a and a.point and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
+            c.area = nil
+            if not a.ready then host.watchArea(nil) end
+            local answer = a.ready
+            local key = answer and answer.list and caughtKey(answer.list)
+            local text = key and caughtText(answer.list, true)
+            local fresh = text and key ~= c.areaSaid
+            if host.logArea then
+                host.logArea({ spell = c.armed.spell, point = a.point, raw = answer and answer.raw, caught = answer and answer.list,
+                    game = answer and answer.info, said = fresh and text or nil, waited = now - a.at, gaveUp = answer == nil or nil })
+            end
+            if fresh then c.areaSaid = key; say(text, false) end
+        end
         if c.pending and c.armed then
             local ready = previewReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
             if ready ~= nil then
                 c.pending = nil
-                say(ready and aimText() or T("CombatNoPreview", "No preview for this target"), false)
+                -- With an area spell, the others it catches are the game's answer for this
+                -- creature: the preview waits for it (watchArea), else it is said at once.
+                local area = ready and host.areaKind and host.areaKind(c.armed.spell) and c.aim
+                if area and watchArea({ entity = c.aim.entity }) then c.area.preview = true
+                else say(ready and aimText() or T("CombatNoPreview", "No preview for this target"), false) end
             end
+        end
+        a = c.area
+        if a and a.preview and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
+            c.area = nil
+            if not a.ready then host.watchArea(nil) end
+            say(aimText(a.ready), false)
         end
     end
 

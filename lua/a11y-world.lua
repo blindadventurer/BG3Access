@@ -1512,6 +1512,9 @@ function M.new(host,keys,audio,combat)
                         ..hazardPart(hazard)) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end
+                -- With an area spell readied, who the area would catch where the cursor rests
+                -- (a11y-combat's restAt), queued after the path once the game has aimed there.
+                if combat and combat.restAt then combat.restAt(copy(n.cursor)) end
                 -- Hidden, in a fight or not: what the spot would be like, queued after the rest.
                 local stealth=host.stealthAt and host.stealthAt(n.cursor,n.items)
                 if stealth then
