@@ -832,10 +832,27 @@ function M.new()
         function grid.flags(x,y,z)
             local key=tile(x)..","..tile(z)..","..string.format("%.1f",y); local c=s.flags[key]
             if not c or now-c.at>1 then
-                local info=soft(function() return Ext.Level.GetTileDebugInfo({tile(x),y,tile(z)}) end)
+                -- The fork's SampleTile answers for this tile alone, or nil. An older extender has only
+                -- the debug read, which writes every answer into one shared record and returns it
+                -- unchanged on a miss (SE Lua/Libs/Level.inl, gTestTile). The radar asks only at a
+                -- height GetHeightsAt just gave for this column, over the same tiles, so a miss is
+                -- next to impossible; but should one come, the record still names the tile of the
+                -- last column asked, and that is refused. Either way a tile far from the asked
+                -- height is another floor's, not this one.
+                local column=tile(x)..","..tile(z)
+                local info=soft(function()
+                    if api.SampleTile then return api.SampleTile({tile(x),y,tile(z)}) end
+                    local record=Ext.Level.GetTileDebugInfo({tile(x),y,tile(z)})
+                    local id=record and record.SubgridId~=nil
+                        and (tostring(record.SubgridId)..":"..tostring(record.TileX)..":"..tostring(record.TileY))
+                    if id then
+                        local stale=id==s.debugTile and column~=s.debugColumn
+                        s.debugTile,s.debugColumn=id,column
+                        if stale then return nil end
+                    end
+                    return record
+                end)
                 local value
-                -- The extender answers from one shared tile record; a tile far from the asked
-                -- height is a stale answer, not this tile.
                 if info and math.abs((soft(function() return info.MaxHeight end) or y)-y)<1 then
                     value={}
                     for _,flag in ipairs(soft(function() return info.Flags end) or {}) do value[tostring(flag)]=true end

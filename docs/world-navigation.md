@@ -704,7 +704,12 @@ table in `world-navigation.json` (keys `wall`, `small`, `open`, `unexplored`, `d
 over silently.
 
 The decision is `a11y-world-radar.lua` and makes no game calls; `h.radar` in the host gives it
-the AI grid's heights and tile flags (answered for a second) and the pathfinder, and
+the AI grid's heights and tile flags (answered for a second; the flags through the fork's
+`Ext.Navigation.SampleTile`, beside `SampleSurface`, since `Ext.Level.GetTileDebugInfo` keeps one
+shared record and hands back the previous tile when it finds none; on an extender without
+`SampleTile` the host refuses a debug answer that names the tile of the last column asked for
+another column, though the radar asks only where `GetHeightsAt` has just found floor over the same
+tiles, so such a miss is next to impossible) and the pathfinder, and
 `tests/world-radar.lua` runs it on drawn maps. It follows a point: the exploration cursor now,
 and any other point, such as a camera's aim, needs only a different argument. The thresholds
 come from a workspace prototype of ours, walked seven times on the Nautiloid with a character

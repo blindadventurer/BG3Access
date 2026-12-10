@@ -938,6 +938,38 @@ do
     check(radarHost.radarState~=fresh,"another character starts a new radar")
     radarHost.actor.id,radarHost.scene=id,scene; state=radarHost.radarState
     radarHost.radarReset(); check(radarHost.radarState.radar.state[1]==nil,"a reset forgets every verdict")
+    -- The fork's SampleTile, where there is one, answers instead of the debug read.
+    local sampled,debugged=0,0
+    Ext.Navigation.SampleTile=function(p)
+        sampled=sampled+1
+        local wall=p[3]>1 and p[3]<1.5 and math.abs(p[1])<1
+        return {MaxHeight=0,Flags=wall and {"WalkBlock"} or {},GroundSurface="None",CloudSurface="None"}
+    end
+    Ext.Level.GetTileDebugInfo=function() debugged=debugged+1; return nil end
+    local tiled=module("a11y-world-host").new(); tiled.context()
+    tiled.radar({0.25,0,0.25},0)
+    check(sampled>0 and debugged==0 and tiled.radarState.flags["0.25,1.25,0.0"].value.WalkBlock,
+        "the radar reads its tiles through SampleTile when the extender has it")
+    Ext.Navigation.SampleTile=nil
+    -- The debug read writes into one shared record and leaves it unchanged on a miss: a miss
+    -- must not hand the radar the tile of the column asked before.
+    local shared={}
+    Ext.Level.GetTileDebugInfo=function(p)
+        if p[1]<1 then
+            shared.SubgridId=1; shared.TileX=math.floor(p[1]*2); shared.TileY=math.floor(p[3]*2)
+            shared.MaxHeight=0; shared.Flags=p[1]<0 and {"WalkBlock"} or {}
+            shared.GroundSurface="None"; shared.CloudSurface="None"
+        end
+        return shared
+    end
+    local debugHost=module("a11y-world-host").new(); debugHost.context()
+    debugHost.radar({0.25,0,0.25},0)
+    local hits,stale=0,0
+    for key,c in pairs(debugHost.radarState.flags) do
+        local x=tonumber(key:match("^([^,]+)"))
+        if x<1 and c.value then hits=hits+1 elseif x>=1 and c.value then stale=stale+1 end
+    end
+    check(hits>0 and stale==0,"a missed debug read is no tile, not the last column's: "..hits.." read, "..stale.." stale")
     Ext.Level.GetHeightsAt,Ext.Level.GetTileDebugInfo=heights,info; _G.WorldRadar=nil
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")
