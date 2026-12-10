@@ -229,6 +229,15 @@ function M.new()
         local fighters = roster(entity)
         local s = { inCombat = fighters ~= nil, acting = {} }
         s.actor = { id = uuid, name = nameOf(vm, entity), entity = entity, health = health(entity) }
+        -- Its effects, buffs and harms alike, as the icons under its portrait and on the bar show
+        -- them (HotBar.xaml CurrentPlayer.SelectedCharacter.StatusEffects, ls:VMStatus Name):
+        -- R said none until 2026-12-09, the list it reads having never been filled.
+        local conditions = {}
+        for _, status in ipairs(list(vm, "StatusEffects")) do
+            local name = text(prop(status, "Name"))
+            if name then conditions[#conditions + 1] = name end
+        end
+        s.actor.conditions = conditions
         s.resources = resourcesOf(entity)
         if not fighters then return s end
         -- Y on the pad, Space on the keyboard: the turn ends once the party agrees.
