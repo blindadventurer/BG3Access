@@ -41,7 +41,13 @@ function M.new()
     -- Engine objects expire with the tick, so a found widget is reused only inside one combat
     -- tick (h.frame brackets it); other callers search afresh.
     local found
-    function h.frame(open) found = open and {} or nil end
+    -- frameNo counts combat ticks, one a frame: what is read per frame (h.answerSettled) is
+    -- read once in it.
+    local frameNo = 0
+    function h.frame(open)
+        found = open and {} or nil
+        if open then frameNo = frameNo + 1 end
+    end
     local function widget(name)
         if not found then return h.findWidget(name) end
         if found[name] ~= nil then return found[name] or nil end
@@ -430,23 +436,21 @@ function M.new()
         return rootOf(a) == rootOf(b)
     end
     -- The game's own preview of the readied action on the aimed creature, all its parts taken
-    -- in one go (docs/combat.md, "Targeting"). The game works the parts
-    -- out apart, each in its own time, and a part can still be the creature aimed at before:
-    -- heard 2026-12-07 as the last creature's firing spot said for the next. So each part says
-    -- whose it is, as the game records it: its "for" is true when it names target, false when
-    -- it names another, nil when it names none or cannot be read.
-    --   preview, previewFor, previewSpellFor: the HUD's tooltip (h.preview), whether its task's
-    --     TaskTarget is target, and whether its RootCastSpell is spell (heard 2026-12-07: the
-    --     first aim after a change of action said the last action's damage); taskTarget, what
-    --     that TaskTarget is, for the log while its target cannot be read (previewFor nil);
-    --   firing, firingFor: where the game would have the character stand first (the cast's
-    --     CastStartPosition, for its targeting's AdjustedTarget or else Target): { point,
-    --     distance, walk, rise }, or nil when that is where it stands (heard 2026-12-05: 12 m
-    --     off and 2 m up for an archer on a ledge, the source of "not enough movement");
-    --   shot, shotFor: the flight, the projectile path entry the preview's CurrentIndex names:
-    --     { interrupted, roof, reaches, finish, launch, aim, blockers }, nil without one;
-    --   agree: whether the flight starts over the firing spot, or over the character when there
-    --     is none: two parts the game keeps apart, settled once they meet; nil without a flight.
+    -- in one go (docs/combat.md, "Targeting"), once the game's answer has settled
+    -- (h.answerSettled): the task, the firing spot and the flight are then the aimed creature's.
+    -- Until 2026-12-10 each part also said whose it was and was waited for on its own (heard
+    -- 2026-12-07: the last creature's firing spot said for the next); in the 50 aims of the two
+    -- fights after the settle rule none of those waits ever held an aim back, and the HUD task's
+    -- own target was never once readable, so they are gone.
+    --   preview, previewSpellFor: the HUD's tooltip (h.preview), and whether its RootCastSpell is
+    --     spell: the HUD is the game's copy, not watched by the settle rule (heard 2026-12-07: the
+    --     first aim after a change of action said the last action's damage);
+    --   firing: where the game would have the character stand first (the cast's
+    --     CastStartPosition): { point, distance, walk, rise }, or nil when that is where it
+    --     stands (heard 2026-12-05: 12 m off and 2 m up for an archer on a ledge, the source of
+    --     "not enough movement");
+    --   shot: the flight, the projectile path entry the preview's CurrentIndex names:
+    --     { interrupted, roof, reaches, finish, launch, aim, blockers }, nil without one.
     local SAME_SPOT = 0.5
     local function vec(p) return p and tonumber(p[1]) and { p[1], p[2], p[3] } or nil end
     local function flat(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[3] - b[3]) ^ 2) end
@@ -467,28 +471,13 @@ function M.new()
     function h.aimReadings(target, spell)
         local _, _, me = selected()
         local at = me and _G.Nav.positionOf(me)
-        local want = target and uuidOf(target)
-        if not at or not want then return nil end
-        local function owner(uuid) if uuid == nil then return nil end return tostring(uuid) == want end
+        if not at or not (target and uuidOf(target)) then return nil end
         local r = { preview = h.preview() }
         local task = prop(prop(currentPlayer(), "UIData"), "ActiveTask")
-        local taskTarget = prop(task, "TaskTarget")
-        r.previewFor = owner(prop(taskTarget, "EntityUUID"))
         r.previewSpellFor = sameSpell(prop(prop(task, "RootCastSpell"), "PrototypeID"), spell)
-        if taskTarget ~= nil and r.previewFor == nil then
-            local seen = { type = soft(function() return tostring(taskTarget) end) }
-            for _, name in ipairs({ "Name", "EntityHandle", "Uuid", "UUID", "Handle", "DisplayName" }) do
-                local v = prop(taskTarget, name)
-                if v ~= nil then seen[name] = soft(function() return tostring(v) end) end
-            end
-            r.taskTarget = seen
-        end
         local cast = soft(function() return me.SpellCastIsCasting.Cast end)
         local targeting = cast and soft(function() return cast.ClientSpellCastTargeting end)
         if targeting then
-            local aimed = soft(function() local a = targeting.AdjustedTarget; return a and a.Target end)
-                or soft(function() return targeting.Target.Target end)
-            r.firingFor = owner(aimed and uuidOf(aimed))
             local start = vec(soft(function() return targeting.CastStartPosition end))
             if start and flat(start, at) >= 1 then
                 -- The walk there by the game's own pathfinder, to compare with the movement left;
@@ -510,10 +499,6 @@ function M.new()
             r.shot = { interrupted = entry.PathInterrupted == true, roof = entry.BlockedByRoof == true,
                 reaches = entry.ReachesTarget == true, finish = vec(entry.EndPosition), launch = vec(entry.LaunchPosition),
                 aim = vec(entry.AimPosition), blockers = blockers }
-            local whose = soft(function() return entry.Target end)
-            r.shotFor = owner(whose and uuidOf(whose))
-            local from = r.firing and r.firing.point or at
-            if r.shot.launch then r.agree = flat(r.shot.launch, from) <= SAME_SPOT end
         end
         return r
     end
@@ -837,6 +822,74 @@ function M.new()
         local path = { calculated = soft(function() return task.PreviewPathCalculated end),
             distance = soft(function() return task.PathDistance end) }
         return near or false, kind, at, path
+    end
+    -- Whether the game's answer for what is aimed has stopped changing. No field marks it final:
+    -- the game works it out in steps, one frame each, each from what the step before left (the
+    -- aim-frames record of 2026-12-10, 48 aims). The preview task takes the target, then its
+    -- firing spot (MoveInSpellRangeCache.Solution), then a verdict from the flight the spell
+    -- preview drew in the frame before, from wherever that flight started; with a walk to the
+    -- firing spot, the route comes back (PreviousPathId, PathDistance) and the verdict is given
+    -- again; TaskInfo.Error 65536 can stand for one frame between. A jump said "Path is
+    -- interrupted!" from a flight launched at the old spot, and "Not enough movement" before the
+    -- room check, read a tick after the task named the point; each final answer was another.
+    -- So the answer is taken once a frame has changed none of it: the task's target, result,
+    -- firing spot, verdict, reasons and route, the cast's targeting and the flight shown; while
+    -- the flight starts at the cast's start and, for a creature, the result names it.
+    -- The result's Target is the firing-spot search: set to the new creature when the search is
+    -- done, a spot found or not, 1 to 13 frames after the task names it (2026-12-10, second
+    -- fight). Before that the verdict is the one from where the character stands, and it can
+    -- stand still two frames: Fire Bolt on the spider on its web said "blocked, 55%" where the
+    -- game then found a spot to walk to and allowed it at 65%. An open route request (PathId) is
+    -- no sign of a pending answer: one stayed open 19 frames, the answer long final, until the
+    -- next aim, and the ettercap was not said at all. Replayed over both fights' records (70
+    -- aims), every aim the game took was read on the answer that then stood, 3 to 15 frames in.
+    local function answerPrint(me)
+        local task = soft(function() return me.ClientCharacter.InputController.PreviewTask end)
+        if not task then return nil end
+        local function at(p) return p and string.format("%.2f %.2f %.2f", p[1], p[2], p[3]) or "-" end
+        local function whom(t) return t and (uuidOf(soft(function() return t.Target end)) or "-") .. "@" .. at(soft(function() return t.Position end)) or "-" end
+        local parts = { tostring(soft(function() return task.TaskType end)), whom(soft(function() return task.Target end)) }
+        local result = soft(function() return task.Result end)
+        parts[#parts + 1] = result and whom(soft(function() return result.Target end)) .. at(soft(function() return result.Position end)) or "-"
+        parts[#parts + 1] = at(soft(function() return task.MoveInSpellRangeCache.Solution.field_0 end))
+        for _, name in ipairs({ "PathId", "PreviousPathId", "PathDistance" }) do parts[#parts + 1] = tostring(soft(function() return task[name] end)) end
+        parts[#parts + 1] = tostring(soft(function() return task.TaskInfo.Succeeded end))
+        parts[#parts + 1] = tostring(soft(function() return task.TaskInfo.Error end))
+        for _, line in ipairs(soft(function() local a = {}; for _, x in ipairs(task.TaskInfo.Texts) do a[#a + 1] = x end; return a end) or {}) do
+            parts[#parts + 1] = tostring(soft(function() return line.Handle.Handle end))
+        end
+        local busy = false
+        local aimed = parts[1] == "Spell" and uuidOf(soft(function() return task.Target.Target end))
+        if aimed and uuidOf(soft(function() return result.Target.Target end)) ~= aimed then busy = true end
+        local cast = soft(function() return me.SpellCastIsCasting.Cast end)
+        local targeting = cast and soft(function() return cast.ClientSpellCastTargeting end)
+        if targeting then
+            local start = soft(function() return targeting.CastStartPosition end)
+            parts[#parts + 1] = whom(soft(function() return targeting.Target end)) .. whom(soft(function() return targeting.AdjustedTarget end)) .. at(start)
+            local entry = soft(function()
+                local index = cast.ClientSpellPreviewTargeting.CurrentIndex
+                return index and index >= 0 and cast.ClientSpellPreviewProjectilePath.Entries[index + 1] or nil
+            end)
+            if entry then
+                local launch, aim = soft(function() return entry.LaunchPosition end), soft(function() return entry.AimPosition end)
+                parts[#parts + 1] = (uuidOf(soft(function() return entry.Target end)) or "-") .. at(launch) .. at(aim)
+                    .. tostring(soft(function() return entry.PathInterrupted end)) .. tostring(soft(function() return entry.ReachesTarget end))
+                    .. at(soft(function() return entry.EndPosition end))
+                if launch and start and flat(launch, start) > SAME_SPOT then busy = true end
+            end
+        end
+        return table.concat(parts, "|"), busy
+    end
+    local answer = { frame = nil, seen = nil, since = 0 }
+    function h.answerSettled()
+        if answer.frame ~= frameNo then
+            answer.frame = frameNo
+            local _, _, me = selected()
+            local seen, busy = nil, false
+            if me then seen, busy = answerPrint(me) end
+            if seen ~= answer.seen or busy then answer.seen = seen; answer.since = frameNo end
+        end
+        return answer.seen ~= nil and frameNo > answer.since
     end
     -- What the game's cursor shows for the aimed target (CursorText.xaml), read from the fields
     -- it binds and under its conditions, and nothing it does not show:

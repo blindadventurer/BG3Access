@@ -48,8 +48,7 @@ local function fixture(extra)
         position = function() return f.position end,
         -- The aim's readings, all the aimed creature's unless a test says otherwise.
         aimReadings = function()
-            return { preview = f.preview, previewFor = f.previewFor, previewSpellFor = f.previewSpellFor, firing = f.firing, firingFor = f.firingFor,
-                shot = f.shot, shotFor = f.shotFor, agree = f.agree }
+            return { preview = f.preview, previewSpellFor = f.previewSpellFor, firing = f.firing, shot = f.shot }
         end,
         logAim = function(row) f.aimLog = row end,
         previewFrom = function(target, spell, point, base)
@@ -158,6 +157,25 @@ do
     g.combat.review(imp); g.tick(0.5); g.tick(0.6)
     check(g.last() == "No preview for this target", "a preview that never comes is said as none: " .. g.last())
 end
+-- After the match, the answer is read only once a frame has changed none of it
+-- (host.answerSettled): a jump's passing "Path is interrupted!" was said a tick after the match
+-- (2026-12-10). One still changing a second after the match is read as it stands, and traced.
+do
+    local game = { quiet = false }
+    local traced
+    local g = fixture({ answerSettled = function() return game.quiet end, trace = function(line) traced = line end })
+    g.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }
+    g.tick()
+    g.combat.review(imp); g.tick(0.02); g.tick(0.02); g.tick(0.02)
+    check(g.last() == "Aiming Fire Bolt", "a changing answer is waited for: " .. g.last())
+    game.quiet = true; g.tick(0.02)
+    check(g.last() == "85% to hit", "a settled answer is read: " .. g.last())
+    game.quiet = false
+    g.combat.review(imp); g.tick(0.02); g.tick(0.5)
+    check(g.last() == "85% to hit" and not traced, "still waiting within the second")
+    g.tick(0.6)
+    check(traced and traced:find("still changing"), "an answer that never settles is traced: " .. tostring(traced))
+end
 -- Where the game would have the character stand first is said after the preview.
 f.firing = { distance = 12, rise = 2 }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
@@ -165,30 +183,11 @@ check(f.last() == "firing spot 12 m, 2 m higher, 85% to hit", "the game's firing
 f.firing = { distance = 12, walk = 14.5, rise = 2 }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "firing spot route 14.5 m, 2 m higher, 85% to hit", "by the game's walking route when it has one: " .. f.last())
--- A reading that names another creature is waited for, and left out when it never catches up:
--- the last creature's firing spot is not said for this one.
-f.firing = { point = { 4, 0, 4 }, distance = 4.2, walk = 4.2, rise = 0 }
-f.firingFor = false
-f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-local spokenBefore = #f.spoken
-f.tick(0.25)
-check(#f.spoken == spokenBefore, "nothing is said while the firing spot is another creature's")
-f.tick(0.5); f.tick(0.5)
-check(f.last() == "85% to hit", "a firing spot that stays another's is left out: " .. f.last())
-check(f.aimLog and f.aimLog.readings.gaveUp == true and f.aimLog.from == "here", "and the log says it was given up")
-f.firingFor = true
-f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-check(f.last() == "firing spot route 4.2 m, 85% to hit", "once it is this creature's it is said: " .. f.last())
--- A flight that starts elsewhere than the firing spot is not yet settled; both are left out.
-f.shot = { interrupted = true, blockers = { "Crate" }, finish = { 3, 2, 0 } }
-f.agree = false
-f.combat.review(imp); f.tick(0.2); f.tick(0.02); f.tick(0.5); f.tick(0.5); f.tick(0.25)
-check(f.last() == "85% to hit", "a firing spot and flight that never agree are both left out: " .. f.last())
-f.firing, f.firingFor, f.shot, f.agree = nil, nil, nil, nil
+f.firing = nil
 -- A tooltip still for the action readied before is waited for; its damage is never said for this one.
 f.previewSpellFor = false
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
-spokenBefore = #f.spoken
+local spokenBefore = #f.spoken
 f.tick(0.25)
 check(#f.spoken == spokenBefore, "nothing is said while the tooltip is the last action's")
 f.previewSpellFor = true; f.tick(0.02)
@@ -819,8 +818,8 @@ do
     check(enemy.bandit == true and enemy.late == false, "with neither, the combat team decides")
 end
 
--- The readings an aim's answer is built from (h.aimReadings), each saying whose it is, so a part
--- the game has not yet moved on from the creature aimed at before is never said for this one.
+-- The readings an aim's answer is built from (h.aimReadings): the tooltip says whether it is the
+-- readied action's; firing spot and flight are taken as the settled answer leaves them.
 do
     local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
     local imp, mari = { Uuid = { EntityUuid = "imp" } }, { Uuid = { EntityUuid = "mari" } }
@@ -846,21 +845,16 @@ do
     _G.WorldUI = { host = { path = function() routes = routes + 1; return { reached = true, cost = 7 } end } }
     local h = module("a11y-combat-host").new()
     local r = h.aimReadings(imp, "Projectile_FireBolt")
-    check(r.previewFor == true and r.previewSpellFor == true and r.shotFor == true and r.agree == true and r.firing == nil,
-        "every part the game has for the creature and action aimed at is its own")
-    task.TaskTarget = vm({ EntityUUID = "mari" }); entry.Target = mari
+    check(r.previewSpellFor == true and r.shot and r.shot.reaches == true and r.firing == nil,
+        "the tooltip is the readied action's, the flight is read, and no firing spot where the character stands")
     task.RootCastSpell = vm({ PrototypeID = "Target_MainHandAttack" })
     r = h.aimReadings(imp, "Projectile_FireBolt")
-    check(r.previewFor == false and r.shotFor == false and r.previewSpellFor == false,
-        "a tooltip and flight still for the last creature and action say so")
-    task.TaskTarget = vm({ EntityUUID = "imp" }); entry.Target = imp
+    check(r.previewSpellFor == false, "a tooltip still for the last action says so")
     targeting.CastStartPosition = { 6, 2, 0 }
     r = h.aimReadings(imp, "Projectile_FireBolt")
-    check(r.firing and r.firing.walk == 7 and r.firing.rise == 2 and r.agree == false,
-        "a firing spot 6 m off, walked 7 m: a flight launched from the character is not from there yet")
-    entry.LaunchPosition = { 6, 3, 0 }
+    check(r.firing and r.firing.walk == 7 and r.firing.rise == 2, "a firing spot 6 m off, walked 7 m")
     r = h.aimReadings(imp, "Projectile_FireBolt")
-    check(r.agree == true and routes == 1, "the flight from the firing spot agrees, and the walk there is asked once")
+    check(routes == 1, "the walk there is asked once")
     -- The game's preview task: a readied action is previewed as a Spell task; the default
     -- attack's hover preview counts only while nothing is readied (h.previewMatches).
     local preview = { TaskType = "DefaultTargetAction", Target = { Target = imp } }

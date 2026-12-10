@@ -85,8 +85,29 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   The preview is read once the game's preview task (`InputController.PreviewTask`, a
   `CharacterTask_Spell` with its `Spell` and `Target`) names the aimed creature and the readied
   action, or a variant of it, or a higher level of it (`RootSpellID`: Cure Wounds at level 2 is
-  previewed as `Target_CureWounds_2`, and had no preview until 2026-12-09), one tick after it
-  first does. The numbers in `UIData` carry
+  previewed as `Target_CureWounds_2`, and had no preview until 2026-12-09), on a later tick once
+  a frame has changed none of the game's answer (`answerSettled` in the combat host). The game
+  works the answer out in steps, one frame each: the task takes the target, then its firing
+  spot, then a verdict from the flight drawn the frame before, from wherever that flight
+  started; with a walk to the firing spot the route comes back and the verdict is given again.
+  Read a tick after the task named the point, a jump said "Path is interrupted!" (a flight still
+  launched at the old spot) and "Not enough movement" (the room check still to come), and the
+  final answer was another each time; the aim-frames record of 2026-12-10, 48 aims, settled 3 to
+  6 frames after each aim on the answer that then stood. So what is compared, frame by frame,
+  is the task's target, result, firing spot, verdict, reasons and route, the cast's targeting
+  and the flight shown, while the flight starts at the cast's start and, for a creature, the
+  result names it; an answer still changing a second after the match is read as it stands and
+  traced. The result's target is the firing-spot search: it names the new creature once the
+  search is done, a spot found or not, 1 to 13 frames in. The second fight that day showed why
+  it counts: Fire Bolt on the spider on its web stood two frames at "blocked, 55%" from where
+  Gale stood, then the game found a spot up on the web and allowed it at 65%; "blocked" was
+  said. An open route request (`PathId`) was counted as unsettled at first and is not: one
+  stayed open 19 frames on an answer long final, and that ettercap was never said. Replayed
+  over both fights (70 aims), every aim the game took was read on the answer that then stood.
+  The waits each part of the answer had before (whose firing spot, whose flight, whether the two
+  agree, whose the HUD's task is) went the same day: in the 50 aims said under the settle rule
+  none of them held an aim back, and the HUD task's own target was never once readable. Only the
+  HUD tooltip's action is still checked, the HUD being a copy the settle rule does not watch. The numbers in `UIData` carry
   neither, and read a fixed 0.12 s after aiming they were at times the last target's: Command
   on Mari with the ranged attack's damage, Holy Flame with "Target cannot be self" and
   Lae'zel's main-hand damage (2026-12-05). After a second without it, "No preview for this
@@ -158,8 +179,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   its preview is the action there ("Not enough space", "Target is too far!", else "can be used
   here", with "provokes attacks of opportunity" when the game warns of it; traced as "point
   preview"). Until 2026-12-09 a jump aimed at each spider said "No preview for this target" and
-  every rest said the walking route. Until 2026-12-10 the warning was left out: a jump that
-  walked to its take-off spot out of an ettercap's reach drew its attack unannounced.
+  every rest said the walking route. The answer is taken once it has settled (see "Targeting"
+  above); until 2026-12-10 it was taken a tick after the match, and two jumps of seven said a
+  passing verdict. Where the game takes no target at all (it empties the cast's target, likely
+  beyond the jump's reach, and gives no reason), "No preview for this target" is still said: five
+  such points on 2026-12-10, each about 4.6 m from Gale. Until 2026-12-10 the warning was left
+  out: a jump that walked to its take-off spot out of an ettercap's reach drew its attack
+  unannounced.
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
 - I on an enemy with nothing readied attacks it with the main hand, as a click does.
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
@@ -227,7 +253,7 @@ cursor (`CursorText.xaml`): on the keyboard the hover names the planned spot as 
 would (`previewWalk` in the combat host), on the pad the game's cursor already stands there. So
 the player hears exactly what the game shows, and nothing when the game shows nothing; which
 exemptions (Disengage, hiding, an enemy without its reaction) that flag already honours is being
-read from the game, not assumed. It is read a tick after the game's preview task is a move
+read from the game, not assumed. It is read once the game's answer has settled (as above) after its preview task is a move
 (`CharacterTask_MoveTo`) whose `Target.Position` lies within 1 m of the spot, so the warning is
 that walk's; before 2026-12-07 it was read a fixed 0.12 s after the hover. The first version
 also waited for the task's `PreviewPathCalculated`, and the fight that afternoon took it back:
