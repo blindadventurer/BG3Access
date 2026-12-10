@@ -2178,6 +2178,30 @@ function M.new()
         return c and c[1] or 0
     end
     -- Whether an item sits, through bags, in a party member's inventory.
+    -- The party on the controlled character's level, wherever its members stand (U judges the
+    -- party from it): the game shows every member's portrait and draws each on the minimap.
+    -- Companions waiting in camp are on the camp's level and are not counted; the dead are not,
+    -- as the scanner lists them with the bodies.
+    function h.party()
+        local me=h.actor and h.actor.entity
+        local function levelOf(e)
+            local name=soft(function() return e.Level.LevelName end)
+            return name~=nil and tostring(name)~="" and tostring(name) or nil
+        end
+        local level=me and levelOf(me)
+        if not level then return nil end
+        local out={}
+        for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
+            local id=soft(function() return tostring(e.Uuid.EntityUuid) end)
+            local p=soft(function() return _G.Nav.positionOf(e) end)
+            if id and p and not component(e,"Death") and levelOf(e)==level then
+                local hp=soft(function() return e.Health.Hp end)
+                out[#out+1]={id=id,entity=e,position=p,name=soft(function() return _G.Nav.nameOf(e) end) or id,
+                    downed=type(hp)=="number" and hp<=0 or nil}
+            end
+        end
+        return out
+    end
     function h.partyHolds(entity)
         local inner=entity
         for _=1,4 do

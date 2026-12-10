@@ -10,7 +10,7 @@ function M.start()
         M.combatHost=_G.CombatHost.new()
         M.combat=_G.CombatCore.new(M.combatHost)
     end
-    M.nav=_G.WorldCore.new(M.host,_G.WorldKeys,_G.WorldAudio,M.combat)
+    M.nav=_G.WorldCore.new(M.host,_G.WorldKeys,_G.WorldAudio,M.combat,_G.WorldField)
     if M.combatHost then M.combatHost.world=M.nav end
     M.net=Ext.Events.NetMessage:Subscribe(function(event)
         if event.Channel==_G.WorldHost.channel then

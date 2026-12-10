@@ -38,7 +38,8 @@ Act 1 has been played the most. Please tell us what does not work.
 - **Quests without spoilers.** The scanner's Quest targets list the places the game's map
   marks. A quest helper with four levels can lead you further, but it only names what you have
   already seen; it never tells what is to come.
-- **Combat.** Turns, the combat log, your status, the turn order and a fight summary are read.
+- **Combat.** Turns, the combat log, your status and the turn order are read. U sums up who is
+  around, in groups and where they stand, in a fight or out of one; Shift+U lists it line by line.
   An accessible action bar shows every action with its cost, range and why it cannot be used.
   When aiming you hear each target's hit chance and damage. Moving tells you the cost first.
 - **Controller.** The mod follows the game's own controller interface on every screen, in the

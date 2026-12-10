@@ -228,7 +228,8 @@ Questions you can ask:
 
 - R: your character's status: health, action, bonus action, reaction, movement.
 - Shift+R: turn order (in a fight).
-- U: fight summary: enemies, how many are in reach, allies, the nearest enemy (in a fight).
+- U: who is around, in groups: how many, whether the party is together, and where each group
+  stands (in a fight or out of one). Shift+U: the same as a list, one line each.
 - L and Shift+L: combat log, one line older or newer.
 
 The action bar:
@@ -327,7 +328,7 @@ Hold Back for information (tap Back alone for the game's Back):
 - Back + B: cursor position (K).
 - Back + Y: status (R); while aiming, the hit chance and damage (O).
 - Back + X: turn order (Shift+R).
-- Back + Start: fight summary (U).
+- Back + Start: who is around (U).
 - Back + LB and Back + RB: combat log, older or newer line.
 - Back + R3: route sound to the scanner's object.
 - Back + L3: points of interest (B).

@@ -810,7 +810,6 @@
   <content contentuid="BG3AccessCombatCostAction" version="1">action</content>
   <content contentuid="BG3AccessCombatCostBonus" version="1">bonus action</content>
   <content contentuid="BG3AccessCombatCostReaction" version="1">reaction</content>
-  <content contentuid="BG3AccessCombatCounts" version="1">enemies: [1], your side: [2]</content>
   <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">disadvantage: [1]</content>
   <content contentuid="BG3AccessCombatDown" version="1">down</content>
   <content contentuid="BG3AccessCombatEnds" version="1">Combat over</content>
@@ -846,7 +845,6 @@
   <content contentuid="BG3AccessCombatGoal" version="1">the goal</content>
   <content contentuid="BG3AccessCombatGoalLeft" version="1">to [1]: [2]</content>
   <content contentuid="BG3AccessCombatGoalTurns" version="1">about [1] turns</content>
-  <content contentuid="BG3AccessCombatNearest" version="1">nearest [1], [2]</content>
   <content contentuid="BG3AccessCombatNeeds" version="1">needs [1]</content>
   <content contentuid="BG3AccessCombatNoCharacter" version="1">No character</content>
   <content contentuid="BG3AccessCombatNoPreview" version="1">No preview for this target</content>
@@ -872,7 +870,6 @@
   <content contentuid="BG3AccessCombatFilterOn" version="1">filter on</content>
   <content contentuid="BG3AccessCombatReaction" version="1">reaction</content>
   <content contentuid="BG3AccessCombatReady" version="1">ready</content>
-  <content contentuid="BG3AccessCombatRound" version="1">round [1]</content>
   <content contentuid="BG3AccessCombatSomeone" version="1">someone</content>
   <content contentuid="BG3AccessCombatSpellLevel" version="1">level [1] spell</content>
   <content contentuid="BG3AccessCombatTargetsArea" version="1">area</content>
@@ -892,7 +889,7 @@
   <content contentuid="BG3AccessWorldBindingcombatHud" version="1">Open the action bar</content>
   <content contentuid="BG3AccessWorldBindingcombatStatus" version="1">Character status</content>
   <content contentuid="BG3AccessWorldBindingcombatOrder" version="1">Turn order</content>
-  <content contentuid="BG3AccessWorldBindingcombatSummary" version="1">Fight summary</content>
+  <content contentuid="BG3AccessWorldBindingcombatSummary" version="2">Who is around</content>
   <content contentuid="BG3AccessWorldBindingcombatLog" version="1">Combat log, older line</content>
   <content contentuid="BG3AccessWorldBindingcombatLogNewer" version="1">Combat log, newer line</content>
   <content contentuid="BG3AccessWorldBindingaimDetails" version="1">Aiming details</content>
@@ -1111,4 +1108,30 @@
   <content contentuid="BG3AccessKeysPadReaderOpen" version="1">[1], follow the line's reference. B, back</content>
   <content contentuid="BG3AccessStealthSeenBy" version="1">seen by [1]</content>
   <content contentuid="BG3AccessStealthCheckBy" version="1">Stealth check, [1]</content>
+  <content contentuid="BG3AccessFieldAround" version="1">around</content>
+  <content contentuid="BG3AccessFieldSpan" version="1">[1] to [2]</content>
+  <content contentuid="BG3AccessFieldClose" version="1">close</content>
+  <content contentuid="BG3AccessFieldFar" version="1">far</content>
+  <content contentuid="BG3AccessFieldAcross" version="1">[1] across</content>
+  <content contentuid="BG3AccessFieldNobody" version="1">Nobody around</content>
+  <content contentuid="BG3AccessFieldPartyTogether" version="1">Party together</content>
+  <content contentuid="BG3AccessFieldPartyExcept" version="1">Party together, except [1]</content>
+  <content contentuid="BG3AccessFieldPartyApart" version="1">Party apart: [1]</content>
+  <content contentuid="BG3AccessFieldAndMore" version="1">and [1]</content>
+  <content contentuid="BG3AccessFieldFromSpot" version="1">From the planned spot</content>
+  <content contentuid="BG3AccessFieldFromCursor" version="1">From the cursor</content>
+  <content contentuid="BG3AccessFieldListClosed" version="1">List closed</content>
+  <content contentuid="BG3AccessCountFieldEnemyOne" version="1">[1] enemy</content>
+  <content contentuid="BG3AccessCountFieldEnemyFew" version="1">[1] enemies</content>
+  <content contentuid="BG3AccessCountFieldEnemyMany" version="1">[1] enemies</content>
+  <content contentuid="BG3AccessCountFieldAllyOne" version="1">[1] ally</content>
+  <content contentuid="BG3AccessCountFieldAllyFew" version="1">[1] allies</content>
+  <content contentuid="BG3AccessCountFieldAllyMany" version="1">[1] allies</content>
+  <content contentuid="BG3AccessCountFieldNeutralOne" version="1">[1] neutral</content>
+  <content contentuid="BG3AccessCountFieldNeutralFew" version="1">[1] neutrals</content>
+  <content contentuid="BG3AccessCountFieldNeutralMany" version="1">[1] neutrals</content>
+  <content contentuid="BG3AccessCountFieldGroupOne" version="1">[1] more group</content>
+  <content contentuid="BG3AccessCountFieldGroupFew" version="1">[1] more groups</content>
+  <content contentuid="BG3AccessCountFieldGroupMany" version="1">[1] more groups</content>
+  <content contentuid="BG3AccessWorldBindingfieldList" version="1">List who is around</content>
 </contentList>

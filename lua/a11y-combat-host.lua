@@ -303,21 +303,6 @@ function M.new()
         return out
     end
 
-    function h.nearestEnemy()
-        local _, _, me = selected()
-        local from = me and _G.Nav.positionOf(me)
-        if not from then return nil end
-        local best
-        for _, who in ipairs(h.order()) do
-            local p = who.enemy and who.entity and _G.Nav.positionOf(who.entity)
-            if p and (not who.health or (who.health.hp or 1) > 0) then
-                local d = math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2)
-                if not best or d < best.distance then best = { name = who.name, distance = d } end
-            end
-        end
-        return best
-    end
-
     -- What the stick points at on the pad's radial (a11y-graph-combat), and the radial's action
     -- the game holds in slot -1 (see h.armed). The radial is read every 100 ms while open, so a
     -- pick is as old as the radial's closing: A readies it at once, while B closes the radial and
