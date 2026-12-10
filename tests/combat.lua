@@ -465,7 +465,10 @@ do
     local r
     r = fixture(nil, {
         reachFrom = function() return r.reach end,
-        safeAt = function() return r.safe, {} end,
+        -- Safe: no enemy; not safe: one that walks into melee.
+        enemies = function() return r.safe and {} or { { name = "Imp" } } end,
+        enemyReading = function() return { at = { 0, 0, 0 }, move = 9, walk = 2 } end,
+        lineClear = function() return true end,
         reachSound = function(kind) sounds[#sounds + 1] = kind; return true end,
         logReach = function(row) logged = row end,
         hazardAt = function() return r.hazard end,
@@ -568,18 +571,48 @@ end
 do
     local asked
     local t
-    t = fixture(nil, { safeAt = function(point) asked = point; return false, t.rows end })
+    -- Each enemy's readings by name: { at, move, walk, reach }, and whether its line is clear.
+    t = fixture(nil, {
+        enemies = function() local out = {}; for _, row in ipairs(t.rows) do out[#out + 1] = { name = row.name } end; return out end,
+        enemyReading = function(who, point)
+            asked = point
+            for _, row in ipairs(t.rows) do if row.name == who.name then return row.reading end end
+        end,
+        lineClear = function(from) for _, row in ipairs(t.rows) do if row.reading and row.reading.at == from then return row.line end end end })
+    local function melee() return { at = { 0, 0, 0 }, move = 9, walk = 6 } end
+    local function bow() return { at = { 20, 0, 0 }, move = 9, walk = 30, reach = 18 } end
     t.position = { 1, 0, 1 }
     t.combat.action("combatThreat", {})
     check(t.last() == "Not in combat", "out of a fight: " .. t.last())
     t.state.inCombat = true
-    t.rows = { { name = "Andorn", melee = true }, { name = "Mari", ranged = true }, { name = "Haseid", melee = true }, { name = "Barton" } }
+    t.rows = { { name = "Andorn", reading = melee() }, { name = "Mari", reading = bow(), line = true },
+        { name = "Haseid", reading = melee() }, { name = "Barton", reading = { at = { 80, 0, 0 }, move = 9, reach = 1.5 } } }
     t.combat.action("combatThreat", {})
     check(asked[1] == 1 and t.last() == "Melee: Andorn, Haseid. Ranged: Mari", "no planned spot, the character's own: " .. t.last())
     t.combat.planSpot({ 6, 0, 2 })
     t.rows = { { name = "Barton" } }
     t.combat.action("combatThreat", {})
+    check(t.last() == "No enemy can reach", "an enemy whose place cannot be read reaches nothing: " .. t.last())
+    t.rows = { { name = "Barton", reading = { at = { 80, 0, 0 }, move = 9, reach = 1.5 } } }
+    t.combat.action("combatThreat", {})
     check(asked[1] == 6 and t.last() == "No enemy can reach", "from the planned spot: " .. t.last())
+    -- The rule: a walk longer than its movement is no melee; a reach after walking needs a clear
+    -- line; a spell book that cannot be read counts as a bow's reach.
+    t.rows = { { name = "Lae'zel", reading = { at = { 20, 0, 0 }, move = 9, walk = 15, reach = 1.5 }, line = true } }
+    t.combat.action("combatThreat", {})
+    check(t.last() == "No enemy can reach", "a walk past its movement, a sword's reach: " .. t.last())
+    t.rows[1].reading.walk = 8.9
+    t.combat.action("combatThreat", {})
+    check(t.last() == "Melee: Lae'zel", "a walk within its movement: " .. t.last())
+    t.rows = { { name = "Mari", reading = bow(), line = false } }
+    t.combat.action("combatThreat", {})
+    check(t.last() == "No enemy can reach", "a bow behind a wall: " .. t.last())
+    t.rows = { { name = "Mari", reading = { at = { 20, 0, 0 }, move = 9, walk = 30 }, line = true } }
+    t.combat.action("combatThreat", {})
+    check(t.last() == "Ranged: Mari", "an unread spell book counts as a bow: " .. t.last())
+    t.rows = { { name = "Mari", reading = { at = { 40, 0, 0 }, move = 9, walk = 50, reach = 18 }, line = true } }
+    t.combat.action("combatThreat", {})
+    check(t.last() == "No enemy can reach", "out of walk and reach: " .. t.last())
 end
 
 -- The bindings build without conflicts and the world hands combat keys over.
