@@ -146,6 +146,13 @@ function M.new(host,keys,audio,combat)
     local function length(value)
         return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,E(n.config.units))
     end
+    -- The hazard a route meets (host.hazardOnRoute), said after the route: the one it ends in,
+    -- else the first it crosses and how far on; "" for a clean route.
+    local function hazardPart(hazard)
+        if not hazard then return "" end
+        if hazard.ends then return ", "..F("HazardAtRouteEnd", "ends in %s",hazard.name) end
+        return ", "..F("HazardOnRoute", "on the way: %s, in %s",hazard.name,length(hazard.at))
+    end
     -- Hidden, where the cursor rests: the light there when it differs from the last spot said
     -- (the game's own words, the sun on a sighted player's cursor), then who would notice the
     -- character there. The rule is the game's, in its own Hide and obscurity tooltips and its
@@ -653,8 +660,8 @@ function M.new(host,keys,audio,combat)
         -- A hazard the game's route crosses (fire, acid, a poison cloud on explored ground) is
         -- said with the start, as a sighted player sees the path run through it.
         local hazard=ok and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-        local onWay=hazard and (", "..F("HazardOnRoute", "on the way: %s, in %s",hazard.name,length(hazard.at))) or ""
-        if hazard then what.hazard=hazard.name end
+        local onWay=hazardPart(hazard)
+        if hazard then what.hazard=hazard.name; what.hazardEnds=hazard.ends end
         journal("walk",what)
         -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
         -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
@@ -1496,9 +1503,13 @@ function M.new(host,keys,audio,combat)
                         local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
                         if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot() end
                     end
-                    -- After a step it follows the cell readout instead of cutting it off.
+                    -- After a step it follows the cell readout instead of cutting it off. A hazard
+                    -- the walk there ends in or crosses follows, where it can still change the
+                    -- choice (WH40KRTAccess's path preview).
+                    local hazard=route and route.reached and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
                     speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
-                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")) or T("NoPathToCursor", "No path to cursor"),
+                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")
+                        ..hazardPart(hazard)) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end
                 -- Hidden, in a fight or not: what the spot would be like, queued after the rest.

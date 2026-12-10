@@ -418,6 +418,7 @@ do
         safeAt = function() return r.safe, {} end,
         reachSound = function(kind) sounds[#sounds + 1] = kind; return true end,
         logReach = function(row) logged = row end,
+        hazardAt = function() return r.hazard end,
     })
     r.reach, r.safe = { melee = true, ranged = true }, true
     r.state.inCombat = true
@@ -439,6 +440,10 @@ do
     r.reach, r.safe = {}, false
     r.combat.planSpot({ 9, 0, 5 }); r.tick(0.05); r.tick(1)
     check(#sounds == 0, "nothing in reach and not safe: silence")
+    sounds = {}
+    r.reach, r.safe, r.hazard = { melee = true }, true, "Fire"
+    r.combat.planSpot({ 9, 0, 6 }); r.tick(0.05); r.tick(1); r.tick(1)
+    check(#sounds == 1 and sounds[1] == "melee" and logged.hazard == "Fire", "a spot in fire is never safe: " .. table.concat(sounds, ","))
 end
 
 -- The threat key: who can attack the planned spot next turn, else the character's own, by name.

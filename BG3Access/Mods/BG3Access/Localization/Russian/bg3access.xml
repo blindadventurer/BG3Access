@@ -1034,6 +1034,7 @@
   <content contentuid="BG3AccessHarmWalkStopped" version="1">Ходьба остановлена</content>
   <content contentuid="BG3AccessTrapFound" version="1">Ловушка: [1], [2]</content>
   <content contentuid="BG3AccessHazardOnRoute" version="1">на пути: [1], через [2]</content>
+  <content contentuid="BG3AccessHazardAtRouteEnd" version="1">путь кончается в: [1]</content>
   <content contentuid="BG3AccessStandingInHazard" version="1">Вы стоите в опасной зоне: [1]</content>
   <content contentuid="BG3AccessWayOut" version="1">выход</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">путь, которым вы пришли</content>

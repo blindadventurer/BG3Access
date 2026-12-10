@@ -598,6 +598,12 @@ function M.new()
         local world = _G.WorldUI and _G.WorldUI.host
         return world and world.cue and world.cue("combat/" .. kind:lower(), 1, 0, 1) == true or false
     end
+    -- The hazard at a point (fire, acid, a poison cloud on seen ground), by the game's name, or
+    -- nil: the world layer's own surface check.
+    function h.hazardAt(point)
+        local world = _G.WorldUI and _G.WorldUI.host
+        return world and world.hazardAt and point and world.hazardAt(point) or nil
+    end
     -- Each resting spot's answer, for the first fights with it: "[reach] {json}".
     function h.logReach(row) soft(function() Ext.Utils.Print("[reach] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
     function h.position()

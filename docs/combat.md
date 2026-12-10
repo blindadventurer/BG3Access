@@ -98,7 +98,8 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   its next turn:
   none can walk within 2.5 m of it on its full movement (the game's path search from that
   enemy), and none has it within its walk plus its longest damaging spell or attack range with
-  a clear straight line from where it stands now. That second half is an estimate: corners an
+  a clear straight line from where it stands now; and the spot is not in a hazard (fire, acid, a
+  poison cloud: the world layer's surface check). The enemy half is an estimate: corners an
   enemy could step round are not checked, and an unread spell book counts as a bow. All
   eleven sounds are our own cues of at most 0.35 s, `combat/<name>.wav`, cut from the game's
   own (`tools/cut-combat-cues.py`, which names each source): the game's events, played by name,

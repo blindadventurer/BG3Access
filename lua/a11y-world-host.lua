@@ -625,10 +625,20 @@ function M.new()
             end
         end
     end
-    -- The first hazard along a route (its nodes from the start), sampled each metre for the
-    -- first 60 m: { name, at = metres walked to it }.
+    -- The hazard a route ends in or crosses (its nodes from the start), sampled each metre for
+    -- the first 60 m: { name, at = metres walked to it, ends = true when the route ends in it }.
+    -- Ending in one is the worse case and outranks crossing another; the hazard the walker
+    -- already stands in is not news until the route has left it (WH40KRTAccess's path
+    -- preview: "Ends in fire" over "Crosses fire", the starting tile skipped).
     function h.hazardOnRoute(nodes,from)
-        if type(nodes)~="table" or not from then return nil end
+        if type(nodes)~="table" or not from or #nodes==0 then return nil end
+        local final=h.hazardAt(nodes[#nodes])
+        if final then
+            local total,last=0,from
+            for _,node in ipairs(nodes) do total=total+distance(last,node); last=node end
+            return {name=final,at=total,ends=true}
+        end
+        local leaving=h.hazardAt(from)
         local walked,last=0,from
         for _,node in ipairs(nodes) do
             local seg=distance(last,node)
@@ -637,7 +647,8 @@ function M.new()
                 local f=i/steps
                 local point={last[1]+(node[1]-last[1])*f,last[2]+(node[2]-last[2])*f,last[3]+(node[3]-last[3])*f}
                 local name=h.hazardAt(point)
-                if name then return {name=name,at=walked+seg*f} end
+                if name and name~=leaving then return {name=name,at=walked+seg*f} end
+                if not name then leaving=nil end
             end
             walked=walked+seg; last=node
             if walked>60 then break end

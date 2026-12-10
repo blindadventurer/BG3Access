@@ -869,6 +869,26 @@ fire=true; scan=h.scan({0,0,0},5,actor)
 local hazard; for _,entry in ipairs(scan) do if entry.kind=="hazards" then hazard=entry end end
 check(hazard and hazard.name=="Localized fire" and h.description(hazard)=="Localized burning","known hazardous surface uses game template text")
 fire=false; check(not h.resolve(hazard.id,actor),"expired hazardous surface rechecked before action")
+-- A route's hazard (WH40KRTAccess's path preview): one it ends in outranks one it crosses, and
+-- the hazard the walker stands in is skipped until the route has left it.
+do
+    local hazardAt=h.hazardAt
+    local burning
+    h.hazardAt=function(p) return burning(p) end
+    local nodes={{0,0,4},{0,0,10}}
+    burning=function(p) return p[3]>=9 and "Fire" or p[3]>=3 and p[3]<=5 and "Acid" or nil end
+    local r=h.hazardOnRoute(nodes,{0,0,0})
+    check(r and r.ends and r.name=="Fire" and math.abs(r.at-10)<0.01,"a route ending in fire says so over the acid it crosses")
+    burning=function(p) return p[3]>=3 and p[3]<=5 and "Acid" or nil end
+    r=h.hazardOnRoute(nodes,{0,0,0})
+    check(r and not r.ends and r.name=="Acid" and r.at>=3 and r.at<=4,"else the first hazard crossed, with how far on")
+    burning=function(p) return p[3]<=2 and "Fire" or nil end
+    check(h.hazardOnRoute(nodes,{0,0,0})==nil,"the fire the walker stands in is no news")
+    burning=function(p) return (p[3]<=2 or p[3]>=6 and p[3]<=7) and "Fire" or nil end
+    r=h.hazardOnRoute(nodes,{0,0,0})
+    check(r and r.name=="Fire" and r.at>=6,"fire again after leaving it is said")
+    h.hazardAt=hazardAt
+end
 h.cue("door",0.5,0,1); check(files[#files]:find("interactables/door.wav",1,true),"original category sound path loaded")
 now=2400; h.context(); check(not h.resolve("item",actor),"expired sight does not expose old entities")
 _G.Pad.editing=true; check(not h.context(),"text editing yields input"); _G.Pad.editing=false
