@@ -532,6 +532,8 @@ function M.new()
         part("sight request")
         h.advanceRooms()
         part("rooms")
+        h.advanceJobs()
+        part("background work")
         h.contextParts=watch.done()
         return h.actor
     end
@@ -1291,11 +1293,28 @@ function M.new()
         local shroud,reason=h.shroud()
         if shroud and _G.WorldFrontier then
             local cache=h.frontierCache
-            if not cache or cache.scene~=h.scene or (now-cache.at>=3 and cache.cells~=shroud.Cells) then
-                local began=now
-                cache={at=now,scene=h.scene,cells=shroud.Cells,openings=_G.WorldFrontier.openings(shroud,function(point)
+            if cache and cache.scene~=h.scene then cache=nil; h.frontierCache=nil end
+            local running=h.jobRunning("openings")
+            if running and running.scene~=h.scene then running=nil end
+            -- The search runs as background work (h.startJob), within the frame budget it shares
+            -- with the room build; the scan places the last finished search's openings meanwhile.
+            -- Run in the scan's own frame it asked every opening's route at once: 39 routes held
+            -- the game 0.85 to 0.92 s each time the kept answers had run out (2026-12-10).
+            if not running and (not cache or (now-cache.at>=3 and cache.cells~=shroud.Cells)) then
+                local began,scene,cells,height=now,h.scene,shroud.Cells,center[2]
+                _G.WorldFrontier.pace=h.pace
+                h.startJob("openings",function()
+                -- The verdicts belong to the table of them the search began with. When the kept
+                -- facts are forgotten meanwhile (a scene change, a game event, the layer acting)
+                -- the search ends at its next step and its result is dropped: run on, it would
+                -- write answers asked before the clear into the new table, and after a level
+                -- change the old level's under fog cell keys the new level's openings share.
+                h.reachable=h.reachable or {}
+                local known=h.reachable
+                local cache={at=began,scene=scene,cells=cells,openings=_G.WorldFrontier.openings(shroud,function(point)
                     local p=api.SampleSurface(point); return p and copy(p) or nil
-                end,center[2])}
+                end,height)}
+                if h.reachable~=known then return nil end
                 -- Fog the party cannot walk into (ground seen far below a deck, a sealed
                 -- area) is no lead: keep the openings the game can find a path to.
                 -- Whether the party reaches an opening is kept per fog cell of it: one way within
@@ -1308,7 +1327,6 @@ function M.new()
                 -- beginning), a game event that can open or close a way, or the layer acting
                 -- (h.forgetFacts), and REACH_FOR seconds at most.
                 local REACH_FOR=30
-                h.reachable=h.reachable or {}
                 local reachable,asked,kept={},0,0
                 for _,opening in ipairs(cache.openings) do
                     local target=actor and _G.WorldFrontier.place({opening},actor.position,math.huge)[1]
@@ -1318,24 +1336,38 @@ function M.new()
                         local verdict
                         for _,key in ipairs(keys) do
                             local v=h.reachable[key]
-                            if v and now<v.due then verdict=v; break end
+                            if v and h.time()<v.due then verdict=v; break end
                         end
                         if verdict then kept=kept+1
-                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),due=now+REACH_FOR} end
+                        else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),due=h.time()+REACH_FOR} end
                         for _,key in ipairs(keys) do h.reachable[key]=verdict end
                         ok=verdict.yes
                     end
                     if ok then reachable[#reachable+1]=opening end
+                    -- One route a step: the frame goes back once the shared slice is spent, only
+                    -- once the verdict is written, so no clear falls between asking and writing.
+                    h.pace()
+                    if h.reachable~=known then return nil end
                 end
                 cache.found=#cache.openings; cache.openings=reachable; cache.asked=asked; cache.kept=kept
                 cache.ms=(h.time()-began)*1000
-                h.frontierCache=cache
+                return cache
+                end,function(result,err,work)
+                    if err then
+                        -- A failed search is not retried at once: it waits as a finished one would.
+                        h.frontierCache={at=began,scene=scene,cells=cells,openings={},found=0,error=err}
+                        h.diagnostic("frontier",{error=err}); return
+                    end
+                    if result and result.scene==h.scene then result.slices=work and work.slices; h.frontierCache=result end
+                end)
+                h.jobRunning("openings").scene=scene
             end
-            openings=_G.WorldFrontier.place(cache.openings,center,range)
+            if cache then openings=_G.WorldFrontier.place(cache.openings,center,range) end
         end
         -- Where the party stands on the shroud grid, for checking its coordinates live.
         local probe={reason=reason,openings=#openings,found=h.frontierCache and h.frontierCache.found,searchMs=h.frontierCache and h.frontierCache.ms,
             routesAsked=h.frontierCache and h.frontierCache.asked,routesKept=h.frontierCache and h.frontierCache.kept,
+            searchSlices=h.frontierCache and h.frontierCache.slices,
             nearest=openings[1] and {position=copy(openings[1].position),distance=openings[1].distance,cells=openings[1].cells}}
         if shroud and (not h.frontierLogged or now-h.frontierLogged>10) then
             -- The grid is in AI tile units (0.5 m); see a11y-world-frontier.
@@ -1355,6 +1387,53 @@ function M.new()
         end
         if not h.frontierLogged or now-h.frontierLogged>10 then h.frontierLogged=now; h.diagnostic("frontier",probe) end
         return openings
+    end
+    -- Background work: every long job of the map (the room build, the search for which unexplored
+    -- openings the party can reach) runs as a coroutine, and all of them share one budget a
+    -- frame, WORK_BUDGET ms, taken in turn so none starves the others. Each job had sliced its
+    -- own way, or not at all: the opening search asked 39 routes in one frame, 0.9 s (2026-12-10),
+    -- and two jobs with their own slices could stack in a frame. A job paces with h.pace(), which
+    -- hands the frame back once the shared slice is spent; a single game call (one route) is never
+    -- cut, so a frame may run over by one call. h.startJob(name, fn, done) starts a job, replacing
+    -- one of that name; done(result, error) runs when it ends.
+    local WORK_BUDGET=4
+    h.jobs={}
+    local jobTurn=0
+    -- A job whose steps are each a costly game call paces here at every step; the room module,
+    -- whose steps are light, weighs them and asks this pace every 200 (WorldRooms.yield).
+    function h.pace()
+        if coroutine.isyieldable() and h.workEnds and h.clock()>=h.workEnds then coroutine.yield() end
+    end
+    function h.startJob(name,fn,done)
+        for i=#h.jobs,1,-1 do if h.jobs[i].name==name then table.remove(h.jobs,i) end end
+        h.jobs[#h.jobs+1]={name=name,co=coroutine.create(fn),done=done,began=h.time(),slices=0}
+    end
+    function h.jobRunning(name)
+        for _,job in ipairs(h.jobs) do if job.name==name then return job end end
+    end
+    function h.advanceJobs()
+        if #h.jobs==0 then return end
+        local R=_G.WorldRooms
+        local ends=h.clock()+WORK_BUDGET
+        h.workEnds=ends
+        if R then R.yield=h.pace end
+        -- Each frame begins with the next job in turn, then the others while the budget lasts.
+        jobTurn=jobTurn%#h.jobs+1
+        local order={}
+        for k=0,#h.jobs-1 do order[#order+1]=h.jobs[(jobTurn-1+k)%#h.jobs+1] end
+        for _,job in ipairs(order) do
+            if h.clock()>=ends then break end
+            job.slices=job.slices+1
+            local ok,result=coroutine.resume(job.co)
+            local dead=not ok or coroutine.status(job.co)=="dead"
+            if dead then
+                for i=#h.jobs,1,-1 do if h.jobs[i]==job then table.remove(h.jobs,i) end end
+                if job.done then
+                    local fine,err=pcall(job.done,ok and result or nil,not ok and tostring(result) or nil,job)
+                    if not fine then h.diagnostic("job-error",{job=job.name,error=tostring(err)}) end
+                end
+            end
+        end
     end
     -- Rooms (a11y-world-rooms) over the explored part of the level: the game's AI grid is
     -- sampled into a 0.5 m raster spanning the explored area of the fog grid, segmented in
@@ -1470,7 +1549,8 @@ function M.new()
         local i=roomCell(map,p)
         return i==nil or map.res.label[i]<0 or math.abs(map.y[i]-p[2])<=2
     end
-    -- Advances (or starts) the room build; called every tick with a small time budget.
+    -- Starts the room build when the map is stale; the build itself runs as background work
+    -- (h.advanceJobs), within the frame budget it shares with the other jobs.
     function h.advanceRooms()
         if not _G.WorldRooms or not h.actor then return end
         local shroud=h.shroud()
@@ -1482,39 +1562,29 @@ function M.new()
         -- followed by a full build). Another character's height is the height rule's to judge.
         local level=roomLevel()
         local job=h.roomJob
-        if job and job.level~=level then job=nil; h.roomJob=nil end
-        if not job then
-            local map=h.roomMap
-            local p=h.actor.position
-            local stale=not map or map.level~=level or math.abs(p[2]-map.refY)>ROOM_LAYER
-                or h.time()-map.at>=5 and (map.cells~=shroud.Cells or map.w~=nil and not sampledFloor(map,p))
-            if not stale then return end
-            local refY,step,anchor,cells=h.actor.position[2],h.actor.stepHeight or 0.45,copy(h.actor.position),shroud.Cells
-            job={level=level,began=h.time(),cells=cells,
-                co=coroutine.create(function() return buildRooms(shroud,refY,step,anchor) end)}
-            h.roomJob=job
-        end
-        local stop=h.time()+0.004
-        local R=_G.WorldRooms
-        R.clock=h.clock
-        while h.time()<stop do
-            -- The build hands control back once this tick's 4 ms are spent (WorldRooms pace).
-            R.sliceEnds=h.clock()+math.max(0.5,(stop-h.time())*1000)
-            local ok,result=coroutine.resume(job.co)
-            if not ok then
-                h.roomJob=nil; h.roomMap={level=job.level,cells=job.cells,at=h.time(),refY=h.actor.position[2],error=tostring(result)}
-                h.diagnostic("rooms",{error=tostring(result)}); return
+        if job and job.level==level then return end
+        local map=h.roomMap
+        local p=h.actor.position
+        local stale=not map or map.level~=level or math.abs(p[2]-map.refY)>ROOM_LAYER
+            or h.time()-map.at>=5 and (map.cells~=shroud.Cells or map.w~=nil and not sampledFloor(map,p))
+        if not stale then return end
+        local refY,step,anchor,cells=h.actor.position[2],h.actor.stepHeight or 0.45,copy(h.actor.position),shroud.Cells
+        job={level=level,began=h.time(),cells=cells}
+        h.roomJob=job
+        h.startJob("rooms",function() return buildRooms(shroud,refY,step,anchor) end,function(result,err,work)
+            if h.roomJob~=job then return end
+            h.roomJob=nil
+            local y=h.actor and h.actor.position[2] or refY
+            if err then
+                h.roomMap={level=job.level,cells=job.cells,at=h.time(),refY=y,error=err}
+                h.diagnostic("rooms",{error=err}); return
             end
-            if coroutine.status(job.co)=="dead" then
-                h.roomJob=nil
-                local map=result or {rooms={},count=0,refY=h.actor.position[2]}
-                map.level=job.level; map.cells=job.cells; map.at=h.time()
-                h.roomMap=map; h.roomExitCache={}
-                h.diagnostic("rooms",{count=map.count,size=map.w and {map.w,map.d},origin=map.x0 and {map.x0,map.z0},
-                    buildSeconds=map.at-job.began,mergeCapHit=map.res and map.res.mergeCapHit})
-                return
-            end
-        end
+            local built=result or {rooms={},count=0,refY=y}
+            built.level=job.level; built.cells=job.cells; built.at=h.time()
+            h.roomMap=built; h.roomExitCache={}
+            h.diagnostic("rooms",{count=built.count,size=built.w and {built.w,built.d},origin=built.x0 and {built.x0,built.z0},
+                buildSeconds=built.at-job.began,slices=work and work.slices,mergeCapHit=built.res and built.res.mergeCapHit})
+        end)
     end
     local function cellCenter(map,i)
         return {map.x0+(i%map.w+0.5)*map.cell,map.y[i],map.z0+(i//map.w+0.5)*map.cell}

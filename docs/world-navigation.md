@@ -386,7 +386,12 @@ at worst, while the player walked. The build now yields on the host's clock when
 that paced: the furniture and small-room merges, the mask morphs, the watershed's ordering and
 seeding and the filling of whole-raster tables had no pace at all, and the room part of a slow
 tick still reached 2.2 s in a fight on 2026-12-08. Every loop over the raster or a list as long
-now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Two BG3 changes to the thresholds: a doorway may be up to 5 m
+now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Since 2026-12-10
+the build is one job of the host's background work (`h.startJob`, `h.advanceJobs`): every long
+map job runs as a coroutine, and all of them share the frame's 4 ms, taking turns to start a
+frame, so the room build and the opening search below never stack their slices. The build's loops
+hand the frame back through the same pace as the search (`h.pace`, asked every 200 weighed
+steps), with no clock of their own. Two BG3 changes to the thresholds: a doorway may be up to 5 m
 wide (Nautiloid passages are 4-5 m), and a split also needs a constriction, narrower than 0.6 of
 the wider space, because a corridor's own cross-section otherwise read as a doorway every few
 metres. Stairs need a 0.5 rise/run and a 1.5 m climb; the organic floor read as stairs at 0.35.
@@ -486,6 +491,16 @@ The same session found the two costs left in a category switch, both game route 
   of frozen game: as the fog recedes an opening's first cell moves, and with it the opening's
   name. The answer is now kept on every fog cell of the opening, and an opening any of whose
   cells has one takes it.
+  In play on 2026-12-10 the explored area changed seldom, searches came 31 to 437 s apart, past
+  the thirty seconds, and each asked all 39 routes in the scan's frame: 0.85 to 0.92 s held.
+  The search is now background work in the shared frame budget, one route a step and the fog
+  walk paced by rows; the scan places the last finished search's openings until the new one
+  ends. The `frontier` record gives the slices it took (`searchSlices`).
+  It writes each route's verdict before it hands the frame back, and a clear of the kept facts
+  while it runs ends it with nothing more written. Paced between asking a route and writing
+  the answer, a door opened or facts forgotten in between would get the old answer back, and
+  after a level change an old search running on would write the old level's answers under fog
+  cell keys, which carry no level, for thirty seconds.
 
 ## Object state: doors and containers (2026-11-20)
 

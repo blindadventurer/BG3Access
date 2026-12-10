@@ -120,11 +120,12 @@ check(count(res, w, d) == 1, "a corridor with alcoves is one space, got " .. cou
 res = R.segment({ [0] = false }, { [0] = 0 }, { [0] = 0 }, 1, 1, 0.5)
 check(res.regions == 0, "no walkable cell, no room")
 
--- With the host's clock a build yields when its slice is spent, however its loops weigh their
--- steps: a row of 520 ground samples paced once no longer runs a whole raster in one slice.
+-- Through the host's pace a build yields when the frame's shared slice is spent, however its
+-- loops weigh their steps: a row of 520 ground samples paced once no longer runs a whole raster
+-- in one slice. The host's pace (h.pace) is faked here by its rule: yield once the slice ends.
 do
-    local now = 0
-    R.clock = function() return now end
+    local now, ends = 0, 0
+    R.yield = function() if now >= ends then coroutine.yield() end end
     local rows, slices = 0, 0
     local co = coroutine.create(function()
         for _ = 1, 520 do
@@ -134,7 +135,7 @@ do
         end
     end)
     while coroutine.status(co) ~= "dead" do
-        R.sliceEnds = now + 4
+        ends = now + 4
         local before = rows
         assert(coroutine.resume(co))
         slices = slices + 1
@@ -144,9 +145,9 @@ do
     -- Light steps between checks: the slice is still kept.
     now = 0; local steps = 0
     co = coroutine.create(function() for _ = 1, 100000 do now = now + 0.001; steps = steps + 1; R.pace() end end)
-    R.sliceEnds = 4
+    ends = 4
     assert(coroutine.resume(co))
     check(steps >= 3800 and steps <= 4300, "light steps stop near the end of the slice, at " .. steps)
-    R.clock, R.sliceEnds = nil, nil
+    R.yield = nil
 end
 print("world-rooms: " .. checks .. " checks passed")

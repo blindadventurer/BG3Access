@@ -1049,16 +1049,35 @@ do
     local asked=0
     fogHost.reaches=function() asked=asked+1; return true end
     local walker={entity=player,position={1,0,1}}
-    local first=fogHost.frontier({1,0,1},math.huge,walker)
+    -- The search is background work: it starts in the scan and ends over the frames after it
+    -- (advanceJobs); the scan meanwhile has the last finished search's openings, none at first.
+    local function search()
+        local before=fogHost.frontier({1,0,1},math.huge,walker)
+        for _=1,50 do if not fogHost.jobRunning("openings") then break end; fogHost.advanceJobs() end
+        return fogHost.frontier({1,0,1},math.huge,walker),before
+    end
+    local first,during=search()
+    check(#during==0 and fogHost.jobRunning("openings")==nil,"the first search runs as background work, not in the scan's frame")
     cells=string.char(255,0,0,0); now=now+4000
     Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=16,MaxZ=16,Width=2,Height=2,Cells=cells} end
-    local second=fogHost.frontier({1,0,1},math.huge,walker)
+    local second,kept=search()
+    check(#kept==#first,"while a search runs the scan keeps the last one's openings")
     check(#first>0 and #second>0 and asked==1 and fogHost.frontierCache.kept==1,
         "an opening's way is asked once and kept when the fog changes: "..#first..", "..asked)
     fogHost.forgetFacts(); cells=string.char(255,0,0,1); now=now+4000
-    fogHost.frontier({1,0,1},math.huge,walker)
+    search()
     check(asked==2,"a scene change, jump, fight or game event asks again")
-    now=now-8000
+    -- A clear while the search runs ends it: the route asked before the clear is not written
+    -- after it, and the search's result is dropped (a route here spends the frame's budget).
+    local cache=fogHost.frontierCache
+    fogHost.reaches=function() asked=asked+1; now=now+5; return true end
+    fogHost.forgetFacts(); cells=string.char(255,1,0,1); now=now+4000
+    fogHost.frontier({1,0,1},math.huge,walker); fogHost.advanceJobs()
+    check(asked==3 and fogHost.jobRunning("openings") and next(fogHost.reachable)~=nil,"the route's verdict is written before the frame goes back")
+    fogHost.forgetFacts(); fogHost.advanceJobs()
+    check(not fogHost.jobRunning("openings") and next(fogHost.reachable)==nil and fogHost.frontierCache==cache,
+        "a clear meanwhile ends the search without its verdicts or its result")
+    now=now-12005
     Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
 end
 -- The change-only wall radar's game side: tile flags and the layer's hazard surfaces become
@@ -1123,6 +1142,33 @@ do
     end
     check(hits>0 and stale==0,"a missed debug read is no tile, not the last column's: "..hits.." read, "..stale.." stale")
     Ext.Level.GetHeightsAt,Ext.Level.GetTileDebugInfo=heights,info; _G.WorldRadar=nil
+end
+-- Background work shares one budget a frame: jobs take turns starting a frame, a job hands the
+-- frame back once the shared slice is spent, and a finished job reports its result.
+do
+    local wh=module("a11y-world-host").new()
+    local micro=Ext.Utils.MicrosecTime
+    local t=0
+    Ext.Utils.MicrosecTime=function() return t end
+    local log,done={},{}
+    -- Each step costs 3 ms of the 4 ms budget.
+    local function job(name,steps)
+        return function()
+            for i=1,steps do log[#log+1]=name..i; t=t+3000; wh.pace() end
+            return name
+        end
+    end
+    wh.startJob("a",job("a",3),function(result) done[#done+1]=result end)
+    wh.startJob("b",job("b",2),function(result) done[#done+1]=result end)
+    wh.advanceJobs()
+    check(table.concat(log,",")=="a1,a2","the first frame's slice goes to the first job until spent: "..table.concat(log,","))
+    wh.advanceJobs()
+    check(table.concat(log,",")=="a1,a2,b1,b2","the next frame begins with the other job: "..table.concat(log,","))
+    wh.advanceJobs()
+    check(table.concat(done,",")=="a,b" and #wh.jobs==0,"both finish and report: "..table.concat(done,","))
+    wh.startJob("a",job("x",5)); wh.startJob("a",job("y",1)); wh.advanceJobs()
+    check(#wh.jobs==0 and log[#log]=="y1","a job started again by name replaces the old one")
+    Ext.Utils.MicrosecTime=micro
 end
 -- The room map is one layer, sampled at the height it was built at: a character who climbs and
 -- drops between two heights it holds starts no build (2026-12-08, a fight on the spider ledges

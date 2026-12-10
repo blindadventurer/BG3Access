@@ -78,6 +78,9 @@ function M.openings(shroud, sample, height)
     -- Only explored cells can border a frontier, so walk those instead of the whole grid.
     local frontier = {}
     for i = 1, w * h do
+        -- Run as background work, the walk hands the frame back between rows (M.pace, set by
+        -- the host; outside a coroutine it does nothing).
+        if i % w == 0 and M.pace then M.pace() end
         if cells:byte(i) >= M.EXPLORED then
             local c, r = (i - 1) % w, (i - 1) // w
             local inside
@@ -110,6 +113,7 @@ function M.openings(shroud, sample, height)
     -- the opening stays; keys are all its cells, which outlast the id as the fog recedes.
     local out, seen = {}, {}
     for k, start in pairs(frontier) do
+        if M.pace then M.pace() end
         if not seen[k] then
             seen[k] = true
             local stack, members, first, points, keys = { start }, 0, start, {}, {}

@@ -39,11 +39,12 @@ M.STAIR_RISE = 1.5       -- m a sloped region must climb to count as stairs
 
 -- Long builds run inside a coroutine and hand control back to the game when their slice of
 -- time is spent; outside a coroutine this does nothing. A step is weighed by its work: a loop
--- that paces once a row passes the row's width. The host sets M.clock (milliseconds) and,
--- before each resume, M.sliceEnds. A count of 3000 steps per slice made slices of 63 ms
--- on average and up to 12 s: the loops that pace once per row of a 520-cell raster ran it
--- whole, 270,000 ground samples, between two yields (2026-12-07, every rebuild while exploring).
--- Without a clock the count stands, as in the offline tests.
+-- that paces once a row passes the row's width. The host sets M.yield, its own pace for the
+-- background work, which hands the frame back once the frame's shared budget is spent; it is
+-- asked every 200 weighed steps, so the clock is not read at every cell. A count of 3000 steps
+-- per slice made slices of 63 ms on average and up to 12 s: the loops that pace once per row
+-- of a 520-cell raster ran it whole, 270,000 ground samples, between two yields (2026-12-07,
+-- every rebuild while exploring). Without the host the count stands, as in the offline tests.
 -- Every loop over the raster or a list as long paces, whatever it does: a slice is only as
 -- short as the longest stretch between two paces. Stretches left without one (the furniture
 -- and small-room merges, the mask morphs, the watershed's ordering and seeding, filling and
@@ -52,11 +53,10 @@ M.STAIR_RISE = 1.5       -- m a sloped region must climb to count as stairs
 local ops = 0
 local function pace(weight)
     ops = ops + (weight or 1)
-    if ops < (M.clock and 200 or 3000) then return end
+    if ops < (M.yield and 200 or 3000) then return end
     ops = 0
-    if not coroutine.isyieldable() then return end
-    if M.clock and M.sliceEnds and M.clock() < M.sliceEnds then return end
-    coroutine.yield()
+    if M.yield then M.yield(); return end
+    if coroutine.isyieldable() then coroutine.yield() end
 end
 M.pace = pace
 
