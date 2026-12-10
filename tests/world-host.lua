@@ -172,16 +172,43 @@ check(not seen.scenery,"scan leaves out set dressing a sighted player cannot act
 do
     local plain=scenery._components
     scenery._components={["ecl::Item"]=true,Health=true,CanBeTargeted=true}; scenery.Health={Hp=5,MaxHp=5}
+    h.forgetFacts("scenery") -- in the game a changed component drops the kept facts (an event, or the timeout)
     local found; for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="scenery" then found=entry end end
     check(found and found.kind=="objects" and found.breakable and found.health,"a breakable object is listed as one that can be broken")
     scenery.Health.Hp=0; found=nil
     for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="scenery" then found=entry end end
     check(not found,"a broken one is not")
     scenery._components={["ecl::Item"]=true,Health=true,CanBeTargeted=true,["eoc::item_template::CanMoveComponent"]=true}
+    h.forgetFacts("scenery")
     scenery.Health.Hp=5; found=nil
     for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="scenery" then found=entry end end
     check(found and found.kind=="items" and not found.breakable,"an item one can pick up stays an item")
     scenery._components=plain; scenery.Health=nil
+    h.forgetFacts("scenery")
+end
+-- An entity's components and name are kept between scans; the timeout reads them anew and logs
+-- a change no event had dropped them for; before speaking an object is read anew (2026-12-07).
+do
+    local compSet=_G.Nav.compSet; local reads=0
+    _G.Nav.compSet=function(e) reads=reads+1; return compSet(e) end
+    h.scan({0,0,0},10,actor); local first=reads
+    h.scan({0,0,0},10,actor)
+    check(first>0 and reads==first,"a second scan reads no components again: "..first..", "..reads)
+    local plain=scenery._components
+    scenery._components={["ecl::Item"]=true,Health=true,CanBeTargeted=true,["eoc::item_template::CanMoveComponent"]=true}
+    h.facts.scenery.due=0
+    h.scan({0,0,0},10,actor)
+    local note=h.diagnostics[#h.diagnostics]
+    check(reads==first+1 and note.kind=="facts-changed-unseen" and note.data.added[1]=="eoc::item_template::CanMoveComponent",
+        "the timeout reads one entity anew and logs what no event reported")
+    scenery._components=plain; h.forgetFacts("scenery")
+    local listed; for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id=="item" then listed=entry end end
+    listed.name="Old name"
+    h.recheck(listed)
+    note=h.diagnostics[#h.diagnostics]
+    check(note.kind=="facts-stale-on-speech" and note.data.was.name=="Old name" and listed.name~="Old name",
+        "an object said with a stale name is read anew, and the difference logged")
+    _G.Nav.compSet=compSet
 end
 check(snapshot.states.door.open==false and snapshot.states.door.locked and snapshot.states.openDoor.open
     and not snapshot.states.openDoor.locked and not snapshot.states.chest and not snapshot.states.item,

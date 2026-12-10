@@ -435,6 +435,8 @@ function M.new()
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
         if not level then return blocked("no character level") end
         if h.reason then h.diagnostic("context",{reason="world HUD active"}) end
+        -- A dialogue changes the world (things handed over, people gone, doors unlocked).
+        if h.reason=="dialogue screen" or h.reason=="character in dialogue" then h.forgetFacts() end
         h.reason=nil
         local scene=level.."/"..id
         if h.scene~=scene then
@@ -442,7 +444,7 @@ function M.new()
             h.playtest("level",{level=level})
             if h.noteLevel then h.noteLevel(level) end
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
-            h.storyItems=nil; h.storyRequestedAt=nil
+            h.storyItems=nil; h.storyRequestedAt=nil; h.forgetFacts()
         end
         local combat=component(entity,"CombatParticipant")
         -- On the pad, the creature or object the game's own target cycle (the d-pad) has
@@ -478,7 +480,8 @@ function M.new()
         -- (h.noteJump finds which, and its way back).
         local before=h.lastPosition
         h.lastPosition=copy(p)
-        if before and h.lastPositionScene==scene and distance(before,p)>15 then soft(function() h.noteJump(before,p) end) end
+        if before and h.lastPositionScene==scene and distance(before,p)>15 then soft(function() h.noteJump(before,p) end); h.forgetFacts() end
+        if h.actor.combat~=h.lastFight then h.lastFight=h.actor.combat; h.forgetFacts() end
         h.lastPositionScene=scene
         local now=h.time()
         if now-h.requestedAt>=0.4 then
@@ -708,10 +711,86 @@ function M.new()
         h.lastReach={to=copy(to),tried=tried}
         return route
     end
+    -- An entity's components, name and furniture mark are read once and kept: all its
+    -- component names with a match on each, for every item every 0.4 s, were most of a scan
+    -- (2026-12-07, the d-pad lag). What changes is still read fresh in record: place, health,
+    -- death, the server's states. Kept facts go when the game creates or destroys one of
+    -- WATCHED on the entity, on a new scene, a jump, a fight beginning or ending, a dialogue's
+    -- end, for FRESH_AFTER_ACT seconds after the layer acts on it, before it is said
+    -- (h.recheck), and after about FACTS_FOR seconds whatever happened. A change only the
+    -- timeout found is logged: the events missed it.
+    local FACTS_FOR,FRESH_AFTER_ACT=5,10
+    local WATCHED={"Death","InventoryMember","ItemDestroyed","HasOpened","InteractionDisabled"}
+    h.facts,h.freshUntil={},{}
+    function h.forgetFacts(id) if id then h.facts[id]=nil else h.facts={} end end
+    local function changed(old,new)
+        local added,removed={},{}
+        for name in pairs(new.components) do if name:find("::",1,true) and not old.components[name] then added[#added+1]=name end end
+        for name in pairs(old.components) do if name:find("::",1,true) and not new.components[name] then removed[#removed+1]=name end end
+        if #added>0 or #removed>0 or old.name~=new.name then return added,removed end
+    end
+    local function facts(entity,id)
+        local now=h.time()
+        local f=h.facts[id]
+        if f and now<f.due and not (h.freshUntil[id] and now<h.freshUntil[id]) then return f end
+        local fresh={components=_G.Nav.compSet(entity) or {},name=_G.Nav.nameOf(entity),at=now,
+            due=now+FACTS_FOR*(0.8+0.4*math.random())}
+        if f and now>=f.due then
+            local added,removed=changed(f,fresh)
+            if added then
+                h.diagnostic("facts-changed-unseen",{name=fresh.name,was=f.name,added=added,removed=removed,age=now-f.at})
+            end
+        end
+        h.facts[id]=fresh
+        return fresh
+    end
+    -- The events that drop an entity's kept facts. Which names the extender takes, and which
+    -- events arrive on the client at all, is logged once each.
+    do
+        local ids,taken,refused={},{},{}
+        local seen={}
+        local function drop(event,name)
+            return function(entity)
+                local id=uuid(entity)
+                if id then h.facts[id]=nil end
+                if not seen[name..event] then
+                    seen[name..event]=true
+                    h.diagnostic("facts-event",{component=name,event=event,entity=id})
+                end
+            end
+        end
+        for _,name in ipairs(WATCHED) do
+            local ok=false
+            for _,event in ipairs({"OnCreate","OnDestroy"}) do
+                local sub=soft(function() return Ext.Entity[event](name,drop(event,name)) end)
+                if sub then ids[#ids+1]=sub; ok=true end
+            end
+            if ok then taken[#taken+1]=name else refused[#refused+1]=name end
+        end
+        if M.factWatch then for _,sub in ipairs(M.factWatch) do soft(function() Ext.Entity.Unsubscribe(sub) end) end end
+        M.factWatch=ids
+        h.diagnostic("facts-watch",{taken=taken,refused=refused})
+    end
+    -- Before an object is said, its facts are read anew; what the list held otherwise is logged.
+    function h.recheck(item)
+        if not item or not item.id or not h.facts[item.id] then return item end
+        h.facts[item.id]=nil
+        local fresh=h.resolve(item.id,h.actor)
+        if not fresh then return item end
+        if fresh.kind~=item.kind or fresh.name~=item.name or fresh.contents~=item.contents or fresh.downed~=item.downed then
+            h.diagnostic("facts-stale-on-speech",{was={name=item.name,kind=item.kind,contents=item.contents,downed=item.downed},
+                now={name=fresh.name,kind=fresh.kind,contents=fresh.contents,downed=fresh.downed}})
+        end
+        for _,key in ipairs({"name","kind","contents","health","downed","open","closed","locked","clutter","position","breakable"}) do
+            item[key]=fresh[key]
+        end
+        return item
+    end
     local function record(entity,id,kind)
         local position=_G.Nav.positionOf(entity)
         if not position then return nil end
-        local components=_G.Nav.compSet(entity) or {}
+        local kept=facts(entity,id)
+        local components=kept.components
         if components["eoc::inventory::MemberComponent"] and component(entity,"InventoryMember")
             and soft(function() return entity.InventoryMember.Inventory end)~=nil then return nil end
         if kind=="visible" then
@@ -749,9 +828,10 @@ function M.new()
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
             else return nil end
         end
-        local name=_G.Nav.nameOf(entity) or h.translate("World" .. kind, kind)
+        local name=kept.name or h.translate("World" .. kind, kind)
         -- Furniture and tableware have their own subcategories (a11y-world, hideFurnishings).
-        local clutter=(kind=="objects" or kind=="items") and M.clutter(entity) or nil
+        if (kind=="objects" or kind=="items") and kept.clutter==nil then kept.clutter=M.clutter(entity) or false end
+        local clutter=(kind=="objects" or kind=="items") and kept.clutter or nil
         local health=component(entity,"Health")
         local state=h.states and h.states[id]
         -- The game's own container marks (WorldTooltips.xaml, ContainerState): "Empty" once
@@ -2070,6 +2150,9 @@ function M.new()
         if actor.context~=h.scene then return false,h.translate("TargetNoLongerAvailable", "Target no longer available") end
         if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-act",{moveOnly=moveOnly==true,target=target and uuid(target) or nil,x=point[1],y=point[2],z=point[3]}) end
         local ok,detail=api.ActAt(actor.entity,point,target,moveOnly)
+        -- The action lands after the walk there: its target is read fresh for a while.
+        local targetId=target and uuid(target)
+        if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         return ok,moveOnly and h.translate("MovementUnavailable", "Movement unavailable")

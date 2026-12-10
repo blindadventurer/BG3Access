@@ -393,6 +393,28 @@ handler); every link is checked for readable memory and the grid layout is valid
 Open: on platform levels (the Nautiloid) the explored area did not line up with world positions; the
 `frontier` diagnostic records the grid, the cursor's cell and `Ext.Navigation.GetSubgridInfo` to settle it.
 
+## What a scan reads anew, and what it keeps (2026-12-07)
+
+The d-pad lagged on 2026-12-06, and the timed session the next day put most of the scanner's own
+time in reading, for every object every 0.4 s, all its component names with a match on each.
+An entity's components, name and furniture mark are now read once and kept; its place,
+health, death and the server's states are still read on every scan. The kept facts are
+dropped:
+
+- when the game creates or destroys `Death`, `InventoryMember`, `ItemDestroyed`, `HasOpened`
+  or `InteractionDisabled` on the entity;
+- for every entity on a new scene, a jump of more than 15 m, a fight beginning or ending, and
+  a dialogue's end;
+- for ten seconds after the layer acts on the entity, since the action lands after the walk;
+- before the object is said (`h.recheck`);
+- after about five seconds, whatever happened, staggered so they do not all expire at once.
+
+Three records say whether these rules hold in the game: `facts-watch` once, with the event
+names the extender took and refused; `facts-event` the first time each event arrives;
+`facts-changed-unseen` when the timeout finds a change no event reported; and
+`facts-stale-on-speech` when an object about to be said differed from the list. A switch of
+category still scans, since only the cheap part is read anew.
+
 ## Object state: doors and containers (2026-11-20)
 
 The scanner speaks the state a sighted player sees, in the game's own words:

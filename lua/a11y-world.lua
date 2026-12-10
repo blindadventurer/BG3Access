@@ -268,6 +268,7 @@ function M.new(host,keys,audio,combat)
     local function describe(item,index,count,prefix,listed,noCue)
         if not item then speak(lead(prefix,T("NothingSelected", "Nothing selected"))); return end
         if item.questRow then return describeQuest(item,index,count,prefix) end
+        if host.recheck then host.recheck(item) end
         local text=item.name
         if not item.party and item.kind~=listed then text=text..", "..E(item.kind) end
         -- Seen before and out of sight now: its place is where it was last seen.
