@@ -856,6 +856,7 @@
   <content contentuid="BG3AccessCombatAreaCatches" version="1">catches [1]</content>
   <content contentuid="BG3AccessCombatAreaCount" version="1">catches [1] others</content>
   <content contentuid="BG3AccessCombatAreaNobody" version="1">catches nobody</content>
+  <content contentuid="BG3AccessCombatAreaBurst" version="1">bursts, [1] m</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">empty</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Variants</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">End turn cancelled</content>

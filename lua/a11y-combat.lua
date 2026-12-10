@@ -121,10 +121,13 @@ function M.new(host)
             else others[#others + 1] = who.name end
         end
         local parts = {}
+        -- A thrown object that bursts (host.caught's list.blast) says so first, with its reach.
+        if list.blast then parts[1] = F("CombatAreaBurst", "bursts, %s m", string.format("%.0f", list.blast)) end
         if #allies > 0 then parts[#parts + 1] = F("CombatAreaAllies", "hits allies: %s", table.concat(allies, ", ")) end
         if #others > AREA_NAMES then parts[#parts + 1] = F("CombatAreaCount", "catches %s others", #others)
         elseif #others > 0 then parts[#parts + 1] = F("CombatAreaCatches", "catches %s", table.concat(others, ", ")) end
-        if #parts == 0 then return empty and T("CombatAreaNobody", "catches nobody") or nil end
+        if #parts == (list.blast and 1 or 0) and (empty or list.blast) then parts[#parts + 1] = T("CombatAreaNobody", "catches nobody") end
+        if #parts == 0 then return nil end
         return join(parts)
     end
     -- The same caught set twice in a row is said once (change-only, as the radar).
@@ -132,7 +135,7 @@ function M.new(host)
         local names = {}
         for _, who in ipairs(list or {}) do names[#names + 1] = who.side .. ":" .. who.name end
         table.sort(names)
-        return table.concat(names, "|")
+        return tostring(list and list.blast or "") .. "#" .. table.concat(names, "|")
     end
 
     local function clearAim()

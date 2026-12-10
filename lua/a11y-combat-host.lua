@@ -509,21 +509,82 @@ function M.new()
     -- side "self", "allies", "enemies" or "neutrals"; except: a creature left out (the aimed
     -- one, said by the preview). An empty list when the set is empty; nil without a spell
     -- preview. raw: how many entities the set held, for the log.
+    --
+    -- A throw outlines the object thrown as well, which sits in the thrower's inventory: it is
+    -- no one caught (heard 2026-12-10, "catches Spiked Bulb", "catches Oil Flask"), so an
+    -- object held in an inventory is left out. When that object bursts, the throw's own outline
+    -- is not where the harm is: the Spiked Bulb missed the ettercap, broke and its explosion
+    -- hit Astarion, Wyll, Gale and the ettercap while only the bulb was said. The game previews
+    -- such an object's burst with its template's own Throw action radius (OnUsePeaceActions,
+    -- FallbackPreviewRadius: 4 m for the Spiked Bulb, whose destruction casts
+    -- Projectile_SpikedBulb, ExplodeRadius 4), so everyone in the fight (or the party, out of
+    -- one) within that radius of where the flight ends is caught too, and list.blast holds it.
+    local function templateOf(e)
+        return soft(function() return e.ClientItem.Template end)
+            or soft(function() return Ext.Template.GetRootTemplate(e.OriginalTemplate.OriginalTemplate) end)
+    end
+    local function burstRadius(item)
+        local t = templateOf(item)
+        local actions = t and soft(function() return t.OnUsePeaceActions end)
+        if type(actions) == "userdata" or type(actions) == "table" then
+            actions = soft(function() return actions.Value end) or actions
+        end
+        for _, action in ipairs(soft(function()
+            local out = {}
+            for i = 1, #actions do out[i] = actions[i] end
+            return out
+        end) or {}) do
+            local r = tostring(soft(function() return action.Type end)) == "Throw"
+                and tonumber(soft(function() return action.FallbackPreviewRadius end))
+            if r and r > 0 then return r end
+        end
+    end
+    local function flightEnd(cast)
+        return vec(soft(function()
+            local index = cast.ClientSpellPreviewTargeting.CurrentIndex
+            return cast.ClientSpellPreviewProjectilePath.Entries[index + 1].EndPosition
+        end)) or vec(soft(function() return cast.ClientSpellCastTargeting.Target.Position end))
+    end
     function h.caught(except)
         local _, _, me, meId = selected()
         local cast = me and soft(function() return me.SpellCastIsCasting.Cast end)
         local set = cast and soft(function() return cast.ClientSpellPreviewHighlights end)
         if not set then return nil end
         local skip = except and uuidOf(except)
-        local out, raw = {}, 0
+        local out, raw, listed, thrown = {}, 0, {}, nil
         local _, sides = overlay()
+        local function add(e, id)
+            listed[id] = true
+            out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e, sides) }
+        end
         for key, value in pairs(soft(function() return set.Highlights end) or {}) do
             local e = type(key) == "number" and value or key
             raw = raw + 1
             local id = e and uuidOf(e)
-            local hp = id and id ~= skip and health(e)
-            if hp and hp.hp > 0 then
-                out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e, sides) }
+            if id and soft(function() return e.InventoryMember end) ~= nil then thrown = thrown or e
+            else
+                local hp = id and id ~= skip and health(e)
+                if hp and hp.hp > 0 then add(e, id) end
+            end
+        end
+        local r = thrown and burstRadius(thrown)
+        local at = r and flightEnd(cast)
+        if at then
+            out.blast = r
+            local near = roster(me)
+            if not near then
+                near = {}
+                for _, who in ipairs(h.party() or {}) do near[#near + 1] = soft(Ext.Entity.Get, who.id) end
+            end
+            for _, e in ipairs(near) do
+                local id, p = uuidOf(e), _G.Nav.positionOf(e)
+                -- The aimed creature too: a throw that misses still bursts beside it (heard
+                -- 2026-12-10, the ettercap missed and hit by the bulb, not said). And a party
+                -- member down at 0 HP, whom the burst hits all the same (Astarion, the same throw).
+                local hp = id and not listed[id] and p and health(e)
+                if hp and (hp.hp > 0 or isPartyEntity(e)) and math.sqrt((p[1] - at[1]) ^ 2 + (p[2] - at[2]) ^ 2 + (p[3] - at[3]) ^ 2) <= r then
+                    add(e, id)
+                end
             end
         end
         return out, raw
