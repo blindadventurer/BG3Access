@@ -730,7 +730,9 @@ function M.new(host)
     local function status()
         local s = host.state()
         if not s or not s.actor then say(T("CombatNoCharacter", "No character")); return end
-        local parts = { s.actor.name, healthText(s.actor.health) }
+        -- Down, its state is the game's own status among the conditions, said once (2026-12-10).
+        local hp = s.actor.health and s.actor.health.hp
+        local parts = { s.actor.name, hp and hp > 0 and healthText(s.actor.health) or nil }
         if s.inCombat then parts[#parts + 1] = resources(s) end
         for _, condition in ipairs(s.actor.conditions or {}) do parts[#parts + 1] = condition end
         say(join(parts))

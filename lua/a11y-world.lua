@@ -397,8 +397,10 @@ function M.new(host,keys,audio,combat)
         end
         text=text..", "..spatial(item.position)
         if item.breakable then text=text..", "..T("Breakable", "can be broken") end
-        if item.downed then text=text..", "..T("h371b7c23g65beg45f4g8680gbcd03907e57f", "Downed")
-        elseif item.health then text=text..", "..T("Health", "health").." "..item.health end
+        -- A downed creature has no health said (record leaves it out): its state is the game's own
+        -- status in the effects below ("Sterbend"), not a word of ours from its 0, which said it
+        -- twice beside the status (heard 2026-12-10: "Sterbend, Bedroht, Sterbend").
+        if item.health then text=text..", "..T("Health", "health").." "..item.health end
         -- A creature's effects after its health, as the target panel shows them under its bar.
         if item.statuses then text=text..", "..table.concat(item.statuses,", ") end
         if item.concentration then text=text..", "..T("CombatConcentration", "concentration")..", "..item.concentration end

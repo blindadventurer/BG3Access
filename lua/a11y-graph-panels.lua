@@ -772,7 +772,9 @@ function M.new(ui)
         local hp, max = tonumber(health and read(health, "Value")), tonumber(health and read(health, "Max"))
         local downed = read(who, "DownedInfo")
         if stats and read(stats, "IsAlive") == false then parts[#parts + 1] = ui.translate("PartyDead", "dead")
-        elseif (downed and read(downed, "Active") == true) or hp == 0 then parts[#parts + 1] = ui.translate("CombatDown", "down")
+        elseif (downed and read(downed, "Active") == true) or hp == 0 then
+            -- No 0 and no word of ours: the game's own status below names the state, as on the
+            -- scanner (2026-12-10).
         elseif hp and max then parts[#parts + 1] = ui.format("CombatHealth", "%s of %s health", number(hp), number(max)) end
         -- Its effects after its health, as the portrait shows their icons (StatusEffects, each an
         -- ls:VMStatus with its Name); the keyboard's R says the same for the steered character.
