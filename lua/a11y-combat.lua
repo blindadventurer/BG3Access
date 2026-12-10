@@ -13,8 +13,6 @@ local CREATURES = { enemies = true, allies = true, neutrals = true }
 -- The game needs a few frames to rebuild its preview for a newly aimed target.
 local PREVIEW_DELAY = 0.12
 local POLL = 0.2
--- A level change refills the log with old lines; more than this at once is not news.
-local LOG_BURST = 8
 
 function M.new(host)
     local c = { armed = nil, aim = nil, pending = nil, logSeen = nil, logAt = 0, logCursor = nil,
@@ -555,9 +553,11 @@ function M.new(host)
         if c.logSeen == nil or count < c.logSeen then c.logSeen = count; return end -- baseline / log restarted
         if count > c.logSeen then c.logSeen = count; c.logCursor = nil end
         -- Lines can arrive after their entry (the host retries entries still without text).
-        if #fresh == 0 or #fresh > 16 then return end
+        -- All of them are said, however many: the host leaves out only the game's refill of
+        -- the whole log after a load.
+        if #fresh == 0 then return end
         if speaking then
-            if #fresh <= LOG_BURST then for _, line in ipairs(fresh) do say(line, false) end end
+            for _, line in ipairs(fresh) do say(line, false) end
         else quietLog(now, fresh, kinds) end
     end
 
