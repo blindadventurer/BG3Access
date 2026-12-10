@@ -206,6 +206,18 @@ check(last() == "12", "a passive roll still rolling is not spoken")
 rollModel.props.Finished, rollModel.props.Successful = true, true
 pass()
 check(last() == "Perception. (Astarion). Success", "finished passive roll spoken with its outcome")
+-- Whose roll it is comes from the character's overheads it shows on; an initiative roll has no
+-- outcome to say (2026-12-09: five "Initiative: 6. Success" without names).
+-- The game's shape: the presenter holds EntityOverheads alone, and the character is its
+-- TargetObject (a name on the presenter itself is what the test faked until 2026-12-10).
+presenter.props.DataContext = node("ls.LocalPlayerEntityOverheads", { DisplayName = "Wrong",
+    EntityOverheads = node("ls.EntityOverheads", { TargetObject = node("ls.VMCharacter", { Name = "Gale" }) }) })
+local initiative = node("ls.OverheadPassiveRoll", { Finished = true, Successful = true, Type = "Initiative" })
+rolls.children = { node("ContentPresenter", { DataContext = initiative }, { text("Initiative: 6") }) }
+pass()
+check(last() == "Gale. Initiative: 6", "an initiative roll names who rolled, without an outcome: " .. last())
+presenter.props.DataContext, rolls.children = nil, {}
+pass()
 target.props.Visibility, targetText.props.Text = nil, "75% chance to hit"
 pass()
 check(last() == "75% chance to hit", "targeting text spoken while aiming")
