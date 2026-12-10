@@ -469,6 +469,21 @@ do
     groups[#groups + 1] = entry("Mari used Ranged Attack.")
     count, fresh = h.logSince(count)
     check(#fresh == 1 and fresh[1] == "Mari used Ranged Attack.", "a line after the refill is read")
+    -- A full log the game trims from the front by more than it adds between two polls: fewer
+    -- entries than seen is no refill, and the new line is read.
+    for _ = 1, 3 do table.remove(groups, 1) end
+    groups[#groups + 1] = entry("Haseid downed by Lae'zel.")
+    count, fresh = h.logSince(count)
+    check(count == 25 and #fresh == 1 and fresh[1] == "Haseid downed by Lae'zel.",
+        "a line that comes as the game trims more than it adds is read: " .. table.concat(fresh, " / "))
+    -- A load that shows the log empty before refilling it: the refill is not read out either.
+    local kept = groups
+    groups = {}
+    count, fresh = h.logSince(count)
+    groups = kept
+    for i = 1, #groups do groups[i] = entry("Loaded " .. i) end
+    count, fresh = h.logSince(count)
+    check(#fresh == 0, "a refill after the log stood empty is not read out: " .. #fresh)
     -- The game builds a spotted line from the entry itself; its group has no text (live 2026-12-06).
     local function spotted(props)
         props.SpottedParam, props.SpotterParam = vm({ Text = "Astarion" }), vm({ Text = "Dead Warrior" })
@@ -485,6 +500,26 @@ do
     groups[#groups + 1] = vm({ CtxTransText = vm({ Text = "[1]. Round [2]", Params = { vm({ Text = "" }), vm({ Text = "2" }) } }), Entries = {} })
     count, fresh = h.logSince(count)
     check(#fresh == 1 and fresh[1] == "Round 2", "a round line starts with its words: " .. tostring(fresh[1]))
+    -- A log as it was is not read again; a line slipped in under the same count, first and last
+    -- entry is still found by the read every five seconds, and logged (2026-12-07).
+    local reads, clock = 0, 1000
+    local entryGroups = groups
+    _G.Ext.Utils.MonotonicTime = function() return clock end
+    local warned = {}
+    _G.Ext.Utils.PrintWarning = function(text) warned[#warned + 1] = text end
+    local plain = setmetatable({}, { __index = function(_, i) reads = reads + 1; return entryGroups[i] end,
+        __len = function() return #entryGroups end })
+    groups = plain
+    count, fresh = h.logSince(count)
+    local before = reads
+    count, fresh = h.logSince(count)
+    check(#fresh == 0 and reads - before <= 2, "an unchanged log is not copied: " .. (reads - before) .. " reads")
+    entryGroups[#entryGroups - 1] = entry("Slipped in.")
+    count, fresh = h.logSince(count)
+    check(#fresh == 0, "a line under an unchanged count, first and last waits for the check")
+    clock = clock + 6000
+    count, fresh = h.logSince(count)
+    check(#fresh == 1 and fresh[1] == "Slipped in." and #warned == 1, "the check reads it and logs the miss: " .. #fresh .. ", " .. #warned)
     _G.Ext = saved.Ext
 end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
