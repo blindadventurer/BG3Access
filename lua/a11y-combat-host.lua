@@ -716,10 +716,13 @@ function M.new()
     local function containerOf(spell)
         return soft(function() local s = Ext.Stats.Get(spell); return s and s.SpellContainerID end)
     end
+    -- nil only when the character's input controller cannot be read; no preview task yet is false.
     function h.previewMatches(entity, spell)
         local _, _, me = selected()
-        local task = soft(function() return me.ClientCharacter.InputController.PreviewTask end)
-        if not task then return nil end
+        local controller = me and soft(function() return me.ClientCharacter.InputController end)
+        if not controller then return nil end
+        local task = soft(function() return controller.PreviewTask end)
+        if not task then return false, "none", nil end
         local kind = soft(function() return tostring(task.TaskType) end)
         local target = soft(function() return task.Target.Target end)
         local taskSpell = kind == "Spell" and soft(function() return task.Spell.Prototype end) or nil
@@ -729,6 +732,27 @@ function M.new()
             or taskSpell == spell or containerOf(taskSpell) == spell or containerOf(spell) == taskSpell
         if kind ~= "Spell" and kind ~= "DefaultTargetAction" then return false, kind, nil end
         return sameTarget and sameSpell, taskSpell or kind, target and entityName(target)
+    end
+    -- Whether the game's move preview is for the planned spot yet: its preview task is a move
+    -- (ecl::CharacterTask_MoveTo) whose target lies within WALK_NEAR of the spot, so its warnings
+    -- belong to that walk. PreviewPathCalculated was required too until the fight of 2026-12-07
+    -- showed it never set while the target sat exactly on the spot; it is only reported now, with
+    -- PathDistance. Returns true, false, or nil when the controller cannot be read; and the
+    -- task's kind, target position and {calculated, distance}.
+    local WALK_NEAR = 1.0
+    function h.walkPreviewMatches(point)
+        local _, _, me = selected()
+        local controller = me and soft(function() return me.ClientCharacter.InputController end)
+        if not controller or type(point) ~= "table" then return nil end
+        local task = soft(function() return controller.PreviewTask end)
+        if not task then return false, "none", nil end
+        local kind = soft(function() return tostring(task.TaskType) end)
+        if kind ~= "MoveTo" then return false, kind, nil end
+        local at = soft(function() local p = task.Target.Position; return { p[1], p[2], p[3] } end)
+        local near = at and math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= WALK_NEAR
+        local path = { calculated = soft(function() return task.PreviewPathCalculated end),
+            distance = soft(function() return task.PathDistance end) }
+        return near or false, kind, at, path
     end
     function h.preview()
         local player = currentPlayer()

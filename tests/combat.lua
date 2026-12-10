@@ -25,6 +25,9 @@ local function fixture(spellsOn, extra)
         nearestEnemy = function() return { name = "Imp", distance = 4 } end,
         armed = function() return f.armed end,
         preview = function() return f.preview end,
+        -- The game's preview task names whatever is aimed at, unless a test says otherwise.
+        previewMatches = function(entity, spell) if f.taskMatch == nil then return true, spell, entity end; return f.taskMatch end,
+        walkPreviewMatches = function(point) if f.walkMatch == nil then return true, "MoveTo", point end; return f.walkMatch end,
         aim = function(entity) f.aimed[#f.aimed + 1] = entity or false end,
         hover = function(entity) f.hovered = entity end,
         useOn = function(entity) f.used[#f.used + 1] = entity; return true end,
@@ -154,10 +157,10 @@ do
 end
 -- Where the game would have the character stand first is said after the preview.
 f.firing = { distance = 12, rise = 2 }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "firing spot 12 m, 2 m higher, 85% to hit, 2 to 7 damage", "the game's firing spot first: " .. f.last())
 f.firing = { distance = 12, walk = 14.5, rise = 2 }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "firing spot route 14.5 m, 2 m higher, 85% to hit, 2 to 7 damage", "by the game's walking route when it has one: " .. f.last())
 f.firing = nil
 -- A planned spot (the pad's stick at rest, the first Backspace): the game's answer from there,
@@ -166,7 +169,7 @@ f.position = { 0, 0, 0 }
 f.armed.spell = "Projectile_MainHandAttack"
 f.combat.planSpot({ 5, 0, 5 })
 f.fromThere = { canExecute = false, info = { "Target is out of sight!" }, hit = 30, base = 55, disadvantage = true, min = 2, max = 7 }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "From there, Target is out of sight!, 30% to hit, Disadvantage, 2 to 7 damage",
     "the preview answers from the planned spot: " .. f.last())
 check(f.askedFrom.target == "IMP" and f.askedFrom.spell == "Projectile_MainHandAttack" and f.askedFrom.point[1] == 5,
@@ -174,24 +177,24 @@ check(f.askedFrom.target == "IMP" and f.askedFrom.spell == "Projectile_MainHandA
 -- A free target check with a blocked flight from there: what blocks it, from the planned spot.
 f.fromThere = { canExecute = true, info = {}, hit = 45, base = 45, min = 2, max = 7,
     shot = { interrupted = true, blockers = {}, finish = { 5, 3, 15 } } }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "From there, blocked, 10 m, 3 m higher, 45% to hit, 2 to 7 damage",
     "a blocked flight from the planned spot is said from there: " .. f.last())
 f.fromThere.shot = { interrupted = true, blockers = { "Andorn" }, finish = { 5, 1, 7 } }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "From there, blocked by Andorn, 45% to hit, 2 to 7 damage", "and a creature in the way by name: " .. f.last())
 f.position = { 2, 0, 0 }; f.tick(0.3)
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "85% to hit, 2 to 7 damage", "once the character has moved the planned spot is gone: " .. f.last())
 -- What blocks the shot replaces the game's "Path is interrupted!": a thing in the way by name,
 -- else the metres to the cut-off point and how far up.
 f.position = { 0, 0, 0 }
 f.preview = { canExecute = false, info = { "Path is interrupted!" }, hit = 30, min = 2, max = 7 }
 f.shot = { interrupted = true, blockers = { "Crate" }, finish = { 3, 2, 0 } }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "blocked by Crate, 30% to hit, 2 to 7 damage", "the thing in the way, in place of the game's line: " .. f.last())
 f.shot = { interrupted = true, blockers = {}, finish = { 3, 2, 0 } }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "blocked, 3 m, 2 m higher, 30% to hit, 2 to 7 damage", "a wall or ledge by distance and height: " .. f.last())
 f.shot = { interrupted = false, blockers = {}, finish = { 3, 2, 0 } }
 f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {} }
@@ -207,7 +210,7 @@ do
     f.position = { 2, 0, 0 }
 end
 f.preview = { canExecute = false, info = { "Out of range" }, hit = 0, min = 0, max = 0 }
-f.combat.review(imp); f.tick(0.2)
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "Out of range", "a refused preview gives the game's reason: " .. f.last())
 check(f.combat.action("interactReview", { item = imp }) and #f.used == 0 and f.last() == "Not your turn",
     "a turn that is not ours refuses use: " .. f.last())
@@ -249,10 +252,10 @@ f.preview = refused
 local usedBefore = #f.used
 check(f.combat.action("interactReview", { item = imp2 }) and f.hovered == "IMP2" and #f.used == usedBefore,
     "I on an enemy with nothing readied hovers it first")
-f.tick(0.2)
+f.tick(0.2); f.tick(0.02)
 check(#f.used == usedBefore and f.last() == "Out of range", "the game's reason instead of a dead click: " .. f.last())
 f.preview = { canExecute = true, hit = 70, min = 1, max = 8, info = {} }
-f.combat.action("interactReview", { item = imp2 }); f.tick(0.2)
+f.combat.action("interactReview", { item = imp2 }); f.tick(0.2); f.tick(0.02)
 check(f.used[#f.used] == "IMP2" and f.last() == "Attacking Imp 2", "then it clicks: " .. f.last())
 f.armed = { key = "Target_MainHandAttack/0", name = "Main Hand Attack" }; f.tick(0.25)
 check(f.last() == "Attacking Imp 2" and not f.combat.status().armed, "the game readying its attack under that hover is not aiming")
@@ -302,7 +305,7 @@ g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.ti
 local imp3 = { id = "imp3", entity = "IMP3", name = "Imp 3", kind = "enemies", position = { 0, 0, 15 } }
 g.preview = { canExecute = false, info = { "Out of range" } }
 g.combat.action("interactReview", { item = imp3, from = { 0, 0, 0 }, routeTo = far.routeTo })
-g.tick(0.2)
+g.tick(0.2); g.tick(0.02)
 check(#g.cast == 1 and g.cast[1].spell == "Target_MainHandAttack" and g.cast[1].entity == "IMP3"
     and g.last() == "Moving 9 m toward Imp 3, 6 m still to go",
     "I on an enemy beyond reach lets the game run toward it: " .. g.last())
@@ -316,12 +319,12 @@ do
     h.preview = { canExecute = true, info = {} }
     local function routeTo() return { reached = true, cost = 0.4, nodes = { { 0, 0, 0.4 } } } end
     h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
-    h.tick(0.2)
+    h.tick(0.2); h.tick(0.02)
     check(#h.cast == 1 and h.cast[1].entity == "IMP4" and h.last() == "Attacking Imp 4",
         "with no movement left the game's preview, not the route length, decides an attack: " .. h.last())
     h.preview = { canExecute = false, info = { "Out of range" } }
     h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
-    h.tick(0.2)
+    h.tick(0.2); h.tick(0.02)
     check(#h.cast == 1 and h.last():find("Too far", 1, true), "out of reach with no movement it says too far: " .. h.last())
 end
 g.preview = { canExecute = true, info = {} }
@@ -406,6 +409,21 @@ do
     local count = #walks
     p.combat.planSpot({ 7, 0, 1 })
     check(#walks == count, "with an action readied the spot is not previewed as a walk")
+    -- The warning is read when the game's move preview is for the spot and its path worked out,
+    -- a tick after, not after a fixed wait; a preview that never comes says nothing.
+    p.armed = nil; p.tick(0.3)
+    p.preview = { task = true, aoo = true, info = {} }
+    p.walkMatch = false
+    said = #p.queued
+    p.combat.planSpot({ 8, 0, 1 }); p.tick(0.5)
+    check(#p.queued == said, "the warning waits for the game's move preview of the spot, however long")
+    p.walkMatch = true; p.tick(0.02)
+    check(#p.queued == said, "and is given a tick once it is there")
+    p.tick(0.02)
+    check(p.queued[#p.queued] == "provokes attacks of opportunity", "then read: " .. tostring(p.queued[#p.queued]))
+    p.walkMatch = false; said = #p.queued
+    p.combat.planSpot({ 9, 0, 1 }); p.tick(0.5); p.tick(0.6); p.tick(0.5)
+    check(#p.queued == said, "a move preview that never comes says nothing")
 end
 
 -- A new planned spot is heard as sounds: what can be attacked from there first, then the
