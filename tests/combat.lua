@@ -5,7 +5,7 @@ local checks = 0
 local function check(ok, message) checks = checks + 1; assert(ok, message) end
 
 -- A fake game: the state, the readied action and the preview are plain tables.
-local function fixture(spellsOn)
+local function fixture(spellsOn, extra)
     local f = { spellsOn = spellsOn, cast = {}, clock = 0, spoken = {}, queued = {}, aimed = {}, used = {}, cancelled = 0, hud = 0,
         lines = {}, kinds = {}, logCount = 0, walks = {} }
     f.state = { inCombat = false, acting = {}, actor = { name = "Tav", health = { hp = 20, max = 30 } },
@@ -51,6 +51,7 @@ local function fixture(spellsOn)
             return f.fromThere
         end,
     }
+    for k, v in pairs(extra or {}) do host[k] = v end
     f.combat = Combat.new(host)
     function f.tick(dt) f.clock = f.clock + (dt or 0.25); f.combat.tick() end
     function f.last() return f.spoken[#f.spoken] or "" end
@@ -386,6 +387,39 @@ do
     local count = #walks
     p.combat.planSpot({ 7, 0, 1 })
     check(#walks == count, "with an action readied the spot is not previewed as a walk")
+end
+
+-- A new planned spot is heard as sounds: what can be attacked from there first, then the
+-- safe tock.
+do
+    local sounds, logged = {}, nil
+    local r
+    r = fixture(nil, {
+        reachFrom = function() return r.reach end,
+        safeAt = function() return r.safe, {} end,
+        reachSound = function(kind) sounds[#sounds + 1] = kind; return true end,
+        logReach = function(row) logged = row end,
+    })
+    r.reach, r.safe = { melee = true, ranged = true }, true
+    r.state.inCombat = true
+    r.combat.planSpot({ 3, 0, 3 }); r.tick(0.05)
+    check(sounds[1] == "melee" and #sounds == 1, "melee in reach: the sword first, alone: " .. table.concat(sounds, ","))
+    r.tick(0.2); check(#sounds == 1, "the next waits until the first has played")
+    r.tick(0.3); check(sounds[2] == "safe", "then the safe tock")
+    r.tick(0.5); r.tick(0.5); check(#sounds == 2 and r.combat.cues == nil, "then nothing more")
+    check(logged and logged.safe == true and logged.cues[1] == "melee", "each spot's answer is logged")
+    sounds = {}
+    r.reach, r.safe = { ranged = true }, false
+    r.combat.planSpot({ 9, 0, 3 }); r.tick(0.05); r.tick(1); r.tick(1)
+    check(#sounds == 1 and sounds[1] == "ranged", "only a bow in reach, not safe: the bow alone")
+    sounds = {}
+    r.reach, r.safe = { spell = "Projectile_FireBolt", school = "Evocation", spellReach = true }, false
+    r.combat.planSpot({ 9, 0, 4 }); r.tick(0.05); r.tick(1)
+    check(#sounds == 1 and sounds[1] == "Evocation", "a readied spell in reach: its school's cue")
+    sounds = {}
+    r.reach, r.safe = {}, false
+    r.combat.planSpot({ 9, 0, 5 }); r.tick(0.05); r.tick(1)
+    check(#sounds == 0, "nothing in reach and not safe: silence")
 end
 
 -- The bindings build without conflicts and the world hands combat keys over.

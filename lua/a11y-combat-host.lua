@@ -94,7 +94,7 @@ function M.new()
                 if name == "ActionPoint" then out.action = amount
                 elseif name == "BonusActionPoint" then out.bonus = amount
                 elseif name == "ReactionActionPoint" then out.reaction = amount
-                elseif name == "Movement" then out.movement = amount end
+                elseif name == "Movement" then out.movement = amount; out.movementMax = entries[1] and entries[1].MaxAmount end
             end
         end)
         return out
@@ -464,6 +464,142 @@ function M.new()
         end
         soft(function() Ext.Utils.Print("[shot-probe] " .. Ext.Json.Stringify(row, { Beautify = false })) end)
     end
+
+    -- Reach from a planned spot, heard as sounds (docs/desired-position/plan.md, "Safe spot and
+    -- attack spot"; the user's choices of 2026-12-06): can the character attack an enemy from
+    -- there, and can any enemy attack the character there next turn.
+    local MELEE_SPELL, RANGED_SPELL = "Target_MainHandAttack", "Projectile_MainHandAttack"
+    -- How close an enemy has to walk to strike: the game's melee range, 1.5 m, with room for a
+    -- reach weapon. Counted generously, as a wrong "safe" costs more than a missed one.
+    local ENEMY_MELEE = 2.5
+    -- A spell's TargetRadius may name the weapon's range instead of a number.
+    local NAMED_RANGE = { MeleeMainWeaponRange = 1.5, MeleeOffHandWeaponRange = 1.5,
+        RangedMainWeaponRange = 18, RangedOffHandWeaponRange = 18 }
+    local function spellStat(id) return soft(function() return Ext.Stats.Get(id) end) end
+    local function usable(spell, target, point)
+        local nav = Ext.Navigation
+        local _, _, me = selected()
+        if not (nav and nav.ValidateFrom) or not me then return false end
+        local ok, verdict = pcall(nav.ValidateFrom, me, spell, target, point)
+        if not ok or type(verdict) ~= "table" or verdict.Valid ~= true then return false end
+        if nav.ProjectilePathFrom then
+            local okShot, shot = pcall(nav.ProjectilePathFrom, me, spell, target, point)
+            if okShot and type(shot) == "table" and (shot.Interrupted == true or shot.BlockedByRoof == true) then return false end
+        end
+        return true
+    end
+    local function liveEnemies()
+        local out = {}
+        for _, who in ipairs(h.order()) do
+            if who.enemy and who.entity and (not who.health or (who.health.hp or 1) > 0) then out[#out + 1] = who end
+        end
+        return out
+    end
+    -- What the character could do from point: { melee, ranged } with nothing readied (the
+    -- weapon attacks), or { spell, school, melee, ranged } for the readied action alone.
+    function h.reachFrom(point, armed)
+        local out = {}
+        if armed and armed.spell then
+            local stat = spellStat(armed.spell)
+            local school = stat and tostring(stat.SpellSchool or "")
+            out.spell = armed.spell
+            out.school = school ~= "" and school ~= "None" and school or nil
+            local projectile = stat and tostring(stat.SpellType or "") == "Projectile"
+            for _, who in ipairs(liveEnemies()) do
+                if usable(armed.spell, who.entity, point) then
+                    if out.school then out.spellReach = true
+                    elseif projectile then out.ranged = true else out.melee = true end
+                    break
+                end
+            end
+            return out
+        end
+        for _, who in ipairs(liveEnemies()) do
+            if not out.melee and usable(MELEE_SPELL, who.entity, point) then out.melee = true end
+            if not out.ranged and usable(RANGED_SPELL, who.entity, point) then out.ranged = true end
+            if out.melee and out.ranged then break end
+        end
+        return out
+    end
+    -- An enemy's longest damaging reach: its damaging spells and attacks in its spell book.
+    -- Kept per fight and creature. nil when the spell book cannot be read.
+    local rangedReach, rangedFight = {}, nil
+    local function enemyReach(e)
+        local key = uuidOf(e) or tostring(e)
+        if rangedReach[key] ~= nil then return rangedReach[key] or nil end
+        local best
+        local spells = soft(function() return e.SpellBook.Spells end)
+        local n = tonumber(spells and soft(function() return #spells end)) or 0
+        for i = 1, math.min(n, 256) do
+            local id = soft(function() return spells[i].Id.Prototype end)
+            local stat = id and spellStat(id)
+            if stat and tostring(soft(function() return stat.VerbalIntent end) or "") == "Damage" then
+                local radius = tostring(soft(function() return stat.TargetRadius end) or "")
+                local range = tonumber(radius) or NAMED_RANGE[radius]
+                if range and (not best or range > best) then best = range end
+            end
+        end
+        rangedReach[key] = n > 0 and (best or ENEMY_MELEE) or false
+        return rangedReach[key] or nil
+    end
+    -- Is a straight line from the enemy's eyes to the spot clear of walls and ledges. What a
+    -- shot or a look passes through (a railing, a window: the hit's physics group says so) is no
+    -- cover, since a spot called safe that is not costs more than one left unsaid.
+    local function clearLine(from, to)
+        local a, b = { from[1], from[2] + 1.3, from[3] }, { to[1], to[2] + 1.0, to[3] }
+        local ok, hits = pcall(Ext.Level.RaycastAll, a, b, 5, 0xC10, 0, 0)
+        if not ok or not hits then return nil end
+        local whole = math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2 + (b[3] - a[3]) ^ 2)
+        for i, p in ipairs(hits.Positions or {}) do
+            local group = tostring(hits.PhysicsGroup and hits.PhysicsGroup[i] or "")
+            local through = group:find("CanShootThrough", 1, true) or group:find("CanSeeThrough", 1, true)
+            local d = math.sqrt((p[1] - a[1]) ^ 2 + (p[2] - a[2]) ^ 2 + (p[3] - a[3]) ^ 2)
+            if not through and d < whole - 0.5 then return false end
+        end
+        return true
+    end
+    -- Can no enemy attack the character at point on its next turn: by walking into melee (the
+    -- game's own path search from that enemy, against its full movement), or by its longest
+    -- damaging reach after walking, with a clear line from where it stands now (corners it could
+    -- step round are not checked: an estimate). Returns safe, and a row for the log.
+    function h.safeAt(point)
+        local _, _, me = selected()
+        local fight = me and soft(function() return tostring(me.CombatParticipant.CombatHandle) end)
+        if fight ~= rangedFight then rangedReach, rangedFight = {}, fight end
+        local world = _G.WorldUI and _G.WorldUI.host
+        local rows, safe = {}, true
+        for _, who in ipairs(liveEnemies()) do
+            local at = _G.Nav.positionOf(who.entity)
+            local move = resourcesOf(who.entity).movementMax or 9
+            local row = { name = who.name, move = move }
+            if at then
+                local route = world and world.path and soft(function() return world.path(at, point, who.entity, nil, ENEMY_MELEE) end)
+                row.walk = route and route.reached and route.cost or nil
+                row.melee = row.walk ~= nil and row.walk <= move + 0.05
+                local reach = enemyReach(who.entity)
+                row.reach = reach or "unknown"
+                local gap = math.sqrt((point[1] - at[1]) ^ 2 + (point[2] - at[2]) ^ 2 + (point[3] - at[3]) ^ 2)
+                -- An unread spell book counts as a full bow's reach.
+                if not row.melee and gap <= move + (reach or 18) then
+                    row.line = clearLine(at, point)
+                    row.ranged = row.line ~= false
+                end
+                if row.melee or row.ranged then safe = false end
+            end
+            rows[#rows + 1] = row
+        end
+        return safe, rows
+    end
+    -- The sounds, our own short cues cut from the game's (tools/cut-combat-cues.py): melee,
+    -- ranged, safe and the spell schools, through the world layer's cue player. Played by name,
+    -- the game's events chose a variant at random, the bow's only behind a weapon switch the
+    -- layer does not set (nothing at all without it), and ran up to 1.4 s.
+    function h.reachSound(kind)
+        local world = _G.WorldUI and _G.WorldUI.host
+        return world and world.cue and world.cue("combat/" .. kind:lower(), 1, 0, 1) == true or false
+    end
+    -- Each resting spot's answer, for the first fights with it: "[reach] {json}".
+    function h.logReach(row) soft(function() Ext.Utils.Print("[reach] " .. Ext.Json.Stringify(row, { Beautify = false })) end) end
     function h.position()
         local _, _, me = selected()
         return me and _G.Nav.positionOf(me)

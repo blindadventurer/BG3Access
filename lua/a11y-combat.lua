@@ -253,6 +253,34 @@ function M.new(host)
         c.walk = nil
         if host.previewWalk then host.previewWalk(nil) end
     end
+    -- A new planned spot is heard as sounds, no words (the user, 2026-12-06): first what the
+    -- character could attack from there (the readied spell's school, a drawn sword for melee,
+    -- a drawn bow for ranged), then a short tock when no enemy can attack it there next turn.
+    -- Each cue is at most 0.35 s; the next follows after REACH_GAP.
+    local REACH_GAP = 0.4
+    local function reachCues(point)
+        if not (host.reachFrom and host.safeAt and host.reachSound) then return end
+        local reach = host.reachFrom(point, c.armed)
+        local safe, enemies = host.safeAt(point)
+        local list = {}
+        if reach.spellReach and reach.school then list[1] = reach.school
+        elseif reach.melee then list[1] = "melee"
+        elseif reach.ranged then list[1] = "ranged" end
+        if safe then list[#list + 1] = "safe" end
+        if host.logReach then
+            host.logReach({ point = point, armed = c.armed and c.armed.spell, reach = reach, safe = safe, enemies = enemies, cues = list })
+        end
+        c.cues = #list > 0 and { list = list, next = 1, at = host.time() } or nil
+    end
+    local function playCues(now)
+        local q = c.cues
+        if not q or now < q.at then return end
+        local kind = q.list[q.next]
+        if not kind then c.cues = nil; return end
+        q.next = q.next + 1
+        host.reachSound(kind)
+        q.at = now + REACH_GAP
+    end
     function c.planSpot(point)
         if type(point) ~= "table" then c.spot = nil; dropWalk(); return end
         c.spot = { point = { point[1], point[2], point[3] }, from = host.position and host.position(), turn = c.turnKey }
@@ -260,6 +288,7 @@ function M.new(host)
             host.previewWalk(c.spot.point)
             c.walk = { at = host.time() }
         end
+        reachCues(c.spot.point)
     end
     function c.clearSpot() c.spot = nil; dropWalk() end
     local function rise(v)
@@ -665,6 +694,7 @@ function M.new(host)
     end
     function tickBody()
         local now = host.time()
+        playCues(now)
         if now - c.lastPoll >= POLL then
             c.lastPoll = now
             local s = host.state()
@@ -760,7 +790,7 @@ function M.new(host)
         local p = host.preview()
         if p and p.canExecute == false then say(previewText(p, false)) end
     end
-    function c.stop() clearAim(); dropWalk(); c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil end
+    function c.stop() clearAim(); dropWalk(); c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
             turn = c.turnKey, logSeen = c.logSeen }

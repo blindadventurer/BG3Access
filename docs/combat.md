@@ -78,6 +78,20 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   target's direction and distance, the scanner's) are said from it too. The game itself only ever
   previews from where the character stands or from the spot it would walk to first; the stick
   does not move that spot (logged 2026-12-05).
+- Each new planned spot is heard as sounds, no words (2026-12-06, not heard yet). First what
+  the character could attack from there: with a spell readied, that spell's school; with a
+  weapon attack readied or nothing readied, a drawn sword when a melee attack reaches an enemy,
+  else a drawn bow when a ranged one does. Each is the fork's `ValidateFrom` from the spot plus
+  `ProjectilePathFrom` for the flight. Then a short tock when no enemy can attack the spot on
+  its next turn:
+  none can walk within 2.5 m of it on its full movement (the game's path search from that
+  enemy), and none has it within its walk plus its longest damaging spell or attack range with
+  a clear straight line from where it stands now. That second half is an estimate: corners an
+  enemy could step round are not checked, and an unread spell book counts as a bow. All
+  eleven sounds are our own cues of at most 0.35 s, `combat/<name>.wav`, cut from the game's
+  own (`tools/cut-combat-cues.py`, which names each source): the game's events, played by name,
+  chose a variant at random, and the bow's plays nothing without a weapon switch the layer
+  does not set. Every spot's answer is logged as `[reach] {json}`.
 - A shot the game calls "Path is interrupted!" says what blocks it instead, from the game's own
   flight preview (the fork's `ClientSpellPreviewProjectilePath` on the cast entity): the creature
   or object in the way as "blocked by Spider Web", else "blocked", the metres to where the flight
