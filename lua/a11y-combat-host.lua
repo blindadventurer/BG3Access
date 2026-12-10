@@ -207,10 +207,11 @@ function M.new()
     end
     local function isEnemy(e, mine, sides) return sideOf(e, mine, sides) == "enemies" end
     -- Which side a creature is on, in the scanner's kinds, for one the world scanner does not hold
-    -- (a11y-world-host targetItem): ours, an enemy in this fight, or neither.
-    function h.relation(e)
+    -- (a11y-world-host targetItem): ours, an enemy in this fight, or neither. sides: the turn
+    -- order's tints, when the caller has read them already for several creatures.
+    function h.relation(e, sides)
         if isPartyEntity(e) then return "allies" end
-        local _, sides = overlay()
+        if not sides then sides = select(2, overlay()) end
         local _, _, me = selected()
         return sideOf(e, me and team(me), sides)
     end
@@ -430,6 +431,20 @@ function M.new()
     local SAME_SPOT = 0.5
     local function vec(p) return p and tonumber(p[1]) and { p[1], p[2], p[3] } or nil end
     local function flat(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[3] - b[3]) ^ 2) end
+    -- The walk to a firing spot, kept while character and spot stand where they were: an aim is
+    -- read every tick until it settles, and the route does not change in between.
+    local firingRoute = {}
+    local function walkTo(at, start, me)
+        local key = string.format("%.1f %.1f %.1f %.1f %.1f %.1f", at[1], at[2], at[3], start[1], start[2], start[3])
+        if firingRoute.key ~= key then
+            local world = _G.WorldUI and _G.WorldUI.host
+            local playerPath = world and world.lastPath
+            local route = world and world.path and soft(function() return world.path(at, start, me) end)
+            if world then world.lastPath = playerPath end
+            firingRoute = { key = key, walk = route and route.reached and tonumber(route.cost) or nil }
+        end
+        return firingRoute.walk
+    end
     function h.aimReadings(target, spell)
         local _, _, me = selected()
         local at = me and _G.Nav.positionOf(me)
@@ -457,12 +472,9 @@ function M.new()
             r.firingFor = owner(aimed and uuidOf(aimed))
             local start = vec(soft(function() return targeting.CastStartPosition end))
             if start and flat(start, at) >= 1 then
-                -- The walk there by the game's own pathfinder (the user's wish, 2026-12-05: to
-                -- compare with the movement left; up a ramp it is longer than the straight line).
-                local world = _G.WorldUI and _G.WorldUI.host
-                local route = world and world.path and soft(function() return world.path(at, start, me) end)
-                r.firing = { point = start, distance = flat(start, at), rise = start[2] - at[2],
-                    walk = route and route.reached and tonumber(route.cost) or nil }
+                -- The walk there by the game's own pathfinder, to compare with the movement left;
+                -- up a ramp it is longer than the straight line.
+                r.firing = { point = start, distance = flat(start, at), rise = start[2] - at[2], walk = walkTo(at, start, me) }
             end
         end
         local entry = cast and soft(function()
@@ -500,13 +512,14 @@ function M.new()
         if not set then return nil end
         local skip = except and uuidOf(except)
         local out, raw = {}, 0
+        local _, sides = overlay()
         for key, value in pairs(soft(function() return set.Highlights end) or {}) do
             local e = type(key) == "number" and value or key
             raw = raw + 1
             local id = e and uuidOf(e)
             local hp = id and id ~= skip and health(e)
             if hp and hp.hp > 0 then
-                out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e) }
+                out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e, sides) }
             end
         end
         return out, raw
@@ -614,6 +627,8 @@ function M.new()
         end
         return true
     end
+    -- The living enemies in turn order. Each read walks the turn order's widgets, so a caller
+    -- asking several questions of one spot reads them once and hands them on (h.enemies).
     local function liveEnemies()
         local out = {}
         for _, who in ipairs(h.order()) do
@@ -621,9 +636,11 @@ function M.new()
         end
         return out
     end
+    h.enemies = liveEnemies
     -- What the character could do from point: { melee, ranged } with nothing readied (the
     -- weapon attacks), or { spell, school, melee, ranged } for the readied action alone.
-    function h.reachFrom(point, armed)
+    function h.reachFrom(point, armed, enemies)
+        enemies = enemies or liveEnemies()
         local out = {}
         if armed and armed.spell then
             local stat = spellStat(armed.spell)
@@ -632,7 +649,7 @@ function M.new()
             out.school = school ~= "" and school ~= "None" and school or nil
             local projectile = stat and tostring(stat.SpellType or "") == "Projectile"
             out.refused = {}
-            for _, who in ipairs(liveEnemies()) do
+            for _, who in ipairs(enemies) do
                 local can, why = usable(armed.spell, who.entity, point)
                 if can then
                     if out.school then out.spellReach = true
@@ -643,7 +660,7 @@ function M.new()
             end
             return out
         end
-        for _, who in ipairs(liveEnemies()) do
+        for _, who in ipairs(enemies) do
             if not out.melee and usable(MELEE_SPELL, who.entity, point) then out.melee = true end
             if not out.ranged and usable(RANGED_SPELL, who.entity, point) then out.ranged = true end
             if out.melee and out.ranged then break end
@@ -690,14 +707,18 @@ function M.new()
     -- Can no enemy attack the character at point on its next turn: by walking into melee (the
     -- game's own path search from that enemy, against its full movement), or by its longest
     -- damaging reach after walking, with a clear line from where it stands now (corners it could
-    -- step round are not checked: an estimate). Returns safe, and a row for the log.
-    function h.safeAt(point)
+    -- step round are not checked: an estimate). Returns safe, and a row per enemy asked; with
+    -- firstThreat, the asking stops at the first enemy that can reach the spot. The enemies'
+    -- routes are the layer's own business: the world's last path, which its diagnostics report as
+    -- the player's, is left as it was.
+    function h.safeAt(point, enemies, firstThreat)
         local _, _, me = selected()
         local fight = me and soft(function() return tostring(me.CombatParticipant.CombatHandle) end)
         if fight ~= rangedFight then rangedReach, rangedFight = {}, fight end
         local world = _G.WorldUI and _G.WorldUI.host
+        local playerPath = world and world.lastPath
         local rows, safe = {}, true
-        for _, who in ipairs(liveEnemies()) do
+        for _, who in ipairs(enemies or liveEnemies()) do
             local at = _G.Nav.positionOf(who.entity)
             local move = resourcesOf(who.entity).movementMax or 9
             local row = { name = who.name, move = move }
@@ -716,7 +737,9 @@ function M.new()
                 if row.melee or row.ranged then safe = false end
             end
             rows[#rows + 1] = row
+            if firstThreat and not safe then break end
         end
+        if world then world.lastPath = playerPath end
         return safe, rows
     end
     -- The sounds, our own short cues cut from the game's (tools/cut-combat-cues.py): melee,
