@@ -214,24 +214,25 @@ movement allows along the game's own route:
   used with 9 m left.
 - Difficult terrain costs double in the game while the route's length is geometric, so a cut
   across it may still be refused. Not yet seen.
-- Orders in a fight go through the story's own Osiris commands on the server
-  (a11y-world-server). In the Avernus fight (live 2026-11-28) both ways the mod had were
-  refused: the controller order (`Ext.Navigation.ActAt`) answered "no executable action for
-  target", and the injected left click did nothing, on the ground or on an enemy, even with
-  the game's preview saying it could.
-  - Moves: `Osi.CharacterMoveToPosition(char, x, y, z, "Run", event)`. Lae'zel 1.5 m, movement
-    9 -> 7.5, then 2 m through the mod. The command places rather than walks a point it cannot
-    reach, so the client sends only the end of a route the game found. The server checks the
-    character is the sender's, that it is its turn, and that the point is within the movement
-    left (`M.combatMove`).
-  - Actions on a creature: `Osi.UseSpell(char, spell, target)`. With the main-hand attack and
-    the boar 9.5 m away, Lae'zel ran 5.4 m (all her movement), stopped 6 m short and kept her
-    action. So the game itself runs into range within the movement, strikes when it gets
-    there, and keeps its rules. I with nothing readied casts the attack the game readies
-    under the hover, or Target_MainHandAttack. A readied action is cast by its PrototypeID
-    (base level; upcasting not yet). The server checks owner, turn, a spell in the caster's
-    own spell book, and a living combatant target (`M.combatUse`). Not yet heard striking in
-    play.
+- Orders in a fight went through the story's own Osiris commands on the server
+  (a11y-world-server) from 2026-11-28 to 2026-12-08. In the Avernus fight (live 2026-11-28)
+  both ways the mod had were refused: the controller order (`Ext.Navigation.ActAt`) answered
+  "no executable action for target", and the injected left click did nothing, on the ground
+  or on an enemy, even with the game's preview saying it could.
+  - Moves: `Osi.CharacterMoveToPosition(char, x, y, z, "Run", event)`, with the server's own
+    check of the movement left (`M.combatMove`). Lae'zel 1.5 m, movement 9 -> 7.5.
+  - Actions on a creature: `Osi.UseSpell(char, spell, target)` (`M.combatUse`). With the boar
+    out of reach Lae'zel ran her movement and kept her action, which read as the game keeping
+    its rules. It did not: a cast through UseSpell charges nothing. Live 2026-12-08 lenar shot
+    Piercing Shot, an action and once a short rest, five times in one turn, and the game kept
+    readying it, since it had never been charged (combat trace: five "server use" lines, no
+    turn between them). The pad's A cannot do that, and the keyboard must not either.
+  - Both are gone: an action and a move in a fight are the player's own click again, now as
+    the game's `Action1` event (see "Using an action"), so the game casts or walks and charges
+    the action, the cooldown and the movement itself, refusing what it refuses a sighted
+    player. The click of 2026-11-28 had two causes for doing nothing, both found since: the
+    wrong character below, and injected input dying while the keyboard and mouse belong to no
+    player after the pad (2026-12-04, Shift+I).
 - That refusal had a second cause. ClientControl was on two party members, Shadowheart and
   "Us" (the intellect devourer), and `Nav.me()` took the first, Us, whose turn it was not and
   whose input controller was inactive. Routes and cuts were then measured from Us while the
@@ -412,19 +413,22 @@ selection set instead of the hover is still to hear.
 Installing the client Spell task does not attack: `ActAt` on the aimed imp chose task type 4
 (Spell, priority 25), installed it ready, and nothing happened; the combat log showed only the
 imps' attacks. The task takes its target from the click. So use is the player's own click: the
-aim override keeps the hover on the target (or on the cursor point for Enter), and
-`Ext.Input.InjectRawInput("left2", pressed, 1)` (added to our SE build, `ClientInput.inl`)
-puts the left button press into the game's own raw input injection queue
-(`InputManager.InputInjects`), and its release once the game's input update has taken the
-press out of that queue: sent on the next tick regardless, both could land in one update and
-the click be lost (Shift+I's right click opened its menu only now and then, 2026-12-04). A raw
-mouse `motion` goes in before every press, as a hand moves before it clicks: after the pad
-the game took no injected right click (5 of 6 menus before the radial, 0 of 25 after, with
-camera, target and the keyboard screens unchanged), while the pad's own B + X always worked. `left2` is bound to the game event `Action1`
-("Interact"), and also to `UILeftMouse` / `WidgetMouseLeft` (probe-keys raw dump). The OS
-cursor does not move. No AI or Osiris casting. With nothing readied, I on an enemy is the
-same click with a temporary hover (one second), the game's default attack; the game readying
-its default attack under that hover is not announced as aiming.
+aim override keeps the hover on the target (or on the cursor point for Enter), and the game's
+`Action1` event, the one the left button and the pad's A are bound to, is fired through the
+game's own dispatch (`Ext.Input.FireInputEvent`, as Shift+I fires ContextMenu), pressed and a
+frame later released. The fork fires it with the raw input of the player's own binding of the
+event (`InputScheme.InputBindings`), so it arrives as the left click. Until 2026-12-08 it was
+`Ext.Input.InjectRawInput("left2", pressed, 1)` into the game's raw input injection queue
+(`InputManager.InputInjects`), which the game drops while the keyboard and mouse belong to no
+player: after the pad it took no injected right click (5 of 6 menus before the radial, 0 of 25
+after), while the pad's own B + X always worked. On the pad, a move the layer gives (a goal, a
+walk in a fight) is the pad's A tapped on the aimed point; a readied action the player uses
+with A. A move with an action readied cancels it first, as a sighted player's right click
+does, or the click would cast there. The OS cursor does not move. No AI or Osiris casting.
+With nothing readied, I on an enemy is the same click with a temporary hover (one second), the
+game's default attack; the game readying its default attack under that hover is not announced
+as aiming. Beyond this turn's reach I walks this turn's part of the route toward the enemy, as
+a move, and keeps it as the goal.
 
 Tried and failed, live 2026-11-20: an SDL `SDL_MOUSEBUTTONDOWN`/`UP` pair pushed through SE's
 `SDL_PollEvent` hook was ignored by the game (the hover readied the attack, nothing ran).

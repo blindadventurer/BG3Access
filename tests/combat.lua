@@ -5,8 +5,8 @@ local checks = 0
 local function check(ok, message) checks = checks + 1; assert(ok, message) end
 
 -- A fake game: the state, the readied action and the preview are plain tables.
-local function fixture(spellsOn, extra)
-    local f = { spellsOn = spellsOn, cast = {}, clock = 0, spoken = {}, queued = {}, aimed = {}, used = {}, cancelled = 0, hud = 0,
+local function fixture(extra)
+    local f = { clock = 0, spoken = {}, queued = {}, aimed = {}, used = {}, cancelled = 0, hud = 0,
         lines = {}, kinds = {}, logCount = 0, walks = {} }
     f.state = { inCombat = false, acting = {}, actor = { name = "Tav", health = { hp = 20, max = 30 } },
         resources = { action = 1, bonus = 1, reaction = 1, movement = 9 } }
@@ -31,7 +31,6 @@ local function fixture(spellsOn, extra)
         aim = function(entity) f.aimed[#f.aimed + 1] = entity or false end,
         hover = function(entity) f.hovered = entity end,
         useOn = function(entity) f.used[#f.used + 1] = entity; return true end,
-        useSpellOn = f.spellsOn and function(spell, entity) f.cast[#f.cast + 1] = { spell = spell, entity = entity }; return true end or nil,
         useAt = function(point) f.used[#f.used + 1] = point; return true end,
         previewWalk = function(point) f.walks[#f.walks + 1] = point or false end,
         cancel = function() f.cancelled = f.cancelled + 1; f.armed = nil; return true end,
@@ -145,7 +144,7 @@ check(f.combat.action("aimDetails") and f.last() == "Main Hand Attack, Imp, 85% 
 -- Command on Mari with the ranged attack's damage). A second without it says so.
 do
     local game = {}
-    local g = fixture(nil, { previewMatches = function() return game.match, "Projectile_Fireball", "Mari" end })
+    local g = fixture({ previewMatches = function() return game.match, "Projectile_Fireball", "Mari" end })
     g.armed = { key = "Target_Command/1", name = "Command", spell = "Target_Command" }
     g.tick()
     game.match = false
@@ -330,21 +329,24 @@ f.state.acting = { "Imp" }; f.state.myTurn = false; f.tick()
 f.state.acting = { "Tav" }; f.state.myTurn = true; f.tick()
 check(f.queued[#f.queued] == "Your turn, Tav, action, bonus action, reaction, 9 m movement, to Transponder: 3.3 m, about 1 turns",
     "the next turn says how far the kept goal is: " .. tostring(f.queued[#f.queued]))
--- With the game's own cast (Osi.UseSpell on the server): I attacks through it; beyond this
--- turn's reach the game runs toward the enemy itself, and the enemy is kept as the goal.
-local g = fixture(true)
+-- Every use is the player's own click (host.useOn): the game casts and charges for it. Beyond
+-- this turn's reach, I walks this turn's part of the route toward the enemy, as a move, and
+-- keeps the enemy as the goal; nothing is clicked.
+local g = fixture()
 g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.tick()
 local imp3 = { id = "imp3", entity = "IMP3", name = "Imp 3", kind = "enemies", position = { 0, 0, 15 } }
+local approach = {}
 g.preview = { canExecute = false, info = { "Out of range" } }
-g.combat.action("interactReview", { item = imp3, from = { 0, 0, 0 }, routeTo = far.routeTo })
+g.combat.action("interactReview", { item = imp3, from = { 0, 0, 0 }, routeTo = far.routeTo, ground = function(p) return p end,
+    walkTo = function(p) approach[#approach + 1] = p; return true end })
 g.tick(0.2); g.tick(0.02)
-check(#g.cast == 1 and g.cast[1].spell == "Target_MainHandAttack" and g.cast[1].entity == "IMP3"
-    and g.last() == "Moving 9 m toward Imp 3, 6 m still to go",
-    "I on an enemy beyond reach lets the game run toward it: " .. g.last())
+check(#g.used == 0 and #approach == 1 and math.abs(approach[1][3] - 8.7) < 0.01
+    and g.last() == "Moving 8.7 m toward Imp 3, 6.3 m still to go",
+    "I on an enemy beyond reach walks this turn's part toward it and uses nothing: " .. g.last())
 -- No movement left and the enemy beside: the game's preview says it can attack, so it does,
 -- even though the approach route is a few centimetres long (live 2026-11-30).
 do
-    local h = fixture(true)
+    local h = fixture()
     h.state.inCombat = true; h.state.acting = { "Tav" }; h.state.myTurn = true
     h.state.resources.movement = 0; h.tick()
     local near = { id = "imp4", entity = "IMP4", name = "Imp 4", kind = "enemies", position = { 0, 0, 1.6 } }
@@ -352,40 +354,51 @@ do
     local function routeTo() return { reached = true, cost = 0.4, nodes = { { 0, 0, 0.4 } } } end
     h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
     h.tick(0.2); h.tick(0.02)
-    check(#h.cast == 1 and h.cast[1].entity == "IMP4" and h.last() == "Attacking Imp 4",
+    check(#h.used == 1 and h.used[1] == "IMP4" and h.last() == "Attacking Imp 4",
         "with no movement left the game's preview, not the route length, decides an attack: " .. h.last())
     h.preview = { canExecute = false, info = { "Out of range" } }
     h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
     h.tick(0.2); h.tick(0.02)
-    check(#h.cast == 1 and h.last():find("Too far", 1, true), "out of reach with no movement it says too far: " .. h.last())
+    check(#h.used == 1 and h.last():find("Too far", 1, true), "out of reach with no movement it says too far: " .. h.last())
 end
 g.preview = { canExecute = true, info = {} }
 g.armed = { key = "Projectile_Shortbow/0", name = "Shortbow", spell = "Projectile_Shortbow" }
 g.tick(2); g.combat.review(imp3)
 g.combat.action("interactReview", { item = imp3 })
-check(g.cast[#g.cast].spell == "Projectile_Shortbow" and g.last() == "Shortbow on Imp 3",
-    "a readied action is cast by the game's command: " .. g.last())
+check(g.used[#g.used] == "IMP3" and g.last() == "Shortbow on Imp 3",
+    "a readied action is used by the player's click on the aimed creature: " .. g.last())
+-- What the game refuses is said, and nothing is clicked (Piercing Shot on cooldown, 2026-12-08).
+g.preview = { canExecute = false, info = { "On cooldown" } }
+local usedBefore = #g.used
+g.combat.action("interactReview", { item = imp3 })
+check(#g.used == usedBefore and g.last():find("On cooldown", 1, true), "the game's refusal is said, not clicked: " .. g.last())
+g.preview = { canExecute = true, info = {} }
 -- An action chosen in the action bar that the game never shows readied (the main-hand attack
--- out of a fight, live 2026-11-30) is still readied for the mod, used once by the game's command.
+-- out of a fight, live 2026-11-30) is clicked only when the game's preview under the hover is
+-- that action on that creature, and only once.
 do
-    local k = fixture(true)
+    local k = fixture()
     k.tick(1)
     k.combat.chose("Target_MainHandAttack", "Main Hand Attack"); k.tick(0.25)
     check(k.last() == "Aiming Main Hand Attack", "a chosen action is announced as readied: " .. k.last())
     local boar = { id = "boar", entity = "BOAR", name = "Boar", kind = "neutrals", position = { 0, 0, 2 } }
     k.combat.review(boar)
+    k.taskMatch = false
     k.combat.action("interactReview", { item = boar })
-    check(#k.cast == 1 and k.cast[1].spell == "Target_MainHandAttack" and k.cast[1].entity == "BOAR",
-        "I uses the chosen action on the aimed creature by the game's command")
+    check(#k.used == 0 and k.last() == "The game refused the action",
+        "a chosen action the game does not preview on the creature is not clicked: " .. k.last())
+    k.taskMatch = nil
+    k.combat.action("interactReview", { item = boar })
+    check(#k.used == 1 and k.used[1] == "BOAR", "I clicks the chosen action on the aimed creature when the game previews it")
     k.tick(0.25)
     k.combat.action("interactReview", { item = boar })
-    check(#k.cast == 1, "a chosen action is used once")
+    check(#k.used == 1, "a chosen action is used once")
     k.combat.chose("Zone_Cleave", "Cleave"); k.tick(0.25)
     k.combat.action("move", {})
     check(k.last() == "Action cancelled", "Backspace cancels a chosen action")
     k.tick(0.25)
     k.combat.review(boar); k.combat.action("interactReview", { item = boar })
-    check(#k.cast == 1, "and it is not used afterwards")
+    check(#k.used == 1, "and it is not used afterwards")
     k.combat.chose("Zone_Cleave", "Cleave"); k.clock = k.clock + 61; k.tick(0.25)
     check(not k.combat.status().armed, "a choice older than a minute is forgotten")
 end
@@ -393,11 +406,11 @@ end
 local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
 g.tick(2); g.combat.review(bottom)
 g.combat.action("interactReview", { item = bottom })
-check(g.cast[#g.cast].entity == "BOTTOM" and g.last() == "Shortbow on Weak bottom", "a readied attack strikes a breakable object: " .. g.last())
+check(g.used[#g.used] == "BOTTOM" and g.last() == "Shortbow on Weak bottom", "a readied attack strikes a breakable object: " .. g.last())
 local lever = { id = "lever", entity = "LEVER", name = "Lever", kind = "objects", position = { 0, 0, 1 } }
 g.combat.review(lever)
 g.combat.action("interactReview", { item = lever })
-check(g.cast[#g.cast].entity == "BOTTOM" and g.last() == "No target", "an object that cannot be broken is not aimed at: " .. g.last())
+check(g.used[#g.used] == "BOTTOM" and g.last() == "No target", "an object that cannot be broken is not aimed at: " .. g.last())
 
 -- Answer keys.
 f.order = { { name = "Tav", current = false, health = { hp = 20, max = 30 } },
@@ -463,7 +476,7 @@ end
 do
     local sounds, logged = {}, nil
     local r
-    r = fixture(nil, {
+    r = fixture({
         reachFrom = function() return r.reach end,
         -- Safe: no enemy; not safe: one that walks into melee.
         enemies = function() return r.safe and {} or { { name = "Imp" } } end,
@@ -506,7 +519,7 @@ end
 do
     local a
     local areas = { Projectile_Fireball = "area", Projectile_IceKnife = "area" }
-    a = fixture(nil, {
+    a = fixture({
         areaKind = function(spell) return areas[spell] end,
         caught = function() return a.caught, a.caught and #a.caught end,
         aimArea = function(point) a.areaAims[#a.areaAims + 1] = point or false; return true end,
@@ -572,7 +585,7 @@ do
     local asked
     local t
     -- Each enemy's readings by name: { at, move, walk, reach }, and whether its line is clear.
-    t = fixture(nil, {
+    t = fixture({
         enemies = function() local out = {}; for _, row in ipairs(t.rows) do out[#out + 1] = { name = row.name } end; return out end,
         enemyReading = function(who, point)
             asked = point
@@ -786,34 +799,50 @@ do
     h.aim(me); postUpdate()
     check(hovers[3] and hovers[3].e == nil and hovers[3].p[1] == 4, "on the pad an entity aim leaves the stepped point in place")
     keyboardMode = true
-    -- A click's release goes in only after the game's input update took the press out of its
-    -- injection queue (2026-12-04: Shift+I's menu opened only now and then).
-    local nextTicks, injected, queue = {}, {}, {}
+    -- A click is the game's own Action1 event, pressed and a frame later released, on what the
+    -- hover names; no raw click is injected (it dies while the keyboard and mouse belong to no
+    -- player, after the pad), so the game casts and charges for it itself.
+    local nextTicks, injected = {}, {}
     Ext.OnNextTick = function(fn) nextTicks[#nextTicks + 1] = fn end
     local function frame() local run = nextTicks; nextTicks = {}; for _, fn in ipairs(run) do fn() end end
-    Ext.Input = { InjectRawInput = function(input, pressed, device) injected[#injected + 1] = { input = input, pressed = pressed, device = device }
-        if pressed then queue[#queue + 1] = input end; return true end,
-        GetInputManager = function() return { InputInjects = queue } end }
+    local fired = {}
+    Ext.Input = { InjectRawInput = function(input) injected[#injected + 1] = input; return true end,
+        FireInputEvent = function(name, pressed) fired[#fired + 1] = name .. (pressed and "+" or "-"); return true, "id=1" end }
     Ext.Utils.Print, Ext.Utils.MonotonicTime = function() end, function() return 1000 end
     Ext.IO = { SaveFile = function() end }
     check(h.useOn(me), "the keyboard clicks")
     frame(); frame(); frame()
-    check(#injected == 3 and injected[1].input == "motion" and injected[2].input == "motion"
-        and injected[3].input == "left2" and injected[3].pressed == true, "a mouse movement, then the press, aimed")
-    frame(); frame()
-    check(#injected == 3, "no release while the game has not yet taken the press")
-    for i = #queue, 1, -1 do queue[i] = nil end; frame()
-    check(#injected == 4 and injected[4].pressed == false and injected[4].input == "left2",
-        "the release goes in on the frame after the game took the press")
-    -- The menu: the game's ContextMenu event itself, pressed and a frame later released, and
-    -- no key or click injected (they die while the keyboard and mouse belong to no player).
-    for i = #injected, 1, -1 do injected[i] = nil end
-    local fired = {}
-    Ext.Input.FireInputEvent = function(name, pressed) fired[#fired + 1] = name .. (pressed and "+" or "-"); return true end
+    check(table.concat(fired, " ") == "Action1+ Action1-" and #injected == 0,
+        "Action1 is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
+    -- The menu: the game's ContextMenu event, the same way.
+    fired = {}
     check(h.contextMenu(me), "the keyboard asks for the menu")
     frame(); frame(); frame()
     check(table.concat(fired, " ") == "ContextMenu+ ContextMenu-" and #injected == 0,
         "ContextMenu is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
+    -- A move in a fight: the readied action is cancelled first, then Action1 on the point.
+    fired = {}
+    local cancelled = 0
+    uiData.ActiveSlot = vm({ SlotIndex = 3, Content = slotContent })
+    children[2] = widget("HotBar", nil, vm({ ActionCancelCommand = { CanExecute = function() return true end,
+        Execute = function() cancelled = cancelled + 1; uiData.ActiveSlot = nil end } }))
+    root.VisualChildrenCount = #children
+    check(h.moveTo({ 7, 0, 8 }), "the keyboard moves")
+    frame(); frame(); frame()
+    check(cancelled == 1 and table.concat(fired, " ") == "Action1+ Action1-",
+        "the readied action is cancelled and the point clicked: " .. cancelled .. " " .. table.concat(fired, " "))
+    postUpdate()
+    check(hovers[#hovers].e == nil and hovers[#hovers].p[1] == 7, "the hover names the point walked to")
+    -- On the pad a move is the pad's own A on the point.
+    keyboardMode = false
+    local taps = {}
+    Ext.Graph.TapPad = function(button) taps[#taps + 1] = button; return true end
+    local savedKeys = _G.WorldKeys; _G.WorldKeys = { padButtons = { A = 0, X = 2 } }
+    fired = {}
+    check(h.moveTo({ 9, 0, 9 }), "the pad moves")
+    frame(); frame(); frame()
+    check(#taps == 1 and taps[1] == 0 and #fired == 0, "on the pad the move is A, no event fired")
+    _G.WorldKeys = savedKeys
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 -- The combat log is followed by its entries, not their places: the game inserts a late damage
@@ -905,6 +934,20 @@ do
     count, fresh = h.logSince(count)
     check(#fresh == 1 and fresh[1] == "Slipped in." and #warned == 1, "the check reads it and logs the miss: " .. #fresh .. ", " .. #warned)
     _G.Ext = saved.Ext
+end
+-- A lower count from the host is the game trimming a full log: the new baseline, and the line
+-- the host found new is still said.
+do
+    local t
+    t = fixture({ logSince = function() return t.count, t.fresh or {}, {} end })
+    t.state.inCombat = true
+    t.count = 30; t.tick(0.3)
+    local function said(line) local n = 0; for _, q in ipairs(t.queued) do if q == line then n = n + 1 end end; return n end
+    t.count, t.fresh = 28, { "Haseid downed by Lae'zel." }; t.tick(0.3)
+    check(said("Haseid downed by Lae'zel.") == 1 and t.combat.status().logSeen == 28,
+        "a line under a lower count is said, and the count is the new baseline: " .. t.last())
+    t.fresh = {}; t.tick(0.3)
+    check(said("Haseid downed by Lae'zel.") == 1 and t.combat.status().logSeen == 28, "and said once")
 end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
 do

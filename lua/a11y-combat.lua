@@ -189,16 +189,17 @@ function M.new(host)
         -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click.
         local p = host.preview()
         if p and p.canExecute == false then say(previewText(p, false)); return end
-        -- The readied action, cast by the game's own command (see attackNow); the click is
-        -- kept for a build without it.
-        if c.armed.spell and host.useSpellOn and host.useSpellOn(c.armed.spell, item.entity) then
-            say(F("CombatUsingOn", "%s on %s", c.armed.name, item.name))
-            -- A choice the game never showed as readied is used once.
-            if c.armed.chosen then c.chosen = nil end
-            return
+        -- A choice the game never showed as readied is clicked only when the game's preview
+        -- under the hover is that action on that target; else the click would be an ordinary
+        -- interaction. It is used once.
+        if c.armed.chosen then
+            if not (host.previewMatches and host.previewMatches(item.entity, c.armed.spell) == true) then
+                say(T("CombatActionRefused", "The game refused the action")); return
+            end
+            c.chosen = nil
         end
-        -- Without the game's own readied state there is nothing to click.
-        if c.armed.chosen then say(T("CombatActionRefused", "The game refused the action")); return end
+        -- The player's own click: the game casts, and charges the action, the cooldown and the
+        -- rest, or refuses as it would a sighted player's.
         local ok, reason = host.useOn(item.entity)
         say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
     end
@@ -217,10 +218,10 @@ function M.new(host)
     end
     local function attackNow(pending)
         local p = host.preview()
-        -- Out of this turn's reach the game itself runs the character toward the enemy as far
-        -- as its movement goes and keeps the action (Osi.UseSpell, live 2026-11-28); the enemy
-        -- stays the goal for the next turns. In reach a refusal has another reason, said as
-        -- the game words it.
+        -- Out of this turn's reach the character walks this turn's part of the game's route
+        -- toward the enemy, as a move (c.movePart), keeps the action, and the enemy stays the
+        -- goal for the next turns. In reach a refusal has another reason, said as the game
+        -- words it.
         local ctx, s = pending.ctx, c.state
         local left = s and s.resources and s.resources.movement
         local route = ctx and ctx.routeTo and pending.position and ctx.routeTo(pending.position, pending.entity)
@@ -233,20 +234,13 @@ function M.new(host)
         if far and left <= 0.5 then
             say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return
         end
-        -- The attack the game readied under the hover is its default one for this character.
-        local readied = host.armed and host.armed()
-        local spell = readied and readied.spell or "Target_MainHandAttack"
-        if host.useSpellOn and host.useSpellOn(spell, pending.entity) then
-            if far then
-                c.keepGoal(ctx, pending.position, pending.name, pending.entity)
-                say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(left), pending.name,
-                    metres(math.max(0, route.cost - left))))
-            else
-                say(F("CombatAttacking", "Attacking %s", pending.name))
-            end
-            return
+        if far then
+            local ok, text = c.movePart(ctx, route, left, pending.name)
+            if ok then c.keepGoal(ctx, pending.position, pending.name, pending.entity) end
+            say(text); return
         end
-        if p and p.canExecute == false then say(previewText(p, false)); return end
+        -- The click on the enemy with nothing readied: the game's default attack, walking into
+        -- reach within the movement as it does for a sighted player.
         local ok, reason = host.useOn(pending.entity)
         say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
     end
@@ -977,7 +971,7 @@ function M.new(host)
             -- What was chosen in the action bar counts as readied for a minute, until used once
             -- or cancelled, when the game shows nothing readied (live 2026-11-30: the main-hand
             -- attack chosen out of a fight was never seen as readied, and I did an ordinary
-            -- interaction). It is used by the game's own command (useSpellOn), not a click.
+            -- interaction). It is clicked only when the game's preview is that action (useOnAim).
             -- Once the game shows that choice readied, the game owns it.
             if armed and c.chosen and armed.spell == c.chosen.spell then c.chosen = nil end
             if not armed and c.chosen then

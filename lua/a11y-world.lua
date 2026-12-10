@@ -651,8 +651,8 @@ function M.new(host,keys,audio,combat)
         end
         if (fresh or near) and not hopLeft then ground=route.destination end
         if not ground then what.route="noRoute"; journal("walk",what); speak(T("NoPathToCursor", "No path to cursor")); return end
-        -- In a fight the server walks the move (host.combatMove): the controller order and the
-        -- click were refused there. The ground is the end of the game's own route.
+        -- In a fight the move is the game's own click on the ground (host.combatMove): the
+        -- controller order is refused there. The ground is the end of the game's own route.
         local ok,reason,stop,leg
         if n.actor.combat and host.combatMove then ok=host.combatMove(n.actor,ground); stop=ground
         else ok,stop,reason,leg=order(route,ground) end

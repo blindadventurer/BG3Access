@@ -354,44 +354,24 @@ do
         "the client keeps the story list for its scene")
     h.storyWanted=nil; h.storyItems=nil
 end
--- A move in a fight: the client asks, the server walks it with the story's own command,
--- only for the sender's character, on its turn, within the movement left.
+-- A move in a fight is the game's own click on the ground (the combat host's moveTo); nothing
+-- goes to the server, which walks no fight move and casts nothing.
 do
     local sent=#requests
-    check(h.combatMove(actor,{1,0,1}) and requests[#requests].move[3]==1 and #requests==sent+1,
-        "a combat move is sent to the server")
+    local savedUI=_G.WorldUI
+    local clicked
+    _G.WorldUI={combatHost={moveTo=function(point) clicked=point; return true end}}
+    check(h.combatMove(actor,{1,0,1}) and clicked and clicked[3]==1 and #requests==sent,
+        "a combat move is the combat host's click, not a server request")
+    _G.WorldUI=nil
+    check(not h.combatMove(actor,{1,0,1}),"without the combat host there is no move")
+    _G.WorldUI=savedUI
+    check(Server.combatMove==nil and Server.combatUse==nil,"the server has no fight move and no cast")
+    -- The walk leg below is walked by the story's own command out of a fight.
     local moved
     Osi.GetPosition=function() return 0,0,0 end
     Osi.CharacterMoveToPosition=function(id,x,y,z,kind) moved={id=id,x=x,z=z,kind=kind} end
     player.TurnBased={IsActiveCombatTurn=false}
-    check(not Server.combatMove(player,65536,{1,0,1}) and not moved,"not on its turn")
-    player.TurnBased.IsActiveCombatTurn=true
-    check(not Server.combatMove(player,131072,{1,0,1}) and not moved,"not for another player's character")
-    check(not Server.combatMove(player,65536,{20,0,0}) and not moved,"not beyond the movement left")
-    check(Server.combatMove(player,65536,{3,0,4}) and moved and moved.id=="player" and moved.x==3 and moved.kind=="Run",
-        "within reach the server walks it with CharacterMoveToPosition")
-    -- An action on a creature, cast by Osi.UseSpell, only from the caster's own spell book.
-    local cast
-    Osi.UseSpell=function(id,spell,target) cast={id=id,spell=spell,target=target} end
-    player.SpellBook={Spells={{Id={Prototype="Target_MainHandAttack"}}}}
-    entities.boar=entity("boar",{2,0,2},{["ecl::Character"]=true}); entities.boar.CombatParticipant={CombatHandle={}}; entities.boar.ServerCharacter={}
-    check(not Server.combatUse(player,65536,{spell="Fireball",target="boar"}) and not cast,"not a spell it does not have")
-    check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and cast and cast.target=="boar",
-        "its own attack on a living combatant is cast")
-    -- Out of a fight a creature can be attacked (it starts a fight, as in the game: the player's
-    -- call, no protective limit) and a breakable object struck; a broken one or set dressing not.
-    player.TurnBased.IsActiveCombatTurn=false; cast=nil
-    entities.boar.CombatParticipant=nil
-    check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="boar"}) and cast and cast.target=="boar",
-        "out of a fight a creature is attacked")
-    cast=nil
-    local bottom=entity("bottom",{30,0,1},{["ecl::Item"]=true}); bottom.ServerItem={}; bottom.Health={Hp=5}
-    check(Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}) and cast and cast.target=="bottom",
-        "out of a fight a breakable object is struck, at any distance the game can reach")
-    cast=nil; bottom.Health.Hp=0
-    check(not Server.combatUse(player,65536,{spell="Target_MainHandAttack",target="bottom"}) and not cast,"not one already broken")
-    entities.bottom=nil
-    Osi.UseSpell=nil; player.SpellBook=nil; entities.boar=nil
     -- A walk leg out of a fight (live 2026-11-30: the controller refused every point): only a
     -- short complete route the server finds again itself, and a stop by PurgeOsirisQueue.
     local ticks={}
