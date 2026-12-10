@@ -883,12 +883,14 @@ function M.new()
         end
     end
 
-    -- Using an action is the player's left click (live 2026-11-20: installing the Spell task
-    -- through ActAt left it ready and unused; an SDL mouse button event was ignored). The hover
-    -- names the target through the override above; then the left button ("left2", bound to the
-    -- game event Action1) is pressed and, a frame later, released through the game's own raw
-    -- input injection queue (Ext.Input.InjectRawInput -> InputManager.InputInjects). The OS
-    -- cursor does not move. One frame first lets a new aim reach the hover.
+    -- Using an action, and a move in a fight, is the player's left click (live 2026-11-20:
+    -- installing the Spell task through ActAt left it ready and unused; an SDL mouse button event
+    -- was ignored). The hover names the target through the override above; then the game's own
+    -- event for the left button, Action1, is fired and a frame later released (fireOn below), so
+    -- the game runs the cast or the walk itself and charges for it as for any click: the action,
+    -- the cooldown, the movement. Osi.UseSpell, used here until 2026-12-08, charged nothing:
+    -- Piercing Shot, once a short rest, went five times in one turn. The OS cursor does not move.
+    -- One frame first lets a new aim reach the hover.
     local CLICK_HOLD = 1.0
     -- Diagnostic trace (A11y/combat-trace.txt): clicks and every combat log group as it appears
     -- or changes, with its depth and entry types, to see what an attack logs.
@@ -908,89 +910,51 @@ function M.new()
         if not (wait and soft(function() wait(1000, write); return true end)) then write() end
     end
     h.trace = trace
-    local function inject(pressed, input)
-        if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox, "combat-click", { pressed = pressed == true, input = input }) end
-        local ok, err = pcall(Ext.Input.InjectRawInput, input or "left2", pressed, 1)
-        if not ok then Ext.Utils.PrintError("[combat] click: " .. tostring(err)) end
-        return ok
-    end
-    -- A mouse button press the game is sure to see. A mouse movement goes in first, as a hand
-    -- moves before it clicks: after the pad the game takes no injected click until something
-    -- wakes the mouse. The release goes in only once the game's input update has taken the press
-    -- out of its injection queue (InputManager.InputInjects); sent on the next tick regardless,
-    -- both could land in one update and the game see no click at all. after(frames) gets how many
-    -- frames the press waited. Past PRESS_WAIT frames the button is let go anyway, so it is never
-    -- left held, and that is said.
-    local PRESS_WAIT = 30
-    local function pressAndRelease(input, after)
-        inject(true, "motion"); inject(false, "motion")
-        if not inject(true, input) then return false end
-        local frames = 0
-        local function release()
-            local queued = soft(function() return #Ext.Input.GetInputManager().InputInjects end)
-            if queued and queued > 0 and frames < PRESS_WAIT then
-                frames = frames + 1
-                Ext.OnNextTick(release)
-                return
-            end
-            if frames >= PRESS_WAIT then
-                Ext.Utils.PrintError("[combat] click: the game took no press in " .. PRESS_WAIT .. " frames; released anyway")
-            end
-            inject(false, input)
-            if after then after(frames) end
-        end
-        Ext.OnNextTick(release)
-        return true
-    end
-    local function click(target, isPoint)
-        if padMode() then return false, h.translate("CombatPadUsesA", "On the pad, A uses the readied action") end
-        if not Ext.Input or not Ext.Input.InjectRawInput then return false, "no click injection in this extender build" end
+    -- The game's own input on what the hover names: the aim override names the target (an
+    -- entity, or a point when isPoint), and two frames later the game's event is fired through
+    -- its own dispatch on the keyboard, or the pad button tapped on the pad, so the pad stays the
+    -- pad. On the keyboard the event, from the mouse as its button is, is pressed and a frame
+    -- later released, as a key's would be: an injected click or key is dropped while the keyboard
+    -- and mouse belong to no player, as after the pad (read in the game's input code 2026-12-04:
+    -- 5 of 6 clicks before the pad, 0 of 25 after, Shift+I 0 of 8). The fork fires the event with
+    -- the raw input of the player's own binding of it (Action1: the left button). An event that
+    -- cannot be dispatched (no mapping, no such event) says why; what the fork found is traced.
+    local function fireOn(target, isPoint, event, padButton, what)
+        local pad = padMode()
+        if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
+        if not pad and not (Ext.Input and Ext.Input.FireInputEvent) then return false, "no input event in this extender build" end
         soft(function()
             local a, p = h.armed(), h.preview()
-            trace(string.format("click %s armed=%s canExecute=%s info=%s", isPoint and "point" or entityName(target),
-                tostring(a and a.key), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
+            trace(string.format("%s %s pad=%s armed=%s canExecute=%s info=%s", what, isPoint and "point" or entityName(target),
+                tostring(pad), tostring(a and a.key), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
         end)
         if aimTarget ~= target then setAim(target, isPoint, h.time() + CLICK_HOLD)
         elseif aimUntil then aimUntil = h.time() + CLICK_HOLD end
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
-                pressAndRelease("left2", function(frames) trace("click released after " .. frames .. " frames queued") end)
+                if pad then soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons[padButton]) end); return end
+                local function fire(pressed)
+                    local ok, sent, detail = pcall(Ext.Input.FireInputEvent, event, pressed)
+                    if not (ok and sent) then
+                        Ext.Utils.PrintError("[combat] " .. event .. " not dispatched: " .. tostring(ok and detail or sent))
+                    elseif pressed then trace(what .. " " .. event .. " " .. tostring(detail)) end
+                end
+                fire(true)
+                Ext.OnNextTick(function() fire(false) end)
             end)
         end)
         return true
     end
-    -- The game's own menu for an entity (Examine, Talk, Pick up...): the aim override names it,
-    -- as for a click, and the game's own menu input opens it: its ContextMenu event on the
-    -- keyboard (below), X on the pad (handed to the game as a tap, so the pad stays the pad).
+    -- A readied action used on the pad is the player's own A; the layer clicks for the keyboard.
+    local function click(target, isPoint)
+        if padMode() then return false, h.translate("CombatPadUsesA", "On the pad, A uses the readied action") end
+        return fireOn(target, isPoint, "Action1", "A", "click")
+    end
+    -- The game's own menu for an entity (Examine, Talk, Pick up...): its ContextMenu event on the
+    -- keyboard, X on the pad.
     function h.contextMenu(entity)
         if not entity then return false end
-        local pad = padMode()
-        if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
-        if not pad and not (Ext.Input and Ext.Input.FireInputEvent) then return false, "no input event in this extender build" end
-        trace("menu " .. entityName(entity) .. " pad=" .. tostring(pad))
-        setAim(entity, false, h.time() + CLICK_HOLD)
-        Ext.OnNextTick(function()
-            Ext.OnNextTick(function()
-                if pad then soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons.X) end)
-                else
-                    -- The game's ContextMenu event itself, from the mouse as a right click is, fired
-                    -- through the game's own dispatch: an injected right click or key is dropped
-                    -- while the keyboard and mouse belong to no player, as after the pad (read in
-                    -- the game's input code 2026-12-04: 5 of 6 clicks before the pad, 0 of 25
-                    -- after, Shift+I 0 of 8). The release follows a frame later, as a key's would.
-                    -- An event that cannot be dispatched (no mapping, no such event) says why.
-                    local function fire(pressed)
-                        local ok, sent, detail = pcall(Ext.Input.FireInputEvent, "ContextMenu", pressed)
-                        if not (ok and sent) then
-                            Ext.Utils.PrintError("[combat] menu event not dispatched: " .. tostring(ok and detail or sent))
-                        end
-                    end
-                    fire(true)
-                    Ext.OnNextTick(function() fire(false) end)
-                end
-            end)
-        end)
-        return true
+        return fireOn(entity, false, "ContextMenu", "X", "menu")
     end
     -- A short hover with nothing readied, so the game previews its default attack.
     function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
@@ -998,24 +962,19 @@ function M.new()
         if not entity then return false end
         return click(entity, false)
     end
-    -- An action on a creature, cast by the story's own command on the server (Osi.UseSpell,
-    -- a11y-world-server M.combatUse). Live 2026-11-28 (Avernus) the injected click on an
-    -- enemy did nothing although the game's preview said it could; UseSpell with the main-hand
-    -- attack ran Lae'zel toward the boar, spent exactly her movement (5.4 -> 0), stopped short
-    -- and kept her action. So it walks, strikes when in reach, and keeps the game's rules.
-    function h.useSpellOn(spell, entity)
-        local _, _, me, meId = selected()
-        local target = entity and soft(function() return tostring(entity.Uuid.EntityUuid) end)
-        if not meId or not target or type(spell) ~= "string" or spell == "" then return false end
-        trace(string.format("server use %s on %s", spell, entityName(entity)))
-        return soft(function()
-            Ext.Net.PostMessageToServer("A11yWorldSight", Ext.Json.Stringify({ actor = meId, use = { spell = spell, target = target } }))
-            return true
-        end) == true
-    end
     function h.useAt(point)
         if not point then return false end
         return click({ point[1], point[2], point[3] }, true)
+    end
+    -- A move in a fight is the click on the ground with nothing readied, so the game walks its
+    -- own route and charges the movement, difficult terrain and all; a readied action is
+    -- cancelled first, as a sighted player's right click does, or the click would cast it there.
+    -- On the pad it is A on the point, as the pad's own cursor walks. Until 2026-12-08 the server
+    -- walked it (Osi.CharacterMoveToPosition) with the layer's own check of the movement left.
+    function h.moveTo(point)
+        if type(point) ~= "table" then return false end
+        if h.armed() then h.cancel() end
+        return fireOn({ point[1], point[2], point[3] }, true, "Action1", "A", "move")
     end
     function h.cancel() return run(dc("HotBar"), "ActionCancelCommand", nil) end
 

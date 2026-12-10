@@ -248,15 +248,13 @@ function M.new()
         if ok then h.loopState[slot]={name=name,gain=gain,pan=pan,pitch=pitch,at=now} end
         return ok
     end
-    -- A move in a fight goes to the server, which walks it with the story's own command
-    -- (a11y-world-server, M.combatMove): the controller order and the click were refused there.
+    -- A move in a fight is the game's own click on the ground (a11y-combat-host, moveTo), so the
+    -- game walks it and charges the movement; the controller order is refused in a fight.
     function h.combatMove(actor,point)
-        if not actor or not actor.id or type(point)~="table" then return false end
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        if not actor or not actor.id or type(point)~="table" or not (combat and combat.moveTo) then return false end
         h.diagnostic("combat-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
-        return soft(function()
-            Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,move={point[1],point[2],point[3]}}))
-            return true
-        end)==true
+        return combat.moveTo(point)==true
     end
     -- A walk leg the controller refused, walked by the server (a11y-world-server, M.walkMove),
     -- which routes to the point again and refuses anything but a short complete route.
