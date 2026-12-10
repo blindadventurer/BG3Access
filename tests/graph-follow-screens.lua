@@ -402,6 +402,14 @@ check(Host.perform(snapshot.context, "menu/3", "activate") and driven[#driven].n
 examine.props.Command, Ext.Graph.RunCommand = nil, nil
 check(Host.perform(snapshot.context, "menu/close", "activate") and driven[#driven].name == "SetControlValue"
     and driven[#driven].object == menu, "Escape closes the menu")
+-- The game's one world menu, closed by the game and opened again, is a new menu: it opens on its
+-- first entry, not where the last was left (2026-12-10: the next Shift+I opened on Close).
+local opened = assert(Host.snapshot()).context
+check(assert(Host.snapshot()).context == opened, "a world menu still open stays the same menu")
+menu.props.IsOpen = false
+check(Host.snapshot() == nil, "the game closing the world menu leaves no screen")
+menu.props.IsOpen = true
+check(assert(Host.snapshot()).context ~= opened, "opened again after the game closed it, it is a new menu")
 keyboardMode = false
 -- A menu the pad opens on a focused cell of a followed screen is read over that screen.
 local cellMenu = node("ls.ContextMenu", { IsOpen = true, FocusElement = nil }, { menuItem("Use", { IsHighlighted = true }),
