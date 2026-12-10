@@ -685,6 +685,33 @@ Door detection accepts both `IsDoor` and `Door`: the client's component set turn
 `eoc::item::DoorComponent` into `Door`, so a check of `IsDoor` alone may have dropped doors
 (unconfirmed in game).
 
+## Hidden (2026-12-06)
+
+A sighted player who sneaks has two things the blind player did not: the sun on the cursor,
+which shows the light where it points (full, half or hollow for clear, lightly and heavily
+obscured), and the sneak cones, each creature's sight drawn on the ground (the game's "Show
+Sneak Cones", for creatures within about 30 m). So while the character is hidden (the game's
+SNEAKING status), the cursor coming to rest says, queued after the rest, the light there when it
+differs from the last spot said, in the game's own words ("Lightly Obscured"), and who would
+notice the character there: "seen by Andorn", "Stealth check, Haseid". A spot no one sees says
+nothing more. It is the same in a fight and out of one.
+
+Who notices is the game's rule, as its own tooltips state it and its sight setup confirms
+(read from the executable on 2026-12-06): a creature sees up to its sight range (16 m by
+default) inside its cone (90 degrees by default, up and down too), and every creature has at
+least 2 m of darkvision. In a clear area anyone who sees the spot sees the character. Lightly
+obscured, it rolls against Stealth, unless the spot is within its darkvision, where it sees it.
+Heavily obscured, only a creature close enough for its darkvision notices, and then with a
+roll. Distance counts only through the sight range and that darkvision zone. The odds are not
+said: what the roll is made against was not found.
+
+The light at the spot, the cone with the range, and the line of sight are the game's own tests,
+asked through the fork's `Ext.Navigation.SightAt(observer, position, target)`, the character as
+the target standing there; without a target it gives the light alone. The light is the function
+behind the cursor's sun, the cone the one behind the game's IsInSightPyramid condition, the line
+of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
+not asked, as a sighted player sees no cone for them either.
+
 ## Ladders and quest targets (2026-11-27)
 
 **Ladders.** `Ext.Level.BeginPathfindingImmediate` leaves `CanUseLadders` off, while the

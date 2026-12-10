@@ -1072,4 +1072,6 @@
   <content contentuid="BG3AccessCombatThreatMelee" version="1">Nahkampf: [1]</content>
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Fernkampf: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Wer die Stelle erreicht</content>
+  <content contentuid="BG3AccessStealthSeenBy" version="1">gesehen von [1]</content>
+  <content contentuid="BG3AccessStealthCheckBy" version="1">Wurf auf Heimlichkeit, [1]</content>
 </contentList>

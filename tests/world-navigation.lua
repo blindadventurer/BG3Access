@@ -986,6 +986,42 @@ do
     sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
     fighter(nil); sel.tick()
     check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
+    -- Hidden, out of a fight: where the cursor rests, the light there when it changed, then who
+    -- would see the character there or roll against its Stealth, by the game's rule.
+    do
+        local hid=fixture()
+        local answer
+        hid.host.stealthAt=function(point,items) return answer end
+        local function settle(z)
+            hid.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,z},stick=true})
+            hid.tick()
+            hid.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,keyboard=false,aim={0,0,z}})
+            hid.tick(0.5)
+            return hid.spoken[#hid.spoken] or ""
+        end
+        answer={light=2,watchers={
+            {name="Andorn",inSight=true,distance=8,darkvision=0},
+            {name="Haseid",inSight=true,distance=1.5,darkvision=0},
+            {name="Mari",inSight=false,distance=4,darkvision=12},
+            {name="Barton",inSight=true,distance=10,darkvision=12}}}
+        local said=settle(3)
+        check(said=="Lightly Obscured, seen by Haseid, Barton, Stealth check, Andorn",
+            "lightly obscured: inside darkvision or 2 m seen, else a Stealth check, unseen not named: "..said)
+        answer={light=2,watchers={}}
+        local count=#hid.spoken
+        settle(5)
+        check(#hid.spoken==count,"the same light and no one watching says nothing: "..tostring(hid.spoken[#hid.spoken]))
+        answer={light=3,watchers={{name="Andorn",inSight=true,distance=8,darkvision=0},{name="Haseid",inSight=true,distance=1.5,darkvision=0}}}
+        said=settle(7)
+        check(said=="Heavily Obscured, Stealth check, Haseid","heavily obscured: only within darkvision, and then a roll: "..said)
+        answer={light=1,watchers={{name="Andorn",inSight=true,distance=14,darkvision=0}}}
+        said=settle(9)
+        check(said=="Clear Area, seen by Andorn","a clear area is seen by anyone who sees the spot: "..said)
+        answer=nil; settle(11)
+        answer={light=1,watchers={}}
+        said=settle(13)
+        check(said=="Clear Area","after the character was not hidden, the light is said again: "..said)
+    end
     -- Resting on the character itself asks for no path: the game has no route to the ground it
     -- stands on, and that was said as "No path to cursor" (heard 2026-12-04).
     local me=fixture()
