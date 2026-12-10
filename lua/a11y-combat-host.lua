@@ -526,7 +526,12 @@ function M.new()
         return line ~= "" and line or nil
     end
     -- An entry can appear before its text is filled in; it is retried for a few seconds.
+    -- Entries are told apart by the object itself ("type (address)"), not by their place: the
+    -- game inserts a late line under its attack, above lines it already showed (live
+    -- 2026-12-04: a third damage line and the death came in above Astarion's remark; the
+    -- remark, now last, was said again and the damage never).
     local logPending = {}
+    local logKnown = {}
     local logSigs = {}
     local function traceLog(all)
         for i = math.max(1, #all - 11), #all do
@@ -543,15 +548,23 @@ function M.new()
         local all = groups()
         if seen then soft(traceLog, all) end
         local now = h.time()
-        if not seen or #all < seen then logPending = {} end
-        if seen and #all > seen and #all - seen <= 16 then
-            for i = seen + 1, #all do logPending[i] = now end
+        local known, index, added = {}, {}, {}
+        for i, g in ipairs(all) do
+            local id = tostring(g)
+            known[id], index[id] = true, i
+            if not logKnown[id] then added[#added + 1] = id end
+        end
+        logKnown = known
+        if not seen or #all < seen then logPending = {}
+        elseif #added <= 16 then
+            for _, id in ipairs(added) do logPending[id] = logPending[id] or now end
         end
         local ready = {}
-        for i, since in pairs(logPending) do
-            local line = all[i] and render(all[i])
-            if line then ready[#ready + 1] = { i, line }; logPending[i] = nil
-            elseif not all[i] or now - since > 3 then logPending[i] = nil end
+        for id, since in pairs(logPending) do
+            local i = index[id]
+            local line = i and render(all[i])
+            if line then ready[#ready + 1] = { i, line }; logPending[id] = nil
+            elseif not i or now - since > 3 then logPending[id] = nil end
         end
         table.sort(ready, function(x, y) return x[1] < y[1] end)
         -- Each line with its entry types (ls.VMHitDamagedEntry, ls.VMRollFinishedEntry, ...),

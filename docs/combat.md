@@ -155,7 +155,10 @@ Final keys must be checked against world navigation (L is taken) and the game de
 ## Automatic
 
 - "Your turn, Us, action, bonus action, 9 m" / "Imp's turn, enemy".
-- Every combat log line: hits, misses, damage, saves, deaths, conditions.
+- Every combat log line: hits, misses, damage, saves, deaths, conditions. A line is new by
+  the entry itself, not by its place: the game puts a late damage line or a death under its
+  attack, above lines already shown, and reading only the end said the last line twice and
+  lost the inserted one (2026-12-04).
 - The steered character's name when it changes (F1-F4, [ and ], a portrait click), in and out
   of a fight (2026-12-05). Not when the game loads, and in a fight not when a turn
   announcement made within 0.4 s, before or after the change, already names them.
