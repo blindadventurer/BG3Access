@@ -1133,10 +1133,14 @@ local function perform(cmd)
     end
 end
 
+-- When the reader's own world commands last ran (M.KEYS, the stick's stop): the world list is
+-- kept fresh in the background only for a while after (M.LIST_KEPT_MS, readerTick).
+M.commandAt = nil
 local function drain()
     if #M.queue == 0 then return end
     local pending = M.queue
     M.queue = {}
+    M.commandAt = now()
     for i = 1, #pending do
         local r = try(perform, pending[i])
         if not r.ok then
@@ -5628,12 +5632,27 @@ local function ancestry(o, maxUp)
 end
 M.ancestry = ancestry
 
+-- The world list (a11y-nav scanTick) is swept again in the background only while the commands
+-- that read it are in use: the keys above (M.KEYS, which the world layer takes whenever it owns
+-- the keyboard) and nothing else. Each command takes the list again itself once it has gone
+-- stale (a11y-nav M.stale), so a minute after the last one the sweep stops; it had run once a
+-- second in the world on both devices, 12 to 30 ms each (2026-12-08, the reader's Tick handler
+-- slow on 4500 frames, 47 s in all).
+M.LIST_KEPT_MS = 60000
+-- A pass slower than this is logged by its parts, as the graph logs a slow scan.
+local PASS_SLOW_US = 10000
+
 --- The per-tick pass: which widget is up, and where its focus is.
 ---
 --- Deliberately does not collect text. Reading a screen's text is what costs milliseconds,
 --- and the text only changes when the screen does - so it is gathered once on arrival and
 --- reused, while the tick itself walks the widget list and one focus chain.
 local function readerTick()
+    M.ticks = M.ticks + 1
+    -- Between passes only a queued command needs the reader. The widget list used to be walked
+    -- on every frame, sixty times a second, also while the graph or the world layer had the
+    -- screen; now once a pass, or at once for a key or the stick's stop.
+    if M.ticks % M.period ~= 0 and #M.queue == 0 then return end
     local ws = findWidgets()
     -- The world only. Every screen is the graph's, on both devices, so the reader is quiet on
     -- any screen, and also while the graph waits to attach one: it used to read the screen in
@@ -5664,11 +5683,21 @@ local function readerTick()
         return
     end
     drain()
-    M.ticks = M.ticks + 1
 
     if M.ticks % M.period ~= 0 then return end
 
     local t0 = micros()
+    -- Where a slow pass went: the world's watches (and the list's sweep, when it ran), then the
+    -- tooltip, saving and subtitle checks.
+    local swept, tWorld
+    local function finished()
+        local cost = micros() - t0
+        if cost >= PASS_SLOW_US then
+            _P(string.format("[pad] slow pass: world %.1f ms (list sweep %.1f), the rest %.1f ms",
+                ((tWorld or t0) - t0) / 1000, (swept or 0) / 1000, (micros() - (tWorld or t0)) / 1000))
+        end
+        throttle(cost)
+    end
     -- A fight announces itself: the turn passing and the target cursor are the two things
     -- that cannot be asked for after the fact. The target especially - the player presses
     -- left and right exactly to hear what comes next, so it is checked every pass, while the
@@ -5698,7 +5727,10 @@ local function readerTick()
         soft(function() nav.stopTick() end)
         -- The world list, kept true as the player walks through it rather than as of the last
         -- key they pressed. Silent: it rebuilds, it never speaks.
-        if M.ticks % 15 == 0 then soft(function() nav.scanTick() end) end
+        if M.ticks % 15 == 0 and M.commandAt ~= nil and now() - M.commandAt < M.LIST_KEPT_MS then
+            local before = micros()
+            if soft(function() return nav.scanTick() end) then swept = micros() - before end
+        end
         -- The pad's target cycle is the world layer's now (a11y-world, n.tick), said as the
         -- keyboard's period and comma say a creature. The game's cursor text is no longer
         -- read: the game rewrote it by itself at every turn and after every action, and the
@@ -5724,6 +5756,8 @@ local function readerTick()
             soft(function() nav.questTick() end)
         end
     end
+
+    tWorld = micros()
 
     -- A raised tooltip takes the whole pass. It is the one thing on screen the player asked
     -- for by name - Back on the pad - and answering it a beat later, behind a row readout,
@@ -5753,7 +5787,7 @@ local function readerTick()
             M.lines, M.cursor, M.linesFrom = (#rows > 0) and rows or lines, 0, "details"
             M.linesFocus = M.lastFocus
             say(joined)
-            throttle(micros() - t0)
+            finished()
             return
         end
     end
@@ -5764,7 +5798,7 @@ local function readerTick()
     if M.tipWait ~= nil and now() >= M.tipWait then
         M.tipWait = nil
         soft(function() perform("details") end)
-        throttle(micros() - t0)
+        finished()
         return
     end
 
@@ -5786,7 +5820,7 @@ local function readerTick()
     -- Somebody talking in the world. Not a pass of its own: a remark does not stop the player
     -- doing what they were doing, so this speaks and lets the rest of the pass run.
     soft(function() return M.subtitleTick(ws) end)
-    throttle(micros() - t0)
+    finished()
 end
 
 function M.readerStart(quiet)

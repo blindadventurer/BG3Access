@@ -32,11 +32,12 @@ A11y.kids = function(object) return object.children, #object.children end
 local Pad = assert(loadfile(root .. "/lua/a11y-pad.lua"))()
 local graphOwns, playing = false, false
 GraphUI = { owns = function() return graphOwns end }
-local calls = { walk = 0, combat = 0, step = 0, stop = 0 }
+local calls = { walk = 0, combat = 0, step = 0, stop = 0, scan = 0 }
 Nav = {
     me = function() return playing and {} or nil end,
     listen = function() end,
     walkTick = function() calls.walk = calls.walk + 1 end,
+    scanTick = function() calls.scan = calls.scan + 1; return true end,
     combatTick = function() calls.combat = calls.combat + 1 end,
     step = function() calls.step = calls.step + 1 end,
     stop = function() calls.stop = calls.stop + 1 end,
@@ -75,9 +76,17 @@ local hud = node("ls.UIWidget", { Name = "Overlay_c", IsVisible = true })
 canvas.children = { hud }
 tick(60)
 check(calls.walk > 0 and calls.combat > 0 and Pad.readerInput, "world navigation and combat ticks remain active on HUD")
+check(calls.scan == 0, "the world list is not swept in the background while none of its commands is used")
+local roots, getRoot = 0, Ext.ClientUI.GetRoot
+Ext.ClientUI.GetRoot = function() roots = roots + 1; return getRoot() end
+tick(Pad.period)
+Ext.ClientUI.GetRoot = getRoot
+check(roots == 1, "the widget list is walked once a pass, not on every frame: " .. roots)
 check(key("PAGEDOWN"), "world scanner still owns its mapped key")
 tick()
 check(calls.step == 1, "world review command reaches navigation helper")
+tick(60)
+check(calls.scan > 0, "while its commands are in use the world list is kept fresh")
 check(not key("RETURN") and not key("A"), "ordinary keyboard keys are not suppressed to force controller UI")
 local container = node("ls.UIWidget", { Name = "Container_c", ContextName = "Container", IsVisible = true })
 canvas.children = { hud, container }

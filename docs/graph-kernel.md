@@ -1764,3 +1764,16 @@ are removed. What stays is what the world and other modules use: the world pass 
 checks, the scanner's rebuild, level, place, camera and quest watches, ambient subtitles, the
 saving notice, a raised tooltip), `findWidgets`, `readerScope`, `HUD_WIDGETS`, `contextPopup`,
 the journal book, and the speech and localisation helpers.
+
+Quiet on every screen, it still cost 47 s of slow frames in an evening's session on the keyboard
+(2026-12-08), about 10 ms each time, nearly all of it in the world. Two things there were nobody's
+any more. The scanner's rebuild swept the level once a second for a list only the reader's own
+keys read (`M.KEYS`: Page Up and the rest), and those reach it only where the world layer does not
+own the keyboard; each of them takes the list again when it has gone stale, so the sweep now runs
+only for a minute after one of them was used. And the widget list, walked on every frame to learn
+whether this was the world, is walked once a pass (five times a second), or at once when a key or
+the stick's stop is waiting. The rest of the pass stays as it was, on both devices: the walk and
+stop watches, level, place, camera and quest, the raised tooltip, the saving notice and the
+subtitle check that gives way to the notices module. A pass of 10 ms or more is logged by its
+parts, `[pad] slow pass: world 14.2 ms (list sweep 0.0), the rest 1.1 ms`, which says whether
+what is left is worth its own look.
