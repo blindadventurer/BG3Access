@@ -78,6 +78,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   target's direction and distance, the scanner's) are said from it too. The game itself only ever
   previews from where the character stands or from the spot it would walk to first; the stick
   does not move that spot (logged 2026-12-05).
+- A shot the game calls "Path is interrupted!" says what blocks it instead, from the game's own
+  flight preview (the fork's `ClientSpellPreviewProjectilePath` on the cast entity): the creature
+  or object in the way as "blocked by Spider Web", else "blocked", the metres to where the flight
+  is cut off and how far up or down. The name stood alone until 2026-12-10, and "Spinnennetz, 35%
+  to hit" sounded like a state of the target, not what is in the way. No direction: the target's ping gives it. From a planned spot the
+  flight is not checked yet (the game's own check from a standing position needs a planner
+  object the fork cannot build safely; plan in our workspace's docs/desired-position).
 - With no planned spot, the preview names the game's firing spot when the game would have the
   character walk before acting: "firing spot 12 m, 2 m higher" (the cast's CastStartPosition).
   That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from

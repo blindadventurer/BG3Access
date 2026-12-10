@@ -367,6 +367,71 @@ function M.new()
         if d < 1 then return nil end
         return { distance = d, rise = start[2] - at[2] }
     end
+    -- The game's own flight preview for the aimed target, from where the character stands
+    -- (the fork's ClientSpellPreviewProjectilePath on the cast entity, the entry its
+    -- ClientSpellPreviewTargeting.CurrentIndex names; docs/desired-position/plan.md):
+    -- { interrupted, roof, reaches, finish = the point the flight is cut off at, launch,
+    --   blockers = the names of what is in the way }, or nil without a projectile preview.
+    function h.shot()
+        local _, _, me = selected()
+        return me and soft(function()
+            local cast = me.SpellCastIsCasting and me.SpellCastIsCasting.Cast
+            local path = cast and cast.ClientSpellPreviewProjectilePath
+            local index = cast and cast.ClientSpellPreviewTargeting and cast.ClientSpellPreviewTargeting.CurrentIndex
+            local entry = path and index and index >= 0 and path.Entries[index + 1]
+            if not entry then return nil end
+            local blockers = {}
+            for key, value in pairs(entry.Blockers or {}) do
+                local e = type(key) == "number" and value or key
+                local name = soft(function() return _G.Nav.nameOf(e) end)
+                if name and name ~= "" then blockers[#blockers + 1] = name end
+            end
+            local function v(p) return p and { p[1], p[2], p[3] } or nil end
+            return { interrupted = entry.PathInterrupted == true, roof = entry.BlockedByRoof == true,
+                reaches = entry.ReachesTarget == true, finish = v(entry.EndPosition), launch = v(entry.LaunchPosition),
+                blockers = blockers }
+        end)
+    end
+    -- PROBE (docs/desired-position/plan.md): checks the guesses of 2026-12-05 by itself in a
+    -- fight. Logged as "[shot-probe] {json}" for each aimed target: the game's flight data
+    -- from where the character stands; the game's firing spot and the real walking length to
+    -- it (the game's pathfinder); and, with a planned spot, a straight physics ray from there
+    -- at launch height to the target (where and what it hits). Taken out once read.
+    function h.probeShot(target, spot)
+        local _, _, me = selected()
+        local at = me and _G.Nav.positionOf(me)
+        local to = target and _G.Nav.positionOf(target)
+        if not at or not to then return end
+        local row = { target = entityName(target), shot = h.shot() }
+        local start = soft(function()
+            local t = me.SpellCastIsCasting.Cast.ClientSpellCastTargeting
+            return t.CastStartPosition and { t.CastStartPosition[1], t.CastStartPosition[2], t.CastStartPosition[3] }
+        end)
+        if start then
+            row.firing = start
+            local world = _G.WorldUI and _G.WorldUI.host
+            local route = world and world.path and soft(function() return world.path(at, start, me) end)
+            row.firingWalk = route and { reached = route.reached, cost = route.cost } or "no route"
+        end
+        if spot then
+            local from = { spot[1], spot[2] + 1.3, spot[3] }
+            local aim = { to[1], to[2] + 1.0, to[3] }
+            local ok, hits = pcall(Ext.Level.RaycastAll, from, aim, 5, 0xC10, 0, 0)
+            row.spot = spot
+            if ok and hits then
+                local first
+                for i, position in ipairs(hits.Positions or {}) do
+                    local d = math.sqrt((position[1] - from[1]) ^ 2 + (position[3] - from[3]) ^ 2)
+                    if not first or d < first.distance then
+                        first = { distance = d, at = { position[1], position[2], position[3] }, group = tostring(hits.PhysicsGroup[i]) }
+                    end
+                end
+                local whole = math.sqrt((aim[1] - from[1]) ^ 2 + (aim[3] - from[3]) ^ 2)
+                row.spotRay = first and { firstHit = first, toTarget = whole } or { clear = true, toTarget = whole }
+            else row.spotRay = { error = tostring(hits) } end
+        end
+        soft(function() Ext.Utils.Print("[shot-probe] " .. Ext.Json.Stringify(row, { Beautify = false })) end)
+    end
     function h.position()
         local _, _, me = selected()
         return me and _G.Nav.positionOf(me)

@@ -256,11 +256,38 @@ function M.new(host)
     -- The preview spoken for the aimed target: from the planned spot when there is one, said as
     -- such; else from where the character stands, with where the game would have it stand first
     -- when that is elsewhere (its firing spot).
+    -- What blocks the shot, in place of the game's "Path is interrupted!" (the user's rule,
+    -- 2026-12-05): "blocked by" and the creature or object in the way (the name alone sounded like
+    -- a status of the target, heard 2026-12-10 as "Spinnennetz, 35% to hit"); else "blocked", the metres
+    -- to where the flight is cut off and how far up or down. No direction: the target's ping
+    -- gives it.
+    local INTERRUPTED = "h5596cd8ega626g4d6fg9c49ge6e1e293ad48"
+    local function blockText(shot)
+        if not shot or not shot.interrupted or shot.roof then return nil end
+        if #shot.blockers > 0 then return F("CombatBlockedBy", "blocked by %s", table.concat(shot.blockers, ", ")) end
+        local at = host.position and host.position()
+        if not at or not shot.finish then return nil end
+        local d = math.sqrt((shot.finish[1] - at[1]) ^ 2 + (shot.finish[3] - at[3]) ^ 2)
+        return join({ F("CombatBlockedAt", "blocked, %s", metres(d)), rise(shot.finish[2] - at[2]) })
+    end
     local function aimText()
         local p = host.preview()
+        if host.probeShot and c.aim then pcall(host.probeShot, c.aim.entity, c.spot and c.spot.point) end
         local spot = c.spot and c.aim and c.armed and c.armed.spell and host.previewFrom
             and host.previewFrom(c.aim.entity, c.armed.spell, c.spot.point, p)
         if spot then return T("CombatFromThere", "From there") .. ", " .. previewText(spot, false) end
+        local block = p and blockText(host.shot and host.shot())
+        if block then
+            local interrupted = T(INTERRUPTED, "Path is interrupted!")
+            local info, replaced = {}, false
+            for _, line in ipairs(p.info or {}) do
+                if line == interrupted then info[#info + 1] = block; replaced = true else info[#info + 1] = line end
+            end
+            if not replaced then table.insert(info, 1, block) end
+            local copy = {}; for k, v in pairs(p) do copy[k] = v end
+            copy.info = info; copy.canExecute = false
+            p = copy
+        end
         local text = previewText(p, false)
         local firing = host.firingSpot and host.firingSpot()
         if firing then
