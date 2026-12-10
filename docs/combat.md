@@ -62,7 +62,10 @@ The mod says only what a sighted player can see; no tutorial hints and no reason
 Why an action cannot be used comes from the game (the preview's reason, the cursor text).
 
 - Period / comma cycle enemies / allies; each entry adds the game preview:
-  "Imp 2, 7 of 13 health, 4 m, 65% to hit, 3 to 9 damage, can kill, 1 of 3".
+  "Imp 2, 7 of 13 health, 4 m, 65% to hit, 3 to 9 damage, can kill, 1 of 3". The word the
+  cursor shows under the hit chance comes after it, "Advantage" or "Disadvantage" (both when
+  both apply), in the game's own words; the reasons only in O. It had been left out, and a 20%
+  ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
 - O: full breakdown (base chance, each advantage, disadvantage and modifier, damage range).
 - I uses the action on the selected creature; Enter uses it at the cursor; Backspace cancels.
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
