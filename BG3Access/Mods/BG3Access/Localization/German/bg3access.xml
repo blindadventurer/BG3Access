@@ -797,7 +797,6 @@
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">Vorteil: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Ziele mit [1]</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">auf Grad [1]</content>
-  <content contentuid="BG3AccessCombatBaseChance" version="1">Basis [1]%</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Kampf</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">Bonusaktion</content>
   <content contentuid="BG3AccessCombatCanKill" version="1">kann töten</content>

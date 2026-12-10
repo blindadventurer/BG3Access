@@ -388,7 +388,7 @@ function M.new()
         if not okHit or not okVerdict or type(verdict) ~= "table" then return nil end
         local p = { lethal = base and base.lethal, info = {} }
         if type(hit) == "table" and (not base or base.hit ~= nil) then
-            p.hit, p.base, p.advantage, p.disadvantage = hit.Total, hit.Base, hit.Advantage, hit.Disadvantage
+            p.hit, p.advantage, p.disadvantage = hit.Total, hit.Advantage, hit.Disadvantage
         end
         p.canExecute = verdict.Valid == true
         -- The flight from there, checked as the game checks it from the character's own spot
@@ -846,8 +846,9 @@ function M.new()
     --   the lines of ActiveTask.Info, the red "can kill" overlay (LethalOutcome) and the attack
     --     of opportunity warning (AoOWarning);
     --   "cannot be healed" and its cause, while ActiveTask.TargetCanBeHealed is false.
-    -- No damage: the target panel's hit chance and damage range are commented out in Patch 8
-    -- (TargetInfo.xaml, "hidden as a test"), and the field behind them,
+    -- No damage: the game shows none on the cursor or the target; the target panel's hit chance
+    -- and damage range are commented out in its files (TargetInfo.xaml, "hidden as a test"), and
+    -- the field behind them,
     -- UIData.DamagePreviewWithResistances, is not kept for an action without damage: Hold Person
     -- said Healing Word's "4 to 7 damage" (2026-12-09). The action's damage is on its card.
     local CANNOT_HEAL, HEAL_BLOCKED = "h392eef12g97b6g47c8g858egd305c12f7dfd", "hb19f530dgfeb2g4d13g8d64ga8216f364f67"
@@ -872,7 +873,7 @@ function M.new()
         local p = { task = task ~= nil, canExecute = prop(task, "CanExecute"), lethal = prop(task, "LethalOutcome") == true,
             aoo = prop(task, "AoOWarning") == true, info = info }
         if prop(hit, "ShowDescription") == true then
-            p.hit, p.base = tonumber(prop(hit, "TotalHitChance")), tonumber(prop(hit, "BaseHitChance"))
+            p.hit = tonumber(prop(hit, "TotalHitChance"))
             p.advantages, p.disadvantages = strings(hit, "Advantages"), strings(hit, "Disadvantages")
             p.advantage, p.disadvantage = #list(hit, "Advantages") > 0, #list(hit, "Disadvantages") > 0
             p.modifiers = strings(hit, "Modifiers")

@@ -95,11 +95,16 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   The preview says what the game's cursor shows (`CursorText.xaml`), under its conditions: the
   hit chance only while `HitChanceDesc.ShowDescription` is on, "can kill", the attack of
   opportunity warning, the task's own lines, and "cannot be healed" with its cause. No damage:
-  Patch 8 comments the target panel's hit chance and damage range out ("hidden as a test"),
-  and the field behind them, `DamagePreviewWithResistances`, keeps the last damaging action's
+  the game shows none on the cursor or the target. The target panel's hit chance and damage
+  range are commented out in the game's files ("hidden as a test"; the Patch 8 files, which do
+  not say since when, and the damage preview mods exist because no released version showed
+  it), and the field behind them, `DamagePreviewWithResistances`, keeps the last damaging action's
   numbers: Hold Person said Healing Word's healing as "4 to 7 damage", and Healing Word "100% to
   hit" on every ally (2026-12-09). The action's damage is on its card (Space on the action bar).
-- O: full breakdown (base chance, each advantage, disadvantage and modifier).
+- O: full breakdown, the row the target panel shows under the health bar while aiming
+  (`TargetInfo.xaml`, `ModifiersPresenter`): each bonus and penalty by name, and each advantage
+  and disadvantage with its reason. It also said the base chance, which the game shows nowhere,
+  until 2026-12-10.
 - Shift+Semicolon (Ö on a German keyboard, the key right of L everywhere; B + left trigger on the
   pad), Rogue Trader Access's threat key: who can attack the planned spot on their next turn,
   else where the character stands, by name and in turn order: "Melee: Andorn, Haseid. Ranged:
