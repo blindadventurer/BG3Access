@@ -274,6 +274,19 @@ A record with a field the extender cannot write is kept with its detail alone, m
 and a `[world-nav] ... record cut to its detail` warning names the reason once per kind. Before
 that, one such field lost every command record in silence (2026-12-04, afternoon on).
 
+A world tick that takes 20 ms or more writes one `[world-time]` line to the extender log: the
+whole tick, the game's monotonic time in seconds (so the gap between slow ticks shows), the
+number of scanner items, each part of the tick in order (context, pad, walk and
+hazard, publish, keys, pad chords, movement, refresh, room and cues, settle, audio), the parts of the context read that took a millisecond or more (gate, widgets,
+character, hud, camera, movement state, level, picking, actor, jump, sight request, rooms), then every
+command it ran, every scan (forced or not, its item count, and in brackets each part of the scan that took a
+millisecond or more: visible, remembered, marks, quests, unexplored, other levels, room exits,
+portals, hazards), every list rebuild and every
+diagnostic record, each with its time and count. A combat tick of 20 ms or more writes its own
+`[world-time] combat tick` line. The d-pad lagged on 2026-12-06, and the log could only say that
+the world's Tick handler took 50 ms or more some 39 times a minute, not which part of it did.
+A fast tick builds nothing but its laps.
+
 ## On the pad
 
 The navigation keys have pad chords, through the extender fork's pad input (`PadInput.h`): hold

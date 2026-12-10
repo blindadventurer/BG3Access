@@ -91,11 +91,49 @@ function M.new(host,keys,audio,combat)
     n.padMenu={}
     for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
+    -- Where a slow frame goes. The d-pad lagged on 2026-12-06: the world tick ran 50 ms or more
+    -- some 39 times a minute, a category switch 51 to 78 ms, and the log could not say which part
+    -- of the tick took it. Each part of a tick is timed; a tick over SLOW_MS is logged whole,
+    -- with every part, every command it ran, every scan and every diagnostic record. Nothing is
+    -- built for a fast tick but the laps.
+    local SLOW_MS=20
+    local watch
+    local function clock() return host.clock and host.clock() or host.time()*1000 end
+    local function lap(name)
+        if not watch then return end
+        local now=clock()
+        watch.parts[#watch.parts+1]={name,now-watch.last}; watch.last=now
+    end
+    local function tally(field,ms,label)
+        if not watch then return end
+        local t=watch[field] or {ms=0,count=0,labels={}}; watch[field]=t
+        t.ms=t.ms+ms; t.count=t.count+1; if label then t.labels[#t.labels+1]=label end
+    end
+    local function report()
+        local w=watch; watch=nil
+        if not w or not host.timing then return end
+        local total=clock()-w.start
+        if total<SLOW_MS then return end
+        local out={}
+        for _,part in ipairs(w.parts) do
+            if part[2]>=0.5 then out[#out+1]=string.format("%s %.1f",part[1],part[2]) end
+        end
+        if w.contextParts then out[#out+1]="context parts ["..w.contextParts.."]" end
+        for _,field in ipairs({"commands","scans","rebuilds","diagnostics"}) do
+            local t=w[field]
+            if t then
+                out[#out+1]=string.format("%s %.1f x%d%s",field,t.ms,t.count,#t.labels>0 and " ("..table.concat(t.labels,", ")..")" or "")
+            end
+        end
+        host.timing(string.format("tick %.1f ms at %.2f s, items %d: %s",total,host.time(),#n.items,table.concat(out,"; ")))
+    end
     local function diagnose(kind,data)
         if not host.diagnostic then return end
+        local started=clock()
         host.diagnostic(kind,{detail=data,state=n.status(),
             actor=n.actor and {id=n.actor.id,name=n.actor.name,position=copy(n.actor.position),combat=n.actor.combat},
             game=host.status and host.status(),surface=host.lastSurface,path=host.lastPath})
+        tally("diagnostics",clock()-started,kind)
     end
     local function T(key, fallback) return host.translate(key, fallback) end
     local function E(value) return T("World" .. value, value) end
@@ -120,6 +158,7 @@ function M.new(host,keys,audio,combat)
         for _,item in ipairs(n.looted or {}) do if item.id==n.selected then return item end end
     end
     local function rebuild()
+        local started=clock()
         n.view={}; local cat=categories[n.category]; local sub=cat.subs[n.subcategory]
         -- The sonar plays the party only where the player is looking for it (a11y-world-audio).
         n.partyAudible=cat.id=="characters" and (sub=="all" or sub=="allies")
@@ -153,11 +192,15 @@ function M.new(host,keys,audio,combat)
                 return a.distance<b.distance
             end)
         end
+        tally("rebuilds",clock()-started)
     end
     local function refresh(now,force)
         if not force and now-n.lastScan<0.4 then return end
         n.lastScan=now
+        local started=clock()
         local found=host.scan(n.cursor,n.config.range,n.actor,n.config)
+        tally("scans",clock()-started,(force and "forced " or "")..(found and #found or 0)
+            ..(host.scanParts and " ["..host.scanParts.."]" or ""))
         n.scanAvailable=found~=nil; n.items=found or {}
         local unique,seen,out,hidden={},{},{},{}
         for _,item in ipairs(n.items) do
@@ -959,6 +1002,12 @@ function M.new(host,keys,audio,combat)
             if matches(group,"all") and (characterKinds[group] or objectKinds[group] or group=="markers" or group=="unexplored" or group=="exits") then browse(previous and -1 or 1,group) end
         end
     end
+    -- Each command is timed into the tick that ran it (a slow tick names it).
+    do
+        local act=n.action
+        local function timed(id,started,...) tally("commands",clock()-started,id); return ... end
+        function n.action(id) return timed(id,clock(),act(id)) end
+    end
     -- One cell of the cursor grid (dx right, dz forward, turned to the facing's 45-degree
     -- sector), with WrathAccess's cell readout. Held step keys repeat it; on the pad, B and a
     -- flick of the left stick give exactly one.
@@ -1094,8 +1143,16 @@ function M.new(host,keys,audio,combat)
             end
         end
     end
+    local tickBody
     function n.tick()
+        watch={start=clock(),parts={}}; watch.last=watch.start
+        tickBody()
+        lap("rest"); report()
+    end
+    function tickBody()
         local actor=host.context()
+        lap("context")
+        if watch then watch.contextParts=host.contextParts end
         if not actor then
             if n.actor then release(); n.audio.stop() end
             forgetPad(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
@@ -1196,6 +1253,7 @@ function M.new(host,keys,audio,combat)
                 end
             end
         else forgetPad() end
+        lap("pad")
         if host.padEnabled and n.padEnabled~=n.config.padChords then
             n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled)
             -- Switched off from the pad's own settings: nothing could close them then.
@@ -1210,7 +1268,9 @@ function M.new(host,keys,audio,combat)
             if name and name~=n.standingIn then speak(F("StandingInHazard", "Standing in: %s",name)) end
             n.standingIn=name
         end
+        lap("walk and hazard")
         publish()
+        lap("publish")
         local context=n.context
         local pressedHeld={}
         for _=1,96 do
@@ -1230,7 +1290,9 @@ function M.new(host,keys,audio,combat)
                 if n.context~=context or not n.actor or context~="world/"..n.actor.context.."/"..n.serial then break end
             end
         end
+        lap("keys")
         if host.padPoll and n.actor then padPoll() end
+        lap("pad chords")
         n.held={}
         for _,chord in ipairs(host.held() or {}) do
             local binding=n.keymap[chord]; if binding then n.held[binding.id]=true end
@@ -1251,6 +1313,7 @@ function M.new(host,keys,audio,combat)
             local padGliding=n.padMovedAt~=nil and now-n.padMovedAt<PAD_SETTLE
             local moved=movement(tapped and math.max(dt,1/60) or dt,now) or padMoved or padGliding or n.padStepped==true
             n.padStepped=nil
+            lap("movement")
             local attempting=n.held.forward or n.held.backward or n.held.left or n.held.right
                 or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
             local outcome=attempting and (moved and "moving" or "blocked") or "idle"
@@ -1259,6 +1322,7 @@ function M.new(host,keys,audio,combat)
                 n.lastMovementOutcome=outcome; n.lastMovementDiagnostic=now
             end
             refresh(now,false)
+            lap("refresh")
             -- Crossing into another room is said once, without cutting off other speech, and
             -- not on ground the fog still hides (WH40KRTAccess).
             local fogged=moved and host.fogAt and host.fogAt(n.cursor)==false
@@ -1285,6 +1349,7 @@ function M.new(host,keys,audio,combat)
                     n.underId=id
                 end
             end
+            lap("room and cues")
             if n.wasMoving and not moved then
                 -- On settling, the object under the cursor, only when it changed.
                 local item=cursorItem()
@@ -1301,9 +1366,11 @@ function M.new(host,keys,audio,combat)
                         not n.lastMoveStepped)
                 end
             end
+            lap("settle")
             -- "While moving" includes pressing against a wall, so the cue
             -- explaining the stop remains audible while movement is attempted.
             n.wasMoving=moved; n.audio.tick(n,now,moved or not not attempting)
+            lap("audio")
         else n.audio.stop() end
     end
     function n.stop()

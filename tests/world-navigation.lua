@@ -1125,4 +1125,25 @@ do
     combat.armed={name="Fire Bolt"}
     fight.button("Y","BACK"); check(calls[#calls]=="aimDetails","Back + Y is aiming details while an action is readied")
 end
+do
+    -- A slow tick is logged with its parts, the command it ran and the scan that took the time;
+    -- a fast tick logs nothing.
+    local timed=fixture()
+    local ms,lines=0,{}
+    timed.host.clock=function() return ms end
+    timed.host.timing=function(line) lines[#lines+1]=line end
+    local scan=timed.host.scan
+    timed.host.scan=function(...) ms=ms+30; return scan(...) end
+    timed.tick(1)
+    check(#lines==1 and lines[1]:find("^tick 30%.0 ms at ") and lines[1]:find("scans 30.0 x1",1,true),"a slow scan is logged: "..tostring(lines[1]))
+    timed.host.scan=scan; lines={}
+    timed.tick(0.02)
+    check(#lines==0,"a fast tick logs nothing")
+    timed.host.scan=function(...) ms=ms+25; return scan(...) end
+    lines={}
+    for _,entry in ipairs(Keys.padFor("dpad")) do if entry.id=="categoryNext" then timed.pad.queue[#timed.pad.queue+1]={timed.pad.context,entry.chord} end end
+    timed.tick(0.02)
+    check(#lines==1 and lines[1]:find("commands 25.0 x1 (categoryNext)",1,true) and lines[1]:find("forced",1,true),
+        "a category switch names its command and its forced scan: "..tostring(lines[1]))
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

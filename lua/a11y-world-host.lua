@@ -144,6 +144,20 @@ function M.new()
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
         lastSequence=0,clips={},warnings={},actor=nil,scene=nil,pending={},knownCount=0,loopState={},surfaces={},markers={}}
     function h.time() return Ext.Utils.MonotonicTime()/1000 end
+    -- Milliseconds to a microsecond, for timing the parts of a tick (a11y-world, SLOW_MS).
+    function h.clock() local micro=Ext.Utils.MicrosecTime; return micro and micro()/1000 or Ext.Utils.MonotonicTime() end
+    function h.timing(line) soft(function() Ext.Utils.Print("[world-time] "..line) end) end
+    -- Each part of a host call that took a millisecond or more, for a slow tick's log line:
+    -- part(name) closes the part since the last one, done() joins them (nil when none did).
+    function h.stopwatch()
+        local parts,mark,w={},h.clock(),{}
+        function w.part(name)
+            local now=h.clock(); local ms=now-mark; mark=now
+            if ms>=1 then parts[#parts+1]=string.format("%s %.0f",name,ms) end
+        end
+        function w.done() return #parts>0 and table.concat(parts,", ") or nil end
+        return w
+    end
     function h.translate(key, fallback)
         return _G.Lang and _G.Lang.t(key, fallback) or fallback or key
     end
@@ -371,15 +385,17 @@ function M.new()
         local confirmSerial=_G.Pad and _G.Pad.confirmSerial
         local pressedA=confirmSerial~=nil and h.confirmSeen~=nil and confirmSerial~=h.confirmSeen
         h.confirmSeen=confirmSerial
+        local watch=h.stopwatch(); local part=watch.part
         local function blocked(reason)
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
-            h.reason=reason; return nil
+            h.reason=reason; part("blocked"); h.contextParts=watch.done(); return nil
         end
         -- Readable on the keyboard or the pad; only the keyboard gets the key context.
         local keyboard=api.CanOwnInput()
         if not keyboard and not (pad and pad.CanOwnPad()) then return blocked("game unfocused or controller input") end
         if _G.GraphUI and _G.GraphUI.owns() then return blocked("graph screen owns input") end
         if _G.Pad.editing then return blocked("text editing") end
+        part("gate")
         local widgets=_G.Pad.findWidgets()
         -- The WorldContextMenu widget is always present on the HUD. Only its
         -- attached popup's IsOpen property means that the player opened a menu.
@@ -388,11 +404,14 @@ function M.new()
             if widget.visible~=false and (widget.name=="Dialogue" or widget.name=="Dialogue_c") then return blocked("dialogue screen") end
         end
         if _G.Pad.readerScope(widgets)~="world" then return blocked("screen is not world HUD") end
+        part("widgets")
         local entity=_G.Nav.me(); local p=entity and _G.Nav.positionOf(entity); local id=entity and uuid(entity)
         if not p or not id then return blocked("no controlled character") end
+        part("character")
         local plain,hud=plainHud(widgets,entity)
         if plain~=h.plain or hud.reason~=(h.hud and h.hud.reason) then h.diagnostic("pad-hud",{plain=plain,hud=hud}) end
         h.plain,h.hud=plain,hud
+        part("hud")
         -- On the pad: the camera gives the listener's facing and, panned, the cursor.
         local camera,aim,yaw
         if not keyboard then
@@ -409,6 +428,7 @@ function M.new()
             end
             h.pan=pan; aim=pan and camera.aim or nil; yaw=camera.yaw
         elseif h.pan then h.diagnostic("pan-mode",{pan=false,reason=keyboard and "keyboard" or "camera unreadable"}); h.pan=false end
+        part("camera")
         -- In a fight, on our turn, the game's selector is up (SelectMode): the left stick moves
         -- the look-at point over the ground and A walks there. The stick never walks the
         -- character in a fight (movement-state, 2026-12-03: no MoveController in the fight).
@@ -430,6 +450,7 @@ function M.new()
                 h.diagnostic("movement-state",state)
             end
         end
+        part("movement state")
         local flags=soft(function() return tostring(entity.ClientCharacter.Flags) end) or ""
         if flags:find("InDialog",1,true) then return blocked("character in dialogue") end
         local level=soft(function() return tostring(entity.Level.LevelName) end) or _G.Nav.levelName()
@@ -446,6 +467,7 @@ function M.new()
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
             h.storyItems=nil; h.storyRequestedAt=nil; h.forgetFacts()
         end
+        part("level")
         local combat=component(entity,"CombatParticipant")
         -- On the pad, the creature or object the game's own target cycle (the d-pad) has
         -- selected: GetPickingHelper(1).Selection.field_0_Entity, its place in the cycle in
@@ -473,9 +495,11 @@ function M.new()
             -- The game's A with an action readied, for a11y-world to say a refusal.
             confirm=pressedA and hud.armed and true or nil
         end
+        part("picking")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
             context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight.Value end) or 0.45}
+        part("actor")
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).
         local before=h.lastPosition
@@ -483,6 +507,7 @@ function M.new()
         if before and h.lastPositionScene==scene and distance(before,p)>15 then soft(function() h.noteJump(before,p) end); h.forgetFacts() end
         if h.actor.combat~=h.lastFight then h.lastFight=h.actor.combat; h.forgetFacts() end
         h.lastPositionScene=scene
+        part("jump")
         local now=h.time()
         if now-h.requestedAt>=0.4 then
             h.sequence=h.sequence+1; h.requestedAt=now
@@ -500,7 +525,10 @@ function M.new()
                 quests=quests,regions=regions}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
+        part("sight request")
         h.advanceRooms()
+        part("rooms")
+        h.contextParts=watch.done()
         return h.actor
     end
     -- The game's own name and description of a surface type (its surface templates).
@@ -2100,12 +2128,15 @@ function M.new()
         end
     end
     function h.scan(center,range,actor,options)
+        h.scanParts=nil
         if h.time()-h.sightAt>1.2 then return nil end
+        local watch=h.stopwatch(); local part=watch.part
         local out={}; local surfaces={}; h.surfaces={}; h.markers={}
         for id in pairs(h.visible) do
             local item=h.resolve(id,actor)
             if item and distance(center,item.position)<=range then out[#out+1]=item end
         end
+        part("visible")
         -- Doors and ways out are remembered even with "remember seen objects" off (live
         -- 2026-12-01: the door back out of a cave dropped from the scanner once out of sight,
         -- and the party never found it again); a sighted player keeps them on the map.
@@ -2145,6 +2176,7 @@ function M.new()
             end
             flush(memory)
         end
+        part("remembered")
         if options and options.marks then
             for _,row in ipairs(store("marks").rows) do
                 if type(row.position)=="table" and onMap(row.position) then
@@ -2154,7 +2186,9 @@ function M.new()
                 end
             end
         end
+        part("marks")
         h.questRows(out,options,actor)
+        part("quests")
         -- Unexplored openings come from the game's own fog of war (a11y-world-frontier),
         -- named with the room they open into when it has been seen (WH40KRTAccess).
         for _,opening in ipairs(h.frontier(center,math.huge,actor)) do
@@ -2165,7 +2199,9 @@ function M.new()
                 kind="unexplored",visible=true,cells=opening.cells,marker=true}
             out[#out+1]=marker; h.markers[marker.id]=marker
         end
+        part("unexplored")
         h.leadToOtherLevels(out,actor,options)
+        part("other levels")
         -- The exits of the room the cursor is in (WrathAccess/WH40KRTAccess): doors, ladders
         -- and transitions in or beside it, and the gaps to neighbouring rooms that have no
         -- door within 2.5 m. A door or ladder says where it leads.
@@ -2217,9 +2253,11 @@ function M.new()
                 end
             end
         end
+        part("room exits")
         -- Ways off this island (portals): after the room's own exits, so "the way you came in"
         -- is what the way back says.
         h.portalExits(out,center,range,actor)
+        part("portals")
         -- Hazardous surfaces on the seen ground around the cursor (eight bearings).
         for i=0,7 do
             local r=i*math.pi/4; local last=copy(center)
@@ -2241,6 +2279,8 @@ function M.new()
             end
         end
         for _,entry in pairs(surfaces) do out[#out+1]=entry; h.surfaces[entry.id]=entry end
+        part("hazards")
+        h.scanParts=watch.done()
         return out
     end
     function h.act(actor,point,target,moveOnly)
