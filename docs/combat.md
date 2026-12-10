@@ -25,7 +25,9 @@ the native task path already used by world navigation.
 The screen mirrors the game's bar left to right (agreed with the player 2026-11-20; layout in
 "The game's action bar" below). Stops, Tab / Shift+Tab: Character (portrait, character sheet,
 movement), Weapons (equipped weapons, weapon set, dual wield, light source), Actions, Resources
-(click = the game's filter), Reactions (on/off), Sections (the tabs; Custom is where 1–0 work),
+("1 of 2 left", in words: a German voice read "1/1" as a date; click = the game's filter,
+and the filtering row adds "filter on", said again under the cursor when Enter switches it),
+Reactions (on/off), Sections (the tabs; Custom is where 1–0 work),
 Turn and rest (End turn, Cancel end turn, Flee, turn-based mode, rests, camp: only what the bar
 shows), Bar options (lock, rows), Turn order. Labels are the game's: tab names, button
 tooltips, input-event captions with their shortcut. Every button runs the command its click
