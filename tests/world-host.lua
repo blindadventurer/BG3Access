@@ -751,9 +751,10 @@ do
     check(h.targetItem(nil)==nil,"no entity, no item")
     entities.far=nil
 end
--- A living creature listed from memory, out of sight, takes its side from the fight; record
--- alone called it neutral (2026-12-04: the bandits on the gallery were "neutral, seen
--- earlier", so B + A walked toward Mari instead of attacking her).
+-- A creature is only ever remembered as a body. One that lives again (a save loaded from before
+-- the fight, 2026-12-05: five bandits remembered as bodies were listed with their live place and
+-- health, "seen earlier", out of sight; the 2026-12-04 gallery bandits were the same) is a
+-- memory of a time that is gone: forgotten, not listed from its live data.
 do
     local bandit=entity("bandit",{0,0,5},{["ecl::Character"]=true})
     h.visible.bandit="corpses"
@@ -761,10 +762,10 @@ do
     h.visible.bandit=nil
     _G.WorldUI={combatHost={relation=function(e) return e==bandit and "enemies" or "neutrals" end}}
     local row; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="bandit" then row=entry end end
-    check(row and row.remembered and row.kind=="enemies","a remembered creature in a fight is an enemy: "..tostring(row and row.kind))
+    check(row==nil,"a remembered body that lives again, out of sight, is not listed: "..tostring(row and row.kind))
     _G.WorldUI=nil
     row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="bandit" then row=entry end end
-    check(row and row.kind=="neutrals","with no side from a fight it stays a stranger: "..tostring(row and row.kind))
+    check(row==nil,"and it stays forgotten")
     entities.bandit=nil
 end
 -- A body seen before is still a body once out of sight, and one searched and emptied stays

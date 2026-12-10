@@ -2441,6 +2441,12 @@ function M.new()
                     local gone=entity~=nil and (component(entity,"Invisibility")~=nil
                         or soft(function() return entity.InventoryMember.Inventory end)~=nil)
                     local item=entity and not gone and record(entity,id,"visible")
+                    -- A remembered body that is a living creature again (a save loaded from before
+                    -- the fight, 2026-12-05: five enemies remembered as bodies were listed with
+                    -- their live place and health, "seen earlier", though out of sight) is a memory
+                    -- of a time that is gone: forgotten, never re-read live. Creatures are only
+                    -- listed while in sight.
+                    if item and not REMEMBER[item.kind] then item=nil end
                     if entity and not item and not gone then memory.rows[id]=nil; memory.dirty=true
                     elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
