@@ -995,6 +995,13 @@ A body tells no hit points: every body read up to 2026-12-06 said 0 of its maxim
 and that it is a body is said by its kind. A character at 0 who is not dead is downed (dying or
 knocked out) and is said with the game's own word for it, "Downed" ("Sterbend"), not as "0 of
 14": Gale lay dying for four rounds of a fight heard just as a body is (2026-12-05).
+After its health a living creature's effects are said, as the target panel shows them under its
+health bar when it is hovered: each status with a name that the game does not keep off the
+portraits (`DisablePortraitIndicator`), then "concentration" and the spell it holds. Until
+2026-12-10 a burning spider or a caster holding a spell was heard only by name and health; a
+sighted player saw both at a glance. Each status is logged once (`creature-status`) with the name
+it was said under, or false when it was left out, so a status said that the panel does not show
+can be found.
 When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
 drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
