@@ -252,6 +252,53 @@ check(f.combat.action("interactReview", { item = imp }) and #f.used == 0 and f.l
 local before = #f.spoken
 f.combat.padConfirm()
 check(#f.spoken == before + 1 and f.last() == "Out of range", "the pad's A on a refused target gives the game's reason: " .. f.last())
+-- A refusal the game's own click walks past (too far, out of sight, path interrupted) is
+-- clicked through; the click is followed and logged, since the game decides where to walk.
+-- Mixed with a real refusal it stays refused.
+do
+    local traced = {}
+    local w = fixture({ trace = function(line) traced[#traced + 1] = line end })
+    w.tick(1)
+    w.state.inCombat = true; w.state.acting = { "Tav" }; w.state.myTurn = true; w.tick()
+    w.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; w.tick()
+    local spider = { id = "spider", entity = "SPIDER", name = "Spider", kind = "enemies", position = { 0, 0, 12 } }
+    w.combat.review(spider); w.tick(0.2); w.tick(0.02)
+    w.preview = { canExecute = false, info = { "Target is too far!", "Path is interrupted!" } }
+    w.position = { 0, 0, 0 }; w.lines = { "earlier" }
+    w.combat.action("interactReview", { item = spider })
+    check(w.used[1] == "SPIDER" and w.last() == "Fire Bolt on Spider", "a target the game walks to is clicked: " .. w.last())
+    w.position = { 0, 0, 4 }; w.state.resources.movement = 5; w.lines = { "earlier", "Tav casts Fire Bolt" }
+    w.tick(1.1)
+    check(#traced == 1 and traced[1]:find("walk-first 1s: Projectile_FireBolt on Spider", 1, true)
+        and traced[1]:find("moved 4.0 m, movement 9 -> 5; log: Tav casts Fire Bolt", 1, true),
+        "and what came of it is logged: " .. tostring(traced[1]))
+    w.tick(7)
+    check(#traced == 2 and traced[2]:find("walk-first 8s", 1, true), "once more later: " .. tostring(traced[2]))
+    w.preview = { canExecute = false, info = { "Must have advantage on the target.", "Path is interrupted!" } }
+    w.combat.action("interactReview", { item = spider })
+    check(#w.used == 1 and w.last() == "Must have advantage on the target., Path is interrupted!",
+        "a real refusal beside it is said and not clicked: " .. w.last())
+    local said = #w.spoken
+    w.preview = { canExecute = false, info = { "Target is out of sight!" } }
+    w.combat.padConfirm()
+    check(#w.spoken == said, "the pad's A through such a refusal is the game's to carry out, unsaid")
+    -- A click through it that moved nobody, cost nothing and drew no log line by the first
+    -- look did nothing: the game's reason is said after all, once.
+    w.tick(1.1)
+    check(#w.spoken == said + 1 and w.last() == "Target is out of sight!"
+        and traced[#traced]:find("nothing happened, said", 1, true),
+        "a click the game did not carry out says its reason: " .. w.last())
+    w.tick(7)
+    check(#w.spoken == said + 1 and not traced[#traced]:find("walk-first 8s", 1, true),
+        "and is not followed further")
+    -- A new click ends the watch on the one before.
+    w.combat.padConfirm()
+    w.preview = { canExecute = true, hit = 85, info = {} }
+    w.combat.padConfirm()
+    local looks = #traced
+    w.tick(1.1)
+    check(#traced == looks and #w.spoken == said + 1, "a later click is not traced as the earlier one's result")
+end
 local refused = f.preview -- restored for the attack checks below
 f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {} }
 check(f.combat.action("interactReview", { item = imp }) and f.used[1] == "IMP",

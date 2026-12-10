@@ -255,6 +255,23 @@ movement allows along the game's own route:
     player. The click of 2026-11-28 had two causes for doing nothing, both found since: the
     wrong character below, and injected input dying while the keyboard and mouse belong to no
     player after the pad (2026-12-04, Shift+I).
+  - Three of the game's refusals are ones its own click walks past: "Target is too far!",
+    "Target is out of sight!" and "Path is interrupted!". A sighted player clicks through them
+    and the character first walks to where the action can be used. I held them back as dead
+    clicks until 2026-12-09, when both Jumps clicked at the cursor under "Target is too far! |
+    Path is interrupted!" were made, and the player found creatures said to be blocked struck
+    after a walk. I and the pad's A now click through them (any other reason beside them still
+    refuses), and each such click is traced in `combat-trace.txt` two and eight seconds later
+    ("walk-first"): how far the character went, the movement it cost and the log lines that
+    came, to learn whether the game always finds the way.
+  - It does not. On 2026-12-10 three clicks on a phase spider up in its web, under "Path is
+    interrupted!" alone, moved nobody, cost nothing and drew no log line, and the player, who
+    had heard only "Fire Bolt on Phase Spider", tried twice more. A click through these
+    refusals that has done none of the three by the first look now says the game's reason
+    after all, and is not followed further; a new click ends the watch on the one before. The
+    first look came after two seconds, which was heard as a long wait the same day; a walk the
+    game starts shows within frames, so it comes after one second now. A refusal says only the
+    reason: "Path is interrupted!, 55% to hit" had sounded as if the bolt was cast after all.
 - That refusal had a second cause. ClientControl was on two party members, Shadowheart and
   "Us" (the intellect devourer), and `Nav.me()` took the first, Us, whose turn it was not and
   whose input controller was inactive. Routes and cuts were then measured from Us while the
@@ -333,8 +350,8 @@ pad says, from the same code. Checked live on 2026-12-03 unless said otherwise.
   every slot of a fight, 115 times, and 36 empty slots as "empty" (2026-12-05).
 - Targets are the game's own d-pad cycle, each said as period says it, preview included (see
   Targeting). A is the game's own confirm, where Enter and I are on the keyboard. A target the
-  game will not take, it refuses in silence, so the A says the game's reason, as I does ("Path
-  is interrupted!", "Can't reach destination"). Heard missing on 2026-12-04: Charge, Sneak
+  game will not take, it refuses in silence, so the A says the game's reason, as I does ("Can't
+  reach destination"); the three it walks past are its own to carry out (see above). Heard missing on 2026-12-04: Charge, Sneak
   Attack and Sleep pressed again and again with nothing said. The A that picks the action on
   the radial does not count; it aims at the character itself.
 - The reaction prompt is followed in the graph.

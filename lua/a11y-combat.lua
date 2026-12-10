@@ -62,6 +62,18 @@ function M.new(host)
         return join(parts)
     end
 
+    -- Why the game will not do it, in its own words.
+    local function reasonText(p)
+        local reasons = {}
+        for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
+        return #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
+    end
+    -- A press the game refuses says only why: the hit chance after it belongs to the aim, and
+    -- after a refusal it was heard as if the action had been taken after all (2026-12-10,
+    -- "Path is interrupted!, 55% to hit" for a Fire Bolt that was never cast).
+    local function refusalText(p)
+        return p and reasonText(p) or T("CombatNoPreview", "No preview for this target")
+    end
     -- The game's preview of the readied action on the aimed creature, short form.
     local function previewText(p, full)
         if not p then return T("CombatNoPreview", "No preview for this target") end
@@ -69,11 +81,7 @@ function M.new(host)
         -- The game's own reason when it will not do it ("Out of range", "Not in line of sight")
         -- comes first, so a target that cannot be hit is known at its first word (the user's
         -- rule, 2026-12-05: blocked targets are skipped quickly).
-        if p.canExecute == false then
-            local reasons = {}
-            for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
-            parts[#parts + 1] = #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
-        end
+        if p.canExecute == false then parts[#parts + 1] = reasonText(p) end
         if p.hit and p.hit > 0 then parts[#parts + 1] = F("CombatHitChance", "%s%% to hit", number(p.hit)) end
         if full and p.base and p.base ~= p.hit then parts[#parts + 1] = F("CombatBaseChance", "base %s%%", number(p.base)) end
         -- The one word the game's cursor shows under the hit chance (CursorText.xaml), each when
@@ -176,6 +184,59 @@ function M.new(host)
         local s = c.state
         if s and s.inCombat and not s.myTurn then say(T("CombatNotYourTurn", "Not your turn")); return true end
     end
+    -- Refusals the game's own click gets past by walking first: a sighted player clicks through
+    -- them and the character moves to where the action can be used (2026-12-09: both Jumps
+    -- clicked under "Target is too far! | Path is interrupted!" were made, and the player
+    -- found a creature said to be blocked attacked after walking). Until a live session settles
+    -- whether the game always finds the way, each such click is followed and logged
+    -- (watchWalkFirst): how far the character went, the movement it cost, and the log lines
+    -- that came.
+    local WALK_FIRST = { { "he51fc5efg7d81g41e7g82eag5c5a677a74d8", "Target is too far!" },
+        { "h326d4c74g4998g4193g9311g466d3c89250b", "Target is out of sight!" },
+        { "h5596cd8ega626g4d6fg9c49ge6e1e293ad48", "Path is interrupted!" } }
+    local function walksFirst(p)
+        if not p or p.canExecute ~= false or #(p.info or {}) == 0 then return false end
+        local known = {}
+        for _, pair in ipairs(WALK_FIRST) do known[T(pair[1], pair[2])] = true end
+        for _, line in ipairs(p.info) do if not known[line] then return false end end
+        return true
+    end
+    -- What became of a click through such a refusal, traced at WALK_FIRST_LOOKS seconds after it.
+    -- It does not always walk: live 2026-12-10 three clicks on a phase spider up in its web under
+    -- "Path is interrupted!" alone moved nobody, cost nothing and drew no log line, and the player,
+    -- who had heard only "Fire Bolt on Phase Spider", tried twice more. A click that has done none
+    -- of these by the first look says the game's reason after all, as a refused one does at once.
+    local WALK_FIRST_LOOKS = { 1, 8 }
+    local STOOD_STILL = 0.3
+    local function watchWalkFirst(p, target)
+        local s = c.state
+        local lines = host.logLines and host.logLines() or {}
+        c.walkFirst = { at = host.time(), from = host.position and host.position(), target = target,
+            spell = c.armed and c.armed.spell, reasons = table.concat(p.info, " | "), lastLine = lines[#lines],
+            movement = s and s.resources and s.resources.movement, look = 1, refusal = refusalText(p) }
+    end
+    local function followWalkFirst(now)
+        local w = c.walkFirst
+        local due = w and WALK_FIRST_LOOKS[w.look]
+        if not due or now - w.at < due or not host.trace then return end
+        local at = host.position and host.position()
+        local moved = at and w.from and math.sqrt((at[1] - w.from[1]) ^ 2 + (at[3] - w.from[3]) ^ 2)
+        local s = c.state
+        local left = s and s.resources and s.resources.movement
+        -- The log lines since the click, read without taking them from the log's own reader.
+        local all, lines = host.logLines and host.logLines() or {}, {}
+        local from = 1
+        for i = #all, 1, -1 do if all[i] == w.lastLine then from = i + 1; break end end
+        for i = from, #all do lines[#lines + 1] = all[i] end
+        local dead = w.look == 1 and moved ~= nil and moved < STOOD_STILL and #lines == 0 and left == w.movement
+        host.trace(string.format("walk-first %ds: %s on %s, refused as [%s]; moved %s m, movement %s -> %s; log: %s%s",
+            due, tostring(w.spell), tostring(w.target), w.reasons, moved and string.format("%.1f", moved) or "?",
+            tostring(w.movement), tostring(left), #lines > 0 and table.concat(lines, " / ") or "nothing",
+            dead and "; nothing happened, said" or ""))
+        if dead then say(w.refusal); c.walkFirst = nil; return end
+        w.look = w.look + 1
+        if not WALK_FIRST_LOOKS[w.look] then c.walkFirst = nil end
+    end
     -- The readied action stays readied afterwards, as for a second attack.
     local function useOnAim(ctx)
         local item = ctx and ctx.item
@@ -183,9 +244,11 @@ function M.new(host)
             say(T("CombatNoTarget", "No target")); return
         end
         if notMyTurn() then return end
-        -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click.
+        -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click,
+        -- unless it is one the game's click walks past.
         local p = host.preview()
-        if p and p.canExecute == false then say(previewText(p, false)); return end
+        local walking = walksFirst(p)
+        if p and p.canExecute == false and not walking then say(refusalText(p)); return end
         -- A choice the game never showed as readied is clicked only when the game's preview
         -- under the hover is that action on that target; else the click would be an ordinary
         -- interaction. It is used once.
@@ -197,7 +260,12 @@ function M.new(host)
         end
         -- The player's own click: the game casts, and charges the action, the cooldown and the
         -- rest, or refuses as it would a sighted player's.
+        -- A new click ends the watch on the one before, whose log would otherwise be this one's
+        -- (2026-12-10: a refused Fire Bolt on the spider was traced with the cast on the
+        -- Ettercap that followed it).
+        c.walkFirst = nil
         local ok, reason = host.useOn(item.entity)
+        if ok and walking then watchWalkFirst(p, item.name) end
         say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
     end
     -- I on an enemy with nothing readied attacks it, as a click on an enemy does: hover first,
@@ -227,7 +295,7 @@ function M.new(host)
         -- of movement, the enemy 1.6 m off, and the mod said "too far" before the game was asked).
         local far = route and route.reached and left and route.cost > left + 0.05
             and not (p and p.canExecute == true)
-        if p and p.canExecute == false and not far then say(previewText(p, false)); return end
+        if p and p.canExecute == false and not far then say(refusalText(p)); return end
         if far and left <= 0.5 then
             say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return
         end
@@ -1013,6 +1081,7 @@ function M.new(host)
                 clearAim()
             end
         end
+        followWalkFirst(now)
         if c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now) ~= nil then
             local pending = c.attackPending; c.attackPending = nil
             attackNow(pending)
@@ -1078,7 +1147,9 @@ function M.new(host)
     function c.padConfirm()
         if not c.armed or notMyTurn() then return end
         local p = host.preview()
-        if p and p.canExecute == false then say(previewText(p, false)) end
+        c.walkFirst = nil
+        if walksFirst(p) then watchWalkFirst(p, c.aim and c.aim.name)
+        elseif p and p.canExecute == false then say(refusalText(p)) end
     end
     function c.stop() clearAim(); dropWalk(); c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
     function c.status()
