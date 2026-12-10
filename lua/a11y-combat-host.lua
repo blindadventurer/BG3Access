@@ -1066,6 +1066,28 @@ function M.new()
     -- cannot be dispatched (no mapping, no such event) says why; what the fork found is traced.
     -- An event the game's UI takes only from its own input (a binding on a widget) is instead
     -- a function run at that moment, returning whether it went and what it found.
+    -- Where the game believes the OS pointer is when a click is fired (Ext.Graph.MouseOver): over
+    -- its interface or the world, where, and on which element, named by the element and its
+    -- nearest named ancestors. A click with the pointer resting on the interface goes there, not
+    -- to the hovered target; every left click of one session went unanswered while the game's
+    -- preview said yes, and nothing told where they went (2026-12-10).
+    local function pointerState()
+        if not (Ext.Graph and Ext.Graph.MouseOver) then return "pointer unknown in this extender build" end
+        local m, why = Ext.Graph.MouseOver()
+        if not m then return "pointer unknown: " .. tostring(why) end
+        local names, el = {}, m.Element
+        while el do
+            local name = text(prop(el, "Name"))
+            if #names == 0 or (name and name ~= "") then
+                names[#names + 1] = tostring(soft(function() return el.Type end) or "?") .. (name and name ~= "" and (" " .. name) or "")
+            end
+            el = soft(function() return Ext.Graph.Parent(el) end)
+        end
+        return string.format("pointer over %s at %s,%s of %sx%s (view %.0f,%.0f)%s",
+            m.OverUI and "the interface" or "the world", tostring(m.MouseX), tostring(m.MouseY),
+            tostring(m.Width), tostring(m.Height), tonumber(m.ViewX) or -1, tonumber(m.ViewY) or -1,
+            #names > 0 and (", on " .. table.concat(names, " < ")) or ", on no element")
+    end
     local function fireOn(target, isPoint, event, padButton, what)
         local pad = padMode()
         if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
@@ -1087,10 +1109,11 @@ function M.new()
                     return
                 end
                 local function fire(pressed)
+                    local pointer = pressed and soft(pointerState) or nil
                     local ok, sent, detail = pcall(Ext.Input.FireInputEvent, event, pressed)
                     if not (ok and sent) then
                         Ext.Utils.PrintError("[combat] " .. event .. " not dispatched: " .. tostring(ok and detail or sent))
-                    elseif pressed then trace(what .. " " .. event .. " " .. tostring(detail)) end
+                    elseif pressed then trace(what .. " " .. event .. " " .. tostring(detail) .. "; " .. tostring(pointer)) end
                 end
                 fire(true)
                 Ext.OnNextTick(function() fire(false) end)
