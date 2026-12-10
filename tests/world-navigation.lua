@@ -457,6 +457,21 @@ local modes=fixture(); local heard={}
 for _=1,4 do modes.key("F1",3); heard[#heard+1]=modes.nav.config.walls end
 check(table.concat(heard,",")=="off,moving,changes,continuous","Ctrl+Shift+F1 turns continuous off in one press and passes changes on the way back")
 check(modes.spoken[#modes.spoken-1]=="Wall tones, changes","the changes mode is announced")
+-- The radar is asked while the cursor moves and for half a second after, then not until it
+-- moves again (2026-12-07, the d-pad lag).
+do
+    local still=fixture(); local polls=0
+    still.nav.config.walls="changes"
+    still.host.radar=function() polls=polls+1; return {} end
+    still.tick(0.1); still.tick(0.1)
+    local early=polls
+    for _=1,10 do still.tick(0.1) end
+    local rested=polls
+    for _=1,10 do still.tick(0.1) end
+    check(early>0 and rested>early and polls==rested,"a resting cursor stops the radar's polls: "..early..", "..rested..", "..polls)
+    still.nav.cursor={still.nav.cursor[1]+1,still.nav.cursor[2],still.nav.cursor[3]}; still.tick(0.1)
+    check(polls>rested,"and a moved cursor asks again")
+end
 local sonar=fixture(); local sonarHeard={}
 for _=1,3 do sonar.key("F2",3); sonarHeard[#sonarHeard+1]=sonar.nav.config.sonar end
 check(table.concat(sonarHeard,",")=="off,moving,continuous","the sonar cycle has no changes mode")

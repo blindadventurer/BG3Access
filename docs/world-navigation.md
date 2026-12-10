@@ -711,7 +711,10 @@ shared record and hands back the previous tile when it finds none; on an extende
 another column, though the radar asks only where `GetHeightsAt` has just found floor over the same
 tiles, so such a miss is next to impossible) and the pathfinder, and
 `tests/world-radar.lua` runs it on drawn maps. It follows a point: the exploration cursor now,
-and any other point, such as a camera's aim, needs only a different argument. The thresholds
+and any other point, such as a camera's aim, needs only a different argument. It is asked every
+50 ms while that point moves or the listener turns, and for half a second after, the time its
+own rule needs to confirm a change once the point stands; then not again until it moves. What
+it still waited on when it went quiet is logged as `radar-rest-waiting`. The thresholds
 come from a prototype on D2R Access's radar rules, walked seven times on the Nautiloid with a
 character steered by a controller (2026-11-30), where it was judged functional. The wall-tone
 "changes" mode on this port was heard in the game on 2026-12-03 (the pitch step above); the

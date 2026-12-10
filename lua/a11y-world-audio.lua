@@ -12,6 +12,7 @@ local M={}
 local radarSounds={wall="tone",small="tone",open="radar/open",unexplored="unknown",door="door",edge="radar/edge",hazard="hazard-zone"}
 local burstLength={wall=0.18,small=0.07,open=0.18,unexplored=0.18}
 local whistle={"ahead","behind","side","side"}
+local RADAR_SETTLE=0.5
 function M.new(host)
     local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},
         wallDistances={},nextRadar=0,radarQueue={},bursts={},badSound={}}
@@ -103,7 +104,18 @@ function M.new(host)
         -- apart, most urgent first. Leaving the mode forgets the verdicts, so returning to it
         -- starts silently.
         if changes and host.radar then
-            if now>=a.nextRadar then
+            -- Asked while the cursor moves or turns, and for RADAR_SETTLE after: the radar's own
+            -- rule confirms a flip once the cursor has stood still 0.3 s. Then not again until it
+            -- moves: a resting cursor's polls found nothing new (2026-12-07, the d-pad lag).
+            if not a.radarAt or a.radarAt[1]~=cursor[1] or a.radarAt[2]~=cursor[2] or a.radarAt[3]~=cursor[3]
+                or a.radarFacing~=state.facing then
+                a.radarAt,a.radarFacing,a.radarMovedAt={cursor[1],cursor[2],cursor[3]},state.facing,now
+            end
+            local resting=now-a.radarMovedAt>=RADAR_SETTLE
+            -- What the radar still waited on when it went quiet is logged (host.radarRest).
+            if resting and not a.radarResting and host.radarRest then host.radarRest() end
+            a.radarResting=resting
+            if now>=a.nextRadar and not resting then
                 local delay=0
                 for _,e in ipairs(host.radar(cursor,state.facing) or {}) do
                     if radarSounds[e.kind] then a.radarQueue[#a.radarQueue+1]={at=now+delay,event=e}; delay=delay+0.05 end
@@ -115,7 +127,7 @@ function M.new(host)
                 radarCue(e,cfg,directions[e.index],now)
             end
         elseif a.radarOn then
-            a.radarQueue={}; a.bursts={}; if host.radarReset then host.radarReset() end
+            a.radarQueue={}; a.bursts={}; a.radarAt=nil; if host.radarReset then host.radarReset() end
         end
         a.radarOn=changes
         if cfg.slope and a.lastHeight then
