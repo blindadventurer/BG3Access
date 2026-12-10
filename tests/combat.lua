@@ -133,6 +133,25 @@ f.tick(0.1)
 check(f.last() == "85% to hit, 2 to 7 damage", "the preview follows the name: " .. f.last())
 check(f.combat.action("aimDetails") and f.last() == "Main Hand Attack, Imp, 85% to hit, advantage: Hidden, 2 to 7 damage",
     "O gives the breakdown: " .. f.last())
+-- The preview is read once the game's preview task names the aimed target and the readied
+-- action, a tick after it first does; an old target's numbers are never read (2026-12-05:
+-- Command on Mari with the ranged attack's damage). A second without it says so.
+do
+    local game = {}
+    local g = fixture(nil, { previewMatches = function() return game.match, "Projectile_Fireball", "Mari" end })
+    g.armed = { key = "Target_Command/1", name = "Command", spell = "Target_Command" }
+    g.tick()
+    game.match = false
+    g.combat.review(imp); g.tick(0.5)
+    check(g.last() == "Aiming Command", "an old target's preview is not read: " .. g.last())
+    game.match = true; g.tick(0.02)
+    check(g.last() == "Aiming Command", "the match is given a tick for the numbers to follow: " .. g.last())
+    g.tick(0.02)
+    check(g.last() == "85% to hit, 2 to 7 damage", "then the preview is read: " .. g.last())
+    game.match = false
+    g.combat.review(imp); g.tick(0.5); g.tick(0.6)
+    check(g.last() == "No preview for this target", "a preview that never comes is said as none: " .. g.last())
+end
 -- Where the game would have the character stand first is said after the preview.
 f.firing = { distance = 12, rise = 2 }
 f.combat.review(imp); f.tick(0.2)
