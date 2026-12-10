@@ -505,7 +505,7 @@ function M.new()
     -- Who the readied spell would affect, as the game outlines them: its spell preview's own set
     -- on the cast entity (the fork's ClientSpellPreviewHighlights), which holds the chosen
     -- target and everyone only caught by the area alike, kept by the preview each frame from
-    -- the spell's own targeting (docs/combat.md). Living creatures only, as { name, side }:
+    -- the spell's own targeting (docs/combat.md). Living creatures and party members down at 0 HP, as { name, side }:
     -- side "self", "allies", "enemies" or "neutrals"; except: a creature left out (the aimed
     -- one, said by the preview). An empty list when the set is empty; nil without a spell
     -- preview. raw: how many entities the set held, for the log.
@@ -564,7 +564,10 @@ function M.new()
             if id and soft(function() return e.InventoryMember end) ~= nil then thrown = thrown or e
             else
                 local hp = id and id ~= skip and health(e)
-                if hp and hp.hp > 0 then add(e, id) end
+                -- A party member down at 0 HP is outlined and hit as well (2026-12-10: Thunderwave
+                -- on lenar's place said only the ettercap and hit dying Astarion for 11); a blow to
+                -- the dying is a failed death saving throw.
+                if hp and (hp.hp > 0 or isPartyEntity(e)) then add(e, id) end
             end
         end
         local r = thrown and burstRadius(thrown)
