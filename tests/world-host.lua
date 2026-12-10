@@ -1140,7 +1140,7 @@ do
     Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=8,MaxZ=8,Width=1,Height=1,Cells=cells} end
     rh.scene="A/player"
     local function built(height,floor,age)
-        local map={scene=rh.scene,cells=cells,at=rh.time()-age,refY=0,w=2,d=1,x0=-0.25,z0=-0.25,cell=0.5,
+        local map={level="A",cells=cells,at=rh.time()-age,refY=0,w=2,d=1,x0=-0.25,z0=-0.25,cell=0.5,
             y={[0]=floor,[1]=floor},res={label={[0]=0,[1]=0}},rooms={},count=0}
         rh.roomMap=map; rh.roomJob=nil; rh.actor={position={0,height,0}}; rh.shroudCache=nil
         rh.advanceRooms()
@@ -1151,6 +1151,11 @@ do
     check(not built(5,0,1),"another floor under the feet waits for the map to be 5 s old")
     check(built(5,0,6),"another floor under the feet rebuilds once the map is 5 s old")
     check(built(9,9,0),"a character beyond the map's layer rebuilds at once")
+    -- The next party member's turn in a fight changes the scene, not the level.
+    rh.scene="A/wyll"
+    check(not built(0,0,6),"another character of the party on the same level keeps the map")
+    rh.scene="B/wyll"
+    check(built(0,0,0),"another level builds its own")
     Ext.Navigation.GetShroud=nil; _G.WorldRooms=nil
 end
 -- The fog grid is read again only once the character has moved, and every 10 s whatever

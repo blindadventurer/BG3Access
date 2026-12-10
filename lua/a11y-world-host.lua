@@ -1474,6 +1474,7 @@ function M.new()
         for index,room in ipairs(list) do room.id=index; rooms[room.label]=room end
         return {x0=x0,z0=z0,w=w,d=d,cell=ROOM_CELL,y=y,res=res,rooms=rooms,list=list,count=#list,refY=refY}
     end
+    local function roomLevel() return h.scene and h.scene:match("^(.-)/") or h.scene or "level" end
     local function roomCell(map,point)
         if not map or not map.w then return nil end
         local gx=math.floor((point[1]-map.x0)/map.cell); local gz=math.floor((point[3]-map.z0)/map.cell)
@@ -1500,16 +1501,22 @@ function M.new()
         if not _G.WorldRooms or not h.actor then return end
         local shroud=h.shroud()
         if not shroud then return end
+        -- A map belongs to the level, not to the character it was built for: the floors are the
+        -- same for the whole party and the explored area is the party's. Keyed by the scene (level
+        -- and character), every turn of a fight handed to the next party member threw the map
+        -- away and built it again (2026-12-08: 17 changes of character in a 40-minute session, most
+        -- followed by a full build). Another character's height is the height rule's to judge.
+        local level=roomLevel()
         local job=h.roomJob
-        if job and job.scene~=h.scene then job=nil; h.roomJob=nil end
+        if job and job.level~=level then job=nil; h.roomJob=nil end
         if not job then
             local map=h.roomMap
             local p=h.actor.position
-            local stale=not map or map.scene~=h.scene or math.abs(p[2]-map.refY)>ROOM_LAYER
+            local stale=not map or map.level~=level or math.abs(p[2]-map.refY)>ROOM_LAYER
                 or h.time()-map.at>=5 and (map.cells~=shroud.Cells or map.w~=nil and not sampledFloor(map,p))
             if not stale then return end
-            local refY,step,anchor,cells,scene=h.actor.position[2],h.actor.stepHeight or 0.45,copy(h.actor.position),shroud.Cells,h.scene
-            job={scene=scene,began=h.time(),cells=cells,
+            local refY,step,anchor,cells=h.actor.position[2],h.actor.stepHeight or 0.45,copy(h.actor.position),shroud.Cells
+            job={level=level,began=h.time(),cells=cells,
                 co=coroutine.create(function() return buildRooms(shroud,refY,step,anchor) end)}
             h.roomJob=job
         end
@@ -1521,13 +1528,13 @@ function M.new()
             R.sliceEnds=h.clock()+math.max(0.5,(stop-h.time())*1000)
             local ok,result=coroutine.resume(job.co)
             if not ok then
-                h.roomJob=nil; h.roomMap={scene=job.scene,cells=job.cells,at=h.time(),refY=h.actor.position[2],error=tostring(result)}
+                h.roomJob=nil; h.roomMap={level=job.level,cells=job.cells,at=h.time(),refY=h.actor.position[2],error=tostring(result)}
                 h.diagnostic("rooms",{error=tostring(result)}); return
             end
             if coroutine.status(job.co)=="dead" then
                 h.roomJob=nil
                 local map=result or {rooms={},count=0,refY=h.actor.position[2]}
-                map.scene=job.scene; map.cells=job.cells; map.at=h.time()
+                map.level=job.level; map.cells=job.cells; map.at=h.time()
                 h.roomMap=map; h.roomExitCache={}
                 h.diagnostic("rooms",{count=map.count,size=map.w and {map.w,map.d},origin=map.x0 and {map.x0,map.z0},
                     buildSeconds=map.at-job.began,mergeCapHit=map.res and map.res.mergeCapHit})
@@ -1543,11 +1550,10 @@ function M.new()
     -- almost none of the kept rooms, the list grew to 6676 rooms on WLD_Main_A in one evening
     -- ("Room 5771") and matching and saving it froze the game 0.3 to 1.3 s after every
     -- rebuild (2026-12-08). Stable numbers wait for a room map built once per level.
-    local function roomLevel() return h.scene and h.scene:match("^(.-)/") or h.scene or "level" end
     -- The room a point is in (nearest labelled cell within a metre), or nil.
     function h.roomAt(point)
         local map=h.roomMap
-        if not map or map.scene~=h.scene or not map.w or math.abs(point[2]-map.refY)>ROOM_LAYER then return nil end
+        if not map or map.level~=roomLevel() or not map.w or math.abs(point[2]-map.refY)>ROOM_LAYER then return nil end
         local i,gx,gz=roomCell(map,point)
         if not i then return nil end
         local label=map.res.label

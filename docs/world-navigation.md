@@ -370,7 +370,9 @@ when the explored area grows. It also rebuilt at once whenever the character sto
 height it was built at, and in a fight on the spider ledges on 2026-12-08 every climb and drop
 started a full build that knew nothing new. Now only a character beyond the layer rebuilds at
 once; inside it, a rebuild waits until the ground the map sampled under the character's feet is
-another floor, more than 2 m off, and the map is 5 s old. The few milliseconds were first a count of 3000 steps, and the
+another floor, more than 2 m off, and the map is 5 s old. The map also belongs to the level now,
+not to the character it was built for: each turn handed to the next party member in a fight threw
+it away and built it again. The few milliseconds were first a count of 3000 steps, and the
 loops that step once a row of the raster let a single frame run for seconds: in the Emerald
 Grove on 2026-12-07 a build slice took 63 ms on average, more than a second 67 times and 12 s
 at worst, while the player walked. The build now yields on the host's clock when the frame's
