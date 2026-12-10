@@ -240,6 +240,34 @@ function M.new(host)
     -- Through fields: the attack, above, is declared before these.
     c.movePart, c.keepGoal = movePart, keepGoal
 
+    -- The planned spot (Rogue Trader Access's "desired position"; docs/desired-position/plan.md):
+    -- where the cursor came to rest in a fight with nothing readied (the pad's stick, W, A, S, D)
+    -- or the first Backspace planted a reachable move. While it stands, a target's preview is
+    -- the game's answer from there; it goes when the character moves or the fight ends.
+    function c.planSpot(point)
+        if type(point) ~= "table" then c.spot = nil; return end
+        c.spot = { point = { point[1], point[2], point[3] }, from = host.position and host.position(), turn = c.turnKey }
+    end
+    function c.clearSpot() c.spot = nil end
+    local function rise(v)
+        if math.abs(v) < 0.5 then return nil end
+        return v > 0 and F("CombatHigher", "%s higher", metres(v)) or F("CombatLower", "%s lower", metres(-v))
+    end
+    -- The preview spoken for the aimed target: from the planned spot when there is one, said as
+    -- such; else from where the character stands, with where the game would have it stand first
+    -- when that is elsewhere (its firing spot).
+    local function aimText()
+        local p = host.preview()
+        local spot = c.spot and c.aim and c.armed and c.armed.spell and host.previewFrom
+            and host.previewFrom(c.aim.entity, c.armed.spell, c.spot.point, p)
+        if spot then return T("CombatFromThere", "From there") .. ", " .. previewText(spot, false) end
+        local text = previewText(p, false)
+        local firing = host.firingSpot and host.firingSpot()
+        if firing then
+            text = join({ text, F("CombatFiringSpot", "firing spot %s", metres(firing.distance)), rise(firing.rise) })
+        end
+        return text
+    end
     -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
     local function planMove(ctx)
         local s = c.state
@@ -281,6 +309,7 @@ function M.new(host)
             text = F("CombatMovePlan", "Reachable, costs %s", metres(route.cost))
             if left then text = text .. ", " .. F("CombatMoveAfter", "%s left after", metres(math.max(0, left - route.cost))) end
             c.plan = key
+            c.planSpot(ctx.cursor)
         end
         say(text)
         return true
@@ -606,6 +635,16 @@ function M.new(host)
                 watchCharacter(s, now)
             end
             watchHealth(now)
+            -- The planned spot goes once the character has moved, the turn has passed or the fight
+            -- is over.
+            if c.spot then
+                local at = host.position and host.position()
+                local from = c.spot.from
+                if (s and not s.inCombat) or c.turnKey ~= c.spot.turn
+                    or (at and from and math.sqrt((at[1] - from[1]) ^ 2 + (at[3] - from[3]) ^ 2) > 0.5) then
+                    c.spot = nil
+                end
+            end
             if c.fighting then c.harm = nil end
             if s then readLog(s.inCombat, now) end
             if not c.fighting then flushHarm(now) end
@@ -640,7 +679,7 @@ function M.new(host)
         end
         if c.pending and c.armed and now - c.pending.at >= PREVIEW_DELAY then
             c.pending = nil
-            say(previewText(host.preview(), false), false)
+            say(aimText(), false)
         end
     end
 
@@ -654,7 +693,7 @@ function M.new(host)
         local p = host.preview()
         if p and p.canExecute == false then say(previewText(p, false)) end
     end
-    function c.stop() clearAim(); c.armed = nil; c.chosen = nil; c.plan = nil end
+    function c.stop() clearAim(); c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
             turn = c.turnKey, logSeen = c.logSeen }

@@ -42,6 +42,12 @@ local function fixture(spellsOn)
         worldActive = function() return true end,
         logLines = function() return f.lines end,
         openHud = function() f.hud = f.hud + 1; return true end,
+        position = function() return f.position end,
+        firingSpot = function() return f.firing end,
+        previewFrom = function(target, spell, point, base)
+            f.askedFrom = { target = target, spell = spell, point = point }
+            return f.fromThere
+        end,
     }
     f.combat = Combat.new(host)
     function f.tick(dt) f.clock = f.clock + (dt or 0.25); f.combat.tick() end
@@ -124,6 +130,36 @@ f.tick(0.1)
 check(f.last() == "85% to hit, 2 to 7 damage", "the preview follows the name: " .. f.last())
 check(f.combat.action("aimDetails") and f.last() == "Main Hand Attack, Imp, 85% to hit, advantage: Hidden, 2 to 7 damage",
     "O gives the breakdown: " .. f.last())
+-- Where the game would have the character stand first is said after the preview.
+f.firing = { distance = 12, rise = 2 }
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "85% to hit, 2 to 7 damage, firing spot 12 m, 2 m higher", "the game's firing spot: " .. f.last())
+f.firing = nil
+-- A planned spot (the pad's stick at rest, the first Backspace): the game's answer from there,
+-- said as such; it goes once the character moves.
+f.position = { 0, 0, 0 }
+f.armed.spell = "Projectile_MainHandAttack"
+f.combat.planSpot({ 5, 0, 5 })
+f.fromThere = { canExecute = false, info = { "Target is out of sight!" }, hit = 30, base = 55, disadvantage = true, min = 2, max = 7 }
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "From there, Target is out of sight!, 30% to hit, Disadvantage, 2 to 7 damage",
+    "the preview answers from the planned spot: " .. f.last())
+check(f.askedFrom.target == "IMP" and f.askedFrom.spell == "Projectile_MainHandAttack" and f.askedFrom.point[1] == 5,
+    "asked for the aimed creature, the readied spell and the planned spot")
+f.position = { 2, 0, 0 }; f.tick(0.3)
+f.combat.review(imp); f.tick(0.2)
+check(f.last() == "85% to hit, 2 to 7 damage", "once the character has moved the planned spot is gone: " .. f.last())
+f.fromThere, f.position, f.armed.spell = nil, nil, nil
+do
+    local turn = { acting = f.state.acting, myTurn = f.state.myTurn, actingEnemy = f.state.actingEnemy }
+    f.position = { 0, 0, 0 }; f.combat.planSpot({ 5, 0, 5 })
+    f.state.acting = { "Imp" }; f.state.myTurn = false; f.state.actingEnemy = true; f.tick(0.3)
+    f.state.acting = { "Tav", "Gale" }; f.state.myTurn = true; f.state.actingEnemy = nil; f.tick(0.3)
+    f.combat.review(imp); f.tick(0.2); f.tick(0.02)
+    check(f.last() == "85% to hit, 2 to 7 damage", "a spot planned in one turn is gone in the next, though the character stood still: " .. f.last())
+    f.state.acting, f.state.myTurn, f.state.actingEnemy = turn.acting, turn.myTurn, turn.actingEnemy; f.tick(0.3)
+    f.position = { 2, 0, 0 }
+end
 f.preview = { canExecute = false, info = { "Out of range" }, hit = 0, min = 0, max = 0 }
 f.combat.review(imp); f.tick(0.2)
 check(f.last() == "Out of range", "a refused preview gives the game's reason: " .. f.last())

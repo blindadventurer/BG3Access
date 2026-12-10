@@ -1061,4 +1061,8 @@
   <content contentuid="BG3AccessGlowing" version="1">leuchtet</content>
   <content contentuid="BG3AccessVisibleEffect" version="1">mit sichtbarem Effekt</content>
   <content contentuid="BG3AccessFacingTo" version="1">nach [1] gerichtet</content>
+  <content contentuid="BG3AccessCombatFromThere" version="1">Von dort</content>
+  <content contentuid="BG3AccessCombatFiringSpot" version="1">Schussposition [1]</content>
+  <content contentuid="BG3AccessCombatHigher" version="1">[1] höher</content>
+  <content contentuid="BG3AccessCombatLower" version="1">[1] tiefer</content>
 </contentList>
