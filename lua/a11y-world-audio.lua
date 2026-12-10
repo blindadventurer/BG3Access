@@ -184,7 +184,6 @@ function M.new(host)
             a.radarQueue={}; a.bursts={}; a.radarAt=nil; if host.radarReset then host.radarReset() end
         end
         a.radarOn=changes
-        if host.radarLogFlush then host.radarLogFlush() end
         if cfg.slope and a.lastHeight then
             local dy=cursor[2]-a.lastHeight
             if math.abs(dy)>0.001 and math.abs(dy)<3 then

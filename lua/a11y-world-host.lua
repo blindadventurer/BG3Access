@@ -146,7 +146,12 @@ function M.new()
     function h.time() return Ext.Utils.MonotonicTime()/1000 end
     -- Milliseconds to a microsecond, for timing the parts of a tick (a11y-world, SLOW_MS).
     function h.clock() local micro=Ext.Utils.MicrosecTime; return micro and micro()/1000 or Ext.Utils.MonotonicTime() end
-    function h.timing(line) soft(function() Ext.Utils.Print("[world-time] "..line) end) end
+    -- A channel of the layer's log (a11y-log); nil without it, and the caller prints instead.
+    function h.logChannel(name) return _G.Log and _G.Log.channel(name,{console=true}) end
+    function h.timing(line)
+        local log=h.logChannel("world-time")
+        if log then log.line(line) else soft(function() Ext.Utils.Print("[world-time] "..line) end) end
+    end
     -- Each part of a host call that took a millisecond or more, for a slow tick's log line:
     -- part(name) closes the part since the last one, done() joins them (nil when none did).
     function h.stopwatch()
@@ -170,39 +175,19 @@ function M.new()
     function h.diagnostic(kind,data)
         -- Keep user commands and their query results after the console closes.
         -- No per-tile writes: the cursor records a changed outcome or a heartbeat.
+        -- Every record goes to the log (a11y-log, channel world-nav): one compact line each, its
+        -- time in front, the same record again counted instead of written, and no record ever
+        -- dropped. Until 2026-12-09 each was printed as JSON over a hundred lines, 40 to 100 ms a
+        -- record, and world-diagnostics.json kept the last 100. A field JSON cannot take is
+        -- written as text and said once per kind; one such field lost every command record in
+        -- silence on 2026-12-04. h.diagnostics keeps the last hundred for the status and tests.
         local row={kind=kind,at=h.time(),data=data}
-        -- A field the extender cannot write lost the whole record, in silence: every "command"
-        -- record since the afternoon of 2026-12-04, so a live log could not tell which key was
-        -- pressed. Such a record is kept with its detail alone, and the reason is said once
-        -- per kind.
-        local ok,json=pcall(Ext.Json.Stringify,row)
-        if not ok then
-            h.diagnosticFaults=h.diagnosticFaults or {}
-            if not h.diagnosticFaults[kind] then
-                h.diagnosticFaults[kind]=true
-                soft(function() Ext.Utils.PrintWarning("[world-nav] "..kind.." record cut to its detail, the rest cannot be written: "..tostring(json)) end)
-            end
-            local short=type(data)=="table" and {detail=data.detail,actor=data.actor} or nil
-            row={kind=kind,at=row.at,data=short,cut=true}
-            ok,json=pcall(Ext.Json.Stringify,row)
-            if not ok then row={kind=kind,at=row.at,cut=true,fault=tostring(json)}; ok,json=pcall(Ext.Json.Stringify,row) end
-        end
         h.diagnostics=h.diagnostics or {}
         h.diagnostics[#h.diagnostics+1]=row
         while #h.diagnostics>100 do table.remove(h.diagnostics,1) end
-        soft(function() if ok and Ext.Utils.Print then Ext.Utils.Print("[world-nav] "..json) end end)
-        -- The file is written at most once a second: every record rewrote all hundred rows, twice
-        -- per key press (2026-12-07, the d-pad lag).
-        -- Each record is in the extender log at once; the file can miss the last second.
-        if not h.diagnosticWriteDue then
-            h.diagnosticWriteDue=true
-            local function write()
-                h.diagnosticWriteDue=nil
-                soft(function() Ext.IO.SaveFile("A11y/world-diagnostics.json",Ext.Json.Stringify({rows=h.diagnostics})) end)
-            end
-            local wait=Ext.Timer and Ext.Timer.WaitForRealtime
-            if not (wait and soft(function() wait(1000,write); return true end)) then write() end
-        end
+        local log=h.logChannel("world-nav")
+        if log then log.record(kind,data); return end
+        soft(function() Ext.Utils.Print("[world-nav] "..kind.." "..Ext.Json.Stringify(data,{Beautify=false})) end)
     end
     function h.speak(text,interrupt) _G.Nav.say(text,interrupt) end
     -- The live test's journal (a11y-playtest); nothing when the module is not loaded.
@@ -1239,23 +1224,12 @@ function M.new()
         return events
     end
     function h.radarReset() if h.radarState then h.radarState.radar.reset() end end
-    -- The radar's own log: short lines, kept in a list and written together once a second, so
-    -- a walk costs no JSON and no write per line (a diagnostic record cost 5 to 8 ms on
-    -- 2026-12-07). The write times itself; a slow one is said in the next batch.
-    local radarLines,radarWrittenAt,radarWriteMs={},-math.huge,nil
+    -- The radar's own log: short lines, written together once a second by the layer's log
+    -- (a11y-log, channel radar), so a walk costs no JSON and no write per line (a diagnostic
+    -- record cost 5 to 8 ms on 2026-12-07). The log says a slow write itself.
     function h.radarLog(line)
-        radarLines[#radarLines+1]=string.format("[radar] %.2f %s",h.time(),line)
-    end
-    function h.radarLogFlush()
-        local now=h.time()
-        if #radarLines==0 or now-radarWrittenAt<1 then return end
-        if radarWriteMs then radarLines[#radarLines+1]=string.format("[radar] %.2f the last write took %s",now,radarWriteMs) end
-        local started,count=h.clock(),#radarLines
-        local text=table.concat(radarLines,"\n")
-        radarLines={}; radarWrittenAt=now
-        soft(function() Ext.Utils.Print(text) end)
-        radarWriteMs=h.clock()-started
-        if radarWriteMs>=1 then radarWriteMs=string.format("%.1f",radarWriteMs).." ms for "..count.." lines" else radarWriteMs=nil end
+        local log=h.logChannel("radar")
+        if log then log.line(line) else soft(function() Ext.Utils.Print(string.format("[radar] %.2f %s",h.time(),line)) end) end
     end
     -- The left stick, -1..1 each way (x right, y as the pad reports it), or nil off the pad.
     function h.stick()

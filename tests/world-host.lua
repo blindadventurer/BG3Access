@@ -816,25 +816,20 @@ check(h.removeMark(mark.id) and #h.marks()==0,"a mark can be removed")
 path.DestinationReached=false
 check(not h.path({0,0,0},{0,0,4},player,item).reached,"partial object approaches are rejected")
 path.DestinationReached=true
+-- Every record goes to the layer's log, channel world-nav, whole; the log writes a value JSON
+-- cannot take as text (tests/log.lua), so nothing is cut here (2026-12-04: every "command"
+-- record was lost in silence).
+local logged={}
+_G.Log={channel=function(name,options) return {record=function(kind,data) logged[#logged+1]={channel=name,console=options.console,kind=kind,data=data} end} end}
 check(h.act(actor,{0,0,2},item,false) and #actions==1,"action uses native controller adapter")
 local actionReport=h.diagnostics[#h.diagnostics]
 check(actionReport.kind=="controller-action" and actionReport.data.accepted and actionReport.data.target=="item"
-    and reports["A11y/world-diagnostics.json"],"controller outcomes are saved with the freshly resolved target")
--- A record the extender cannot write is kept with its detail, and the reason said once per kind
--- (2026-12-04: every "command" record was lost in silence).
-do
-    local stringify,warn=Ext.Json.Stringify,Ext.Utils.PrintWarning
-    local warnings={}
-    Ext.Utils.PrintWarning=function(text) warnings[#warnings+1]=text end
-    Ext.Json.Stringify=function(t) if type(t.data)=="table" and t.data.state then error("unsupported value") end; return t end
-    h.diagnostic("command",{detail={action="move"},state={bad=true},actor={name="Player"}})
-    h.diagnostic("command",{detail={action="next"},state={bad=true}})
-    local kept=h.diagnostics[#h.diagnostics]
-    check(kept.kind=="command" and kept.cut and kept.data.detail.action=="next" and kept.data.state==nil,
-        "an unwritable record is kept with its detail")
-    check(#warnings==1 and warnings[1]:find("unsupported value",1,true),"and the reason is said once per kind: "..tostring(warnings[1]))
-    Ext.Json.Stringify,Ext.Utils.PrintWarning=stringify,warn
-end
+    and logged[#logged] and logged[#logged].channel=="world-nav" and logged[#logged].kind=="controller-action"
+    and logged[#logged].data==actionReport.data and logged[#logged].console,
+    "controller outcomes reach the log with the freshly resolved target, and the extender log")
+h.diagnostic("command",{detail={action="next"},state={entity=print}})
+check(logged[#logged].kind=="command" and logged[#logged].data.state.entity==print,"a record with an odd value reaches the log whole")
+_G.Log=nil
 item.ClientItem={Template={Description={Handle={Handle="description"}}}}
 check(h.description({id="item"})=="Localized description","description uses game template localization")
 check(h.place({0,0,0})=="Localized place","place adapter returns localized text, not the authored row")

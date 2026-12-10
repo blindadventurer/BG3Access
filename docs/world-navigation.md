@@ -265,14 +265,20 @@ pad they do not. On the pad the game moves along the menu and the graph follows 
 keyboard the game gives the menu no keys, so the graph drives it as it does the
 inventory's Backspace menu: the arrows move, Enter chooses, Escape closes.
 
-`Script Extender/A11y/world-diagnostics.json` retains the most recent 100 context,
-command, controller and cursor records, including path completion and endpoint
-checks, terrain rejection reasons and audio state. These distinguish input
-delivery and query results from actions actually completed in the game. The file is written at
-most once a second; every record is in the extender log at once.
-A record with a field the extender cannot write is kept with its detail alone, marked `cut`,
-and a `[world-nav] ... record cut to its detail` warning names the reason once per kind. Before
-that, one such field lost every command record in silence (2026-12-04, afternoon on).
+Every context, command, controller and cursor record, including path completion and endpoint
+checks, terrain rejection reasons and audio state, goes to the layer's log (`a11y-log`, channel
+`world-nav`): `Script Extender/A11y/log-<session>-world-nav-<part>.txt` and the extender log,
+one line each, `[world-nav] <seconds> <kind> <compact JSON>`. These distinguish input
+delivery and query results from actions actually completed in the game. Nothing is dropped: a
+full part is sealed with a line naming the next one, and each launch or loaded save is a new
+session. The same record again is counted and said once as "repeated: the line above N times in
+all". Files and the extender log are written at most once a second. Until 2026-12-09 each record
+was printed as JSON over a hundred lines, which cost 40 to 100 ms a record, and
+`world-diagnostics.json` kept only the last 100.
+A record with a field JSON cannot take is written with that field as text, and the log says so
+once per kind. Before that, one such field lost every command record in silence (2026-12-04,
+afternoon on). The radar's lines (`[radar]`) and the slow-tick lines below (`[world-time]`) go
+through the same log, each in its own channel.
 
 A world tick that takes 20 ms or more writes one `[world-time]` line to the extender log: the
 whole tick, the game's monotonic time in seconds (so the gap between slow ticks shows), the
