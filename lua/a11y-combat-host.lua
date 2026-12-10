@@ -532,7 +532,9 @@ function M.new()
             local p = params[tonumber(n)]
             return p and tostring(prop(p, "Text") or "") or ""
         end)
-        line = unmarkup(line):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+        -- A parameter the game leaves empty at the start leaves its separator behind (live
+        -- 2026-12-06: the new round said as ". Kampfrunde 2"); no log line begins with one.
+        line = unmarkup(line):gsub("%s+", " "):gsub("^[%s%.,;:]+", ""):gsub("%s+$", "")
         return line ~= "" and line or nil
     end
     -- An entry can appear before its text is filled in; it is retried for a few seconds.
