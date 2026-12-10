@@ -734,8 +734,13 @@ function M.new(host,keys,audio,combat)
         -- Resolve the entity, visibility and position again immediately before acting.
         local fresh=host.resolve(item.id,n.actor)
         if not fresh or fresh.visible~=true then speak(T("TargetNoLongerAvailable", "Target no longer available")); return end
-        local ok,reason=host.act(n.actor,fresh.position,fresh.entity,false)
-        speak(ok and (fresh.entity and F("InteractingWithTarget", "Interacting with %s", fresh.name) or T("ActionAtCursor", "Action at cursor")) or (reason or T("InteractionUnavailable", "Interaction unavailable")))
+        local function said(ok,reason)
+            speak(ok and (fresh.entity and F("InteractingWithTarget", "Interacting with %s", fresh.name) or T("ActionAtCursor", "Action at cursor")) or (reason or T("InteractionUnavailable", "Interaction unavailable")))
+        end
+        -- An object is asked of the game first and followed after (host.actChecked): its reason
+        -- when it will not, or when nothing came of it.
+        if fresh.entity and host.actChecked then host.actChecked(n.actor,fresh.position,fresh.entity,said)
+        else said(host.act(n.actor,fresh.position,fresh.entity,false)) end
         release()
     end
     local rows={

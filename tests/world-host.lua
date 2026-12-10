@@ -1193,6 +1193,58 @@ do
     check(#wh.jobs==0 and log[#log]=="y1","a job started again by name replaces the old one")
     Ext.Utils.MicrosecTime=micro
 end
+-- An interaction is asked of the game first and followed after (2026-12-10: four objects said
+-- "Interacting with" while the character never moved): the game's refusal is said and nothing
+-- installed; an object out of reach is watched, and standing still past the watch says the
+-- game's reason or that nothing happened; moving ends it unsaid; an object within reach is not
+-- followed.
+do
+    local ih=module("a11y-world-host").new()
+    local onNext,ticks=Ext.OnNextTick,{}
+    Ext.OnNextTick=function(fn) ticks[#ticks+1]=fn end
+    local function frames() for _=1,30 do local q=ticks; ticks={}; if #q==0 then break end; now=now+50; for _,fn in ipairs(q) do fn() end end end
+    _G.WorldUI=_G.WorldUI or {}
+    local realCombat=_G.WorldUI.combatHost
+    local preview,hovered={canExecute=false,info={"Target point is unreachable"}},nil
+    _G.WorldUI.combatHost={hover=function(e) hovered=e end,preview=function() return preview end,padMode=function() return false end}
+    local acted,said,result=0,nil,nil
+    ih.act=function() acted=acted+1; return true end
+    ih.speak=function(text) said=text end
+    local me={id="me",position={0,0,0}}
+    ih.actor=me
+    -- Only a preview of the object's own task refuses: the default attack's "no" is not the
+    -- interaction's.
+    local previewTask={TaskType="ItemUse"}
+    local using={id="me",position={0,0,0},entity={ClientCharacter={InputController={PreviewTask=previewTask}}}}
+    ih.actChecked(using,{6,0,0},"COCOON",function(ok,why) result={ok,why} end); frames()
+    check(hovered=="COCOON" and acted==0 and result[1]==false and result[2]=="Target point is unreachable",
+        "the game's refusal is said and nothing is installed")
+    previewTask.TaskType="DefaultTargetAction"
+    ih.actChecked(using,{1,0,0},"CHEST",function(ok,why) result={ok,why} end); frames()
+    check(acted==1 and result[1]==true,"the attack's refusal does not stop the interaction")
+    acted=0
+    preview={canExecute=true,info={}}
+    ih.actChecked(me,{6,0,0},"COCOON",function(ok) result={ok} end); frames()
+    check(acted==1 and result[1]==true and ih.actWatch~=nil,"an object out of reach is installed and followed")
+    ih.followAct(false,false)
+    check(ih.actWatch~=nil and said==nil,"within the watch nothing is said")
+    now=now+1600; ih.followAct(false,false); frames()
+    check(said=="Nothing happened" and ih.actWatch==nil,"standing still past the watch says so: "..tostring(said))
+    ih.actChecked(me,{6,0,0},"COCOON",function() end); frames()
+    preview={canExecute=false,info={"Path is interrupted!"}}
+    said=nil; now=now+1600; ih.followAct(false,false); frames()
+    check(said=="Path is interrupted!","with the game's reason when it gives one: "..tostring(said))
+    preview={canExecute=true,info={}}
+    ih.actChecked(me,{6,0,0},"COCOON",function() end); frames()
+    said=nil; ih.actor={id="me",position={1,0,0}}; ih.followAct(false,false)
+    check(ih.actWatch==nil and said==nil,"moving ends the watch unsaid")
+    ih.actor=me; ih.actChecked(me,{6,0,0},"COCOON",function() end); frames()
+    said=nil; ih.followAct(true,false)
+    check(ih.actWatch==nil and said==nil,"a screen opening ends the watch unsaid")
+    ih.actChecked(me,{1,0,0},"LEVER",function() end); frames()
+    check(ih.actWatch==nil,"an object within reach is not followed")
+    _G.WorldUI.combatHost=realCombat; Ext.OnNextTick=onNext
+end
 -- The room map is one layer, sampled at the height it was built at: a character who climbs and
 -- drops between two heights it holds starts no build (2026-12-08, a fight on the spider ledges
 -- rebuilt on every climb); another floor under the feet waits for the map to be 5 s old, and a

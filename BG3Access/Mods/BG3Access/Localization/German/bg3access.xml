@@ -247,6 +247,7 @@
   <content contentuid="BG3AccessInteractingWith" version="1">Interagiere mit </content>
   <content contentuid="BG3AccessInteractingWithTarget" version="1">Interagiere mit [1]</content>
   <content contentuid="BG3AccessInteractionUnavailable" version="1">Interaktion nicht möglich</content>
+  <content contentuid="BG3AccessInteractionNothingHappened" version="1">Nichts ist passiert</content>
   <content contentuid="BG3AccessInvalidName" version="1">Ungültiger Name</content>
   <content contentuid="BG3AccessItem" version="1">Gegenstand</content>
   <content contentuid="BG3AccessJournal" version="1">Tagebuch</content>

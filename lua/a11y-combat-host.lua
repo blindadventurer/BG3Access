@@ -130,6 +130,7 @@ function M.new()
     local function padMode()
         return soft(function() return not Ext.Navigation.CanOwnInput() and Ext.Graph.CanOwnPad() end) == true
     end
+    h.padMode = padMode
 
     local function selected()
         local player = currentPlayer()

@@ -215,6 +215,23 @@ an upper level. Looting a corpse installed Loot (type 20). Using items with a
 so the character walked toward the item instead of using it. Examination is not implemented;
 `ActAt` refuses it before preparing a target.
 
+Installed still is not done, and the player heard no difference: on 2026-12-10 lenar stood still
+for four objects, three cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and
+nothing told why. So an interaction with an object on the keyboard now has the game's own answer
+around this route, as I has in a fight (`h.actChecked`). The object is hovered first, as a click
+would (the combat host's aim override), and the game's preview read: a refusal (`CanExecute`
+false, with the game's reason lines) is said, and nothing installed, when the preview is one of
+the object's own tasks (use, loot, pick up, talk and the like). On an object the character could
+attack, the hover's preview is the default attack (`DefaultTargetAction`), and its "no" is the
+attack's, not the interaction's: that one is logged (`interaction-preview-other`) and the
+interaction goes ahead. An object out of reach
+(over 2.5 m) is then followed (`h.followAct`): the character moving, or a screen over the world
+(loot, dialogue, a menu), is the interaction under way; neither within 1.5 s and the game's
+reason is read again and said, or "Nothing happened". An object within reach changes nothing
+that can be watched (a lever, a door beside the character) and is not followed. The pad keeps the
+route alone, since its target and preview are the game's own there. The records are
+`interaction-refused` and `interaction-outcome`.
+
 A read-only probe recorded the game's own picking state while the OS pointer
 hovered targets. `PlayerPickingHelperInner2.Flags` is a hit kind. An item hover
 sets `Flags=1`, `Item`, `Tooltip` and `PlaceableEntity`, while

@@ -420,6 +420,12 @@ function M.new()
         h.confirmSeen=confirmSerial
         local watch=h.stopwatch(); local part=watch.part
         local function blocked(reason)
+            -- A screen over the world (loot, dialogue, a menu) is a followed interaction under way;
+            -- the game losing focus ends the watch unsaid.
+            if h.actWatch then
+                local away=reason=="game unfocused or controller input"
+                h.followAct(not away,away)
+            end
             if h.reason~=reason then h.diagnostic("context",{reason=reason}) end
             h.reason=reason; part("blocked"); h.contextParts=watch.done(); return nil
         end
@@ -571,6 +577,7 @@ function M.new()
         part("rooms")
         h.advanceJobs()
         part("background work")
+        h.followAct(false,false)
         h.contextParts=watch.done()
         return h.actor
     end
@@ -2538,6 +2545,77 @@ function M.new()
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         return ok,moveOnly and h.translate("MovementUnavailable", "Movement unavailable")
             or h.translate("InteractionUnavailable", "Interaction unavailable")
+    end
+    -- An interaction (I on an object) goes the way above, ActAt installing the task the game
+    -- chooses, with the game's own answer around it, as I has in a fight. Installed is not done
+    -- (this file's own words above): on 2026-12-10 lenar stood still for four objects, three
+    -- cocoons 2 to 4 m up and a backpack, each said as "Interacting with", and nothing told why.
+    -- First the object is hovered as a click would (the combat host's aim override) and the
+    -- game's preview read: a refusal with the game's reason is said and nothing installed.
+    -- Then, for an object out of reach, h.followAct watches: the character moving or a screen
+    -- opening (loot, dialogue, a menu) is the interaction under way; neither within
+    -- ACT_WATCH seconds and the game's reason is read again and said, or that nothing happened.
+    -- An object within reach changes nothing that can be watched (a lever, a door beside the
+    -- character), so it is not followed. The pad keeps the plain way: the game's own target
+    -- and preview are the pad's there.
+    local ACT_LOOK,ACT_WATCH,ACT_REACH,ACT_MOVED=0.15,1.5,2.5,0.3
+    local function gameAnswer(entity,done)
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        if not (entity and combat and combat.hover and combat.preview) or (combat.padMode and combat.padMode()) then done(nil); return end
+        combat.hover(entity)
+        local at=h.time()
+        local function look()
+            if h.time()-at<ACT_LOOK then Ext.OnNextTick(look); return end
+            local ok,p=pcall(combat.preview)
+            done(ok and p or nil)
+        end
+        Ext.OnNextTick(look)
+    end
+    local function reasonOf(p)
+        return p and type(p.info)=="table" and #p.info>0 and table.concat(p.info,", ") or nil
+    end
+    -- The preview's "no" is the hovered task's: on an object the character could attack, that
+    -- is the default attack (DefaultTargetAction), not the task ActAt installs, and an object
+    -- that can be used but not attacked would be refused with the attack's reason. So only a
+    -- preview of one of an object's own tasks (CharacterTaskType: use, loot, pick up, talk and
+    -- the rest) refuses; any other is logged and the interaction goes ahead.
+    local OBJECT_TASKS={ItemUse=true,ItemUseRemotely=true,ItemInteractArea=true,Loot=true,PickUp=true,Dialog=true,
+        Lockpick=true,DisarmTrap=true,Pickpocket=true,Listen=true,ClimbTo=true}
+    function h.actChecked(actor,point,target,done)
+        gameAnswer(target,function(p)
+            if p and p.canExecute==false and reasonOf(p) then
+                local task=soft(function() return tostring(actor.entity.ClientCharacter.InputController.PreviewTask.TaskType) end)
+                if OBJECT_TASKS[task] then
+                    h.diagnostic("interaction-refused",{target=uuid(target),task=task,reasons=p.info})
+                    done(false,reasonOf(p)); return
+                end
+                h.diagnostic("interaction-preview-other",{target=uuid(target),task=task,reasons=p.info})
+            end
+            local ok,why=h.act(actor,point,target,false)
+            local far=actor.position and distance(actor.position,point)>ACT_REACH
+            if ok and far then h.actWatch={at=h.time(),from=copy(actor.position),target=target,id=uuid(target),actor=actor.id} end
+            done(ok,why)
+        end)
+    end
+    -- Called at the start of every world tick, before any screen check returns.
+    function h.followAct(screenOpen,unfocused)
+        local w=h.actWatch
+        if not w then return end
+        local me=h.actor
+        local moved=me and me.id==w.actor and me.position and distance(me.position,w.from)>ACT_MOVED
+        if screenOpen or moved or unfocused or not me or me.id~=w.actor then
+            h.actWatch=nil
+            h.diagnostic("interaction-outcome",{target=w.id,moved=moved or false,screen=screenOpen or false,
+                left=unfocused or (me and me.id~=w.actor) or false,waited=h.time()-w.at})
+            return
+        end
+        if h.time()-w.at<ACT_WATCH then return end
+        h.actWatch=nil
+        gameAnswer(w.target,function(p)
+            local reason=reasonOf(p)
+            h.diagnostic("interaction-outcome",{target=w.id,moved=false,reasons=p and p.info,canExecute=p and p.canExecute,waited=h.time()-w.at})
+            h.speak(reason or h.translate("InteractionNothingHappened","Nothing happened"),true)
+        end)
     end
     function h.inspect(item)
         local fresh=h.resolve(item.id,h.actor)
