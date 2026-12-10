@@ -140,8 +140,12 @@ function M.new(host)
     end
 
     -- Called by the world scanner each time a creature is announced.
+    -- A readied action aimed at the ground only (host.groundOnly: Jump), used at a point.
+    function c.aimsAtGround() return c.armed ~= nil and host.groundOnly ~= nil and host.groundOnly(c.armed.spell) == true end
     function c.review(item)
         if not c.armed or not item then return end
+        -- A creature is no target for it: nothing is aimed, and no preview is waited for.
+        if c.aimsAtGround() then clearAim(); return end
         -- Moving the scanner off creatures releases the aim; the hover follows the pointer again.
         -- A breakable object (a cage's weak bottom) is aimed at like a creature.
         if not item.entity or not CREATURES[item.kind] and item.kind ~= "corpses" and not item.breakable then clearAim(); return end
@@ -169,9 +173,21 @@ function M.new(host)
     -- The cursor came to rest (a11y-world's settle) with an area spell readied: the game is aimed
     -- at the point, and who the area catches there is said once the game has worked it out (tick).
     -- WrathAccess's area preview: the readout comes when the cursor stops, not on every step.
-    function c.restAt(point)
+    -- id: the item under the cursor. Resting on the creature aimed at leaves its aim alone: its
+    -- preview, and the others its area catches after it, are the answer there (Ice Knife's hit
+    -- chance on the goblin was cleared by the point's aim and never said, 2026-12-10).
+    function c.restAt(point, id)
         if not c.armed or type(point) ~= "table" then return end
+        -- A ground-only action: the game's own answer for that point (too far, not enough
+        -- space), said once its preview is the action there (tick, c.pointAim).
+        if c.aimsAtGround() then
+            if host.aimArea and host.aimArea(point) then c.areaAim = true end
+            c.aim, c.pending = nil, nil
+            c.pointAim = { point = { point[1], point[2], point[3] }, at = host.time() }
+            return
+        end
         if not (host.areaKind and host.areaKind(c.armed.spell)) or not host.caught then return end
+        if id ~= nil and c.aim and c.aim.id == id then return end
         if host.aimArea and host.aimArea(point) then c.areaAim = true end
         -- The game's aim is the point now, not a creature chosen before.
         c.aim, c.pending = nil, nil
@@ -1118,6 +1134,22 @@ function M.new(host)
             end
             if fresh then c.areaSaid = key; say(text, false) end
         end
+        local q = c.pointAim
+        if q and not c.armed then c.pointAim = nil
+        elseif q then
+            local ready = settled(q, host.pointPreviewMatches and host.pointPreviewMatches(q.point, c.armed.spell), now)
+            if ready ~= nil then
+                c.pointAim = nil
+                local p = ready and host.preview() or nil
+                if host.trace then
+                    host.trace(string.format("point preview %s at %.1f/%.1f/%.1f ready=%s canExecute=%s info=%s", tostring(c.armed.spell),
+                        q.point[1], q.point[2], q.point[3], tostring(ready), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
+                end
+                if not p then say(T("CombatNoPreview", "No preview for this target"), false)
+                elseif p.canExecute == false then say(previewText(p, false), false)
+                else say(T("CombatCanUseHere", "can be used here"), false) end
+            end
+        end
         if c.pending and c.armed then
             local ready = aimReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
             if ready ~= nil then
@@ -1151,7 +1183,7 @@ function M.new(host)
         if walksFirst(p) then watchWalkFirst(p, c.aim and c.aim.name)
         elseif p and p.canExecute == false then say(refusalText(p)) end
     end
-    function c.stop() clearAim(); dropWalk(); c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
+    function c.stop() clearAim(); dropWalk(); c.pointAim = nil; c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
             turn = c.turnKey, logSeen = c.logSeen }

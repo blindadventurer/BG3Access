@@ -1036,6 +1036,22 @@ do
     said=sel.spoken[#sel.spoken] or ""
     check(said=="Path length, 4.0 metres, Remaining movement, 9.0 metres, ends in Fire","a resting place in fire says so: "..said)
     sel.host.hazardOnRoute=nil
+    -- With an action readied that is used at the ground (Jump), a resting place is where it
+    -- goes: no walking route, and the combat module answers for the point.
+    local rested={}
+    local jumping=fixture({aimsAtGround=function() return true end,restAt=function(p) rested[#rested+1]=p end,
+        review=function() end,planSpot=function() error("no planned spot while jumping") end,clearSpot=function() end})
+    jumping.route({reached=true,cost=4,straight=true})
+    local function jumper(selector,stick)
+        jumping.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,
+            selector=selector,stick=stick,movement=9,yaw=0})
+    end
+    jumper({0,0,1}); jumping.tick()
+    for z=2,4 do jumper({0,0,z},true); jumping.tick(0.2) end
+    jumper({0,0,4}); jumping.tick(0.2); jumping.tick(0.3)
+    local routes=0
+    for _,line in ipairs(jumping.spoken) do if line:find("Path length",1,true) then routes=routes+1 end end
+    check(routes==0 and #rested>=1,"aiming at the ground, a resting place gets no walking route but the game's answer")
     fighter(nil); sel.tick()
     check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
     -- Hidden, out of a fight: where the cursor rests, the light there when it changed, then who

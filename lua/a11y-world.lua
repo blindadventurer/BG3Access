@@ -1581,9 +1581,14 @@ function M.new(host,keys,audio,combat)
                 -- readied or not (2026-12-06): a target's preview then answers from there
                 -- (a11y-combat's planSpot, the pad's first Backspace). Resting on the character
                 -- gives it up.
-                local planning=n.actor.combat and combat and combat.planSpot
+                -- With an action readied that is used at the ground (Jump), the resting place is
+                -- where it goes, not a walk: no planned spot and no route; a11y-combat's restAt
+                -- below says the game's answer for the point (heard 2026-12-09: the walking route
+                -- said at every rest while aiming a jump).
+                local atGround=n.actor.combat and combat and combat.aimsAtGround and combat.aimsAtGround()
+                local planning=n.actor.combat and combat and combat.planSpot and not atGround
                 if planning and item and item.id==n.actor.id then combat.clearSpot() end
-                if n.actor.combat and not (item and item.id==n.actor.id) then
+                if n.actor.combat and not atGround and not (item and item.id==n.actor.id) then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
                     if planning then
                         local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
@@ -1599,8 +1604,9 @@ function M.new(host,keys,audio,combat)
                         not n.lastMoveStepped)
                 end
                 -- With an area spell readied, who the area would catch where the cursor rests
-                -- (a11y-combat's restAt), queued after the path once the game has aimed there.
-                if combat and combat.restAt then combat.restAt(copy(n.cursor)) end
+                -- (a11y-combat's restAt), queued after the path once the game has aimed there;
+                -- on the creature aimed at, its preview stays the answer.
+                if combat and combat.restAt then combat.restAt(copy(n.cursor),item and item.id) end
                 -- Hidden, in a fight or not: what the spot would be like, queued after the rest.
                 local stealth=host.stealthAt and host.stealthAt(n.cursor,n.items)
                 if stealth then

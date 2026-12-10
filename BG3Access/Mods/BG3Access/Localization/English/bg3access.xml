@@ -802,6 +802,7 @@
   <content contentuid="BG3AccessCombatBonusAction" version="1">bonus action</content>
   <content contentuid="BG3AccessCombatCanKill" version="1">can kill</content>
   <content contentuid="BG3AccessCombatCannotUseHere" version="1">cannot be used here</content>
+  <content contentuid="BG3AccessCombatCanUseHere" version="1">can be used here</content>
   <content contentuid="BG3AccessCombatNoTarget" version="1">No target</content>
   <content contentuid="BG3AccessCombatConcentration" version="1">concentration</content>
   <content contentuid="BG3AccessCombatCostAction" version="1">action</content>
