@@ -555,7 +555,7 @@ function M.new()
         local _, sides = overlay()
         local function add(e, id)
             listed[id] = true
-            out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e, sides) }
+            out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e, sides), at = _G.Nav.positionOf(e) }
         end
         for key, value in pairs(soft(function() return set.Highlights end) or {}) do
             local e = type(key) == "number" and value or key
@@ -697,7 +697,22 @@ function M.new()
         soft(function() Ext.Utils.Print("[" .. kind .. "] " .. Ext.Json.Stringify(row, { Beautify = false })) end)
     end
     -- Each area answer, for the first fights with it: "area {json}".
-    function h.logArea(row) logRecord("area", row) end
+    -- With where the caster stands and faces, and where everyone in the fight stands: a zone's
+    -- readout named Wyll and two cocoons the cast then never touched (2026-12-10, twice), and
+    -- the square can only be checked against the places.
+    function h.logArea(row)
+        local _, _, me = selected()
+        if me then
+            row.caster = _G.Nav.positionOf(me)
+            row.facing = soft(function() local r = me.Transform.Transform.RotationQuat; return { r[1], r[2], r[3], r[4] } end)
+            local fight = {}
+            for _, e in ipairs(roster(me) or {}) do
+                fight[#fight + 1] = { name = entityName(e), at = _G.Nav.positionOf(e), hp = (health(e) or {}).hp }
+            end
+            row.fight = fight
+        end
+        logRecord("area", row)
+    end
     -- Each spoken answer for an aim: "aim {json}", with whose each part was, where the answer
     -- came from, our own check from the same spot beside the game's, and the sentence.
     function h.logAim(row) logRecord("aim", row) end
