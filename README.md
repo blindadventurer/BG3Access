@@ -10,7 +10,7 @@ controller.
 **[Download the newest version](https://github.com/blindadventurer/BG3Access/releases/latest)**:
 `BG3Access-Setup.exe` sets everything up.
 
-[All keys](docs/keys.md) · [Report a problem](#reporting-a-problem) · [Thanks](#thanks)
+[All keys](docs/keys.md) ([po polsku](docs/keys.pl.md)) · [Report a problem](#reporting-a-problem) · [Thanks](#thanks)
 
 The mod is a test release: a lot of the game works, but not everything has been played yet.
 Act 1 has been played the most. Please tell us what does not work.
