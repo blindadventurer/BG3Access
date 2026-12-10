@@ -4,7 +4,7 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideTargetless=false,questHelp="hints",
+    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",
     rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
@@ -23,10 +23,10 @@ local categories={
     -- The player's own marks (Ctrl+Shift+B), kept per level.
     {id="marks",label="Marks",subs={"all"}},
     {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses"}},
-    {id="objects",label="Interactables",subs={"all","containers","objects"}},
+    {id="objects",label="Interactables",subs={"all","containers","objects","furniture"}},
     -- Doors and ways out live only here and on V: the exits of the cursor's room.
     {id="exits",label="Exits",subs={"all"}},
-    {id="items",label="Items",subs={"all","items"}},
+    {id="items",label="Items",subs={"all","items","tableware"}},
     {id="hazards",label="Hazards",subs={"all","hazards","traps"}},
     {id="markers",label="Points of interest",subs={"all","markers"}},
     {id="unexplored",label="Unexplored",subs={"all","unexplored"}},
@@ -42,7 +42,11 @@ local function matches(kind,cat)
         or cat=="markers" and kind=="markers"
 end
 -- "exits" are the ways out of the cursor's room (doors, ladders, gaps), as V in WrathAccess.
+-- Furniture and tableware the setting sets aside (item.aside) are in no list but their own
+-- subcategory, which rebuild fills from item.clutter.
+local clutterKinds={furniture=true,tableware=true}
 local function itemMatches(item,cat)
+    if item.aside then return false end
     if cat=="exits" then return item.roomExit==true end
     -- A quest is one row in Quest targets and nowhere else (its targets live inside it).
     if item.questRow or cat=="quests" then return cat=="quests" and item.questRow==true end
@@ -118,8 +122,13 @@ function M.new(host,keys,audio,combat)
         for _,item in ipairs(n.items) do
             -- A subcategory is one kind; "objects" and "hazards" are also category names that
             -- would take in every interactable or trap.
-            local inSub=sub=="all" or item.kind==sub or sub=="markers" and item.poi==true
-            if itemMatches(item,cat.id) and inSub then n.view[#n.view+1]=item end
+            -- Furniture and tableware: their own subcategory lists them, set aside or not.
+            if clutterKinds[sub] then
+                if item.clutter==sub then n.view[#n.view+1]=item end
+            else
+                local inSub=sub=="all" or item.kind==sub or sub=="markers" and item.poi==true
+                if itemMatches(item,cat.id) and inSub then n.view[#n.view+1]=item end
+            end
         end
         -- Followed quests first, then the journal's own order (main story, then its section's
         -- priority), then nearest. Other story items come last.
@@ -148,6 +157,13 @@ function M.new(host,keys,audio,combat)
             -- Quest targets to list only quests to walk to hides them (setting, off by default).
             local targetless=n.config.hideTargetless and item.questRow and not item.storyRow
                 and (item.noTarget~=nil or #(item.targets or {})==0)
+            -- Furniture and tableware (the host's clutter mark) are set aside from every list,
+            -- Everything too, and kept in their own subcategory: in the chapel of the Overgrown
+            -- Ruins they were most of what was listed (2026-12-04). They stay in the scanner, so the
+            -- cursor still names them and an action still reaches one. A story mark or the game's
+            -- map marker keeps one in the lists.
+            item.aside=n.config.hideFurnishings and item.clutter~=nil and not item.story
+                and not item.storyInside and not item.poi or nil
             if item.visible==true and item.id and item.position and not seen[item.id] and not targetless then
                 seen[item.id]=true; unique[item.id]=not looted or nil; item.distance=distance(n.cursor,item.position)
                 if looted then hidden[#hidden+1]=item else out[#out+1]=item end
@@ -661,6 +677,7 @@ function M.new(host,keys,audio,combat)
         {key="padChords",label="Pad chords",boolean=true},
         {key="padLayout",label="Pad layout",values={"dpad","chords"}},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
+        {key="hideFurnishings",label="Furniture and tableware only in their own subcategory",boolean=true},
         {key="questHelp",label="Quest helper",values=QUEST_HELP},
         {key="hideTargetless",label="Hide quests without a target",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},

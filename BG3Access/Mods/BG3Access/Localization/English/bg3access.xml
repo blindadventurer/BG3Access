@@ -662,6 +662,7 @@
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Pad chords</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Pad layout</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>
+  <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Furniture and tableware only in their own subcategory</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Restore navigation defaults</content>
@@ -702,6 +703,8 @@
   <content contentuid="BG3AccessWorldnortheast" version="1">northeast</content>
   <content contentuid="BG3AccessWorldnorthwest" version="1">northwest</content>
   <content contentuid="BG3AccessWorldobjects" version="1">objects</content>
+  <content contentuid="BG3AccessWorldfurniture" version="1">furniture</content>
+  <content contentuid="BG3AccessWorldtableware" version="1">tableware</content>
   <content contentuid="BG3AccessWorldoff" version="1">off</content>
   <content contentuid="BG3AccessWorldon" version="1">on</content>
   <content contentuid="BG3AccessWorldsouth" version="1">south</content>

@@ -6,6 +6,49 @@ local function copy(p) return p and {p[1],p[2],p[3]} end
 local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
 local function uuid(e) return soft(function() return tostring(e.Uuid.EntityUuid) end) end
 local function component(e,name) return soft(function() return e[name] end) end
+-- Furniture, lights, set dressing and tableware: what fills a room without being a thing to do
+-- there (the chapel of the Overgrown Ruins, 2026-12-04: 16 chairs, 13 candles, 24 bedrolls,
+-- 8 benches and 11 tables among 206 object lines, the puzzle's cracked stones and levers lost
+-- between them; in its kitchen about 45 forks, plates, cups and milk cans among the items).
+-- The game has no clutter or junk flag, and the item template's Unimportant could not be read;
+-- its object stats say it: every object inherits from a family (Object.txt: OBJ_Chair using
+-- _Furniture, OBJ_Candle using _LightSource, a fork using OBJ_KitchenwareGeneric).
+local FURNITURE={_Furniture=true,_LightSource=true,_Decoration=true}
+local TABLEWARE={"^OBJ_Kitchenware","^OBJ_KitchenInstrument","^OBJ_Plate","^OBJ_Cup$","^OBJ_Bowl$","^OBJ_Bucket$"}
+-- What furniture offers is part of being furniture: chairs and benches Sit, bedrolls Lie,
+-- candles and braziers StoryUse (live 2026-12-04). Any other use keeps one listed.
+local FURNITURE_USES={Sit=true,Lie=true,StoryUse=true}
+local lineages={}
+-- An entity's stats entry and every entry it inherits from, nearest first; nil without stats.
+function M.statsLineage(entity)
+    local id=soft(function() return entity.Data.StatsId end)
+    if type(id)~="string" or id=="" then return nil end
+    if lineages[id] then return lineages[id] end
+    local chain,seen,name={},{},id
+    while type(name)=="string" and name~="" and not seen[name] do
+        seen[name]=true; chain[#chain+1]=name
+        name=soft(function() return Ext.Stats.Get(name).Using end)
+    end
+    lineages[id]=chain
+    return chain
+end
+-- "furniture", "tableware" or nil. An entry of the story's own (QUEST_..., the camp's bedroll)
+-- is never either.
+function M.clutter(entity)
+    local lineage=M.statsLineage(entity)
+    if not lineage or lineage[1]:match("^QUEST_") then return nil end
+    for _,name in ipairs(lineage) do
+        if FURNITURE[name] then
+            for _,action in ipairs(soft(function() return entity.UseAction.UseActions end) or {}) do
+                if not FURNITURE_USES[tostring(soft(function() return action.Type end))] then return nil end
+            end
+            return "furniture"
+        end
+        for _,pattern in ipairs(TABLEWARE) do
+            if name:match(pattern) then return "tableware" end
+        end
+    end
+end
 local hazardous={Fire=true,Hellfire=true,HolyFire=true,TrialFire=true,Lava=true,Acid=true,CausticBrine=true,
     Poison=true,WyvernPoison=true,PurpleWormPoison=true,SerpentVenom=true,WaterElectrified=true,BloodElectrified=true,
     WaterFrozen=true,BloodFrozen=true,Grease=true,Web=true,ShadowCursedVines=true,SpikeGrowth=true,
@@ -707,6 +750,8 @@ function M.new()
             else return nil end
         end
         local name=_G.Nav.nameOf(entity) or h.translate("World" .. kind, kind)
+        -- Furniture and tableware have their own subcategories (a11y-world, hideFurnishings).
+        local clutter=(kind=="objects" or kind=="items") and M.clutter(entity) or nil
         local health=component(entity,"Health")
         local state=h.states and h.states[id]
         -- The game's own container marks (WorldTooltips.xaml, ContainerState): "Empty" once
@@ -743,6 +788,7 @@ function M.new()
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
             story=type(state)=="table" and state.story==true or nil,
             storyInside=type(state)=="table" and state.storyInside==true or nil,
+            clutter=clutter,
             -- One of the player's own party (the client's PartyMember, as partyHolds reads it),
             -- not any ally: the player knows the party by name, an allied stranger they do not.
             party=kind=="allies" and component(entity,"PartyMember")~=nil or nil,
@@ -1896,9 +1942,10 @@ function M.new()
                     local old=memory.rows[item.id]
                     if not old or old.name~=item.name or old.kind~=item.kind or type(old.position)~="table"
                         or distance(old.position,item.position)>0.5
-                        or old.story~=item.story or old.storyInside~=item.storyInside then
+                        or old.story~=item.story or old.storyInside~=item.storyInside
+                        or old.clutter~=item.clutter then
                         memory.rows[item.id]={name=item.name,kind=item.kind,position=copy(item.position),
-                            story=item.story,storyInside=item.storyInside}
+                            story=item.story,storyInside=item.storyInside,clutter=item.clutter}
                         memory.dirty=true
                     end
                 end
@@ -1911,7 +1958,8 @@ function M.new()
                     local item=entity and record(entity,id,"visible")
                     if entity and not item then memory.rows[id]=nil; memory.dirty=true
                     else
-                        item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true}
+                        item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
+                            clutter=row.clutter}
                         item.remembered=true; item.marker=true; item.near=3
                         item.story=item.story or row.story; item.storyInside=item.storyInside or row.storyInside
                         out[#out+1]=item; h.markers[id]=item

@@ -168,6 +168,38 @@ do
     loot.key("PAGEDOWN")
     check(not (loot.spoken[#loot.spoken] or ""):find("Imp",1,true),"browsing still passes over it")
 end
+-- Furniture and tableware (the host's clutter mark) are out of every list, Everything too, and
+-- listed in their own subcategory; a story mark or the game's map marker keeps one in the lists.
+-- They stay in the scanner: the game's own target still describes one. The setting lists them
+-- everywhere again, and their subcategories keep them.
+do
+    local room=fixture()
+    for _,item in ipairs({
+        {id="chair",entity="chair",name="Rickety Chair",kind="objects",clutter="furniture",position={1,0,0},visible=true},
+        {id="fork",name="Fork",kind="items",clutter="tableware",position={2,0,0},visible=true},
+        {id="altar",name="Altar",kind="objects",clutter="furniture",story=true,position={3,0,0},visible=true},
+        {id="statue",name="Statue",kind="objects",clutter="furniture",poi=true,position={4,0,0},visible=true},
+        {id="lever",name="Lever",kind="objects",position={5,0,0},visible=true},
+    }) do room.items[#room.items+1]=item end
+    local function view(category,sub)
+        room.nav.category,room.nav.subcategory=category,sub; room.tick(1)
+        local ids={}; for _,item in ipairs(room.nav.view) do ids[item.id]=true end
+        return ids
+    end
+    local everything=view(1,1)
+    check(not everything.chair and not everything.fork and everything.altar and everything.statue and everything.lever,
+        "Everything leaves out chair and fork, keeps the story, marked and lever")
+    local objects=view(5,1)
+    check(not objects.chair and objects.lever,"Interactables leave out the chair")
+    local furniture=view(5,4)
+    check(furniture.chair and furniture.altar and not furniture.lever and not furniture.fork,"the furniture subcategory lists furniture alone")
+    local tableware=view(7,3)
+    check(tableware.fork and not tableware.chair,"the tableware subcategory lists the fork")
+    check(room.nav.describeEntity("chair")==true,"the pad's target on a set-aside chair is described")
+    room.nav.config.hideFurnishings=false
+    check(view(1,1).chair and view(7,1).fork,"turning the setting off lists them everywhere again")
+    check(view(5,4).chair,"and their subcategory keeps them")
+end
 -- A story item in sight says so, unless the setting is off. A body holding one does not: what
 -- is inside stays unknown until searched (no-spoilers rule, 2026-11-30).
 do

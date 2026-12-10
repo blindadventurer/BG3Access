@@ -662,6 +662,7 @@
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Сочетания кнопок геймпада</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Раскладка геймпада</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Скрывать обысканные пустые контейнеры и тела</content>
+  <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Обстановка и посуда только в своей подкатегории</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Радиус сканера</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Восстановить настройки навигации</content>
@@ -702,6 +703,8 @@
   <content contentuid="BG3AccessWorldnortheast" version="1">северо-восток</content>
   <content contentuid="BG3AccessWorldnorthwest" version="1">северо-запад</content>
   <content contentuid="BG3AccessWorldobjects" version="1">объекты взаимодействия</content>
+  <content contentuid="BG3AccessWorldfurniture" version="1">обстановка</content>
+  <content contentuid="BG3AccessWorldtableware" version="1">посуда</content>
   <content contentuid="BG3AccessWorldoff" version="1">выключено</content>
   <content contentuid="BG3AccessWorldon" version="1">включено</content>
   <content contentuid="BG3AccessWorldsouth" version="1">юг</content>

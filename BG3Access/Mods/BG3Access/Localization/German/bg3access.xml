@@ -662,6 +662,7 @@
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Controller-Kombinationen</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Controller-Belegung</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Durchsuchte leere Behälter und Leichen ausblenden</content>
+  <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Einrichtung und Geschirr nur in eigener Unterkategorie</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Haupt-Cursormodus</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner-Reichweite</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Navigationsstandards wiederherstellen</content>
@@ -702,6 +703,8 @@
   <content contentuid="BG3AccessWorldnortheast" version="1">Nordosten</content>
   <content contentuid="BG3AccessWorldnorthwest" version="1">Nordwesten</content>
   <content contentuid="BG3AccessWorldobjects" version="1">Objekte</content>
+  <content contentuid="BG3AccessWorldfurniture" version="1">Einrichtung</content>
+  <content contentuid="BG3AccessWorldtableware" version="1">Geschirr</content>
   <content contentuid="BG3AccessWorldoff" version="1">aus</content>
   <content contentuid="BG3AccessWorldon" version="1">an</content>
   <content contentuid="BG3AccessWorldsouth" version="1">Süden</content>

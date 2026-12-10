@@ -83,6 +83,23 @@ The cursor's enter and leave sounds pass over the party in the same way.
 No entry repeats the kind its list is made of: inside the enemies subcategory,
 or on comma's review of allies, the kind word is left out.
 
+Furniture and tableware are set aside. In the chapel of the Overgrown Ruins (2026-12-04) 16
+chairs, 13 candles, 24 bedrolls, 8 benches and 11 tables stood among 206 object lines, and the
+puzzle's cracked stones and levers were lost between them; in its kitchen some 45 forks,
+plates, cups and milk cans filled the items. The game has no clutter or junk flag, and the item
+template's `Unimportant` could not be read, but every object's stats inherit from a family
+(`Object.txt`: `OBJ_Chair` using `_Furniture`, `OBJ_Candle` using `_LightSource`, a fork using
+`OBJ_KitchenwareGeneric`). An object whose stats come down from `_Furniture`, `_LightSource` or
+`_Decoration` is furniture, as long as it offers nothing but what furniture offers (chairs and
+benches `Sit`, bedrolls `Lie`, candles and braziers `StoryUse`); one from the kitchenware,
+plate, cup, bowl or bucket entries is tableware; an entry of the story's own (`QUEST_...`, the
+camp's bedroll) is neither. With "Furniture and tableware only in their own subcategory"
+(`hideFurnishings`, on by default) they are in no list but their own, "furniture" under
+Interactables and "tableware" under Items, Everything included; a story mark or the game's map
+marker keeps one in the lists. They stay in the scanner, so the cursor still names them and an
+action still reaches one. With the setting off they are listed as before, and their own
+subcategories hold them as well.
+
 The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
 through the game's `ServerSightAggregatedData` to visible entity handles. Network
 peer identities and their local player slots are checked against character
