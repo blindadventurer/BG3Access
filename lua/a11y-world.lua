@@ -530,6 +530,7 @@ function M.new(host,keys,audio,combat)
         dropPadAim()
         n.padTargetKey=nil; n.padFrom=nil; n.padWalkedAt=nil; n.padWalking=nil
         n.padSteering=nil; n.padMovedAt=nil; n.padReadied=nil; n.padPressSeen=nil
+        n.padAimSteering=nil; n.padAimLogged=nil
     end
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
