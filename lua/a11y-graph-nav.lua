@@ -7,7 +7,8 @@ local TWIN_GRACE = 1500
 
 -- The pad on a followed screen, through the extender's PadInput chords and the buttons of
 -- a11y-world-keys.lua (P). Back + Y opens the tooltip reader where the game's cursor is, as
--- Space does on the keyboard; Back + X says the screen's prompts. While the reader is open the
+-- Space does on the keyboard; Back + X says the screen's prompts, both triggers the prompts and
+-- the layer's own buttons (Ctrl+F1 the keys on a keyboard screen). While the reader is open the
 -- bare buttons of the navigation settings menu stand for its keys (d-pad, A, B), with d-pad left
 -- and right as its Home and End; everything else stays the game's.
 local READER_KEY = { LEFT = "HOME", RIGHT = "END" }
@@ -20,6 +21,7 @@ function M.new(host, K, T, P)
         -- Back alone opens the reader, as Space does on the keyboard: the game binds it to pinning
         -- a tooltip, which shows a picture and says nothing, so the game's own Back moves to Back + Y.
         and { open = P.padChord("BACK"), gameBack = P.padChord("Y", "BACK"), prompts = P.padChord("X", "BACK"),
+            keyHelp = P.padButtons.TRIGGERS and P.padChord("TRIGGERS"),
             back = P.padButtons and P.padButtons.BACK, keys = {} } or nil
     if pad then for button, key in pairs(P.padMenu) do pad.keys[P.padChord(button)] = key end end
     local openTooltip
@@ -564,9 +566,11 @@ function M.new(host, K, T, P)
         if n.reader.depth() == 0 and entry and entry.secondary and entry.enabled ~= false and not nativeEdit then
             keys[#keys + 1] = "BACKSPACE"
         end
-        -- Ctrl+Up/Down is owned only where the current stop has zones to jump between.
-        local ctrlKeys
-        if n.reader.depth() == 0 and entry and entry.region and not nativeEdit then ctrlKeys = { "UP", "DOWN" } end
+        -- Ctrl+F1 names the keys; Ctrl+Up/Down is owned only where the current stop has zones to jump between.
+        local ctrlKeys = { "F1" }
+        if n.reader.depth() == 0 and entry and entry.region and not nativeEdit then
+            ctrlKeys[#ctrlKeys + 1] = "UP"; ctrlKeys[#ctrlKeys + 1] = "DOWN"
+        end
         if not host.publish(n.context, keys, ctrlKeys) then detach("input policy unavailable") end
     end
 
@@ -582,7 +586,32 @@ function M.new(host, K, T, P)
         end
     end
 
+    -- Ctrl+F1: the keys that work on the current entry, from what the graph takes there. The
+    -- arrows are left out: moving is the same everywhere.
+    local function sayKeys()
+        local lines = {}
+        local function add(key, fallback) lines[#lines + 1] = host.translate(key, fallback) end
+        if n.reader.depth() > 0 then
+            add("KeysReader", "Space, follow the line's reference. Escape, back")
+        else
+            local entry = entryFor(n.state.curKey.key)
+            local usable = entry and entry.enabled ~= false
+            if usable and entry.nativeEdit then add("KeysEdit", "Typing goes to the field, Tab leaves it")
+            else
+                if usable and entry.activate then add("KeysEnter", "Enter, activate") end
+                if usable and entry.secondary then add("KeysBackspace", "Backspace, right click") end
+                if usable and (entry.adjust or entry.nativeAdjust) then add("KeysAdjust", "Left and Right, change the value") end
+                if not (entry and entry.stop == "line" and n.snapshot.nativeSpace) then add("KeysSpace", "Space, tooltip") end
+                if entry and entry.region then add("KeysZones", "Ctrl+Up and Ctrl+Down, jump between zones") end
+            end
+            if #n.graph:stopsOf() > 1 then add("KeysTab", "Tab and Shift+Tab, next and previous part of the screen") end
+            if n.snapshot.back then add("KeysEscape", "Escape, back") end
+        end
+        host.speak(table.concat(lines, ". "), true)
+    end
+
     local function operate(key, shift, ctrl)
+        if ctrl and key == "F1" then sayKeys(); return false end
         if n.reader.depth() > 0 then
             readerKey(key)
             return false
@@ -680,7 +709,7 @@ function M.new(host, K, T, P)
     end
 
     -- "What can I press": the entries whose value is a pad button, in screen order.
-    local function sayPrompts()
+    local function promptLines()
         local said = {}
         for _, entry in ipairs(n.snapshot.entries) do
             if host.isPadButton(entry.value) then
@@ -689,12 +718,30 @@ function M.new(host, K, T, P)
                 said[#said + 1] = line
             end
         end
+        return said
+    end
+    local function sayPrompts()
+        local said = promptLines()
         host.speak(#said > 0 and table.concat(said, ". ") or host.translate("NoPrompts", "No prompts"), true)
+    end
+    -- Both triggers: the prompts, then the layer's own buttons here (the reader's while it is open).
+    local function sayPadKeys()
+        local view = host.translate("PadView", "View button")
+        local said
+        if n.reader.depth() > 0 then
+            said = { host.format("KeysPadReaderOpen", "%s, follow the line's reference. B, back", view) }
+        else
+            said = promptLines()
+            said[#said + 1] = host.format("KeysPadReader", "%s, tooltip reader", view)
+            said[#said + 1] = host.format("KeysPadGameBack", "%s + Y, the game's own %s", view, view)
+        end
+        host.speak(table.concat(said, ". "), true)
     end
 
     local function padOperate(chord)
         trace("pad chord=" .. chord .. " screen=" .. n.snapshot.key .. " reader=" .. n.reader.depth())
         if chord == pad.prompts then sayPrompts(); return end
+        if chord == pad.keyHelp then sayPadKeys(); return end
         if chord == pad.gameBack then
             if pad.back and host.padTap then host.padTap(pad.back) end
             return
@@ -734,7 +781,7 @@ function M.new(host, K, T, P)
             releasePad()
             return
         end
-        local chords = { pad.open, pad.gameBack, pad.prompts }
+        local chords = { pad.open, pad.gameBack, pad.prompts, pad.keyHelp }
         for chord, key in pairs(pad.keys) do
             if n.reader.depth() > 0 or (n.snapshot.padBrowse and (key == "UP" or key == "DOWN")) then
                 chords[#chords + 1] = chord

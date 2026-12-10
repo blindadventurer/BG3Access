@@ -216,9 +216,12 @@ check(last():find("Before the fight", 1, true) and last():find("Tav", 1, true),
 key(nav, "RETURN")
 check(activated[#activated] == loadButton and model.props.SelectedSave == manual, "Enter loads the focused save")
 tick(nav)
+key(nav, "F1", true)
+check(last():find("^Enter, activate%. Space, tooltip%. Ctrl%+Up and Ctrl%+Down, jump between zones%. Tab and Shift%+Tab")
+    and not last():find("Backspace", 1, true), "Ctrl+F1 names the keys the graph takes on this save: " .. last())
 key(nav, "TAB")
 check(last():find("Actions. Delete save", 1, true), "Tab moves to the actions group")
-check(not published.ctrlKeys, "outside the zoned list Ctrl+arrows stay with the game")
+check(#published.ctrlKeys == 1 and published.ctrlKeys[1] == "F1", "outside the zoned list Ctrl+arrows stay with the game, Ctrl+F1 is the graph's")
 nav.stop()
 
 -- Save screen: New save first, Enter on a save asks to overwrite it.

@@ -865,6 +865,8 @@ for _,name in ipairs({"a11y-world-host","a11y-world-server","a11y-world-ui"}) do
 do
     local ids={}
     for _,binding in ipairs(Keys.defaults) do ids[binding.id]=true end
+    -- The pad's own key lists: both triggers, and B with both triggers.
+    ids.padHelp,ids.padHoldHelp=true,true
     for _,layout in ipairs({"dpad","chords"}) do
         local seen,layers,bare={},{},{}
         for _,entry in ipairs(Keys.padFor(layout)) do
@@ -872,7 +874,9 @@ do
                 layout..": pad chord "..tostring(entry.id or entry.tap).." runs an existing keyboard action or a game button")
             check(not seen[entry.chord],layout..": pad chord "..tostring(entry.id or entry.tap).." is unique"); seen[entry.chord]=true
             local modifier=entry.chord//32-1
-            if modifier<0 then check(entry.plain,"a bare button is only taken on the plain HUD"); bare[entry.chord%32]=entry.id
+            if modifier<0 and entry.id=="padHelp" then
+                check(entry.chord==Keys.padButtons.TRIGGERS,"both triggers alone name the keys, wherever the world is")
+            elseif modifier<0 then check(entry.plain,"a bare button is only taken on the plain HUD"); bare[entry.chord%32]=entry.id
             else
                 check(modifier==Keys.padButtons.B or modifier==Keys.padButtons.BACK,"every chord holds B or Back")
                 layers[modifier]=(layers[modifier] or 0)+1
@@ -880,12 +884,12 @@ do
         end
         check(layers[Keys.padButtons.BACK]==9,layout..": nine information chords (markers among them)")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==22,"chords only: fourteen navigation chords (the threat on the left trigger), eight flicks and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==23,"chords only: fifteen navigation chords (the threat on the left trigger, the list on both), eight flicks and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==22,"scanner on d-pad: fourteen B chords, Jump, Sneak and the threat on the left trigger among them, and eight flicks")
+            check(layers[b.B]==23,"scanner on d-pad: fifteen B chords, Jump, Sneak, the threat on the left trigger and the list on both among them, and eight flicks")
             check(Keys.padChord("LEFTTRIGGER","B")==22+(1+1)*32,"the left trigger is the extender's virtual button 22")
         end
     end
@@ -927,6 +931,40 @@ do
         and published(d,"DPAD_UP","B"),"aiming: bare up and down are the scanner's, left and right the game's")
     d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour",radials=true}); d.tick()
     check(not published(d,"DPAD_UP") and not published(d,"DPAD_DOWN"),"on the radial the bare d-pad is the game's")
+    check(published(d,"TRIGGERS") and published(d,"TRIGGERS","B"),"both triggers name the keys even on the radial")
+    -- The key lists: Ctrl+F1 on the keyboard, both triggers on the pad, B and both triggers for every chord.
+    do
+        local h=fixture()
+        h.actor(plainHud); h.tick()
+        h.key("F1",2)
+        local said=h.spoken[#h.spoken] or ""
+        check(said:find("^W, A, S, D, move the cursor%. Interact at cursor, RETURN%. Move to cursor, BACKSPACE")
+            and said:find("Game menu for review target, Shift%+I") and not said:find("Turn order"),"Ctrl+F1 names the world's keys: "..said)
+        local planned=0; h.host.path=function() planned=planned+1; return {reached=true,cost=2,straight=true} end
+        h.button("TRIGGERS")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("^Left stick, walk%. A, the game's interact") and said:find("Next scanner item, D%-pad Right")
+            and said:find("Interact with review target, B %+ A") and said:find("Describe review target, B %+ Y, Right stick press")
+            and said:find("Hold B for navigation, hold View button for information"),"both triggers name the pad's: "..said)
+        h.button("TRIGGERS","B")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("Interact with review target, B %+ A") and said:find("B %+ left stick, step the cursor one cell")
+            and said:find("Jump, B %+ D%-pad Up") and said:find("Where am I, View button %+ A")
+            and not said:find("Who can reach") and not said:find("Turn order") and not said:find("both triggers"),
+            "B and both triggers name every chord, the fight's left out in calm: "..said)
+        h.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,plain=true}); h.tick()
+        h.button("TRIGGERS","B")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("Who can reach the spot, B %+ Left trigger") and said:find("Character status, View button %+ Y, while aiming Aiming details"),
+            "in a fight the B list has the fight's chords: "..said)
+        h.button("TRIGGERS")
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("^Left stick, the game's cursor") and said:find("Turn order, View button %+ X"),"in a fight the pad list adds the fight's: "..said)
+        h.key("F1",2)
+        said=h.spoken[#h.spoken] or ""
+        check(said:find("Open the action bar, TAB") and said:find("Who can reach the spot, Shift%+SEMICOLON"),"in a fight Ctrl+F1 adds the fight's keys: "..said)
+        check(planned==0,"asking for the keys plans no move")
+    end
     -- Chords only.
     local keyed,padded=fixture(),fixture()
     padded.nav.config.padLayout="chords"; padded.tick()

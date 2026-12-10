@@ -38,7 +38,9 @@ at the exploration cursor, and I requests the action on the review target.
 | Semicolon | Ping the review target's route |
 | Shift+Semicolon (Ö on a German keyboard) | In a fight: who can reach the planned spot next turn, else the character |
 | Ctrl+Shift+O | Cycle continuous cursor, cell cursor and overlay off |
-| Ctrl+Shift+F1 / Ctrl+Shift+F2 | Cycle wall tones: off, while moving, continuous, changes / sonar: off, while moving, continuous |
+| Ctrl+Shift+F1 | Cycle wall tones: off, while moving, changes, continuous |
+| Ctrl+F1 | Name the keys that matter here: cursor, acting, scanner, describe; in a fight its keys too |
+| Ctrl+Shift+F2 | Cycle sonar: off, while moving, continuous |
 | Shift+F1 / Shift+F2, held | Play wall tones / sonar while held |
 | Y / apostrophe | Request game examination of review / cursor target |
 | Tab | Open the action bar (combat HUD, `docs/combat.md`) |
@@ -362,8 +364,20 @@ Hold Back:
   order. Start: fight summary. LB / RB: combat log older / newer. R3: ping the review target's
   route. L3: markers.
 
+Both triggers, pulled together, name the buttons that matter on the world: the game's stick, A
+and X, the scanner, acting on and describing the review target, and in a fight the information
+chords for it, each said with its action's own name from the keyboard table. B and both triggers
+name every B and Back chord of the current layout, leaving out what only a fight answers while
+there is none. The pair is one more virtual button in the fork (21, `TriggerPair`), and nothing
+is held back for it: a trigger pulled alone stays the game's at once (LT its party management,
+RT its shortcut wheel), and only from the moment both are off rest are both shown to the game at
+rest. Whether the game still opens something from the first trigger's short pull is for a live
+test to say. Under B, B + left trigger waits for the trigger to come back alone, so B and both
+triggers never also asks who can reach the spot.
+
 On followed screens Back means something else: Back alone opens the tooltip reader, Back + X
-says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md`).
+says the prompts and Back + Y gives the game its own Back (`docs/graph-kernel.md`). Both
+triggers say the prompts and then those Back buttons.
 
 Two layouts, the "Pad layout" setting:
 - dpad (default): the scanner on the bare d-pad (left / right the previous / next object, up /

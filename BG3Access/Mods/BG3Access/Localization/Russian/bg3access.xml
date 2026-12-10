@@ -1078,6 +1078,31 @@
   <content contentuid="BG3AccessCombatThreatMelee" version="1">Ближний бой: [1]</content>
   <content contentuid="BG3AccessCombatThreatRanged" version="1">Дальний бой: [1]</content>
   <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Кто достанет до точки</content>
+  <content contentuid="BG3AccessWorldBindingkeyHelp" version="1">Назвать клавиши</content>
+  <content contentuid="BG3AccessPadChord" version="1">[1] + [2]</content>
+  <content contentuid="BG3AccessPadBothTriggers" version="1">оба триггера</content>
+  <content contentuid="BG3AccessKeysCursor" version="1">[1], двигать курсор</content>
+  <content contentuid="BG3AccessKeysWhileAiming" version="1">при прицеливании [1]</content>
+  <content contentuid="BG3AccessKeysPadStick" version="1">Левый стик, идти</content>
+  <content contentuid="BG3AccessKeysPadStickFight" version="1">Левый стик, курсор игры, A идёт или действует там</content>
+  <content contentuid="BG3AccessKeysPadA" version="1">A, взаимодействие игры с выбранным</content>
+  <content contentuid="BG3AccessKeysPadX" version="1">X, меню игры для него</content>
+  <content contentuid="BG3AccessKeysPadHolds" version="1">Удерживайте [1] для навигации, [2] для сведений. [3] и оба триггера называют их все</content>
+  <content contentuid="BG3AccessKeysPadFlick" version="1">[1] + левый стик, шаг курсора на клетку</content>
+  <content contentuid="BG3AccessKeysPadTapJump" version="1">Прыжок</content>
+  <content contentuid="BG3AccessKeysPadTapSneak" version="1">Скрытность</content>
+  <content contentuid="BG3AccessKeysEnter" version="1">Enter, активировать</content>
+  <content contentuid="BG3AccessKeysBackspace" version="1">Backspace, правый щелчок</content>
+  <content contentuid="BG3AccessKeysAdjust" version="1">Влево и вправо, изменить значение</content>
+  <content contentuid="BG3AccessKeysSpace" version="1">Пробел, подсказка</content>
+  <content contentuid="BG3AccessKeysZones" version="1">Ctrl+Вверх и Ctrl+Вниз, переход между зонами</content>
+  <content contentuid="BG3AccessKeysTab" version="1">Tab и Shift+Tab, следующая и предыдущая часть экрана</content>
+  <content contentuid="BG3AccessKeysEscape" version="1">Escape, назад</content>
+  <content contentuid="BG3AccessKeysEdit" version="1">Ввод идёт в поле, Tab выходит из него</content>
+  <content contentuid="BG3AccessKeysReader" version="1">Пробел, перейти по ссылке строки. Escape, назад</content>
+  <content contentuid="BG3AccessKeysPadReader" version="1">[1], чтение подсказки</content>
+  <content contentuid="BG3AccessKeysPadGameBack" version="1">[1] + Y, собственная [2] игры</content>
+  <content contentuid="BG3AccessKeysPadReaderOpen" version="1">[1], перейти по ссылке строки. B, назад</content>
   <content contentuid="BG3AccessStealthSeenBy" version="1">заметит [1]</content>
   <content contentuid="BG3AccessStealthCheckBy" version="1">проверка скрытности, [1]</content>
 </contentList>

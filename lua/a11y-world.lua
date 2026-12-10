@@ -874,11 +874,96 @@ function M.new(host,keys,audio,combat)
             save(); menuSpeak()
         end
     end
+    -- The key list (Ctrl+F1, both triggers, B and both triggers): the keys that matter on the world,
+    -- named from the tables they are bound in, so a rebinding is said as it is. A fight adds its
+    -- own keys; a modifier's list leaves out what only works in a fight while there is none.
+    local HELP={"interactCursor","move","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe"}
+    local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatSummary","combatLog","aimDetails","combatThreat"}
+    local FIGHT_ONLY={combatHud=true,combatOrder=true,combatSummary=true,aimDetails=true,combatThreat=true}
+    local function bindingNamed(id) for _,b in ipairs(n.bindings) do if b.id==id then return b end end end
+    local function actionName(id) local b=bindingNamed(id); return b and T("WorldBinding" .. id, b.label) or id end
+    local function padName(button)
+        local name=keys.padNames[button]
+        return name and (name[1] and T(name[1],name[2]) or name[2]) or tostring(button)
+    end
+    local function padChordName(chord)
+        local button,modifier=keys.padParts(chord)
+        if not modifier then return padName(button) end
+        return F("PadChord", "%s + %s", padName(modifier), padName(button))
+    end
+    local function helpIds(fight)
+        local ids={}
+        for _,id in ipairs(HELP) do ids[#ids+1]=id end
+        if fight then for _,id in ipairs(HELP_FIGHT) do ids[#ids+1]=id end end
+        return ids
+    end
+    local function sayKeys()
+        local fight=n.actor and n.actor.combat
+        local lines={}
+        local move={}
+        for _,id in ipairs({"forward","left","backward","right"}) do
+            local b=bindingNamed(id); if b and b.chords[1] then move[#move+1]=keys.label(b.chords[1]) end
+        end
+        lines[1]=F("KeysCursor", "%s, move the cursor", table.concat(move,", "))
+        for _,id in ipairs(helpIds(fight)) do
+            local b=bindingNamed(id)
+            if b and #b.chords>0 then
+                local names={}; for _,chord in ipairs(b.chords) do names[#names+1]=keys.label(chord) end
+                lines[#lines+1]=F("PadPrompt", "%s, %s", actionName(id), table.concat(names,", "))
+            end
+        end
+        speak(table.concat(lines,". "))
+    end
+    local function padEntries() return keys.padFor(n.config.padLayout) end
+    -- An action and every pad chord that runs it (Describe: bare R3 and B + Y).
+    local function padLine(entry,chords)
+        local names={}; for _,chord in ipairs(chords or {entry.chord}) do names[#names+1]=padChordName(chord) end
+        local line=F("PadPrompt", "%s, %s", actionName(entry.id), table.concat(names,", "))
+        if entry.armed then line=line..", "..F("KeysWhileAiming", "while aiming %s", actionName(entry.armed)) end
+        return line
+    end
+    local function sayPadKeys()
+        local fight=n.actor and n.actor.combat
+        -- In a fight the game's stick moves its cursor and A walks there (combat on the pad).
+        local lines={fight and T("KeysPadStickFight", "Left stick, the game's cursor, A goes or acts there")
+            or T("KeysPadStick", "Left stick, walk"), T("KeysPadA", "A, the game's interact on what it selects"),
+            T("KeysPadX", "X, the game's menu for it")}
+        for _,id in ipairs(helpIds(fight)) do
+            local first,chords=nil,{}
+            for _,entry in ipairs(padEntries()) do
+                if entry.id==id then first=first or entry; chords[#chords+1]=entry.chord end
+            end
+            if first then lines[#lines+1]=padLine(first,chords) end
+        end
+        lines[#lines+1]=F("KeysPadHolds", "Hold %s for navigation, hold %s for information. %s and both triggers name them all",
+            padName("B"), padName("BACK"), padName("B"))
+        speak(table.concat(lines,". "))
+    end
+    local function sayPadHolds()
+        local fight=n.actor and n.actor.combat
+        local lines,flick={},false
+        for _,modifier in ipairs({"B","BACK"}) do
+            for _,entry in ipairs(padEntries()) do
+                local _,held=keys.padParts(entry.chord)
+                if held==modifier and entry.id~="padHoldHelp" and not (FIGHT_ONLY[entry.id] and not fight) then
+                    if entry.step then
+                        if not flick then flick=true; lines[#lines+1]=F("KeysPadFlick", "%s + left stick, step the cursor one cell", padName(modifier)) end
+                    elseif entry.tap then
+                        lines[#lines+1]=F("PadPrompt", "%s, %s", T("KeysPadTap" .. (entry.label or entry.tap), entry.label or entry.tap), padChordName(entry.chord))
+                    elseif entry.id then lines[#lines+1]=padLine(entry) end
+                end
+            end
+        end
+        speak(table.concat(lines,". "))
+    end
     function n.action(id)
         diagnose("command",{action=id})
         if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak((n.enabled and T("NavigationFocusOn", "Navigation focus on") or T("NavigationFocusOff", "Navigation focus off"))); return end
         if not n.enabled then return end
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
+        if id=="keyHelp" then sayKeys(); return end
+        if id=="padHelp" then sayPadKeys(); return end
+        if id=="padHoldHelp" then sayPadHolds(); return end
         if combat then
             local actor=n.actor
             local target=activeTarget(selected())
