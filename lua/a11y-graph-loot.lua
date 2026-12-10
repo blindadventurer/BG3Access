@@ -328,6 +328,17 @@ function M.new(ui)
         snapshot.stopTitles.actions = ui.translate("LootActions", "Actions")
         snapshot.initialKey = snapshot.initialKey or "takeAll"
         snapshot.context = table.concat(signature)
+        -- The mark for the host's refresh rule: which item lies in each slot. An item taken, by a
+        -- key or by the game, changes it and the window is read again at once; a name or a
+        -- count changing in place is heard at the host's one-second reread.
+        snapshot.mark = function()
+            local held = {}
+            for _, container in ipairs(list(read(model, "CurrentPlayer"), "ContainerInventoryList")) do
+                held[#held + 1] = tostring(container)
+                for _, slot in ipairs(list(read(container, "LootInventory"), "Slots")) do held[#held + 1] = tostring(read(slot, "Object")) end
+            end
+            return table.concat(held, ",")
+        end
         return snapshot, bindings
     end
     return L

@@ -329,8 +329,10 @@ now = now + 2000
 check(Host.snapshot().key == "Inventory", "the inventory returns")
 
 -- The spellbook page: each spell prepares or unprepares through its own button.
+-- The player turned the page (a press: the host reads the screen whole after one).
 sheet.props.Visibility = "Collapsed"
 widget.children[6].props.Visibility = "Visible"
+Host.inputSeen(now)
 snapshot = assert(Host.snapshot())
 check(not entry(snapshot, "page/unsupported") and not entry(snapshot, "item/potion"), "the spellbook page is adapted")
 check(entry(snapshot, "spell/Bless").label == "Bless, level 1, prepared" and snapshot.stopTitles[entry(snapshot, "spell/Bless").stop] == "Level 1",

@@ -1050,6 +1050,10 @@ function M.new(host)
         snapshot.initialKey = snapshot.initialKey or (slots[1] and "slot/" .. (enum(read(slots[1].slot, "SlotType")) or "?"))
             or snapshot.entries[1].key
         if not entriesByKey[snapshot.initialKey] then snapshot.initialKey = snapshot.entries[1].key end
+        -- The bags change when the player acts or the game's focus moves, as on the pad (SETTLED);
+        -- an item the game moves by itself is heard at the host's one-second reread. While a
+        -- context menu Backspace asked for has yet to open, every scan reads, to find it.
+        snapshot.mark = function() return menuRequest == nil and "" or nil end
         return snapshot, bindings
     end
 

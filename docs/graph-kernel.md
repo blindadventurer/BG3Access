@@ -1301,6 +1301,15 @@ interval 9) 14.2 ms avg, kept 270 0.4 ms avg`, the reasons being input, mark, in
 and first. A keyboard read of 10 ms or more is a `slow scan keyboard` line, as the pad's is, and a
 kept scan that is still slow, an adapter's mark costing too much, is a `slow kept scan` line.
 
+The journal says it is settled, its controller twin with it: its list changes when the player
+acts or the game's focus moves, and a quest the story updates while it is open is heard within
+the second. The
+keyboard's bags mark nothing of their own, as their pad twin, except that while a context menu
+Backspace asked for has yet to open every scan reads, to find it. The loot window's mark is which
+item lies in each slot, so an item taken, by a key or by the game, is read at once; a count
+changing in place waits for the second. The save list is left reading every scan for now: its
+details may arrive after the selection moves, and how late has not been heard.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from

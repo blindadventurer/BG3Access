@@ -369,6 +369,9 @@ function M.new(host)
             end
             snapshot.noGameFocus = true
         end
+        -- The list changes when the player acts or the game's focus moves; a quest the story
+        -- updates while the journal is open is heard at the host's one-second reread.
+        snapshot.settled = true
         return snapshot, bindings
     end
 
