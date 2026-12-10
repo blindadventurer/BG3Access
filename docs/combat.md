@@ -55,6 +55,19 @@ Space opens the game tooltip in the existing tooltip reader. Enter readies the a
 unavailable slot it speaks the reason. Backspace opens and closes the level rows after a
 spell that can be cast at higher levels.
 
+A spell with variants (Knowledge of the Ages, Chromatic Orb) readies nothing when clicked: the
+game shows its variants on the bar where the actions were (HotBar.xaml
+`IsShowingAContainerWithVariants`, the `SingleHotBar`), the keyboard's half of the two-step deck
+the pad opens as a fly-out. Enter clicks it as any slot, the bar stays open, and the cursor
+lands on the first variant once the game lists them; nothing more is said, the spell's name is
+in each variant. Escape there is the deck's own close button (`CloseFilterBtn`), and the cursor
+lands on the spell again. Until 2026-12-09 the click closed the bar as if the spell were
+readied, "Aiming Knowledge of the Ages" was said, and the variants had to be found by Tab.
+Such a spell is known by its own `SpellVariants` list (Knowledge of the Ages: 5, each variant
+none), traced as `variants <name>: N listed`. The open deck is no sign of one: it is still open
+when a variant is pressed, and the first build, which took it for one, kept the bar open on
+every variant and put the cursor back on the first instead of aiming (2026-12-09).
+
 ## Targeting
 
 Readying an action returns focus to exploration and announces it: "Aiming Claws". Readying

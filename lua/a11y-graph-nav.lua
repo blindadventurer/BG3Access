@@ -339,6 +339,14 @@ function M.new(host, K, T, P)
                 n.graph:focus(n.pendingFocus)
                 n.pendingFocus = nil
             end
+            -- A screen that moves the player on as the game does (the action bar's variants deck:
+            -- a click on Knowledge of the Ages puts its variants where the actions were) names the
+            -- entry the cursor goes to, once: the cursor lands there when the entry is listed, and
+            -- the player walks on from it. It is said as any move is.
+            if snapshot.landKey and snapshot.landKey ~= n.landedKey and entryFor(snapshot.landKey) then
+                n.graph:focus(snapshot.landKey)
+                n.landedKey = snapshot.landKey
+            elseif not snapshot.landKey then n.landedKey = nil end
         end
         n.active = true
         n.reason = nil

@@ -1323,6 +1323,11 @@ switches and a caption wait for the second. While a resource filter is on, the b
 and is read whole on every scan, as before: a crash in the filtered bar (`SingleHotBar`) is still
 being looked into, and what is read there stays as it was.
 
+A keyboard screen may move the player on where the game does: a snapshot's `landKey` names the
+entry the cursor goes to. The navigator focuses it once, as soon as the entry is listed, and says
+the move as any move; while the screen keeps naming the same key the player walks on from it.
+The action bar uses it for a spell's variants deck and for the way back (`docs/combat.md`).
+
 A kept read holds no game object anyone touches again. The extender ends the lifetime of every
 game object it hands to Lua when the event call that fetched it returns, so a control or a view
 model is dead at the next tick, and touching it fails with "whose lifetime has expired". The first
