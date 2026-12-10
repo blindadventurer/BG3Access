@@ -667,7 +667,7 @@
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Радиус сканера</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Восстановить настройки навигации</content>
-  <content contentuid="BG3AccessWorldSettingslope" version="1">Звук уклона</content>
+  <content contentuid="BG3AccessWorldSettingslope" version="1">Звук высоты</content>
   <content contentuid="BG3AccessWorldSettingsonar" version="1">Сонар</content>
   <content contentuid="BG3AccessWorldSettingsonarRange" version="1">Радиус сонара</content>
   <content contentuid="BG3AccessWorldSettingspeed" version="1">Скорость курсора</content>

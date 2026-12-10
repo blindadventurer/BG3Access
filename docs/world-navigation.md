@@ -143,8 +143,16 @@ physical obstacles; visibility boundaries alone do not count as walls. In
 while-moving mode they remain active while a movement key presses against a wall.
 Short movement taps queued between ticks also advance the cursor once.
 Sonar uses stereo pan, distance
-attenuation and pitch for relative height. Wall distance controls volume; ascent
-and descent use different loops and pitch. Turning changes this navigation audio
+attenuation and pitch for relative height. Wall distance controls volume. The
+slope tone was a loop, `up` or `down`, that sounded every change of the cursor's
+height over a millimetre, pitched by their sum; the AI grid's floor is never
+level, so it played over all walkable ground (heard 2026-12-09). It is now one
+short `up` or `down` each time the cursor has climbed or dropped the game's
+high-ground height since the last (`HighGroundThreshold` in Data.txt, 2.3 m: an
+attack from that much above gains +2, from below loses 2; the tooltip says
+2.5 m). A cursor set down somewhere new starts the count over; on the pad the
+cursor follows the camera's spot or the walking character, and only a jump of
+over 3 m does. Turning changes this navigation audio
 listener. BG3's ambient/audio listener stays game-controlled. These cues use a
 native WinMM stereo mixer rather than WotR's Unity/OpenAL backend.
 

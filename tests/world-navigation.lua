@@ -489,7 +489,7 @@ end
 local a=fixture(); a.key("PERIOD"); check(a.cues[#a.cues].name=="review_straight","reachable route plays original review cue")
 check(a.cues[#a.cues].pitch>1 and a.cues[#a.cues].gain<0.6,"sonar height and full 3D distance affect audio")
 a.route({reached=false}); a.key("SEMICOLON"); check(a.cues[#a.cues].name=="review_unreachable","failed route plays unreachable cue")
-check(a.loops[0].name=="walltones/1/north" and a.loops[4].name=="up","original wall and slope assets selected")
+check(a.loops[0].name=="walltones/1/north" and a.loops[4]==nil,"original wall assets selected, and no slope loop on level ground")
 check(a.host.north==true,"the camera is kept facing north by default")
 a.nav.config.northUp=false; a.nav.tick(); check(a.host.north==false,"northUp false lets the camera turn")
 local wall=fixture(); wall.nav.config.walls="moving"; wall.block(true); wall.hold("W")

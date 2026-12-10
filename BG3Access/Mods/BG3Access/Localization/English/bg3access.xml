@@ -667,7 +667,7 @@
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>
   <content contentuid="BG3AccessWorldSettingrange" version="1">Scanner range</content>
   <content contentuid="BG3AccessWorldSettingreset" version="1">Restore navigation defaults</content>
-  <content contentuid="BG3AccessWorldSettingslope" version="1">Slope tone</content>
+  <content contentuid="BG3AccessWorldSettingslope" version="1">Height tone</content>
   <content contentuid="BG3AccessWorldSettingsonar" version="1">Sonar</content>
   <content contentuid="BG3AccessWorldSettingsonarRange" version="1">Sonar range</content>
   <content contentuid="BG3AccessWorldSettingspeed" version="1">Cursor speed</content>

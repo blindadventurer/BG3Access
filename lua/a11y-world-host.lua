@@ -211,6 +211,13 @@ function M.new()
         function h.padEnabled(enabled) pad.SetPadEnabled(enabled) end
         function h.padTap(button) return pad.TapPad and pad.TapPad(button) or false end
     end
+    -- One of the game's rule numbers from its Data.txt (HighGroundThreshold, ...), or the
+    -- fallback when the extender cannot read it. Read once: the stats do not change in play.
+    local extraData={}
+    function h.extraData(key,fallback)
+        if extraData[key]==nil then extraData[key]=tonumber((soft(function() return Ext.Stats.ExtraData[key] end))) or false end
+        return extraData[key] or fallback
+    end
     function h.audioActive(active) api.SetAudioActive(active) end
     function h.stopAudio() h.loopState={}; api.StopAudio() end
     function h.tone(slot,hz,gain,pan) return api.SetTone(slot,hz,gain,pan) end

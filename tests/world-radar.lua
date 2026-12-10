@@ -258,4 +258,30 @@ do
     for _=1,5 do tick() end
     check(before>0 and asked>before,"after a stop the radar polls again")
 end
+do
+    -- The height tone: one "up" or "down" per HighGroundThreshold climbed or dropped, nothing
+    -- on uneven floor, and a cursor set down somewhere new starts the count over.
+    local clock,cues=0,{}
+    local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,loop=function() end,
+        cue=function(name) cues[#cues+1]=name; return true end,trace=function() return nil end,
+        extraData=function(key,fallback) return key=="HighGroundThreshold" and 2.3 or fallback end}
+    local a=Audio.new(host)
+    local state={enabled=true,overlay="continuous",config={walls="off",sonar="off",slope=true,volume=0.6,wallRange=4.572,sonarRange=12},
+        cursor={0,0,0},facing=0,held={},items={}}
+    local function at(y) clock=clock+0.02; state.cursor={state.cursor[1]+0.1,y,0}; a.tick(state,clock,true) end
+    for k=1,40 do at(k%2==0 and 0.05 or -0.05) end
+    check(#cues==0,"walking over uneven floor plays no height tone")
+    for k=1,20 do at(k*0.1) end
+    check(#cues==0,"two metres up is not yet high ground")
+    at(2.35)
+    check(#cues==1 and cues[1]=="up","2.3 metres up plays one up")
+    for k=1,10 do at(2.35+k*0.01) end
+    check(#cues==1,"the count starts again from the beep")
+    at(0)
+    check(#cues==2 and cues[2]=="down","2.3 metres down again plays one down")
+    a.lastHeight=nil; at(10)
+    check(#cues==2,"a cursor set down somewhere new starts over silently")
+    state.config.slope=false; at(13)
+    check(#cues==2,"with the tone off nothing plays")
+end
 print("world-radar: "..checks.." checks passed")

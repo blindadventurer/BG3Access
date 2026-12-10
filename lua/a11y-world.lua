@@ -744,6 +744,8 @@ function M.new(host,keys,audio,combat)
         -- "changes": a11y-world-radar sounds a direction only when its way opens or closes.
         {key="walls",label="Wall tones",values={"off","moving","changes","continuous"}},
         {key="sonar",label="Sonar",values={"off","moving","continuous"}},
+        -- The height tone (a beep per high-ground height); its id is the old slope tone's, kept
+        -- for saved settings.
         {key="slope",label="Slope tone",boolean=true},
         {key="volume",label="Navigation audio volume",delta=0.1,min=0,max=1},
         {key="sonarRange",label="Sonar range",delta=1,min=2,max=50},
@@ -1213,7 +1215,10 @@ function M.new(host,keys,audio,combat)
                     end
                     n.padQuietAt=now
                 end
-                n.cursor=copy(at); n.audio.lastHeight=nil
+                -- The height tone counts on along a glide (the stick's pan, the character
+                -- walking); a jump onto another spot starts it over, as the radar does.
+                if distance(n.cursor,at)>3 then n.audio.lastHeight=nil end
+                n.cursor=copy(at)
             end
             if padMoved then n.padMovedAt=now; n.lastMoveStepped=false
             elseif n.padSteering and not actor.stick and (n.padMovedAt==nil or now-n.padMovedAt>=PAD_SETTLE) then

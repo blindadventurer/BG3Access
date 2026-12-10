@@ -32,7 +32,7 @@ local SLIDE_STEADY,SLIDE_SAMPLES,SLIDE_BURST,SLIDE_GAIN=10,2,0.12,0.2
 local SLOT_AT={1,3,2,4}
 local SLOT_NAME={"ahead","behind","right","left"}
 function M.new(host)
-    local a={last={},nextPing=0,index=0,slope=0,lastHeight=nil,slopeUntil=0,lastWalls=-math.huge,wallGains={0,0,0,0},
+    local a={last={},nextPing=0,index=0,lastHeight=nil,lastWalls=-math.huge,wallGains={0,0,0,0},
         wallDistances={},nextRadar=0,radarQueue={},bursts={},badSound={}}
     local sounds={enemies="units-enemy",allies="units-ally",neutrals="units-neutral",corpses="loot-corpse",doors="door",
         containers="loot-chest",items="loot-single",objects="mechanism",exits="transition",
@@ -58,7 +58,7 @@ function M.new(host)
         a.cue(name,state.cursor,item.position,state.facing,state.config.volume)
     end
     function a.stop()
-        host.audioActive(false); host.stopAudio(); a.lastHeight=nil; a.slope=0
+        host.audioActive(false); host.stopAudio(); a.lastHeight=nil
         a.radarQueue={}; a.bursts={}; if host.radarReset then host.radarReset() end
     end
     -- One radar verdict, panned like the wall tone of its direction, quieter the further the
@@ -184,15 +184,20 @@ function M.new(host)
             a.radarQueue={}; a.bursts={}; a.radarAt=nil; if host.radarReset then host.radarReset() end
         end
         a.radarOn=changes
-        if cfg.slope and a.lastHeight then
+        -- The height tone: one short "up" or "down" each time the cursor has climbed or dropped
+        -- the game's high-ground height (HighGroundThreshold, 2.3 m: an attack from that much
+        -- above gains +2, from below loses 2) since the last one, or since the cursor was set
+        -- down somewhere new (lastHeight nil). Until 2026-12-09 it was a loop sounding every
+        -- change over a millimetre, its pitch the sum of them all; the AI grid's floor is never
+        -- level, so it played over all walkable ground and told nothing.
+        if a.lastHeight==nil then a.lastHeight=cursor[2]
+        else
             local dy=cursor[2]-a.lastHeight
-            if math.abs(dy)>0.001 and math.abs(dy)<3 then
-                a.slope=math.max(-18,math.min(18,a.slope+dy/0.3048*2)); a.slopeUntil=now+0.25
+            if math.abs(dy)>=(host.extraData and host.extraData("HighGroundThreshold",2.3) or 2.3) then
+                if cfg.slope then host.cue(dy>0 and "up" or "down",cfg.volume*0.5,0,1) end
+                a.lastHeight=cursor[2]
             end
         end
-        a.lastHeight=cursor[2]
-        if now>a.slopeUntil+0.1 then a.slope=0 end
-        host.loop(4,a.slope>=0 and "up" or "down",cfg.slope and now<a.slopeUntil and cfg.volume*0.25 or 0,0,2^(math.abs(a.slope)/12))
         local sonar=cfg.sonar=="continuous" or cfg.sonar=="moving" and moving or state.held.holdSonar
         if sonar and now>=a.nextPing and #state.items>0 then
             a.index=a.index%#state.items+1
