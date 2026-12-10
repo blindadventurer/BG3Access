@@ -405,11 +405,20 @@ function M.new()
     local function containerOf(spell)
         return soft(function() local s = Ext.Stats.Get(spell); return s and s.SpellContainerID end)
     end
-    -- Whether two spell ids name the same action, a container spell and its variants alike.
+    -- The spell a higher level is cast from (Target_CureWounds_2 has RootSpellID
+    -- Target_CureWounds), or the spell itself.
+    local function rootOf(spell)
+        local root = soft(function() local s = Ext.Stats.Get(spell); return s and s.RootSpellID end)
+        return (root ~= nil and root ~= "") and tostring(root) or spell
+    end
+    -- Whether two spell ids name the same action, a container spell and its variants alike, and
+    -- a spell and its higher levels (2026-12-09: Cure Wounds readied at level 2 had no preview,
+    -- the game previewing Target_CureWounds_2 for the readied Target_CureWounds).
     local function sameSpell(a, b)
         if a == nil or b == nil then return nil end
         a, b = tostring(a), tostring(b)
-        return a == b or containerOf(a) == b or containerOf(b) == a
+        if a == b or containerOf(a) == b or containerOf(b) == a then return true end
+        return rootOf(a) == rootOf(b)
     end
     -- The game's own preview of the readied action on the aimed creature, all its parts taken
     -- in one go (docs/combat.md, "Targeting"). The game works the parts

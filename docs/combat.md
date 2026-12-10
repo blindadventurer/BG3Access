@@ -84,7 +84,9 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
   The preview is read once the game's preview task (`InputController.PreviewTask`, a
   `CharacterTask_Spell` with its `Spell` and `Target`) names the aimed creature and the readied
-  action, or a variant of it, one tick after it first does. The numbers in `UIData` carry
+  action, or a variant of it, or a higher level of it (`RootSpellID`: Cure Wounds at level 2 is
+  previewed as `Target_CureWounds_2`, and had no preview until 2026-12-09), one tick after it
+  first does. The numbers in `UIData` carry
   neither, and read a fixed 0.12 s after aiming they were at times the last target's: Command
   on Mari with the ranged attack's damage, Holy Flame with "Target cannot be self" and
   Lae'zel's main-hand damage (2026-12-05). After a second without it, "No preview for this
@@ -319,6 +321,9 @@ Final keys must be checked against world navigation (L is taken) and the game de
   (the old place rule took it for a refill and said nothing). The one batch left out is
   the game's refill of the whole log after a load, known by no entry from before being left;
   it is logged as "log rebuilt" in `combat-trace.txt`.
+  Out of a fight only some lines are said (rolls, being spotted, harm, statuses, deaths); a heal
+  on one of the party (`ls.VMHealedEntry`, "lenar healed Astarion by 12 hit points") is one of
+  them since 2026-12-09, when a heal cast to try the spell levels went unsaid.
   A poll that finds the same count, first and last entry reads nothing more: any new line
   changes one of them. Every five seconds the whole log is read anyway, and a line found there
   under an unchanged count, first and last is logged as a warning (2026-12-07).
