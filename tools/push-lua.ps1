@@ -42,7 +42,7 @@ New-Item -ItemType Directory -Force $dstDir | Out-Null
 # until BG3 exits; the installed pak or graft still holds the old text, so the reminder stays
 # until `just install` runs with the game closed.
 $localizationChanged = -not (Test-BG3AccessLocalizationStamp -Source $localizationSource -Directory $dstDir)
-foreach ($language in @('English', 'Russian', 'German')) {
+foreach ($language in @('English', 'Russian', 'German', 'Polish')) {
     $stage = Join-Path $dstDir "Localization\$language"
     New-Item -ItemType Directory -Force $stage | Out-Null
     Copy-Item -LiteralPath (Join-Path $localizationSource "$language\bg3access.xml") -Destination (Join-Path $stage 'bg3access.xml') -Force

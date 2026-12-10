@@ -67,6 +67,23 @@ local moved, moveReason = worldHost.act(actor, { 0, 0, 1 }, nil, true)
 local interacted, interactionReason = worldHost.act(actor, { 0, 0, 1 }, nil, false)
 check(not moved and moveReason == "Движение недоступно", "movement rejection returned to speech uses native Russian text")
 check(not interacted and interactionReason == "Взаимодействие недоступно", "interaction rejection returned to speech uses native Russian text")
+-- Polish keeps the singular for one alone, and its landmark stems leave look-alike words out.
+language = Fixture.install(root, "Polish")
+for _, example in ipairs({ { 0, "0 wierszy" }, { 1, "1 wiersz" }, { 2, "2 wiersze" }, { 4, "4 wiersze" },
+    { 5, "5 wierszy" }, { 12, "12 wierszy" }, { 21, "21 wierszy" }, { 22, "22 wiersze" }, { 112, "112 wierszy" } }) do
+    check(language.plural(example[1], "Line", "line") == example[2], "Polish count grammar " .. example[1])
+end
+check(language.months() == nil and language.decimal() == "," and language.dice() == "k", "Polish formatting vocabulary")
+A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+local nav = assert(loadfile(root .. "/lua/a11y-nav.lua"))()
+for _, name in ipairs({ "Drewniane drzwi", "Ukryta skrzynka", "Kręte schody", "Magiczna wieża", "Żelazna brama",
+    "Dźwignia", "Kapliczka Helma", "Stos beczek oleju" }) do
+    check(nav.isLandmark(name), "Polish landmark " .. name)
+end
+for _, name in ipairs({ "Odśwież", "Świeża mogiła", "Trudne Wschody Słońca", "Talerz babeczek",
+    "Strażnik Inocente Bramm", "Hostel Nortale" }) do
+    check(not nav.isLandmark(name), "Polish look-alike " .. name)
+end
 -- All executable source files are parsed using the same Lua dialect as SE.
 local pipe = assert(io.popen('cmd /c dir /b "' .. root:gsub("/", "\\") .. '\\lua\\*.lua"'))
 local parsed = 0
