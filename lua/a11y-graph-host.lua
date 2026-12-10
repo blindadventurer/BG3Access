@@ -1753,25 +1753,21 @@ function H.speak(line, interrupt)
     line = clean and clean(line) or line
     if line and line ~= "" then return _G.A11y.say(line, interrupt) end
 end
--- Black box (2026-11-27, after a crash with corrupted memory in two threads): the last
--- actions the layer performed on the game, written to Script Extender/A11y/blackbox.json
--- on every entry, so the file survives a crash and shows what ran just before it.
-local blackbox, blackboxSeq = {}, 0
+-- Black box (2026-11-27, after a crash with corrupted memory in two threads): the actions the
+-- layer performed on the game, in the layer's log (a11y-log, channel blackbox), written at once
+-- on every entry so the file survives a crash and shows what ran just before it. Until
+-- 2026-12-09 blackbox.json kept the last 120 and was rewritten whole on every entry.
 function H.blackbox(kind, detail)
-    blackboxSeq = blackboxSeq + 1
-    local okTime, now = pcall(function() return math.floor(Ext.Utils.MonotonicTime()) end)
-    local entry = { n = blackboxSeq, t = okTime and now or nil, kind = tostring(kind) }
+    local entry = {}
     if type(detail) == "table" then
         for k, v in pairs(detail) do
             if type(v) ~= "table" and type(v) ~= "userdata" and type(v) ~= "function" then entry[k] = v end
         end
     elseif detail ~= nil then entry.detail = tostring(detail) end
-    blackbox[#blackbox + 1] = entry
     if (kind == "attach" or kind == "detach") and _G.Playtest then
         _G.Playtest.record("screen", { state = kind, screen = entry.screen, reason = entry.reason, entries = entry.entries })
     end
-    if #blackbox > 120 then table.remove(blackbox, 1) end
-    pcall(function() Ext.IO.SaveFile("A11y/blackbox.json", Ext.Json.Stringify(blackbox)) end)
+    if _G.Log then _G.Log.channel("blackbox", { immediate = true }).record(tostring(kind), entry) end
 end
 
 -- A count kept across reloads in Script Extender/A11y/<file>: per entry the count, the first
@@ -1812,5 +1808,10 @@ end
 function H.playtest(kind, detail)
     if _G.Playtest then _G.Playtest.record(kind, detail) end
 end
-function H.trace(message) Ext.Utils.Print("[graph] " .. tostring(message)) end
+-- The graph's trace in the layer's log (a11y-log, channel graph, and the extender log); printed
+-- alone without it.
+function H.trace(message)
+    if _G.Log then _G.Log.channel("graph", { console = true }).line(tostring(message)); return end
+    Ext.Utils.Print("[graph] " .. tostring(message))
+end
 return H
