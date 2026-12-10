@@ -1283,6 +1283,24 @@ item's description, value and weight are read on the pad only when they are aske
 the pad's 3D figure (`PaperDollGrid`) as the keyboard's paperdoll; the pad's stat column stays,
 as the game's focus lands on its level-up button, attack lines, ratings and stat entries.
 
+The keyboard had the same cost and no rule at all: in an evening's session on 2026-12-08 a read of
+the action bar took 17 ms on average, the journal 12.6, the bags 11.6, the loot window 8.1, each
+ten times a second and on every key. So the rule moved into the host and is now one for both
+devices (`H.snapshot`). A screen says how it changes: a controller twin in its adapter's `SETTLED`
+set, as before, or a read that carries `settled = true`, or a read with a `mark`, a function the
+host calls to learn what the adapter knows can change on its own. Such a screen is read whole
+when the player pressed something (a key or pad chord reached the graph, an action ran, or the
+pad moved at all) within the last 400 ms; when its mark changed, the mark being the widget, the
+game's focused element and its view model, and the adapter's own part; for the first second after
+it came up, since screens fill in after they open; and at the latest a second after the last whole
+read. In between a scan reads the widget list and the mark, and the last read stands. No action
+uses a kept read: `H.perform` and the tooltip reader inspect the live screen. A screen that says
+nothing is read on every scan, as before. What the rule saved is counted in the log, one line per
+screen every thirty seconds and when it goes: `refresh HotBar: whole 25 (input 10, mark 6,
+interval 9) 14.2 ms avg, kept 270 0.4 ms avg`, the reasons being input, mark, interval, arrival,
+and first. A keyboard read of 10 ms or more is a `slow scan keyboard` line, as the pad's is, and a
+kept scan that is still slow, an adapter's mark costing too much, is a `slow kept scan` line.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from

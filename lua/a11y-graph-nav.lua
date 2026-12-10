@@ -761,6 +761,8 @@ function M.new(host, K, T, P)
             local pads = padDrain()
             local now = host.time()
             if key or #pads > 0 or now - n.lastScan >= 100 then
+                -- A press reads the screen whole, now and while the game answers it (host.snapshot).
+                if (key or #pads > 0) and host.inputSeen then host.inputSeen(now) end
                 local snapshot, reason = host.snapshot()
                 n.lastScan = now
                 if not snapshot then detach(reason); return end
