@@ -265,9 +265,12 @@ movement allows along the game's own route:
   turns". It is dropped on arrival, at the end of the fight, or when a move in reach is
   planned somewhere else.
 - I on an enemy with nothing readied: within reach the game walks and strikes, as before.
-  When the game refuses and the enemy is beyond this turn's movement, the character runs
+  When the game refuses and the enemy is beyond this turn's movement, the first I plans the
+  walk ("Too far, 15 m. This turn 8.7 m of the way, 6.3 m still to go") and the second runs
   toward it as far as the movement goes ("Moving 8.7 m toward Imp 3, 6.3 m still to go"), and
-  the enemy becomes the kept goal.
+  the enemy becomes the kept goal. One press walked at once until 2026-12-09, when a press
+  meant for a Magic Missile the game had just used up sent Gale 8.5 m toward a spider 38 m
+  away by its route. The plan holds for that enemy, turn and spot.
 - The game's own handling of an out-of-range move order was not tried first; the move goes
   through the same controller order as a normal walk.
 
