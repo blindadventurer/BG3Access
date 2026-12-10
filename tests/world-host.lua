@@ -657,6 +657,25 @@ check(h.resolve("chest",actor)==remembered,"a remembered object resolves for wal
 local noMemory=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
 check(noMemory,"with the setting off nothing out of sight is remembered")
+-- One the game takes out of the world is not listed (2026-12-08: the windmill's rope, taken off
+-- stage once used, stayed "seen earlier"): the game holds it invisible. It is kept in memory: a
+-- save from before puts it back, and it is "seen earlier" again.
+do
+    local chestEntity=entities.chest
+    chestEntity.Invisibility={field_0=4}
+    local row; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then row=entry end end
+    check(row==nil,"a remembered object the game holds invisible is not listed")
+    chestEntity.Invisibility=nil
+    row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then row=entry end end
+    check(row and row.remembered,"back in the world (an older save loaded), it is listed as seen earlier again")
+    -- Picked up the same way: in an inventory it is not listed, and kept for a save from before.
+    chestEntity.InventoryMember={Inventory={}}
+    row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then row=entry end end
+    check(row==nil,"a remembered object someone picked up is not listed")
+    chestEntity.InventoryMember=nil
+    row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then row=entry end end
+    check(row and row.remembered,"lying where it was again (an older save loaded), it is listed as seen earlier again")
+end
 -- The game's own target that the acting character does not see (another of the party does,
 -- 2026-12-04: far enemies said by name alone): read from the creature, its side from the fight.
 do

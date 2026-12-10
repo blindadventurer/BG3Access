@@ -2172,12 +2172,21 @@ function M.new()
             end
             for id,row in pairs(memory.rows) do
                 if not h.visible[id] and kept(row.kind) and type(row.position)=="table" and distance(center,row.position)<=range and onMap(row.position) then
-                    -- Re-read the object when the client still holds it: one picked up or used
-                    -- up is forgotten; a far one the client has unloaded is kept as last seen.
+                    -- Re-read the object when the client still holds it; a far one the client has
+                    -- unloaded is kept as last seen.
                     local entity=soft(function() return Ext.Entity.Get(id) end)
-                    local item=entity and record(entity,id,"visible")
-                    if entity and not item then memory.rows[id]=nil; memory.dirty=true
-                    else
+                    -- One no longer lying in the world is not listed: picked up (in anyone's
+                    -- inventory), or taken out of the world by the game (2026-12-08: the windmill's
+                    -- rope, taken off stage once used, was still listed "seen earlier" 3 m off). The
+                    -- game holds the latter invisible (eoc::InvisibilityComponent), as it holds a trap
+                    -- or a buried chest not yet found. Both are read live, not from the kept facts.
+                    -- Both are passed over, not forgotten: the memory is the playthrough's, and a
+                    -- save loaded from before puts the object back where it lay, "seen earlier" again.
+                    local gone=entity~=nil and (component(entity,"Invisibility")~=nil
+                        or soft(function() return entity.InventoryMember.Inventory end)~=nil)
+                    local item=entity and not gone and record(entity,id,"visible")
+                    if entity and not item and not gone then memory.rows[id]=nil; memory.dirty=true
+                    elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
                             clutter=row.clutter}
                         item.remembered=true; item.marker=true; item.near=3
