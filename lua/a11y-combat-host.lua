@@ -200,8 +200,17 @@ function M.new()
         if requested == nil then requested = prop(player, "EndTurnRequested") end
         if type(requested) == "boolean" then s.endTurnRequested = requested end
         local inTurn = list(prop(player, "UIData"), "CurrentPartyCharactersInTurn")
+        -- One of them at 0 is down (dying or knocked out) and only rolls its death saves; it is
+        -- marked, so the turn does not sound as if it could act (2026-12-05: Gale named among
+        -- those acting for four rounds while she lay dying).
         for _, cvm in ipairs(inTurn) do
-            if prop(cvm, "IsCurrentTurn") == true then s.acting[#s.acting + 1] = nameOf(cvm, (entityOf(cvm))) end
+            if prop(cvm, "IsCurrentTurn") == true then
+                local e = entityOf(cvm)
+                local name = nameOf(cvm, e)
+                s.acting[#s.acting + 1] = name
+                local hp = e and health(e)
+                if hp and hp.hp and hp.hp <= 0 then s.downed = s.downed or {}; s.downed[name] = true end
+            end
         end
         s.partyTurn = #inTurn > 0
         s.myTurn = s.partyTurn and prop(vm, "IsCurrentTurn") == true

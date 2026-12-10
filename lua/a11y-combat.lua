@@ -389,12 +389,17 @@ function M.new(host)
         c.turnKey = key
         if not key or key == "" then return end
         c.turnSaidAt = host.time()
+        -- A downed one is named with the game's word for it (DOWNED: "Downed", "Sterbend").
+        local names = {}
+        for i, name in ipairs(s.acting) do
+            names[i] = s.downed and s.downed[name] and (name .. " " .. T("h371b7c23g65beg45f4g8680gbcd03907e57f", "Downed")) or name
+        end
         if s.partyTurn and not s.myTurn then
             -- The selected character is done; the others' portraits are still active.
-            say(F("CombatPartyTurn", "Your turn: %s", table.concat(s.acting, ", ")), false)
+            say(F("CombatPartyTurn", "Your turn: %s", table.concat(names, ", ")), false)
         elseif s.myTurn and s.actor and #s.acting > 1 then
             -- Party members next in initiative share one turn; any of them can act until Space.
-            say(F("CombatYourTurnShared", "Your turn: %s. %s: %s", table.concat(s.acting, ", "), s.actor.name, resources(s)), false)
+            say(F("CombatYourTurnShared", "Your turn: %s. %s: %s", table.concat(names, ", "), s.actor.name, resources(s)), false)
         elseif s.myTurn and s.actor then
             local goal = c.goal and goalText(s)
             say(join({ F("CombatYourTurn", "Your turn, %s", s.actor.name), resources(s), goal }), false)

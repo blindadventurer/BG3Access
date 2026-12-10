@@ -532,12 +532,22 @@ function M.new()
                 local ph=Ext.ClientUI.GetPickingHelper(1)
                 if not ph then return nil end
                 local out={target=ph.Selection and ph.Selection.field_0_Entity}
-                -- While an action is readied: what the game hovers (out of a fight the cycle
-                -- stayed empty while the d-pad was pressed, 2026-12-04).
+                -- While an action is readied: how many the cycle holds, and what the game hovers
+                -- (out of a fight the cycle stayed empty while the d-pad was pressed, 2026-12-04).
+                -- The hover counts only when the cycle holds it: with an action just readied the
+                -- game rests its hover on the character itself, which an attack cannot target,
+                -- and the first press said it with "Target cannot be self" (2026-12-05, every
+                -- Sneak Attack). One the cycle holds may be the character (Mage Armour on Gale).
                 if hud.armed then
                     out.selectable=#ph.SelectableObjects
                     local hover=ph.Inner.Inner[1]
-                    out.hovered=hover.Character or hover.Item
+                    local hovered=hover.Character or hover.Item
+                    local id=hovered and uuid(hovered)
+                    if id then
+                        for _,entry in ipairs(ph.SelectableObjects) do
+                            if uuid(entry.field_0_Entity)==id then out.hovered=hovered; break end
+                        end
+                    end
                 end
                 return out
             end) or {}
@@ -1114,7 +1124,16 @@ function M.new()
         -- Furniture and tableware have their own subcategories (a11y-world, hideFurnishings).
         if (kind=="objects" or kind=="items") and kept.clutter==nil then kept.clutter=M.clutter(entity) or false end
         local clutter=(kind=="objects" or kind=="items") and kept.clutter or nil
+        -- A body has no hit points to tell: every one read so far said 0 (368 times in the logs
+        -- up to 2026-12-06), and is it a body is said by its kind. A character at 0 who is not
+        -- dead is down, dying (DOWNED) or knocked out, said in the game's own word for it, and
+        -- its 0 not at all: Gale lay down from round five to the end of a fight heard only as
+        -- "0 of 14 health", as a body is (2026-12-05).
         local health=component(entity,"Health")
+        local character=components["ecl::Character"] or components.ClientCharacter
+        local downed=character and kind~="corpses" and not component(entity,"Death") and health
+            and soft(function() return health.Hp<=0 end)==true or nil
+        if kind=="corpses" or downed then health=nil end
         local state=h.states and h.states[id]
         -- The game's own container marks (WorldTooltips.xaml, ContainerState): "Empty" once
         -- opened with nothing left, "*" while never opened. Opened and still holding loot is
@@ -1159,6 +1178,7 @@ function M.new()
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
             breakable=kind=="objects" and components.Health and components.CanBeTargeted
                 and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,
+            downed=downed,
             health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
     end
     -- The game's own target (the pad's d-pad cycle), made a scanner item when the scanner does

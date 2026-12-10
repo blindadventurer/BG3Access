@@ -939,6 +939,10 @@ reloaded: the memory file does not go back with the save) is forgotten, not list
 fight; on 2026-12-05 that turned out to list five bandits out of anyone's sight, live place and
 health included, "seen earlier", while the game's own target cycle left them out. A creature is
 in the scanner only while it is in sight.
+A body tells no hit points: every body read up to 2026-12-06 said 0 of its maximum, 368 times,
+and that it is a body is said by its kind. A character at 0 who is not dead is downed (dying or
+knocked out) and is said with the game's own word for it, "Downed" ("Sterbend"), not as "0 of
+14": Gale lay dying for four rounds of a fight heard just as a body is (2026-12-05).
 When the client still holds the object it is
 re-read on every scan: one picked up or no longer usable is forgotten, and an emptied one
 drops out with "Hide searched empty containers and bodies". I or Backspace walk to it (the
