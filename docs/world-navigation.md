@@ -371,7 +371,13 @@ since they tell how far it has gone. The navigation listener faces the camera's 
 its eye or, when that cannot be read, from its rotation. "Keep the camera facing north" (on by
 default, both devices) holds the camera north as Mazzle's Whispering Eye does, so the stick, the
 listener and the wall tones' four directions mean the compass; turned off, the camera gets back the
-turning speeds it had.
+turning speeds it had. We learned the values from Whispering Eye and traced them in the game
+afterwards (2026-12-10, `bg3_dx11.exe`): 45 is the camera's own reset angle (0x141fea9e0), the
+camera adds 45.0 to the yaw it stores as `RotationY` (0x141e0d790) and takes pi/4 off when it
+builds the view (0x141feb9b0), so the view's bearing is `RotationY` minus 45, 0 along +Z, the
+journal map's up. Its input handler (0x141e0ee20) turns the camera only through
+`XRotationSpeed` and `XRotationSpeedMouse`, it passes input only to a camera whose `Camera`
+component `AcceptsInput` (0x141e0b7ab), and it never recomputes `RotationY`, so a write holds.
 
 The game's own target on the pad (its d-pad cycle, and what it picks by itself as the character
 walks) is said with period's line, kind included, but without period's "3 of 4": that place
@@ -456,7 +462,8 @@ step (`MovementStepUpHeight`, 0.6 m for the party), the radar called a rise over
 and the cell readout and the radar called a drop over 0.6 m an edge. But the game walks
 further than a step. A route the player clicks climbs and drops ledges up to the template's
 `WorldClimbingHeight` when `IsWorldClimbingEnabled` (2.1 m, `StepHeight` 0.6 m, in the
-click routes MazzleLib recorded), and the stick walks did the same: on 2026-12-08 they
+click routes MazzleLib recorded; both are the engine's defaults, set in the game's character
+template constructor, which no party template changes), and the stick walks did the same: on 2026-12-08 they
 climbed ledges of 0.6 to 1.8 m and dropped 0.7 to 1.9 m, mostly straight up or down, which
 is the climb, not stairs. So the "40% stuck, mostly into walls and edges" of that day held
 many a wall and edge the walk crossed. The host now gives each character a climb height: the
@@ -979,7 +986,9 @@ doorway is. Within the lane, a simulated walk, as grimdark (ahicks92's Grim Dawn
 that way carries a body, step by step from the walk's own point. A wall the body would slide
 along, or a pillar it would be steered round, is therefore open. A straight walkable step asks
 no route. After a poll's first walk, routes stop once 12 ms have been spent, and each route
-searches no further than 500 (the horizon MazzleLib, a BG3 mod library, uses for distance checks). Reach 2 m or less is blocked, 3 m or more
+searches no further than 500 (the horizon MazzleLib, a BG3 mod library, uses for distance checks;
+`SearchHorizon` counts the 0.5 m search tiles a search opens, the game's default is 32000, and
+in our logs a spent 32000 cost 19 to 46 ms where 500 stays under 1 ms). Reach 2 m or less is blocked, 3 m or more
 open, and between the two the last answer stands. A hazard is any surface of the hazard scanner's
 list; on the walker's own line it warns from 4 m and is never called open. The pathfinder routes
 round fire and over drops, so fire on the line, an edge, a fall or a door stands as the lane sees it.

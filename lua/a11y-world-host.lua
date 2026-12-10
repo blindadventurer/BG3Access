@@ -125,6 +125,9 @@ local function readCamera()
     -- from it is the bearing of the world origin, a steady 51 degrees on WLD_Main_A, and
     -- turned the wall tones' four directions against the stick. The camera's own RotationY is
     -- the view yaw plus 45 (Whispering Eye's north-up), so it stands in for an unread eye.
+    -- We learned the 45 there; the game's own code, traced afterwards (2026-12-10), holds it:
+    -- the camera adds 45.0 to the yaw it turns into RotationY (bg3_dx11.exe 0x141e0d790,
+    -- constant at 0x14591d100) and takes pi/4 off again when it builds the view (0x141feb9b0).
     if eye and (eye[1]~=0 or eye[2]~=0 or eye[3]~=0) and look then
         local dx,dz=look[1]-eye[1],look[3]-eye[3]
         if dx*dx+dz*dz>0.01 then out.yaw=(math.atan(dx,dz)*180/math.pi)%360 end
@@ -327,8 +330,9 @@ function M.new()
     -- little climbing. The extender hands these template values to Lua as plain numbers and
     -- booleans (LuaPush.h, OverrideableProperty); until 2026-12-10 they were read with .Value,
     -- which failed every time, so every character had the fallbacks. 2.1 m when the template
-    -- cannot be read: the engine's own default (CharacterTemplate constructor, also step 0.6),
-    -- which no party template changes. Each character's values are logged once, the first
+    -- cannot be read: the engine's own default (CharacterTemplate constructor, bg3_dx11.exe
+    -- 0x140f62290; step 0.6 at 0x140f62190), which no party template in the game's root
+    -- templates changes. Each character's values are logged once, the first
     -- time it is steered.
     local jumpCeiling
     local climbLogged={}
@@ -368,6 +372,14 @@ function M.new()
     -- camera on the pad stays north, and the wall tones' four directions stay put. RotationY 45
     -- is the view along +Z, north on the journal map. Cutscene and dialogue cameras take no
     -- input and are left alone. Turned off, the camera gets back the turning speeds it had.
+    -- Learned from Whispering Eye; where the game keeps each part, traced afterwards
+    -- (2026-12-10, bg3_dx11.exe): 45 is the game's own reset angle (0x141fea9e0 writes it) and
+    -- the yaw plus 45 (above, in the camera read); the camera's input handler (0x141e0ee20)
+    -- turns it only through XRotationSpeed and XRotationSpeedMouse, both fields of the
+    -- extender's GameCameraBehavior; the game passes input only to a camera whose Camera
+    -- component AcceptsInput (0x141e0b7ab); and it never recomputes RotationY, so a write holds.
+    -- The camera auto-rotate option and follow rotation can still turn it, which the write
+    -- each frame undoes.
     local function restoreTurning()
         local e,speeds=h.northCamera,h.northSpeeds
         if e and speeds then
@@ -1203,7 +1215,12 @@ function M.new()
     -- and tile flags, answered for a second, and the game's pathfinder for its simulated walk,
     -- started at the walk's own point. One poll spends at most 12 ms of routes after its first
     -- walk, and no route searches further than 500 (Mazzle_Lib's horizon for distance checks;
-    -- a route to a goal it could not reach searched up to 20 ms).
+    -- a route to a goal it could not reach searched up to 20 ms). SearchHorizon is a field of
+    -- the extender's AiPath and counts the 0.5 m search tiles opened, not metres (the game's
+    -- search, bg3_dx11.exe 0x140e3f440); spent, the search fails with ErrorCause 1. The game's
+    -- default is 32000 (0x141bcc961, and the extender's reset), and the game itself asks some
+    -- searches for 1600 or 5000. 500 is our own measure: in the logs to 2026-12-10 a spent
+    -- 32000 cost 19 to 46 ms, a radar hop needs a few metres, and 500 stays under 1 ms.
     local RADAR_SLOW_MS=25
     function h.radar(point,facing)
         local R=_G.WorldRadar
@@ -1268,6 +1285,10 @@ function M.new()
             if not path then return nil end
             local ok,nodes=pcall(function()
                 path.SearchHorizon=500; path.CloseEnoughMin=0; path.CloseEnoughMax=0.25
+                -- The game's search starts from SourceAdjusted, a field of the extender's AiPath
+                -- (bg3_dx11.exe 0x140e3eaed reads it at the search's start); SourceOriginal only
+                -- records where the character stood. Our path probe of 2026-11-30 heard it: the
+                -- route starts where it is set.
                 path.SourceOriginal=from; path.SourceAdjusted=from
                 if Ext.Level.FindPath(path)~=true or path.DestinationReached~=true then return nil end
                 local out={}; for _,node in ipairs(path.Nodes) do out[#out+1]=copy(node.Position) end
