@@ -191,7 +191,7 @@ do
         radarSounds={door="mechanism",edge="no-such-sound"}},cursor={0,0,0},facing=0,held={},items={}}
     for _=1,15 do clock=clock+0.02; a.tick(state,clock,false) end
     check(cues[1]=="mechanism","an override names the door's sound")
-    check(cues[2]=="no-such-sound" and cues[3]=="down","an override naming no sound falls back to the edge's own")
+    check(cues[2]=="no-such-sound" and cues[3]=="radar/edge","an override naming no sound falls back to the edge's own")
     check(#reported==1 and reported[1]=="radar-sound-missing:no-such-sound","the missing sound is reported")
 end
 do

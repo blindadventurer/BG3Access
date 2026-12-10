@@ -695,7 +695,9 @@ opening is unexplored when the game's map is still fogged on its line within 6 m
 reach, and an unexplored opening is `unknown` instead, the sound the sonar plays for unexplored
 ground, so a room half seen says which ways lead somewhere new. Not the exit earcon
 `transition`: the sonar plays that for real exits, and a fogged opening is not one. A door is the door earcon, an edge
-`down` and a hazard `hazard-zone`. Each is panned as its direction's tone, quieter the further
+`radar/edge`, a short low gust falling away (rendered by `tools/render-edge-sound.py`; it was
+`down`, which the slope tone also plays for ground that can be walked down), and a hazard
+`hazard-zone`. Each is panned as its direction's tone, quieter the further
 away the way ends or opens, and behind is pitched lower as well as quieter. A `radarSounds`
 table in `world-navigation.json` (keys `wall`, `small`, `open`, `unexplored`, `door`, `edge`,
 `hazard`) can name any other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts

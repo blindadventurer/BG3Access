@@ -6,8 +6,10 @@ local M={}
 -- -behind), the second voice of poe2-access's radar, ahead and behind set further apart
 -- (1000-2000 Hz and 400-200 Hz, theirs both from 600) to be told apart by ear; one into fog
 -- is `unknown`, the sonar's sound for unexplored ground (the exit earcon is the sonar's exits).
--- The others are the layer's earcons. A world-navigation.json "radarSounds" table overrides any.
-local radarSounds={wall="tone",small="tone",open="radar/open",unexplored="unknown",door="door",edge="down",hazard="hazard-zone"}
+-- An edge, a drop to fall down, is a low gust falling away (radar/edge, tools/render-edge-sound.py),
+-- not `down`, which the slope tone plays for ground that can be walked down. The others are the
+-- layer's earcons. A world-navigation.json "radarSounds" table overrides any.
+local radarSounds={wall="tone",small="tone",open="radar/open",unexplored="unknown",door="door",edge="radar/edge",hazard="hazard-zone"}
 local burstLength={wall=0.18,small=0.07,open=0.18,unexplored=0.18}
 local whistle={"ahead","behind","side","side"}
 function M.new(host)
