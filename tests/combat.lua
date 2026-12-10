@@ -30,8 +30,17 @@ local function fixture(extra)
         walkPreviewMatches = function(point) if f.walkMatch == nil then return true, "MoveTo", point end; return f.walkMatch end,
         aim = function(entity) f.aimed[#f.aimed + 1] = entity or false end,
         hover = function(entity) f.hovered = entity end,
-        useOn = function(entity) f.used[#f.used + 1] = entity; return true end,
-        useAt = function(point) f.used[#f.used + 1] = point; return true end,
+        -- The click goes at once, unless a test holds it (f.clicks keeps the outcome's callback).
+        useOn = function(entity, clicked)
+            f.used[#f.used + 1] = entity
+            if f.clicks then f.clicks[#f.clicks + 1] = clicked elseif clicked then clicked(true) end
+            return true
+        end,
+        useAt = function(point, clicked)
+            f.used[#f.used + 1] = point
+            if f.clicks then f.clicks[#f.clicks + 1] = clicked elseif clicked then clicked(true) end
+            return true
+        end,
         previewWalk = function(point) f.walks[#f.walks + 1] = point or false end,
         cancel = function() f.cancelled = f.cancelled + 1; f.armed = nil; return true end,
         logSince = function(seen)
@@ -413,6 +422,18 @@ do
     h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
     h.tick(0.2); h.tick(0.02)
     check(#h.used == 1 and h.last():find("Too far", 1, true), "out of reach with no movement it says too far: " .. h.last())
+    -- The attack is said once its click has gone; a click the host could not make (the game's
+    -- pointer on its interface) says why instead (2026-12-10: "Attacking", then no click).
+    h.preview = { canExecute = true, info = {} }
+    h.clicks = {}
+    local said = #h.spoken
+    h.combat.action("interactReview", { item = near, from = { 0, 0, 0 }, routeTo = routeTo })
+    h.tick(0.2); h.tick(0.02); h.tick(0.3); h.tick(0.3)
+    check(#h.used == 2 and #h.clicks == 1 and #h.spoken == said, "the attack is not said before its click has gone")
+    h.clicks[1](false, "The game's pointer lies on its interface, with no free spot to rest it")
+    check(h.last() == "The game's pointer lies on its interface, with no free spot to rest it" and #h.spoken == said + 1,
+        "a click not made says why, and no attack: " .. h.last())
+    h.clicks = nil
 end
 -- A preview that flickers between yes and no on an enemy the route puts beyond reach (a phase
 -- spider up in its web, 2026-12-10) is not an attack: one no after the yes, and the route stands.
@@ -1006,6 +1027,23 @@ do
     frame(); frame(); frame()
     check(table.concat(fired, " ") == "Action1+ Action1-" and #injected == 0,
         "Action1 is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
+    -- The game's pointer on its interface with no free spot to rest it: no click, and the caller
+    -- is told why instead of the click going (fireOn's settled).
+    fired = {}
+    local rests, outcome = 0, nil
+    Ext.Graph.MouseOver = function() return { OverUI = true, Element = {}, Width = 1000, Height = 800 } end
+    Ext.Input.RestCursor = function() rests = rests + 1; return true, true, "rested" end
+    check(h.useOn(me, function(ok, why) outcome = { ok = ok, why = why } end), "a click with the pointer covered is under way")
+    for _ = 1, 20 do frame() end
+    check(rests == 6 and #fired == 0 and outcome and outcome.ok == false
+        and outcome.why == "The game's pointer lies on its interface, with no free spot to rest it",
+        "every spot tried, nothing clicked, and the caller told why: " .. rests .. " " .. tostring(outcome and outcome.why))
+    Ext.Graph.MouseOver, Ext.Input.RestCursor = nil, nil
+    outcome = nil
+    check(h.useOn(me, function(ok) outcome = ok end), "the keyboard clicks again")
+    frame(); frame(); frame()
+    check(outcome == true and table.concat(fired, " ") == "Action1+ Action1-", "and the caller is told the click went")
+    fired = {}
     -- The menu: the game's ContextMenu event, the same way.
     fired = {}
     check(h.contextMenu(me), "the keyboard asks for the menu")

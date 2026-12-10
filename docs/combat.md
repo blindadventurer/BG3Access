@@ -537,6 +537,23 @@ pointer is (`Ext.Graph.MouseOver`: over the interface or the world, the position
 element under it with its named ancestors). A click with the pointer resting on the interface is
 the interface's, not the hovered target's; whether that was the session's trouble is for the
 next dead click to tell.
+
+It told the same evening: eleven attacks and four walks, every one with the game's pointer on
+the action bar's background (`HotBar > HotbarsBg`), unmoved through a reload and a new turn. The
+game keeps its own pointer, a position in window pixels that only its SDL pump writes, on a real
+mouse movement; the interface works out from it what lies under the pointer, and a keyboard
+player's pointer lies wherever it was left. So before every click the layer looks where the
+game's pointer lies, and if that is the interface it rests the pointer on open world
+(`Ext.Input.RestCursor`: the game's own pointer, then the game's own mouse motion event, so the
+interface looks again, as after a real move; the OS pointer is not moved and the game does not
+change device). The first spot is taken at the key press itself, so it settles in the two frames
+the hover waits before any click; further spots are tried in turn, each looked at two frames
+later. The click goes out once the game finds no interface under the pointer, or is not made and
+that is said. An action's own sentence ("Attacking Imp", "Fire Bolt on Imp") waits for the click
+to go, and a click not made says only why: "Attacking" was said for a click never made. Every
+rest is traced with where the pointer was and where it went. The hover a click needs is held a
+full second from the click itself: a readied attack from the bar is let go on the combat tick
+after its click, and that release now waits.
 With nothing readied, I on an enemy is the same click with a temporary hover (one second), the
 game's default attack; the game readying its default attack under that hover is not announced
 as aiming. Beyond this turn's reach I walks this turn's part of the route toward the enemy, as

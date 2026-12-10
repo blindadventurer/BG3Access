@@ -976,7 +976,16 @@ function M.new()
         -- Inactive picking (a menu over the world) is the game's, not a fault.
         if not ok and reason ~= "picking helper inactive" then error(reason) end
     end
+    -- Until when a fired click still needs the hover (fireOn): a release of the aim asked for
+    -- in that time waits for it, as the hover's own end. A readied attack from the bar (the
+    -- game's slot -1) is let go on the combat tick after its click, which then went out with
+    -- the hover released, onto whatever the game's pointer rested on (2026-12-10).
+    local clickHold
     local function setAim(target, isPoint, untilTime)
+        if not target and aimTarget and clickHold and h.time() < clickHold then
+            aimUntil = clickHold
+            return
+        end
         if target ~= aimTarget and _G.GraphHost and _G.GraphHost.blackbox then
             pcall(_G.GraphHost.blackbox, "combat-aim", { target = target and (isPoint and "point" or entityName(target)) or "clear" })
         end
@@ -1083,12 +1092,74 @@ function M.new()
             end
             el = soft(function() return Ext.Graph.Parent(el) end)
         end
-        return string.format("pointer over %s at %s,%s of %sx%s (view %.0f,%.0f)%s",
+        return string.format("pointer over %s at %s,%s of %sx%s (view %.0f,%.0f, game cursor %.0f,%.0f)%s",
             m.OverUI and "the interface" or "the world", tostring(m.MouseX), tostring(m.MouseY),
             tostring(m.Width), tostring(m.Height), tonumber(m.ViewX) or -1, tonumber(m.ViewY) or -1,
+            tonumber(m.CursorX) or -1, tonumber(m.CursorY) or -1,
             #names > 0 and (", on " .. table.concat(names, " < ")) or ", on no element")
     end
-    local function fireOn(target, isPoint, event, padButton, what)
+    -- Where the game's pointer is rested when it lies on the interface, as fractions of the
+    -- window, tried in turn: open world in the upper middle first, clear of the screen's edges
+    -- (they pan the camera) and of the game's panels (portraits left, minimap top right, turn
+    -- order top centre, action bar below).
+    local REST_SPOTS = { { 0.5, 0.3 }, { 0.35, 0.3 }, { 0.65, 0.3 }, { 0.5, 0.45 }, { 0.35, 0.45 }, { 0.65, 0.45 } }
+    -- The game sends a click to its interface whenever its pointer lies there, and a keyboard
+    -- player's pointer lies where it was last left: one session's clicks, walks and attacks alike,
+    -- all went to the action bar's background under it (2026-12-10). So before a click the
+    -- pointer is rested on open world (Ext.Input.RestCursor: the game's own pointer and its own
+    -- mouse motion event; the OS pointer does not move), each spot looked at two frames later, and
+    -- the click goes once the game finds no interface under it. With no free spot the click is not
+    -- made, and that is said, as the refusal in place of the caller's own sentence when it waits
+    -- for the outcome (fireOn's settled); an extender without RestCursor clicks as before. The first spot is
+    -- taken at the key press itself (beginRest), so the two frames the hover needs before a click
+    -- are also the rest's: a rested click is as quick as any other (the rest after them had
+    -- added two frames, 2026-12-10).
+    local function pointerCovered()
+        local m = soft(function() return Ext.Graph.MouseOver() end)
+        return m, m and m.OverUI and m.Element ~= nil
+    end
+    local function restNext(rest)
+        rest.i = rest.i + 1
+        local spot = REST_SPOTS[rest.i]
+        if not spot then rest.full = true; return end
+        rest.x, rest.y = (tonumber(rest.m.Width) or 0) * spot[1], (tonumber(rest.m.Height) or 0) * spot[2]
+        local ok, moved, detail = pcall(Ext.Input.RestCursor, rest.x, rest.y)
+        if ok and moved then rest.detail = detail else rest.refused = tostring(ok and detail or moved) end
+    end
+    -- nil when the pointer is not on the interface, or there is no RestCursor: click at once.
+    local function beginRest(what)
+        if not (Ext.Graph and Ext.Graph.MouseOver and Ext.Input and Ext.Input.RestCursor) then return nil end
+        local m, covered = pointerCovered()
+        if not covered then return nil end
+        local rest = { what = what, m = m, before = soft(pointerState), i = 0 }
+        restNext(rest)
+        return rest
+    end
+    local function finishRest(rest, go, fail)
+        if not rest then go(); return end
+        if rest.refused then
+            trace(string.format("%s rest refused: %s; clicking where it lies", rest.what, rest.refused))
+            go(); return
+        end
+        if rest.full then
+            trace(rest.what .. " rest: no free spot; " .. tostring(soft(pointerState)))
+            fail(h.translate("CombatPointerCovered", "The game's pointer lies on its interface, with no free spot to rest it"))
+            return
+        end
+        local _, still = pointerCovered()
+        trace(string.format("%s rest %d at %.0f,%.0f (%s): %s; before: %s", rest.what, rest.i, rest.x, rest.y,
+            tostring(rest.detail), tostring(soft(pointerState)), tostring(rest.before)))
+        if not still then go(); return end
+        restNext(rest)
+        if rest.refused or rest.full then finishRest(rest, go, fail); return end
+        -- The game works out what lies under it on its next frame.
+        Ext.OnNextTick(function() Ext.OnNextTick(function() finishRest(rest, go, fail) end) end)
+    end
+    -- settled(ok, reason), when given, is called once the click has gone (true) or was not made
+    -- (false and why), and the host says nothing of its own: the caller's sentence for the click
+    -- waits for it, so "Attacking" is not said for a click never made (2026-12-10). A refusal
+    -- returned at once (false, why) is not called back.
+    local function fireOn(target, isPoint, event, padButton, what, settled)
         local pad = padMode()
         if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
         if not pad and not (Ext.Input and Ext.Input.FireInputEvent) then return false, "no input event in this extender build" end
@@ -1099,13 +1170,20 @@ function M.new()
         end)
         if aimTarget ~= target then setAim(target, isPoint, h.time() + CLICK_HOLD)
         elseif aimUntil then aimUntil = h.time() + CLICK_HOLD end
+        clickHold = h.time() + CLICK_HOLD
+        local rest = not pad and type(event) == "string" and beginRest(what) or nil
         Ext.OnNextTick(function()
             Ext.OnNextTick(function()
-                if pad then soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons[padButton]) end); return end
+                if pad then
+                    soft(function() return Ext.Graph.TapPad(_G.WorldKeys.padButtons[padButton]) end)
+                    if settled then settled(true) end
+                    return
+                end
                 if type(event) == "function" then
                     local ok, done, detail = pcall(event)
                     trace(what .. " " .. tostring(ok and detail or done))
                     if not (ok and done) then h.speak(h.translate("InspectionUnavailable", "Inspection unavailable")) end
+                    if settled then settled(ok and done == true) end
                     return
                 end
                 local function fire(pressed)
@@ -1115,16 +1193,24 @@ function M.new()
                         Ext.Utils.PrintError("[combat] " .. event .. " not dispatched: " .. tostring(ok and detail or sent))
                     elseif pressed then trace(what .. " " .. event .. " " .. tostring(detail) .. "; " .. tostring(pointer)) end
                 end
-                fire(true)
-                Ext.OnNextTick(function() fire(false) end)
+                finishRest(rest, function()
+                    -- The hover is held a full second from the click itself, whatever resting took.
+                    clickHold = h.time() + CLICK_HOLD
+                    if aimTarget == target and aimUntil then aimUntil = clickHold end
+                    fire(true)
+                    Ext.OnNextTick(function() fire(false) end)
+                    if settled then settled(true) end
+                end, function(why)
+                    if settled then settled(false, why) else h.speak(why) end
+                end)
             end)
         end)
         return true
     end
     -- A readied action used on the pad is the player's own A; the layer clicks for the keyboard.
-    local function click(target, isPoint)
+    local function click(target, isPoint, settled)
         if padMode() then return false, h.translate("CombatPadUsesA", "On the pad, A uses the readied action") end
-        return fireOn(target, isPoint, "Action1", "A", "click")
+        return fireOn(target, isPoint, "Action1", "A", "click", settled)
     end
     -- The game's own menu for an entity (Examine, Talk, Pick up...): its ContextMenu event on the
     -- keyboard, X on the pad.
@@ -1171,13 +1257,13 @@ function M.new()
     end
     -- A short hover with nothing readied, so the game previews its default attack.
     function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end
-    function h.useOn(entity)
+    function h.useOn(entity, settled)
         if not entity then return false end
-        return click(entity, false)
+        return click(entity, false, settled)
     end
-    function h.useAt(point)
+    function h.useAt(point, settled)
         if not point then return false end
-        return click({ point[1], point[2], point[3] }, true)
+        return click({ point[1], point[2], point[3] }, true, settled)
     end
     -- A move in a fight is the click on the ground with nothing readied, so the game walks its
     -- own route and charges the movement, difficult terrain and all; a readied action is

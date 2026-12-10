@@ -303,11 +303,17 @@ function M.new(host)
         -- (2026-12-10: a refused Fire Bolt on the spider was traced with the cast on the
         -- Ettercap that followed it).
         c.walkFirst = nil
-        -- A zone aimed at a creature's place is used there, as aimed (c.review).
+        -- A zone aimed at a creature's place is used there, as aimed (c.review). What is said
+        -- waits for the click to go: one the host could not make (the game's pointer on its
+        -- interface) says why instead (clicked).
+        local name = c.armed.name
+        local function clicked(ok, reason)
+            if ok and walking then watchWalkFirst(p, item.name) end
+            say(ok and F("CombatUsingOn", "%s on %s", name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        end
         local ok, reason
-        if c.aim.point then ok, reason = host.useAt(c.aim.point) else ok, reason = host.useOn(item.entity) end
-        if ok and walking then watchWalkFirst(p, item.name) end
-        say(ok and F("CombatUsingOn", "%s on %s", c.armed.name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        if c.aim.point then ok, reason = host.useAt(c.aim.point, clicked) else ok, reason = host.useOn(item.entity, clicked) end
+        if not ok then clicked(false, reason) end
     end
     -- I on an enemy with nothing readied attacks it, as a click on an enemy does: hover first,
     -- and once the game has built its preview, click, or say the game's reason it cannot.
@@ -378,8 +384,11 @@ function M.new(host)
         end
         -- The click on the enemy with nothing readied: the game's default attack, walking into
         -- reach within the movement as it does for a sighted player.
-        local ok, reason = host.useOn(pending.entity)
-        say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        local function clicked(ok, reason)
+            say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
+        end
+        local ok, reason = host.useOn(pending.entity, clicked)
+        if not ok then clicked(false, reason) end
     end
 
     -- Partial moves (2026-11-28, the player's request): a point beyond this turn's movement is
@@ -851,8 +860,12 @@ function M.new(host)
             if id == "interactCursor" then
                 if not ctx or not ctx.cursor then return false end
                 if notMyTurn() then return true end
-                local ok, reason = host.useAt(ctx.cursor)
-                say(ok and F("CombatUsingAtCursor", "%s at the cursor", c.armed.name) or reason or T("CombatActionRefused", "The game refused the action"))
+                local name = c.armed.name
+                local function clicked(ok, reason)
+                    say(ok and F("CombatUsingAtCursor", "%s at the cursor", name) or reason or T("CombatActionRefused", "The game refused the action"))
+                end
+                local ok, reason = host.useAt(ctx.cursor, clicked)
+                if not ok then clicked(false, reason) end
                 return true
             end
             if id == "move" then
