@@ -85,10 +85,7 @@ function M.new(host)
             for _, d in ipairs(p.disadvantages or {}) do parts[#parts + 1] = F("CombatDisadvantageFrom", "disadvantage: %s", d) end
             for _, m in ipairs(p.modifiers or {}) do parts[#parts + 1] = m end
         end
-        if p.max and p.max > 0 then
-            parts[#parts + 1] = p.min == p.max and F("CombatDamageExact", "%s damage", number(p.max))
-                or F("CombatDamage", "%s to %s damage", number(p.min), number(p.max))
-        end
+        -- No damage: the game's cursor shows none (a11y-combat-host, h.preview).
         if p.lethal then parts[#parts + 1] = T("CombatCanKill", "can kill") end
         if p.aoo then parts[#parts + 1] = T("CombatProvokes", "provokes attacks of opportunity") end
         if p.canExecute ~= false and full then

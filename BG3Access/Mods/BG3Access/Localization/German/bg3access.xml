@@ -808,8 +808,6 @@
   <content contentuid="BG3AccessCombatCostBonus" version="1">Bonusaktion</content>
   <content contentuid="BG3AccessCombatCostReaction" version="1">Reaktion</content>
   <content contentuid="BG3AccessCombatCounts" version="1">Gegner: [1], Eure Seite: [2]</content>
-  <content contentuid="BG3AccessCombatDamage" version="1">[1] bis [2] Schaden</content>
-  <content contentuid="BG3AccessCombatDamageExact" version="1">[1] Schaden</content>
   <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">Nachteil: [1]</content>
   <content contentuid="BG3AccessCombatDown" version="1">sterbend</content>
   <content contentuid="BG3AccessCombatEnds" version="1">Kampf vorbei</content>

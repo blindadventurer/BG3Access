@@ -367,7 +367,8 @@ function M.new()
     -- The game's answer for the readied action on a target as if the character stood at point:
     -- its targeting verdict and its hit chance, through the fork's Ext.Navigation.ValidateFrom
     -- and GetHitChance (docs/combat.md, "Targeting"; both match the game's own preview from the
-    -- character's spot). Damage is kept from the game's own preview (base).
+    -- character's spot). Whether it can kill is kept from the game's own preview (base); a hit
+    -- chance only where the game's cursor would show one (base.hit, see h.preview).
     -- nil when either cannot answer.
     function h.previewFrom(target, spell, point, base)
         local nav = Ext.Navigation
@@ -376,8 +377,8 @@ function M.new()
         local okHit, hit = pcall(nav.GetHitChance, me, spell, target, point)
         local okVerdict, verdict = pcall(nav.ValidateFrom, me, spell, target, point)
         if not okHit or not okVerdict or type(verdict) ~= "table" then return nil end
-        local p = { min = base and base.min, max = base and base.max, lethal = base and base.lethal, info = {} }
-        if type(hit) == "table" then
+        local p = { lethal = base and base.lethal, info = {} }
+        if type(hit) == "table" and (not base or base.hit ~= nil) then
             p.hit, p.base, p.advantage, p.disadvantage = hit.Total, hit.Base, hit.Advantage, hit.Disadvantage
         end
         p.canExecute = verdict.Valid == true
@@ -788,24 +789,46 @@ function M.new()
             distance = soft(function() return task.PathDistance end) }
         return near or false, kind, at, path
     end
+    -- What the game's cursor shows for the aimed target (CursorText.xaml), read from the fields
+    -- it binds and under its conditions, and nothing it does not show:
+    --   the hit chance, with advantage and disadvantage, only while HitChanceDesc.ShowDescription
+    --     is on (a heal keeps a "100%" there that the cursor never shows, heard 2026-12-09 as
+    --     "100% to hit" on every ally for Healing Word);
+    --   the lines of ActiveTask.Info, the red "can kill" overlay (LethalOutcome) and the attack
+    --     of opportunity warning (AoOWarning);
+    --   "cannot be healed" and its cause, while ActiveTask.TargetCanBeHealed is false.
+    -- No damage: the target panel's hit chance and damage range are commented out in Patch 8
+    -- (TargetInfo.xaml, "hidden as a test"), and the field behind them,
+    -- UIData.DamagePreviewWithResistances, is not kept for an action without damage: Hold Person
+    -- said Healing Word's "4 to 7 damage" (2026-12-09). The action's damage is on its card.
+    local CANNOT_HEAL, HEAL_BLOCKED = "h392eef12g97b6g47c8g858egd305c12f7dfd", "hb19f530dgfeb2g4d13g8d64ga8216f364f67"
     function h.preview()
         local player = currentPlayer()
         local ui = prop(player, "UIData")
         if not ui then return nil end
-        local task, hit, damage = prop(ui, "ActiveTask"), prop(ui, "HitChanceDesc"), prop(ui, "DamagePreviewWithResistances")
+        local task, hit = prop(ui, "ActiveTask"), prop(ui, "HitChanceDesc")
         local info = {}
         for _, entry in ipairs(list(task, "Info")) do
             local t = text(prop(entry, "Text"))
             -- Unfilled templates ("[1]") are the game's own formatting, not text.
             if t and not t:find("%[%d+%]") then info[#info + 1] = t end
         end
-        return { task = task ~= nil, canExecute = prop(task, "CanExecute"), lethal = prop(task, "LethalOutcome") == true,
-            aoo = prop(task, "AoOWarning") == true, info = info,
-            hit = tonumber(prop(hit, "TotalHitChance")), base = tonumber(prop(hit, "BaseHitChance")),
-            advantages = strings(hit, "Advantages"), disadvantages = strings(hit, "Disadvantages"),
-            advantage = #list(hit, "Advantages") > 0, disadvantage = #list(hit, "Disadvantages") > 0,
-            modifiers = strings(hit, "Modifiers"),
-            min = tonumber(prop(damage, "Min")), max = tonumber(prop(damage, "Max")) }
+        if prop(task, "TargetCanBeHealed") == false then
+            info[#info + 1] = h.translate(CANNOT_HEAL, "Target cannot be healed")
+            local cause = text(prop(task, "TargetHealBlockCause"))
+            local line = cause and h.translate(HEAL_BLOCKED, "")
+            if line and line:find("[1]", 1, true) then info[#info + 1] = line:gsub("%[1%]", function() return cause end)
+            elseif cause then info[#info + 1] = cause end
+        end
+        local p = { task = task ~= nil, canExecute = prop(task, "CanExecute"), lethal = prop(task, "LethalOutcome") == true,
+            aoo = prop(task, "AoOWarning") == true, info = info }
+        if prop(hit, "ShowDescription") == true then
+            p.hit, p.base = tonumber(prop(hit, "TotalHitChance")), tonumber(prop(hit, "BaseHitChance"))
+            p.advantages, p.disadvantages = strings(hit, "Advantages"), strings(hit, "Disadvantages")
+            p.advantage, p.disadvantage = #list(hit, "Advantages") > 0, #list(hit, "Disadvantages") > 0
+            p.modifiers = strings(hit, "Modifiers")
+        end
+        return p
     end
 
     -- The hover override. The game rebuilds the hover from the physical pointer in the

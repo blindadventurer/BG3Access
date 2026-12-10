@@ -808,8 +808,6 @@
   <content contentuid="BG3AccessCombatCostBonus" version="1">бонусное действие</content>
   <content contentuid="BG3AccessCombatCostReaction" version="1">реакция</content>
   <content contentuid="BG3AccessCombatCounts" version="1">враги: [1], ваша сторона: [2]</content>
-  <content contentuid="BG3AccessCombatDamage" version="1">урон от [1] до [2]</content>
-  <content contentuid="BG3AccessCombatDamageExact" version="1">урон [1]</content>
   <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">помеха: [1]</content>
   <content contentuid="BG3AccessCombatDown" version="1">без сознания</content>
   <content contentuid="BG3AccessCombatEnds" version="1">Бой окончен</content>
