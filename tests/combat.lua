@@ -581,26 +581,37 @@ do
             return ({ Name = name, ContextName = context, DataContext = data })[key] end }
     end
     local fight = { CombatState = { Participants = {} } }
-    local function fighter(uuid, roll)
-        local e = { Uuid = { EntityUuid = uuid }, TurnBased = { CombatTeam = "1" },
+    local function fighter(uuid, roll, team)
+        local e = { Uuid = { EntityUuid = uuid }, TurnBased = { CombatTeam = team or "1" },
             CombatParticipant = { CombatHandle = fight, Flags = "CanFight", InitiativeRoll = roll } }
         fight.CombatState.Participants[#fight.CombatState.Participants + 1] = e
         return e
     end
-    local entities = { early = fighter("early", 20), late = fighter("late", 5) }
+    local entities = { early = fighter("early", 20), late = fighter("late", 5), wyll = fighter("wyll", 4, "2"),
+        goblin = fighter("goblin", 3, "3"), bandit = fighter("bandit", 2, "4"), tiefling = fighter("tiefling", 1, "5") }
     local hotbar = vm({ CurrentPlayer = vm({ SelectedCharacter = vm({ EntityUUID = "early" }) }) })
     local overlay = vm({ Combatants = {
         vm({ Order = 1, CurrentCombatant = vm({ EntityUUID = "late" }) }),
-        vm({ Order = 2, CurrentCombatant = vm({ EntityUUID = "early" }) }) } })
+        vm({ Order = 2, CurrentCombatant = vm({ EntityUUID = "early" }) }),
+        vm({ Order = 3, CurrentCombatant = vm({ EntityUUID = "wyll", PlayerRelation = "Ally" }) }),
+        vm({ Order = 4, CurrentCombatant = vm({ EntityUUID = "goblin", PlayerRelation = "Enemy" }) }) } })
     local children = { widget("HotBar", "HotBar", hotbar), widget("CombatantsOverlay", "Combatants", overlay) }
     local root = { Type = "Canvas", VisualChildrenCount = #children, VisualChild = function(_, i) return children[i] end }
     local saved = { Ext = _G.Ext, Nav = _G.Nav }
     _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return entities[uuid] end } }
     _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end }
+    -- The world's last scan: the server called the tiefling an ally.
+    _G.WorldUI = { host = { visible = { tiefling = "allies" } } }
     local order = module("a11y-combat-host").new().order()
-    _G.Ext, _G.Nav = saved.Ext, saved.Nav
-    check(#order == 2 and order[1].name == "late" and order[1].order == 1,
+    _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
+    check(#order == 6 and order[1].name == "late" and order[1].order == 1,
         "the turn order comes from the overlay found by its ContextName, not from initiative")
+    local enemy = {}
+    for _, who in ipairs(order) do enemy[who.name] = who.enemy end
+    check(enemy.wyll == false and enemy.goblin == true,
+        "the side is the game's portrait tint, not the combat team: an ally in a team of its own is no enemy")
+    check(enemy.tiefling == false, "with no tint the server's relation from the last scan decides before the team")
+    check(enemy.bandit == true and enemy.late == false, "with neither, the combat team decides")
 end
 
 -- The controller HUD has no HotBar: the player comes from the Minimap (or ActionResources_c).

@@ -91,7 +91,9 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   target's direction and distance, the scanner's) are said from it too. The game itself only ever
   previews from where the character stands or from the spot it would walk to first; the stick
   does not move that spot (logged 2026-12-05).
-- Each new planned spot is heard as sounds, no words (2026-12-06, not heard yet). First what
+- Each new planned spot is heard as sounds, no words (2026-12-06; heard in the grove fight of
+  2026-12-07: the school sound where a goblin was in Ray of Frost's reach and none 1.5 m further
+  east, the bow, the safe tock, and no tock on grease). First what
   the character could attack from there: with a spell readied, that spell's school; with a
   weapon attack readied or nothing readied, a drawn sword when a melee attack reaches an enemy,
   else a drawn bow when a ranged one does. Each is the fork's `ValidateFrom` from the spot plus
@@ -442,6 +444,18 @@ live 2026-11-20 the `CombatantsOverlay` widget was not found during a fight, so 
 announced. The overlay now only lends its order when present. It was looked up by its
 `x:Name`, while widgets are found by their `ContextName` first, and the overlay's is
 `Combatants` (`CombatantsOverlay.xaml`); it is now looked up by that.
+
+Who counts as an enemy is the overlay's word too: each portrait's
+`CurrentCombatant.PlayerRelation`, which the game tints the frame by (`TurnOrderLib.xaml`:
+Enemy red, Ally green, Regular neutral, Player ours). It was the combat team, anyone outside the
+party in a team other than ours, and the grove fight of 2026-12-07 showed why that was wrong:
+Wyll, Zevlor, Aradin, Barth and Remira fight beside the party in a team of their own, each turn
+of theirs was "enemy", the reach sounds tested them as targets and the safe tock as threats, and
+an area spell would have counted them among the others instead of warning about them as allies.
+For a creature the overlay does not show, the server's own relation from the world's last scan
+decides (`Osi.IsEnemy`, the same word the scanner's categories come from), so the scanner and the
+fight cannot disagree about it; the team decides only when neither is there. A relation the layer
+does not know is logged once as a warning, as is whether the value reaches Lua as that word at all.
 
 ## Order
 
