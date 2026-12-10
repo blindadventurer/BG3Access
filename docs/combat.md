@@ -68,8 +68,8 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   both apply), in the game's own words; the reasons only in O. It had been left out, and a 20%
   ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
 - O: full breakdown (base chance, each advantage, disadvantage and modifier, damage range).
-- The planned spot (Rogue Trader Access's "desired position"). In a fight with nothing readied,
-  where the cursor comes to rest within the movement left (the pad's stick, W, A, S, D) or where
+- The planned spot (Rogue Trader Access's "desired position"). In a fight, with an action
+  readied or not (since 2026-12-06), where the cursor comes to rest within the movement left (the pad's stick, W, A, S, D) or where
   the first Backspace plants a move is the planned spot. While it stands, a target's preview is
   the game's own answer from there, said as "From there": its targeting verdict (too far, out
   of sight, too high ...) and its hit chance with Advantage / Disadvantage, through the fork's
@@ -268,7 +268,10 @@ once, "Path length, Remaining movement", in place of the game's cursor text; res
 character itself asks for no path, as there is nowhere to walk (the game finds no route to the
 ground it stands on, which was said as "No path to cursor", 2026-12-04). Readying an action
 or picking a target makes the game jump its selector onto the creature; as the keyboard's cursor
-stays put while period and comma choose, the pad's does not follow while an action is readied.
+stays put while period and comma choose, the pad's does not follow those jumps while an action
+is readied. A move the left stick makes with the action readied and the radial shut is
+followed and heard as without one (2026-12-06), so a spot can be planned while aiming; the
+first such push is logged as `pad-aim-stick`, with where the game had its selector.
 
 The game moves that spot by itself as well: onto whoever acts, back to the character when our
 turn begins, onto the target after an action. Each of those was said as if the stick had moved
