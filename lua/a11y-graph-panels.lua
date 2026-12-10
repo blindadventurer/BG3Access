@@ -774,6 +774,12 @@ function M.new(ui)
         if stats and read(stats, "IsAlive") == false then parts[#parts + 1] = ui.translate("PartyDead", "dead")
         elseif (downed and read(downed, "Active") == true) or hp == 0 then parts[#parts + 1] = ui.translate("CombatDown", "down")
         elseif hp and max then parts[#parts + 1] = ui.format("CombatHealth", "%s of %s health", number(hp), number(max)) end
+        -- Its effects after its health, as the portrait shows their icons (StatusEffects, each an
+        -- ls:VMStatus with its Name); the keyboard's R says the same for the steered character.
+        for _, status in ipairs(list(who, "StatusEffects")) do
+            local name = text(read(status, "Name"))
+            if name then parts[#parts + 1] = name end
+        end
         local kind = tostring(read(who, "CharacterType") or "")
         if kind:find("Summon", 1, true) then parts[#parts + 1] = ui.translate("PartySummon", "summon")
         elseif kind:find("Follower", 1, true) then parts[#parts + 1] = ui.translate("PartyFollower", "follower") end

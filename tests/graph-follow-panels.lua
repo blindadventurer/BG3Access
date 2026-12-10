@@ -326,7 +326,9 @@ _G.Nav = { nameOf = function(entity) return entity and entity.name end }
 Ext.Entity = { Get = function(uuid) return uuid == "gale-uuid" and { name = "Gale" } or nil end }
 local lae = member("Lae'zel", 0, 15, { DownedInfo = node("ls.Downed", { Active = true }) })
 local cat = member("Summoned Cat", 2, 2, { CharacterType = "Summon" })
-local wyll = member("Wyll", 9, 12, { ConcentrationSpell = node("ls.Spell", { Name = "Hex" }) })
+-- Its effects come after its health, as the portrait shows their icons (StatusEffects).
+local wyll = member("Wyll", 9, 12, { ConcentrationSpell = node("ls.Spell", { Name = "Hex" }),
+    StatusEffects = { node("ls.VMStatus", { Name = "Bless" }), node("ls.VMStatus", { Name = "Poisoned" }) } })
 local function core(who) return node("ls.LSEntityObject", { Name = "CharacterCore", DataContext = who }) end
 local galeCore, laeCore, catCore, wyllCore = core(gale), core(lae), core(cat), core(wyll)
 local lineModel = node("ls.DCPartyLine", { CurrentPlayer = node("ls.Player", { SelectedCharacter = gale }),
@@ -352,9 +354,9 @@ check(snapshot.follow and snapshot.key == "PartyLine" and snapshot.title == "Par
 check(snapshot.focusKey == find(snapshot, "Gale, 14 of 14 health").key and find(snapshot, "Gale, 14 of 14 health").selected,
     "the cursor is the portrait the game focuses, and the one in control is selected")
 check(find(snapshot, "Lae'zel, down") and find(snapshot, "Summoned Cat, 2 of 2 health, summon")
-    and find(snapshot, "Wyll, 9 of 12 health, concentration, Hex"), "each portrait says its state")
+    and find(snapshot, "Wyll, 9 of 12 health, Bless, Poisoned, concentration, Hex"), "each portrait says its state")
 check(find(snapshot, "Summoned Cat, 2 of 2 health, summon").stop == find(snapshot, "Lae'zel, down").stop
-    and find(snapshot, "Wyll, 9 of 12 health, concentration, Hex").stop ~= find(snapshot, "Gale, 14 of 14 health").stop,
+    and find(snapshot, "Wyll, 9 of 12 health, Bless, Poisoned, concentration, Hex").stop ~= find(snapshot, "Gale, 14 of 14 health").stop,
     "a summon goes with the group before it; another linked group is a stop of its own")
 check(find(snapshot, "Select").value == "A" and find(snapshot, "Back").value == "B" and find(snapshot, "Group")
     and not find(snapshot, "Listen"), "the prompts the game shows are listed with their buttons, hidden ones are not")

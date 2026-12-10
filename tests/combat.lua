@@ -530,6 +530,11 @@ f.order = { { name = "Tav", current = false, health = { hp = 20, max = 30 } },
     { name = "Imp", enemy = true, current = true, health = { hp = 7, max = 13 } } }
 f.combat.action("combatStatus")
 check(f.last() == "Tav, 20 of 30 health, action, bonus action, reaction, 9 m movement", "R: " .. f.last())
+-- R ends with the character's effects, as the icons under its portrait show them.
+f.state.actor.conditions = { "Bless", "Poisoned" }
+f.combat.action("combatStatus")
+check(f.last() == "Tav, 20 of 30 health, action, bonus action, reaction, 9 m movement, Bless, Poisoned", "R with effects: " .. f.last())
+f.state.actor.conditions = nil
 f.combat.action("combatOrder")
 check(f.last() == "Tav 20 of 30 health; Imp enemy acting now 7 of 13 health", "Shift+R: " .. f.last())
 f.combat.action("combatSummary")
@@ -905,7 +910,8 @@ do
     local pcp = { EndTurnRequested = true }
     local slotContent = vm({ Name = "Fire Bolt", PrototypeID = "Projectile_FireBolt", SpellSlotLevel = 0 })
     local uiData = { ActiveSlot = vm({ SlotIndex = 3, Content = slotContent }), CurrentPartyCharactersInTurn = {} }
-    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav", Name = "Tav", PlayerCharacterProperties = vm(pcp) }),
+    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav", Name = "Tav", PlayerCharacterProperties = vm(pcp),
+            StatusEffects = { vm({ Name = "Bless" }), vm({ Name = "" }), vm({ Name = "Poisoned" }) } }),
         UIData = vm(uiData) })
     local children = { widget("Minimap", nil, vm({ CurrentPlayer = player })) }
     local root = { Type = "Canvas", VisualChildrenCount = #children, VisualChild = function(_, i) return children[i] end }
@@ -927,6 +933,8 @@ do
     local state = h.state()
     check(state and state.inCombat and state.actor.name == "Tav", "the fight is read from the Minimap's player on the controller HUD")
     check(state.endTurnRequested == true, "the end-turn request is read from the character")
+    check(table.concat(state.actor.conditions, ",") == "Bless,Poisoned",
+        "the effects are the portrait's, by name, an unnamed one left out: " .. table.concat(state.actor.conditions, ","))
     local armed = h.armed()
     check(armed and armed.name == "Fire Bolt", "the readied action is read without a HotBar")
     h.aim(me)
