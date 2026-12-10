@@ -335,11 +335,40 @@ function M.new(host)
     -- Each cue is at most 0.35 s; the next follows after REACH_GAP. A spot in a hazard (fire,
     -- acid, a poison cloud) is never safe, whoever can reach it.
     local REACH_GAP = 0.4
+    -- Can no enemy attack the character at point on its next turn: by walking into melee (the
+    -- game's own route against its full movement), or by its longest damaging reach after
+    -- walking, with a clear line from where it stands now (corners it could step round are not
+    -- checked: an estimate). A spell book that cannot be read counts as a full bow's reach, since
+    -- a spot called safe that is not costs more than one left unsaid. Returns safe and a row per
+    -- enemy asked, or nil without the host's readings; with firstThreat the asking stops at the
+    -- first enemy that can reach the spot.
+    local UNREAD_REACH = 18
+    local function weighSpot(point, enemies, firstThreat)
+        if not (host.enemyReading and host.lineClear) then return nil end
+        local rows, safe = {}, true
+        for _, who in ipairs(enemies or (host.enemies and host.enemies()) or {}) do
+            local r = host.enemyReading(who, point)
+            local row = { name = who.name }
+            if r then
+                row.move, row.walk, row.reach = r.move, r.walk, r.reach or "unknown"
+                row.melee = r.walk ~= nil and r.walk <= r.move + 0.05
+                local gap = math.sqrt((point[1] - r.at[1]) ^ 2 + (point[2] - r.at[2]) ^ 2 + (point[3] - r.at[3]) ^ 2)
+                if not row.melee and gap <= r.move + (r.reach or UNREAD_REACH) then
+                    row.line = host.lineClear(r.at, point)
+                    row.ranged = row.line ~= false
+                end
+                if row.melee or row.ranged then safe = false end
+            end
+            rows[#rows + 1] = row
+            if firstThreat and not safe then break end
+        end
+        return safe, rows
+    end
     local function reachCues(point)
-        if not (host.reachFrom and host.safeAt and host.reachSound) then return end
+        if not (host.reachFrom and host.reachSound) then return end
         local live = host.enemies and host.enemies()
         local reach = host.reachFrom(point, c.armed, live)
-        local safe, enemies = host.safeAt(point, live, true)
+        local safe, enemies = weighSpot(point, live, true)
         local hazard = host.hazardAt and host.hazardAt(point) or nil
         local list = {}
         if reach.spellReach and reach.school then list[1] = reach.school
@@ -646,8 +675,9 @@ function M.new(host)
         local s = host.state()
         if not s or not s.inCombat then say(T("CombatNotInCombat", "Not in combat")); return end
         local point = c.spot and c.spot.point or (host.position and host.position())
-        if not point or not host.safeAt then say(T("CombatThreatUnknown", "Reach unknown")); return end
-        local _, rows = host.safeAt(point)
+        local rows
+        if point then rows = select(2, weighSpot(point)) end
+        if not rows then say(T("CombatThreatUnknown", "Reach unknown")); return end
         local melee, ranged = {}, {}
         for _, row in ipairs(rows or {}) do
             if row.melee then melee[#melee + 1] = row.name elseif row.ranged then ranged[#ranged + 1] = row.name end

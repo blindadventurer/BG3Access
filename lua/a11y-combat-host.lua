@@ -669,10 +669,13 @@ function M.new()
     end
     -- An enemy's longest damaging reach: its damaging spells and attacks in its spell book.
     -- Kept per fight and creature. nil when the spell book cannot be read.
-    local rangedReach, rangedFight = {}, nil
+    local rangedReach, rangedKept = {}, 0
     local function enemyReach(e)
-        local key = uuidOf(e) or tostring(e)
+        local fight = soft(function() return tostring(e.CombatParticipant.CombatHandle) end)
+        local key = (uuidOf(e) or tostring(e)) .. "|" .. tostring(fight)
         if rangedReach[key] ~= nil then return rangedReach[key] or nil end
+        if rangedKept >= 256 then rangedReach, rangedKept = {}, 0 end
+        rangedKept = rangedKept + 1
         local best
         local spells = soft(function() return e.SpellBook.Spells end)
         local n = tonumber(spells and soft(function() return #spells end)) or 0
@@ -704,43 +707,21 @@ function M.new()
         end
         return true
     end
-    -- Can no enemy attack the character at point on its next turn: by walking into melee (the
-    -- game's own path search from that enemy, against its full movement), or by its longest
-    -- damaging reach after walking, with a clear line from where it stands now (corners it could
-    -- step round are not checked: an estimate). Returns safe, and a row per enemy asked; with
-    -- firstThreat, the asking stops at the first enemy that can reach the spot. The enemies'
-    -- routes are the layer's own business: the world's last path, which its diagnostics report as
-    -- the player's, is left as it was.
-    function h.safeAt(point, enemies, firstThreat)
-        local _, _, me = selected()
-        local fight = me and soft(function() return tostring(me.CombatParticipant.CombatHandle) end)
-        if fight ~= rangedFight then rangedReach, rangedFight = {}, fight end
+    h.lineClear = clearLine
+    -- What the safety of a spot rests on, for one enemy, as the game has it: where it stands, its
+    -- full movement, the game's own walk from there to within melee of the spot (nil without a
+    -- route) and its longest damaging reach (nil when its spell book cannot be read). nil when
+    -- its place cannot be read. The verdict is a11y-combat's. The enemy's route leaves the world's
+    -- last path, which its diagnostics report as the player's, as it was.
+    function h.enemyReading(who, point)
+        local at = who and who.entity and _G.Nav.positionOf(who.entity)
+        if not at then return nil end
         local world = _G.WorldUI and _G.WorldUI.host
         local playerPath = world and world.lastPath
-        local rows, safe = {}, true
-        for _, who in ipairs(enemies or liveEnemies()) do
-            local at = _G.Nav.positionOf(who.entity)
-            local move = resourcesOf(who.entity).movementMax or 9
-            local row = { name = who.name, move = move }
-            if at then
-                local route = world and world.path and soft(function() return world.path(at, point, who.entity, nil, ENEMY_MELEE) end)
-                row.walk = route and route.reached and route.cost or nil
-                row.melee = row.walk ~= nil and row.walk <= move + 0.05
-                local reach = enemyReach(who.entity)
-                row.reach = reach or "unknown"
-                local gap = math.sqrt((point[1] - at[1]) ^ 2 + (point[2] - at[2]) ^ 2 + (point[3] - at[3]) ^ 2)
-                -- An unread spell book counts as a full bow's reach.
-                if not row.melee and gap <= move + (reach or 18) then
-                    row.line = clearLine(at, point)
-                    row.ranged = row.line ~= false
-                end
-                if row.melee or row.ranged then safe = false end
-            end
-            rows[#rows + 1] = row
-            if firstThreat and not safe then break end
-        end
+        local route = world and world.path and soft(function() return world.path(at, point, who.entity, nil, ENEMY_MELEE) end)
         if world then world.lastPath = playerPath end
-        return safe, rows
+        return { at = at, move = resourcesOf(who.entity).movementMax or 9,
+            walk = route and route.reached and route.cost or nil, reach = enemyReach(who.entity) }
     end
     -- The sounds, our own short cues cut from the game's (tools/cut-combat-cues.py): melee,
     -- ranged, safe and the spell schools, through the world layer's cue player. Played by name,
