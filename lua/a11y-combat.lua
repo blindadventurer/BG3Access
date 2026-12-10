@@ -987,6 +987,11 @@ function M.new(host)
                     if c.harm then c.harm.sourceLine = c.harm.sourceLine or line
                     else c.pendingSource = { line = line, at = now } end
                 end
+            elseif kind:find("HealedEntry", 1, true) then
+                -- A heal on one of the party, in the game's own words with the amount ("lenar
+                -- healed Astarion by 12 hit points"): it went unsaid out of a fight (2026-12-09),
+                -- where health is watched for losses only.
+                if mentionsParty(line) then say(line, false) end
             elseif kind:find("StatusAdded", 1, true) or kind:find("KilledDefender", 1, true) or kind:find("EntityDied", 1, true) then
                 if mentionsParty(line) and now - (c.statusSaid[line] or -math.huge) >= STATUS_AGAIN then
                     c.statusSaid[line] = now

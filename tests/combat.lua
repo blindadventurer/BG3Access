@@ -842,6 +842,14 @@ do
     preview.TaskType, preview.Spell = "Spell", { Prototype = "Projectile_FireBolt" }
     check(h.previewMatches(imp, "Projectile_FireBolt") == true, "the readied spell's own task is")
     check(h.previewMatches(mari, "Projectile_FireBolt") == false, "but not for another creature")
+    -- A spell readied at a higher level is previewed under that level's own id (2026-12-09: Cure
+    -- Wounds at level 2 had no preview); the stats name the spell it is cast from.
+    _G.Ext.Stats.Get = function(id) if id == "Target_CureWounds_2" then return { RootSpellID = "Target_CureWounds" } end end
+    preview.Spell = { Prototype = "Target_CureWounds_2" }
+    check(h.previewMatches(imp, "Target_CureWounds") == true, "a higher level of the readied spell is its preview")
+    check(h.previewMatches(imp, "Projectile_FireBolt") == false, "and no other spell's")
+    _G.Ext.Stats.Get = function() return nil end
+    preview.Spell = { Prototype = "Projectile_FireBolt" }
     -- The preview says what the cursor shows: the hit chance only while the game shows it, no
     -- damage (the game shows none, and its field keeps the last damaging action's numbers), and
     -- "cannot be healed" with its cause.
@@ -1133,6 +1141,14 @@ do
     g.lines[8] = "Tav was spotted by Goblin in a clearly lit area."; g.kinds[8] = "ls.VMStealthSpottedEntry"
     g.tick()
     check(g.spoken[#g.spoken] == "Tav was spotted by Goblin in a clearly lit area.", "being spotted while sneaking is said: " .. tostring(g.spoken[#g.spoken]))
+    -- A heal on the party, with its amount, in the game's words (2026-12-09: unsaid out of a fight).
+    g.lines[9] = "Gale healed Tav by 12 hit points."; g.kinds[9] = "ls.VMHealedEntry"
+    g.lines[10] = "Goblin healed Goblin by 3 hit points."; g.kinds[10] = "ls.VMHealedEntry"
+    g.party[1].health = { hp = 12, max = 12 }
+    before = #g.spoken
+    g.tick(); g.tick(); g.tick()
+    check(g.spoken[before + 1] == "Gale healed Tav by 12 hit points." and #g.spoken == before + 1,
+        "a heal on the party is said, one elsewhere is not: " .. tostring(g.spoken[before + 1]) .. " (" .. (#g.spoken - before) .. ")")
     g.state.inCombat = true; g.party[1].health = { hp = 1, max = 12 }
     before = #g.spoken
     g.tick(); g.tick(); g.tick()
