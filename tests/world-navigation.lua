@@ -1026,6 +1026,12 @@ do
     aimCombat.armed={name="Sacred Flame"}
     selectorAt(8); am.tick(); am.tick(0.5)
     check(am.nav.status().cursor[3]==3 and #am.spoken==heard,"aiming: the selector's jump moves no cursor and says nothing")
+    -- A move the stick makes while aiming is followed and heard, as without an action.
+    selectorAt(6,true); am.tick(); selectorAt(6); am.tick(0.5)
+    check(am.nav.status().cursor[3]==6 and (am.spoken[#am.spoken] or ""):find("^Path length"),"aiming: the stick's own move is followed and heard")
+    selectorAt(8); am.tick(); am.tick(0.5)
+    heard=#am.spoken
+    check(am.nav.status().cursor[3]==6,"and the selector's next jump on its own is not")
     aimCombat.armed=nil
     am.tick(); am.tick(0.5)
     check(am.nav.status().cursor[3]==8 and #am.spoken==heard,"the action done, the cursor joins the selector without a word")
@@ -1043,7 +1049,7 @@ do
     -- The stick at rest in a fight with nothing readied plants the planned spot (a11y-combat's
     -- planSpot): a reachable one is kept, one beyond the movement left is given up.
     local planned,cleared={},0
-    local planCombat={action=function() return false end,planSpot=function(p) planned[#planned+1]=p end,clearSpot=function() cleared=cleared+1 end}
+    local planCombat={action=function() return false end,review=function() end,planSpot=function(p) planned[#planned+1]=p end,clearSpot=function() cleared=cleared+1 end}
     local ps=fixture(planCombat)
     ps.route({reached=true,cost=3,straight=true})
     local function stickTo(z,stick)
@@ -1059,7 +1065,7 @@ do
     local before=#planned
     ps.route({reached=true,cost=3,straight=true})
     stickTo(2,true); ps.tick(); stickTo(2); ps.tick(0.5)
-    check(#planned==before,"while an action is readied the stick aims, it plants nothing")
+    check(#planned==before+1 and planned[#planned][3]==2,"with an action readied the stick at rest plants the spot too")
     -- With a planned spot in a fight, places are said from there, as the preview is.
     local spotCombat={action=function() return false end,review=function() end,spot={point={0,0,10}}}
     local sp=fixture(spotCombat)

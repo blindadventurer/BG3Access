@@ -1222,8 +1222,20 @@ function M.new(host,keys,audio,combat)
             elseif own and own.aim and host.aimPoint then host.aimPoint(own.aim) end
             n.padAt=copy(at)
             -- Aiming, the game jumps its selector onto the target it picks; the keyboard's cursor
-            -- stays where it was while period and comma choose, so the pad's does too.
+            -- stays where it was while period and comma choose, so the pad's does too. A move the
+            -- left stick made is followed while aiming as well, so a spot can be planned with an
+            -- action readied (2026-12-06; held still for every move since 1336678).
             local aiming=actor.combat and combat and combat.armed~=nil
+            if aiming and actor.stick and not n.padAimLogged then
+                n.padAimLogged=true
+                diagnose("pad-aim-stick",{selector=actor.selector and copy(actor.selector) or nil,cursor=copy(n.cursor),armed=combat.armed and combat.armed.name})
+            elseif not actor.stick then n.padAimLogged=nil end
+            -- Only a push made with the action already readied and the radial shut: the stick
+            -- that points on the radial is the same stick, and the selector jumps onto the
+            -- target right after the pick.
+            if aiming and actor.stick and not actor.radials then n.padAimSteering=true
+            elseif not n.padSteering then n.padAimSteering=nil end
+            if aiming and n.padAimSteering and aim~=nil then aiming=false end
             -- The cursor follows the camera's spot always, but speaks only for a move the left
             -- stick made: from the push until it has rested after the stick is let go. The game
             -- moves that spot by itself too (onto whoever acts, back to the character, onto the
@@ -1439,10 +1451,11 @@ function M.new(host,keys,audio,combat)
                 -- Resting on the character itself is no place to walk to: the game finds no
                 -- route to the ground it stands on, which was said as "No path to cursor"
                 -- (heard 2026-12-04).
-                -- In a fight with nothing readied, a reachable resting place is the planned spot:
-                -- a target's preview then answers from there (a11y-combat's planSpot, the pad's
-                -- first Backspace). Resting on the character gives it up.
-                local planning=n.actor.combat and combat and combat.planSpot and combat.armed==nil
+                -- In a fight, a reachable resting place is the planned spot, with an action
+                -- readied or not (2026-12-06): a target's preview then answers from there
+                -- (a11y-combat's planSpot, the pad's first Backspace). Resting on the character
+                -- gives it up.
+                local planning=n.actor.combat and combat and combat.planSpot
                 if planning and item and item.id==n.actor.id then combat.clearSpot() end
                 if n.actor.combat and not (item and item.id==n.actor.id) then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
