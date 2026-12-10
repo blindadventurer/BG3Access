@@ -244,11 +244,24 @@ function M.new(host)
     -- where the cursor came to rest in a fight with nothing readied (the pad's stick, W, A, S, D)
     -- or the first Backspace planted a reachable move. While it stands, a target's preview is
     -- the game's answer from there; it goes when the character moves or the fight ends.
-    function c.planSpot(point)
-        if type(point) ~= "table" then c.spot = nil; return end
-        c.spot = { point = { point[1], point[2], point[3] }, from = host.position and host.position(), turn = c.turnKey }
+    -- The walk there is checked by the game's own move preview, as a sighted player's cursor
+    -- resting on the spot shows it: when the game says it provokes attacks of opportunity, that
+    -- follows the route, queued (Rogue Trader Access's plant line; a 4.4 m walk past Andorn drew
+    -- one unwarned, 2026-12-05). Nothing is said when it does not.
+    local function dropWalk()
+        if c.walk == nil then return end
+        c.walk = nil
+        if host.previewWalk then host.previewWalk(nil) end
     end
-    function c.clearSpot() c.spot = nil end
+    function c.planSpot(point)
+        if type(point) ~= "table" then c.spot = nil; dropWalk(); return end
+        c.spot = { point = { point[1], point[2], point[3] }, from = host.position and host.position(), turn = c.turnKey }
+        if not c.armed and host.previewWalk then
+            host.previewWalk(c.spot.point)
+            c.walk = { at = host.time() }
+        end
+    end
+    function c.clearSpot() c.spot = nil; dropWalk() end
     local function rise(v)
         if math.abs(v) < 0.5 then return nil end
         return v > 0 and F("CombatHigher", "%s higher", metres(v)) or F("CombatLower", "%s lower", metres(-v))
@@ -685,7 +698,7 @@ function M.new(host)
                 local from = c.spot.from
                 if (s and not s.inCombat) or c.turnKey ~= c.spot.turn
                     or (at and from and math.sqrt((at[1] - from[1]) ^ 2 + (at[3] - from[3]) ^ 2) > 0.5) then
-                    c.spot = nil
+                    c.spot = nil; dropWalk()
                 end
             end
             if c.fighting then c.harm = nil end
@@ -708,6 +721,8 @@ function M.new(host)
             if armed and (not before or before.key ~= armed.key) then
                 c.armed = armed
                 c.plan = nil
+                -- A readied action previews itself; the walk's hover is given back.
+                dropWalk()
                 say(F("CombatAiming", "Aiming %s", armed.name))
                 -- A creature already aimed at keeps the aim for the new action.
                 if c.aim then host.aim(c.aim.entity); c.pending = { id = c.aim.id, at = now } end
@@ -719,6 +734,15 @@ function M.new(host)
         if c.attackPending and now - c.attackPending.at >= PREVIEW_DELAY then
             local pending = c.attackPending; c.attackPending = nil
             attackNow(pending)
+        end
+        if c.walk and c.walk.at and now - c.walk.at >= PREVIEW_DELAY then
+            -- Read once; the hover stays on the spot while it is planned.
+            c.walk.at = nil
+            local p = not c.armed and host.preview()
+            if host.trace then
+                host.trace(string.format("walk preview task=%s aoo=%s", tostring(p and p.task), tostring(p and p.aoo)))
+            end
+            if p and p.aoo then say(T("CombatProvokes", "provokes attacks of opportunity"), false) end
         end
         if c.pending and c.armed and now - c.pending.at >= PREVIEW_DELAY then
             c.pending = nil
@@ -736,7 +760,7 @@ function M.new(host)
         local p = host.preview()
         if p and p.canExecute == false then say(previewText(p, false)) end
     end
-    function c.stop() clearAim(); c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil end
+    function c.stop() clearAim(); dropWalk(); c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
             turn = c.turnKey, logSeen = c.logSeen }
