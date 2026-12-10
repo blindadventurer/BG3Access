@@ -90,7 +90,10 @@ before the new one (heard 2026-12-04, every name twice). A cycle that cannot cha
 the press itself, by the game's own count of what it holds (`SelectableObjects`): its one
 target again, the one the game hovers when it keeps no selection, or "No target" when it holds
 none. That is the pad's general rule for a press that moves nothing (`docs/graph-kernel.md`,
-follow mode). The game's cursor text is not read on the pad: the game rewrites it by itself when a
+follow mode). The hover counts as that target only when the cycle holds it: with an action
+just readied the game rests its hover on the character itself, which was said, with "Target
+cannot be self", on the first press before every Sneak Attack (2026-12-05). The character
+itself is a target when the cycle holds it (Mage Armour on Gale). The game's cursor text is not read on the pad: the game rewrites it by itself when a
 turn begins and after every action ("Main hand attack, 75%"), and reading it cut the combat log
 short (heard 2026-12-03).
 
@@ -188,7 +191,10 @@ pad says, from the same code. Checked live on 2026-12-03 unless said otherwise.
   fight-start banners (notification types `CombatTurn`, `CombatStarted`) are left out of the
   notices reader, which said each of our turns a second time ("Your turn. Lae'zel"). One of
   ours acting before the HUD lists the party in turn is not said until the list fills; it had
-  been said as another's turn ("Lae'zel's turn") and never corrected (2026-12-04).
+  been said as another's turn ("Lae'zel's turn") and never corrected (2026-12-04). One of the
+  party at 0 in that list is named with the game's word, "Your turn: Tav, Gale Downed", so it
+  does not sound as if it could act (2026-12-05: Gale named among those acting for four rounds
+  while she lay dying).
 - Actions come from the game's own radial, not from the Tab screen: the graph follows the slot
   under the stick, the spell variants fly-out and the quick menu on the view button, with the
   tooltip in the reader on Back (`docs/graph-kernel.md`). Choosing a slot is announced as a

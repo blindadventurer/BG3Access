@@ -64,6 +64,11 @@ f.state.acting = { "Tav", "Shadowheart" }; f.tick()
 check(f.queued[3] == "Your turn: Tav, Shadowheart. Tav: action, bonus action, reaction, 9 m movement",
     "a shared party turn names everyone in it: " .. tostring(f.queued[3]))
 table.remove(f.queued, 3)
+-- One of them downed is named with the game's word, so it does not sound as if it could act.
+f.state.acting = { "Tav", "Gale" }; f.state.downed = { Gale = true }; f.tick()
+check(f.queued[3] == "Your turn: Tav, Gale Downed. Tav: action, bonus action, reaction, 9 m movement",
+    "a downed one in the turn is marked: " .. tostring(f.queued[3]))
+table.remove(f.queued, 3); f.state.downed = nil
 f.state.partyTurn = true; f.state.myTurn = false; f.state.acting = { "Shadowheart" }; f.tick()
 check(f.queued[3] == "Your turn: Shadowheart", "after the selected one ends its turn, who is left: " .. tostring(f.queued[3]))
 table.remove(f.queued, 3); f.state.partyTurn = nil

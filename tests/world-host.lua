@@ -287,6 +287,21 @@ do
     check(seenItem.effect and not seenItem.effects,"the game's placeholder name is not said: "..tostring(seenItem.effects and seenItem.effects[1]))
     item.StatusContainer=nil; h.states={}; Ext.Stats=nil; _G.Lang.t=translate; _G.Nav.yawOf=nil
 end
+-- A body tells no hit points (always 0); a character at 0 who is not dead is downed, and its
+-- 0 is not said either (2026-12-05: Gale dying heard as "0 of 14 health", as a body is).
+do
+    local function find(id) for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id==id then return entry end end end
+    lootBody.Health={Hp=0,MaxHp=12}
+    local body=find("lootBody")
+    check(body and body.kind=="corpses" and body.health==nil and not body.downed,"a body has no hit points to tell")
+    upper.Health={Hp=0,MaxHp=14}
+    local down=find("upper")
+    check(down and down.downed==true and down.health==nil,"a living character at 0 is downed, without its 0")
+    upper.Health.Hp=5
+    local up=find("upper")
+    check(up and not up.downed and up.health=="5 of 14","one with hit points says them: "..tostring(up and up.health))
+    lootBody.Health=nil; upper.Health=nil
+end
 check(snapshot.states.door.open==false and snapshot.states.door.locked and snapshot.states.openDoor.open
     and not snapshot.states.openDoor.locked and not snapshot.states.chest and not snapshot.states.item,
     "server reports door open/locked state from the game's own queries, for doors and locks only")
@@ -939,6 +954,20 @@ check(padHost.context().confirm==true,"an A with an action readied is the game's
 check(padHost.context().confirm==nil,"and is taken once")
 _G.Pad.editing=true; _G.Pad.confirmSerial=_G.Pad.confirmSerial+1; padHost.context(); _G.Pad.editing=nil
 check(padHost.context().confirm==nil,"an A pressed while something else had the pad is not taken later")
+-- The game's hover counts as the cycle's target only when the cycle holds it: an action just
+-- readied rests the hover on the character itself, and that was said with "Target cannot be
+-- self" before every Sneak Attack (2026-12-05).
+do
+    local ph={Inner={Inner={{Character=player}}},SelectableObjects={{field_0_Entity=upper}}}
+    Ext.ClientUI.GetPickingHelper=function() return ph end
+    local resting=padHost.context()
+    check(resting.hovered==nil,"the hover resting on the character, outside the cycle, is no target")
+    ph.Inner.Inner[1]={Character=upper}
+    check(padHost.context().hovered==upper,"a hover the cycle holds is its target")
+    ph.Inner.Inner[1]={Character=player}; ph.SelectableObjects={{field_0_Entity=player}}
+    check(padHost.context().hovered==player,"the character itself, when the cycle holds it (Mage Armour), is too")
+    Ext.ClientUI.GetPickingHelper=nil
+end
 uiData.ActiveSlot=nil; uiData.AreRadialsOpen=true
 check(padHost.context().plain==false and padHost.status().hud.reason=="radial open","the radial open: not plain")
 uiData.AreRadialsOpen=false; check(padHost.context().plain==true,"closing the radial makes it plain again")
