@@ -146,8 +146,12 @@ function M.new(host,keys,audio,combat)
     local function length(value)
         return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,E(n.config.units))
     end
+    -- In a fight with a planned spot (a11y-combat's planSpot), places are said from there, as
+    -- the preview is: the game swings its selector back to the character while aiming, and the
+    -- distances were from where the character stood (heard 2026-12-05).
     local function spatial(point,reference)
-        reference=reference or n.cursor
+        local spot=n.actor and n.actor.combat and combat and combat.spot and combat.spot.point
+        reference=reference or spot or n.cursor
         local dx,dz=point[1]-reference[1],point[3]-reference[3]
         local yaw=(math.atan(dx,dz)*180/math.pi)%360
         local names={"north","northeast","east","southeast","south","southwest","west","northwest"}
