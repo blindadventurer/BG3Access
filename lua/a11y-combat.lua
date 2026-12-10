@@ -562,26 +562,20 @@ function M.new(host)
         if host.logArea then host.logArea({ spell = c.armed.spell, target = c.aim.name, raw = answer.raw, caught = answer.list, said = text }) end
         return text
     end
-    -- Whether the aim's readings (host.aimReadings) all belong to the aimed creature: none names
-    -- another, and the flight starts where the firing spot (or the character) is.
+    -- Whether the HUD's tooltip is for the readied action (host.aimReadings): the one part of the
+    -- answer the settle rule does not watch.
     local function readingsSettled(r)
-        if not r then return true end
-        return r.previewFor ~= false and r.previewSpellFor ~= false and r.firingFor ~= false and r.shotFor ~= false
-            and r.agree ~= false
+        return not r or r.previewSpellFor ~= false
     end
     local function aimAnswer(r)
         r = r or {}
-        local p = r.previewFor ~= false and r.previewSpellFor ~= false and r.preview or nil
+        local p = r.previewSpellFor ~= false and r.preview or nil
         local spell = c.armed and c.armed.spell
         if c.spot and c.aim and spell and host.previewFrom then
             local q = host.previewFrom(c.aim.entity, spell, c.spot.point, p)
             if q then return { from = "planned", point = c.spot.point, p = withBlock(q, q.shot, c.spot.point) } end
         end
-        -- Firing spot and flight that never came to agree are both left out: which one is
-        -- stale cannot be told.
-        local settledPair = r.agree ~= false
-        local firing = settledPair and r.firingFor ~= false and r.firing or nil
-        local shot = settledPair and r.shotFor ~= false and r.shot or nil
+        local firing, shot = r.firing, r.shot
         local point = firing and firing.point or (host.position and host.position())
         return { from = firing and "firing" or "here", point = point, firing = firing, p = withBlock(p, shot, point) }
     end
@@ -633,17 +627,28 @@ function M.new(host)
         if host.logAim then
             r = r or {}
             host.logAim({ target = c.aim and c.aim.name, spell = c.armed and c.armed.spell, from = a.from, point = a.point,
-                readings = { previewFor = r.previewFor, previewSpellFor = r.previewSpellFor, taskTarget = r.taskTarget, firingFor = r.firingFor, shotFor = r.shotFor, agree = r.agree,
+                readings = { previewSpellFor = r.previewSpellFor,
                     firing = r.firing and r.firing.point, launch = r.shot and r.shot.launch, waited = r.waited, gaveUp = r.gaveUp },
                 check = crossCheck(a, r), said = said })
         end
         return said
     end
-    -- nil while waiting; true a tick after the game's task first matched (match); false when it
-    -- never did within PREVIEW_GIVE_UP of pending.at.
+    -- nil while waiting; true once the game's task matched (match) on an earlier tick and its
+    -- answer has stopped changing (host.answerSettled: a tick after the match alone spoke a
+    -- jump's passing "Path is interrupted!", 2026-12-10); false when it never matched within
+    -- PREVIEW_GIVE_UP of pending.at. An answer still changing PREVIEW_GIVE_UP after the match is
+    -- taken as it stands, and traced.
     local function settled(pending, match, now)
         if match then
-            if pending.matchedAt and now > pending.matchedAt then return true end
+            -- Asked on every tick it matches, the match's own included: the host compares frame
+            -- with frame.
+            local quiet = not host.answerSettled or host.answerSettled()
+            if pending.matchedAt and now > pending.matchedAt then
+                if quiet then return true end
+                if now - pending.matchedAt < PREVIEW_GIVE_UP then return nil end
+                if host.trace then host.trace("the game's answer was still changing when it was read") end
+                return true
+            end
             pending.matchedAt = pending.matchedAt or now
             return nil
         end
@@ -663,10 +668,10 @@ function M.new(host)
         end
         return false
     end
-    -- previewReady, then the aim's readings until they all belong to the aim (readingsSettled):
-    -- nil while waiting; true when settled, or PREVIEW_GIVE_UP after the task matched, with
-    -- whatever came (pending.readings, marked gaveUp; aimAnswer leaves out what is not the
-    -- aim's); false when the game's task never matched.
+    -- previewReady, then the aim's readings until the HUD's tooltip is the readied action's
+    -- (readingsSettled): nil while waiting; true when settled, or PREVIEW_GIVE_UP after the task
+    -- matched, with whatever came (pending.readings, marked gaveUp; aimAnswer leaves the tooltip
+    -- out); false when the game's task never matched.
     local function aimReady(pending, entity, spell, now)
         local ready = previewReady(pending, entity, spell, now)
         if not ready then return ready end
