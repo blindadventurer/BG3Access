@@ -378,10 +378,11 @@ now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Tw
 wide (Nautiloid passages are 4-5 m), and a split also needs a constriction, narrower than 0.6 of
 the wider space, because a corridor's own cross-section otherwise read as a doorway every few
 metres. Stairs need a 0.5 rise/run and a 1.5 m climb; the organic floor read as stairs at 0.35.
-Room numbers are stable: the first build numbers rooms by centroid (south to north, west to
-east); afterwards each room keeps up to 16 floor points, a rebuilt room takes the number whose
-points it covers most, and only uncovered rooms get the next free number. The numbers are kept
-per level in `Script Extender/A11y/rooms-<level>.json`, so they survive reloads. Rooms are classed as in WH40KRTAccess: "Room 4, corridor", then
+Each build numbers its rooms by centroid (south to north, west to east), and a rebuild numbers
+them afresh. An attempt to keep numbers across rebuilds, by floor points saved per level, matched
+almost nothing after the window moved: on 2026-12-08 its list held 6676 rooms of one level, and
+matching and saving it froze the game for up to 1.3 s after each rebuild. Stable
+numbers need a room map built once per level. Rooms are classed as in WH40KRTAccess: "Room 4, corridor", then
 ", 40% unexplored" or ", unexplored". The room is said when the cursor glides into another one
 (not on fogged ground), with K, and with Z, which also says "unexplored" on a fogged spot.
 

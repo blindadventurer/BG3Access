@@ -1489,7 +1489,6 @@ function M.new()
                 h.roomJob=nil
                 local map=result or {rooms={},count=0,refY=h.actor.position[2]}
                 map.scene=job.scene; map.cells=job.cells; map.at=h.time()
-                if map.list then soft(function() h.numberRooms(map) end) end
                 h.roomMap=map; h.roomExitCache={}
                 h.diagnostic("rooms",{count=map.count,size=map.w and {map.w,map.d},origin=map.x0 and {map.x0,map.z0},
                     buildSeconds=map.at-job.began,mergeCapHit=map.res and map.res.mergeCapHit})
@@ -1506,50 +1505,12 @@ function M.new()
     local function cellCenter(map,i)
         return {map.x0+(i%map.w+0.5)*map.cell,map.y[i],map.z0+(i//map.w+0.5)*map.cell}
     end
-    -- Room numbers stay with the room. Each numbered room keeps up to 16 floor points; after a
-    -- rebuild a room takes the number whose points it covers most, and only rooms nobody
-    -- covered get new numbers. Kept per level in A11y/rooms-<level>.json across reloads.
+    -- Room numbers are each build's own: south to north, then west to east (buildRooms).
+    -- They do not survive a rebuild. Keeping them did not work either: a rebuilt window matched
+    -- almost none of the kept rooms, the list grew to 6676 rooms on WLD_Main_A in one evening
+    -- ("Room 5771") and matching and saving it froze the game 0.3 to 1.3 s after every
+    -- rebuild (2026-12-08). Stable numbers wait for a room map built once per level.
     local function roomLevel() return h.scene and h.scene:match("^(.-)/") or h.scene or "level" end
-    function h.roomRegistry()
-        local level=roomLevel()
-        if h.roomIds and h.roomIds.level==level then return h.roomIds end
-        local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile("A11y/rooms-"..level..".json")) end)
-        h.roomIds={level=level,next=type(saved)=="table" and tonumber(saved.next) or 1,
-            rooms=type(saved)=="table" and type(saved.rooms)=="table" and saved.rooms or {}}
-        return h.roomIds
-    end
-    function h.numberRooms(map)
-        local reg=h.roomRegistry()
-        local counts={}
-        for id,entry in pairs(reg.rooms) do
-            for _,p in ipairs(entry.points or {}) do
-                local i=roomCell(map,p)
-                local l=i and map.res.label[i]
-                if l and l>=0 and math.abs(map.y[i]-p[2])<1.5 then
-                    counts[l]=counts[l] or {}; counts[l][id]=(counts[l][id] or 0)+1
-                end
-            end
-        end
-        local votes={}
-        for l,byId in pairs(counts) do for id,c in pairs(byId) do votes[#votes+1]={label=l,id=tostring(id),count=c} end end
-        table.sort(votes,function(a,b)
-            if a.count~=b.count then return a.count>b.count end
-            return (tonumber(a.id) or 0)<(tonumber(b.id) or 0)
-        end)
-        local usedId,usedLabel={},{}
-        for _,v in ipairs(votes) do
-            if not usedId[v.id] and not usedLabel[v.label] and map.rooms[v.label] then
-                usedId[v.id]=true; usedLabel[v.label]=true; map.rooms[v.label].id=tonumber(v.id)
-            end
-        end
-        for _,room in ipairs(map.list) do
-            if not usedLabel[room.label] then room.id=reg.next; reg.next=reg.next+1 end
-            local points,stride={},math.max(1,#room.cells//16)
-            for k=1,#room.cells,stride do points[#points+1]=cellCenter(map,room.cells[k]) end
-            reg.rooms[tostring(room.id)]={points=points}
-        end
-        Ext.IO.SaveFile("A11y/rooms-"..reg.level..".json",Ext.Json.Stringify({next=reg.next,rooms=reg.rooms}))
-    end
     -- The room a point is in (nearest labelled cell within a metre), or nil.
     function h.roomAt(point)
         local map=h.roomMap

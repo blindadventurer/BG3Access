@@ -1066,37 +1066,6 @@ do
     now=now-8000
     Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
 end
--- Room numbers stay with their rooms across rebuilds: a room found later to the south (which
--- comes first in centroid order) takes a new number instead of shifting the others.
-do
-    local numHost=module("a11y-world-host").new()
-    numHost.scene="L/player"
-    local function map(rooms)
-        -- one row of 10 cells (1 m), rooms given as {first,last} cell ranges
-        local label,y,list,byLabel={},{},{},{}
-        for i=0,9 do label[i]=-1; y[i]=0 end
-        for l,range in ipairs(rooms) do
-            local cells={}
-            for i=range[1],range[2] do label[i]=l-1; cells[#cells+1]=i end
-            local room={label=l-1,cells=cells}; list[#list+1]=room; byLabel[l-1]=room
-        end
-        return {x0=0,z0=0,w=10,d=1,cell=1,y=y,res={label=label},rooms=byLabel,list=list}
-    end
-    local first=map({{4,6},{7,9}})
-    numHost.numberRooms(first)
-    check(first.rooms[0].id==1 and first.rooms[1].id==2,"first build numbers rooms in order")
-    local second=map({{0,2},{4,6},{7,9}})
-    numHost.numberRooms(second)
-    check(second.rooms[1].id==1 and second.rooms[2].id==2 and second.rooms[0].id==3,
-        "a rebuild keeps known rooms' numbers and gives the new room the next one")
-    local load=Ext.IO.LoadFile; Ext.IO.LoadFile=function(name) return reports[name] end
-    local reloaded=module("a11y-world-host").new(); reloaded.scene="L/player"
-    local third=map({{0,2},{4,9}})
-    reloaded.numberRooms(third)
-    check(third.rooms[1].id==1 or third.rooms[1].id==2,"numbers come back from the saved file; merged rooms keep one of theirs")
-    check(third.rooms[0].id==3,"the southern room keeps its number after a reload")
-    Ext.IO.LoadFile=load
-end
 -- The change-only wall radar's game side: tile flags and the layer's hazard surfaces become
 -- the radar's grid, and its walk asks the pathfinder from the walk's own point, with a horizon.
 do
