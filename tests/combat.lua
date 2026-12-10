@@ -422,6 +422,24 @@ do
     check(#sounds == 0, "nothing in reach and not safe: silence")
 end
 
+-- The threat key: who can attack the planned spot next turn, else the character's own, by name.
+do
+    local asked
+    local t
+    t = fixture(nil, { safeAt = function(point) asked = point; return false, t.rows end })
+    t.position = { 1, 0, 1 }
+    t.combat.action("combatThreat", {})
+    check(t.last() == "Not in combat", "out of a fight: " .. t.last())
+    t.state.inCombat = true
+    t.rows = { { name = "Andorn", melee = true }, { name = "Mari", ranged = true }, { name = "Haseid", melee = true }, { name = "Barton" } }
+    t.combat.action("combatThreat", {})
+    check(asked[1] == 1 and t.last() == "Melee: Andorn, Haseid. Ranged: Mari", "no planned spot, the character's own: " .. t.last())
+    t.combat.planSpot({ 6, 0, 2 })
+    t.rows = { { name = "Barton" } }
+    t.combat.action("combatThreat", {})
+    check(asked[1] == 6 and t.last() == "No enemy can reach", "from the planned spot: " .. t.last())
+end
+
 -- The bindings build without conflicts and the world hands combat keys over.
 local list, map = Keys.build()
 check(list and map[Keys.chord("TAB")].id == "combatHud" and map[Keys.chord("L", 1)].id == "combatLogNewer",

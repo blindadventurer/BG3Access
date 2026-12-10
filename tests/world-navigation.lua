@@ -872,12 +872,13 @@ do
         end
         check(layers[Keys.padButtons.BACK]==9,layout..": nine information chords (markers among them)")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==21,"chords only: thirteen navigation chords, eight flicks and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==22,"chords only: fourteen navigation chords (the threat on the left trigger), eight flicks and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==21,"scanner on d-pad: thirteen B chords, Jump and Sneak among them, and eight flicks")
+            check(layers[b.B]==22,"scanner on d-pad: fourteen B chords, Jump, Sneak and the threat on the left trigger among them, and eight flicks")
+            check(Keys.padChord("LEFTTRIGGER","B")==22+(1+1)*32,"the left trigger is the extender's virtual button 22")
         end
     end
     -- Scanner on the d-pad, the default.

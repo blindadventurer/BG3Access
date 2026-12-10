@@ -1067,4 +1067,9 @@
   <content contentuid="BG3AccessCombatLower" version="1">на [1] ниже</content>
   <content contentuid="BG3AccessCombatBlockedAt" version="1">заблокировано, [1]</content>
   <content contentuid="BG3AccessCombatBlockedBy" version="1">заблокировано: [1]</content>
+  <content contentuid="BG3AccessCombatThreatUnknown" version="1">Досягаемость неизвестна</content>
+  <content contentuid="BG3AccessCombatThreatNone" version="1">Ни один враг не достанет</content>
+  <content contentuid="BG3AccessCombatThreatMelee" version="1">Ближний бой: [1]</content>
+  <content contentuid="BG3AccessCombatThreatRanged" version="1">Дальний бой: [1]</content>
+  <content contentuid="BG3AccessWorldBindingcombatThreat" version="1">Кто достанет до точки</content>
 </contentList>
