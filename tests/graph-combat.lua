@@ -34,7 +34,8 @@ local model = {
             Stats = { ClassList = { { ClassDisplayName = "Cleric" } } },
             Equipment = { MeleeMainHand = { Item = { Name = "Mace" } } } },
         UIData = { InputEvents = events, MovementResourceCostPreview = { Value = 9 },
-            ActionResourcesCostPreview = { { ActionResource = { Name = "Action point" }, Value = 1, MaxValue = 1 } } },
+            ActionResourcesCostPreview = { { ActionResource = { Name = "Action point" }, Value = 1, MaxValue = 1 },
+                { ActionResource = { Name = "Channel Divinity", Value = 1.0, MaxValue = 2.0 }, Value = 1.0 } } },
     },
     CurrentShownDeck = { HotBarType = "InvalidHotBar" }, IsShowingCustomDeck = false,
     UseSlotCommand = cmd("UseSlotCommand"), EndTurn = cmd("EndTurn"), SetCurrentShownDeckCommand = cmd("SetCurrentShownDeckCommand"),
@@ -138,6 +139,8 @@ check(G.perform(bindings["reactions/1/Opportunity Attack"], "activate") and ran[
     and byKey["reactions/1/Opportunity Attack"].role == "Button",
     "a reaction row opens the reactions page through the bar's reactions line")
 check(byKey["resources/1/Action point"].label == "Action point, 1/1", "resource left of max")
+check(byKey["resources/2/Channel Divinity"].label == "Channel Divinity, 1/2",
+    "the maximum from the resource itself, whole counts without a decimal: " .. byKey["resources/2/Channel Divinity"].label)
 
 -- The actions list follows the bar's filter (heard 2026-11-30: Class picked, all still listed).
 local function slotsOf(s)
