@@ -168,34 +168,39 @@ do
     loot.key("PAGEDOWN")
     check(not (loot.spoken[#loot.spoken] or ""):find("Imp",1,true),"browsing still passes over it")
 end
--- What the setting hides is listed in "searched" under Characters and Interactables, and nowhere
--- else (live 2026-12-07: a looted drow was in no list at all). With the setting off it is in the
--- lists again and "searched" is empty, so stepping the subcategories passes it over.
+-- Bodies are listed with containers under Interactables, not under Characters (the player's
+-- choice, 2026-12-07). What the setting hides is listed in "searched" there, bodies and
+-- containers together, and nowhere else (live 2026-12-07: a looted drow was in no list at all).
+-- With the setting off it is in the lists again and "searched" is empty, so stepping the
+-- subcategories passes it over.
 do
     local loot=fixture()
     for _,item in ipairs({
         {id="emptyChest",name="Chest",kind="containers",contents="empty",position={1,0,0},visible=true},
         {id="emptyBody",name="Drow",kind="corpses",contents="empty",position={2,0,0},visible=true},
         {id="bareBody",name="Mind flayer",kind="corpses",contents="none",position={3,0,0},visible=true},
+        {id="newBody",name="Goblin",kind="corpses",contents="unsearched",position={4,0,0},visible=true},
     }) do loot.items[#loot.items+1]=item end
     local function view(category,sub)
         loot.nav.category,loot.nav.subcategory=category,sub; loot.tick(1)
         local ids={}; for _,item in ipairs(loot.nav.view) do ids[item.id]=true end
         return ids
     end
-    local bodies=view(4,6)
-    check(bodies.emptyBody and bodies.bareBody and not bodies.emptyChest,"Characters, searched lists the emptied bodies alone")
-    local chests=view(5,5)
-    check(chests.emptyChest and not chests.emptyBody,"Interactables, searched lists the emptied chest alone")
-    check(not view(1,1).emptyBody and not view(4,5).emptyBody,"they stay out of Everything and corpses")
-    loot.nav.category,loot.nav.subcategory=4,5; loot.tick(1); loot.key("PAGEDOWN",1)
+    check(not view(4,1).newBody,"Characters no longer list bodies")
+    check(view(5,1).newBody and view(5,3).newBody and not view(5,3).emptyBody,
+        "Interactables and their corpses list the body still to search")
+    local searched=view(5,6)
+    check(searched.emptyBody and searched.bareBody and searched.emptyChest and not searched.newBody,
+        "Interactables, searched lists the emptied bodies and chest together")
+    check(not view(1,1).emptyBody and not view(5,2).emptyChest,"they stay out of Everything and containers")
+    loot.nav.category,loot.nav.subcategory=5,5; loot.tick(1); loot.key("PAGEDOWN",1)
     local said=loot.spoken[#loot.spoken] or ""
-    check(said:find("^searched, Drow, corpses, empty") and said:find("1 of 2",1,true),
-        "the subcategory names itself, then the nearest body with its place: "..said)
-    check(loot.nav.selected=="emptyBody","a searched body can be the selection, so I walks to it")
+    check(said:find("^searched, Chest, containers, empty") and said:find("1 of 3",1,true),
+        "the subcategory names itself, then the nearest with its place: "..said)
+    check(loot.nav.selected=="emptyChest","a searched one can be the selection, so I walks to it")
     loot.nav.config.hideLooted=false
-    check(view(4,1).emptyBody and not next(view(4,6)),"with the setting off they are back and searched is empty")
-    loot.nav.category,loot.nav.subcategory=4,5; loot.tick(1); loot.key("PAGEDOWN",1)
+    check(view(5,3).emptyBody and not next(view(5,6)),"with the setting off they are back and searched is empty")
+    loot.nav.category,loot.nav.subcategory=5,5; loot.tick(1); loot.key("PAGEDOWN",1)
     check(not (loot.spoken[#loot.spoken] or ""):find("^searched"),"and stepping the subcategories passes searched over")
 end
 -- Furniture and tableware (the host's clutter mark) are out of every list, Everything too, and
@@ -221,14 +226,14 @@ do
         "Everything leaves out chair and fork, keeps the story, marked and lever")
     local objects=view(5,1)
     check(not objects.chair and objects.lever,"Interactables leave out the chair")
-    local furniture=view(5,4)
+    local furniture=view(5,5)
     check(furniture.chair and furniture.altar and not furniture.lever and not furniture.fork,"the furniture subcategory lists furniture alone")
     local tableware=view(7,3)
     check(tableware.fork and not tableware.chair,"the tableware subcategory lists the fork")
     check(room.nav.describeEntity("chair")==true,"the pad's target on a set-aside chair is described")
     room.nav.config.hideFurnishings=false
     check(view(1,1).chair and view(7,1).fork,"turning the setting off lists them everywhere again")
-    check(view(5,4).chair,"and their subcategory keeps them")
+    check(view(5,5).chair,"and their subcategory keeps them")
 end
 -- A story item in sight says so, unless the setting is off. A body holding one does not: what
 -- is inside stays unknown until searched (no-spoilers rule, 2026-11-30).

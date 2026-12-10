@@ -70,9 +70,11 @@ character changes and a 500 ms expired native lease discard pending commands.
 Characters are sorted into enemies, allies, neutrals and corpses. A dead
 character is neither an enemy nor an ally to the game, so death is checked first
 (`Osi.IsDead` on the server, the `Death` component in the client fallback);
-corpses have their own subcategory under Characters and use the corpse sonar
-sound, and the neutral list holds only living characters. Corpses have no
-review shortcut yet; reach them with the category and subcategory keys.
+corpses use the corpse sonar sound, and the neutral list holds only living
+characters. Corpses were a subcategory of Characters until 2026-12-07; a body is
+searched as a chest is, and a player stepping through the living did not want
+the dead among them, so they are now a subcategory of Interactables, beside
+containers, and come with M.
 
 The player's own party (the client's `PartyMember` component) are allies the
 player already knows by name, and they walk with the cursor. A party member is
@@ -672,9 +674,8 @@ emptied one out of the lists, not out of the world: the exploration cursor resti
 the pad's target passing over it, says "Imp, corpses, empty" without a place in a list. Before
 2026-12-03 the pad's target found it nowhere and said its bare name, which a player took for
 a body still worth searching.
-It is not lost to the lists either: a subcategory of its own, "searched", follows the last one
-under Characters (emptied bodies) and under Interactables (emptied containers), and holds them
-alone. Before 2026-12-07 nothing listed them, and a looted drow could be found
+It is not lost to the lists either: a subcategory of its own, "searched", the last under
+Interactables, holds emptied bodies and containers together and nothing else. Before 2026-12-07 nothing listed them, and a looted drow could be found
 only by running the cursor over it. With the setting off they are in the lists again,
 "searched" is empty, and the subcategory keys pass it over as they pass every empty one.
 

@@ -22,8 +22,10 @@ local categories={
     {id="quests",label="Quest targets",subs={"all"}},
     -- The player's own marks (Ctrl+Shift+B), kept per level.
     {id="marks",label="Marks",subs={"all"}},
-    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals","corpses","searched"}},
-    {id="objects",label="Interactables",subs={"all","containers","objects","furniture","searched"}},
+    {id="characters",label="Characters",subs={"all","enemies","allies","neutrals"}},
+    -- Bodies are searched as containers are, so they are listed with them, not with the living
+    -- (the player's choice, 2026-12-07).
+    {id="objects",label="Interactables",subs={"all","containers","corpses","objects","furniture","searched"}},
     -- Doors and ways out live only here and on V: the exits of the cursor's room.
     {id="exits",label="Exits",subs={"all"}},
     {id="items",label="Items",subs={"all","items","tableware"}},
@@ -31,8 +33,8 @@ local categories={
     {id="markers",label="Points of interest",subs={"all","markers"}},
     {id="unexplored",label="Unexplored",subs={"all","unexplored"}},
 }
-local characterKinds={enemies=true,allies=true,neutrals=true,corpses=true}
-local objectKinds={containers=true,objects=true}
+local characterKinds={enemies=true,allies=true,neutrals=true}
+local objectKinds={containers=true,corpses=true,objects=true}
 local function copy(p) return {p[1],p[2],p[3]} end
 local function distance(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
 local function same(a,b) return a and b and distance(a,b)<0.001 end
@@ -44,7 +46,7 @@ end
 -- "exits" are the ways out of the cursor's room (doors, ladders, gaps), as V in WrathAccess.
 -- Furniture and tableware the setting sets aside (item.aside) are in no list but their own
 -- subcategory, which rebuild fills from item.clutter. Searched empty containers and bodies the
--- setting hides (n.looted) have theirs too, "searched", under Characters and Interactables.
+-- setting hides (n.looted) have theirs too, "searched", under Interactables.
 local clutterKinds={furniture=true,tableware=true}
 local function itemMatches(item,cat)
     if item.aside then return false end
