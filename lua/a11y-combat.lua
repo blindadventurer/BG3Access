@@ -87,7 +87,6 @@ function M.new(host)
         -- rule, 2026-12-05: blocked targets are skipped quickly).
         if p.canExecute == false then parts[#parts + 1] = reasonText(p) end
         if p.hit and p.hit > 0 then parts[#parts + 1] = F("CombatHitChance", "%s%% to hit", number(p.hit)) end
-        if full and p.base and p.base ~= p.hit then parts[#parts + 1] = F("CombatBaseChance", "base %s%%", number(p.base)) end
         -- The one word the game's cursor shows under the hit chance (CursorText.xaml), each when
         -- any applies; the reasons only in the full form.
         if p.advantage then parts[#parts + 1] = T("h986f906agb172g4956g9567g5cbd32150349", "Advantage") end
