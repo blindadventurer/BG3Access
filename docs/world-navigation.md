@@ -119,6 +119,13 @@ reporting the nearest encountered hazard of each surface type with the game's
 surface name and description. It excludes invisible surface types. It does not
 yet group every disconnected surface region or enumerate authored hazard volumes.
 
+A walk says the hazard its route meets after "Moving": "ends in Fire" when the route's end
+is in one, else "on the way: Fire, in 4 metres" for the first it crosses, sampled each metre
+over the first 60 m. Ending in a hazard outranks crossing another, and the hazard the walker
+already stands in is skipped until the route has left it (Rogue Trader Access's path preview:
+"Ends in fire" over "Crosses fire", the starting tile skipped). In a fight the same part follows
+the path length said where the cursor comes to rest, where it can still change the choice.
+
 Terrain exploration remembers checked ground for the current character and scene
 in the current Lua session. The live player does not carry an AI ground viewshed;
 those components belong to gameplay lights and are not used as player visibility.

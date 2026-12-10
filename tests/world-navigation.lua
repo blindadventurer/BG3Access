@@ -821,6 +821,14 @@ do
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
 end
+-- A route that ends in a hazard says that, not what it crosses (WH40KRTAccess's path preview).
+do
+    local d=fixture()
+    d.host.path=function() return {reached=true,cost=9,destination={0,0,9},nodes={{0,0,4},{0,0,9}}} end
+    d.host.hazardOnRoute=function() return {name="Acid",at=9,ends=true} end
+    d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("BACKSPACE")
+    check((d.spoken[#d.spoken] or ""):find("ends in Acid",1,true),"a route ending in acid says so: "..tostring(d.spoken[#d.spoken]))
+end
 -- Danger out of a fight (2026-12-01): a walk started in calm stops at harm; one started right
 -- after harm (the player getting away) goes on; a found trap is said once with its place; the
 -- attacker a log line begins with is placed by the scanner; a route through fire says so.
@@ -984,6 +992,12 @@ do
     said=sel.spoken[#sel.spoken] or ""
     check(said=="Path length, 4.0 metres, Remaining movement, 9.0 metres","the path is said when the selector rests: "..said)
     sel.tick(0.5); check(sel.spoken[#sel.spoken]==said and #sel.spoken==before+1,"and only once")
+    -- A resting place in fire is said with the path, where it can still change the choice.
+    sel.host.hazardOnRoute=function() return {name="Fire",at=4,ends=true} end
+    fighter({0,0,6},true); sel.tick(0.2); fighter({0,0,6}); sel.tick(0.2); sel.tick(0.3)
+    said=sel.spoken[#sel.spoken] or ""
+    check(said=="Path length, 4.0 metres, Remaining movement, 9.0 metres, ends in Fire","a resting place in fire says so: "..said)
+    sel.host.hazardOnRoute=nil
     fighter(nil); sel.tick()
     check(sel.nav.status().cursor[3]==0,"an enemy's turn, no selector: the cursor is the character again")
     -- Hidden, out of a fight: where the cursor rests, the light there when it changed, then who

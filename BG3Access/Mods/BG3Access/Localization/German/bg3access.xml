@@ -1034,6 +1034,7 @@
   <content contentuid="BG3AccessHarmWalkStopped" version="1">Gehen angehalten</content>
   <content contentuid="BG3AccessTrapFound" version="1">Falle: [1], [2]</content>
   <content contentuid="BG3AccessHazardOnRoute" version="1">auf dem Weg: [1], in [2]</content>
+  <content contentuid="BG3AccessHazardAtRouteEnd" version="1">endet in: [1]</content>
   <content contentuid="BG3AccessStandingInHazard" version="1">Ihr steht in: [1]</content>
   <content contentuid="BG3AccessWayOut" version="1">Ausgang</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">der Weg, auf dem Ihr gekommen seid</content>

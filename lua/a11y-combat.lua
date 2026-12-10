@@ -262,19 +262,22 @@ function M.new(host)
     -- A new planned spot is heard as sounds, no words (the user, 2026-12-06): first what the
     -- character could attack from there (the readied spell's school, a drawn sword for melee,
     -- a drawn bow for ranged), then a short tock when no enemy can attack it there next turn.
-    -- Each cue is at most 0.35 s; the next follows after REACH_GAP.
+    -- Each cue is at most 0.35 s; the next follows after REACH_GAP. A spot in a hazard (fire,
+    -- acid, a poison cloud) is never safe, whoever can reach it.
     local REACH_GAP = 0.4
     local function reachCues(point)
         if not (host.reachFrom and host.safeAt and host.reachSound) then return end
         local reach = host.reachFrom(point, c.armed)
         local safe, enemies = host.safeAt(point)
+        local hazard = host.hazardAt and host.hazardAt(point) or nil
         local list = {}
         if reach.spellReach and reach.school then list[1] = reach.school
         elseif reach.melee then list[1] = "melee"
         elseif reach.ranged then list[1] = "ranged" end
-        if safe then list[#list + 1] = "safe" end
+        if safe and not hazard then list[#list + 1] = "safe" end
         if host.logReach then
-            host.logReach({ point = point, armed = c.armed and c.armed.spell, reach = reach, safe = safe, enemies = enemies, cues = list })
+            host.logReach({ point = point, armed = c.armed and c.armed.spell, reach = reach, safe = safe, hazard = hazard,
+                enemies = enemies, cues = list })
         end
         c.cues = #list > 0 and { list = list, next = 1, at = host.time() } or nil
     end
