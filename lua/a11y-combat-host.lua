@@ -521,6 +521,7 @@ function M.new()
     function h.cancel() return run(dc("HotBar"), "ActionCancelCommand", nil) end
 
     -- The combat log as plain lines (Data.CombatLog on the shared player view model).
+    local function groupList() return prop(prop(prop(dc("Minimap"), "Data"), "CombatLog"), "EntryGroups") end
     local function groups() return list(prop(prop(dc("Minimap"), "Data"), "CombatLog"), "EntryGroups") end
     -- Entries whose text the game's own XAML builds from the entry itself, as its DataTemplate in
     -- MainUI Library/Tooltips.xaml does; their group carries no text. ls:VMStealthSpottedEntry
@@ -565,34 +566,71 @@ function M.new()
     -- Every new entry is read, however many come at once (2026-12-06: Gale's Ice Knife on
     -- Haseid logged more than eight lines in one poll, Cefrey's death among them, and a cap of
     -- eight said none of them). The one batch not read is the game's refill of the whole log
-    -- after a load: there no entry known before is left, every one is a new object.
+    -- after a load: there no entry known before is left, every one is a new object, whether the
+    -- log is refilled in place or shown empty first. Fewer entries than seen is no refill: a
+    -- full log the game trims by more than it adds between two polls, whose new line (a death)
+    -- the old place rule left unsaid.
     local logPending = {}
     local logKnown = {}
+    local logEmptied = false
     local logSigs = {}
+    -- Kept by entry, not by place: once the log is full every place shifts with each new line.
+    -- Only the last twelve are traced, each once it has its text.
     local function traceLog(all, from)
+        local sigs = {}
         for i = math.max(1, math.min(from or #all, #all - 11)), #all do
             local g = all[i]
-            local types = {}
-            for _, e in ipairs(list(g, "Entries")) do types[#types + 1] = tostring(soft(function() return e.Type end) or "?") end
-            local sig = string.format("#%d depth=%s entries=[%s] %s", i, tostring(prop(g, "ChildDepth")),
-                table.concat(types, ","), tostring(render(g)))
-            if logSigs[i] ~= sig then logSigs[i] = sig; trace(sig) end
+            local id = tostring(g)
+            local sig = logSigs[id]
+            if sig == nil or sig == false and render(g) then
+                local types = {}
+                for _, e in ipairs(list(g, "Entries")) do types[#types + 1] = tostring(soft(function() return e.Type end) or "?") end
+                local line = render(g)
+                trace(string.format("#%d depth=%s entries=[%s] %s", i, tostring(prop(g, "ChildDepth")), table.concat(types, ","), tostring(line)))
+                -- An entry without its text yet is traced again once it has it.
+                sig = line ~= nil
+            end
+            sigs[id] = sig
         end
+        logSigs = sigs
+    end
+    -- A poll that finds the log as it left it reads three things and stops: an entry added at
+    -- the end, inserted above it or taken from the front of a full log changes the count, the
+    -- first or the last entry. The whole log was copied every 0.2 s (2026-12-07, the d-pad
+    -- lag). Every LOG_CHECK seconds it is read whole anyway, and an entry that came in under an
+    -- unchanged count, first and last is traced and logged: that would mean the rule is wrong.
+    local LOG_CHECK = 5
+    local logShape, logCheckedAt = nil, -math.huge
+    local function shape()
+        local coll = groupList()
+        if not coll then return nil end
+        local n = soft(function() return #coll end) or 0
+        return n .. "|" .. tostring(n > 0 and soft(function() return coll[1] end)) .. "|" .. tostring(n > 0 and soft(function() return coll[n] end)), n
     end
     function h.logSince(seen)
         if not widget("Minimap") then return nil end
-        local all = groups()
         local now = h.time()
+        local unchanged, n = shape()
+        local checking = now - logCheckedAt >= LOG_CHECK
+        if seen and unchanged and unchanged == logShape and next(logPending) == nil and not checking then return n, {}, {} end
+        local all = groups()
         local known, index, added, first = {}, {}, {}, nil
         for i, g in ipairs(all) do
             local id = tostring(g)
             known[id], index[id] = true, i
             if not logKnown[id] then added[#added + 1] = id; first = first or i end
         end
-        local rebuilt = #all > 0 and #added == #all and next(logKnown) ~= nil
-        logKnown = known
-        if seen then soft(traceLog, all, first) end
-        if not seen or #all < seen or rebuilt then
+        local rebuilt = #all > 0 and #added == #all and (next(logKnown) ~= nil or logEmptied)
+        if #all == 0 then logEmptied = logEmptied or next(logKnown) ~= nil else logEmptied = false end
+        if seen and checking and unchanged == logShape and #added > 0 and not rebuilt then
+            local note = string.format("%d entries came in under an unchanged count, first and last entry", #added)
+            trace(note); soft(function() Ext.Utils.PrintWarning("[combat] log: " .. note) end)
+        end
+        logKnown, logShape = known, unchanged
+        if checking then logCheckedAt = now end
+        -- The game's refill after a load is not traced line by line, only its last lines.
+        if seen then soft(traceLog, all, not rebuilt and first or nil) end
+        if not seen or rebuilt then
             logPending = {}
             if seen then trace(string.format("log rebuilt: %d entries taken as read, none said", #all)) end
         else

@@ -557,8 +557,10 @@ function M.new(host)
     local function readLog(speaking, now)
         local count, fresh, kinds = host.logSince(c.logSeen)
         if not count then return end
-        if c.logSeen == nil or count < c.logSeen then c.logSeen = count; return end -- baseline / log restarted
-        if count > c.logSeen then c.logSeen = count; c.logCursor = nil end
+        if c.logSeen == nil then c.logSeen = count; return end -- baseline
+        -- A lower count is the game trimming a full log, the new baseline; its new lines are
+        -- still said (the host leaves out a refill after a load itself).
+        if count ~= c.logSeen then c.logSeen = count; c.logCursor = nil end
         -- Lines can arrive after their entry (the host retries entries still without text).
         -- All of them are said, however many: the host leaves out only the game's refill of
         -- the whole log after a load.

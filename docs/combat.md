@@ -166,9 +166,14 @@ Final keys must be checked against world navigation (L is taken) and the game de
   the entry itself, not by its place: the game puts a late damage line or a death under its
   attack, above lines already shown, and reading only the end said the last line twice and
   lost the inserted one (2026-12-04). However many lines come at once, all are said: a cap of
-  eight left a whole Ice Knife unsaid, a death among it (2026-12-06). The one batch left out is
+  eight left a whole Ice Knife unsaid, a death among it (2026-12-06). Fewer entries than before
+  is the game trimming a full log by more than it adds, and its new line is said as any other
+  (the old place rule took it for a refill and said nothing). The one batch left out is
   the game's refill of the whole log after a load, known by no entry from before being left;
   it is logged as "log rebuilt" in `combat-trace.txt`.
+  A poll that finds the same count, first and last entry reads nothing more: any new line
+  changes one of them. Every five seconds the whole log is read anyway, and a line found there
+  under an unchanged count, first and last is logged as a warning (2026-12-07).
 - The steered character's name when it changes (F1-F4, [ and ], a portrait click), in and out
   of a fight (2026-12-05). Not when the game loads, and in a fight not when a turn
   announcement made within 0.4 s, before or after the change, already names them.
