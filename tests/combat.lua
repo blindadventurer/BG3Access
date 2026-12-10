@@ -418,6 +418,33 @@ do
         "ContextMenu is fired, pressed then released, nothing injected: " .. table.concat(fired, " "))
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
+-- The combat log is followed by its entries, not their places: the game inserts a late damage
+-- line and the death above a remark it already showed (live 2026-12-04).
+do
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local function entry(line) return vm({ CtxTransText = vm({ Text = line }), Entries = {} }) end
+    local groups = { entry("Andorn used Main Hand Attack."), entry("Astarion was hit, 5 bludgeoning."),
+        entry("Astarion: Ugh.") }
+    local minimap = { Type = "ls::UIWidget", GetProperty = function(_, key)
+        return ({ Name = "Minimap", DataContext = vm({ Data = vm({ CombatLog = vm({ EntryGroups = groups }) }) }) })[key] end }
+    local root = { Type = "Canvas", VisualChildrenCount = 1, VisualChild = function() return minimap end }
+    local saved = { Ext = _G.Ext }
+    _G.Ext = { UI = { GetRoot = function() return root end }, Utils = { MonotonicTime = function() return 1000 end },
+        IO = { SaveFile = function() end } }
+    local h = module("a11y-combat-host").new()
+    local seen = h.logSince(nil)
+    check(seen == 3, "the log's baseline is its length")
+    table.insert(groups, 3, entry("Astarion was hit, 6 piercing."))
+    table.insert(groups, 4, entry("Astarion downed by Andorn."))
+    local count, fresh = h.logSince(seen)
+    check(count == 5 and #fresh == 2 and fresh[1] == "Astarion was hit, 6 piercing." and fresh[2] == "Astarion downed by Andorn.",
+        "lines inserted above one already said are read, in order, and the old last line is not said again: "
+        .. table.concat(fresh, " / "))
+    groups[#groups + 1] = entry("Lae'zel used Charge.")
+    count, fresh = h.logSince(count)
+    check(count == 6 and #fresh == 1 and fresh[1] == "Lae'zel used Charge.", "a line added at the end is read once")
+    _G.Ext = saved.Ext
+end
 -- End turn requested and taken back, as the button shows it; the turn ending is not a cancel.
 do
     local g = fixture()
