@@ -37,15 +37,26 @@ M.MIN_STAIR_AREA = 2.5   -- m^2
 M.SLOPE = 0.5            -- rise/run above which a cell is sloped (0.35 read the Nautiloid's organic floor as stairs)
 M.STAIR_RISE = 1.5       -- m a sloped region must climb to count as stairs
 
--- Long builds run inside a coroutine and hand control back to the game every few thousand
--- steps; outside a coroutine this does nothing.
+-- Long builds run inside a coroutine and hand control back to the game when their slice of
+-- time is spent; outside a coroutine this does nothing. A step is weighed by its work: a loop
+-- that paces once a row passes the row's width. The host sets M.clock (milliseconds) and,
+-- before each resume, M.sliceEnds. A count of 3000 steps per slice made slices of 63 ms
+-- on average and up to 12 s: the loops that pace once per row of a 520-cell raster ran it
+-- whole, 270,000 ground samples, between two yields (2026-12-07, every rebuild while exploring).
+-- Without a clock the count stands, as in the offline tests.
+-- Every loop over the raster or a list as long paces, whatever it does: a slice is only as
+-- short as the longest stretch between two paces. Stretches left without one (the furniture
+-- and small-room merges, the mask morphs, the watershed's ordering and seeding, filling and
+-- relabelling tables) ran the slices to 146 ms on a 520-cell raster offline, and 0.2 to 2 s
+-- in game (2026-12-08: 79.6 ms on average over 2549 slow ticks).
 local ops = 0
-local function pace()
-    ops = ops + 1
-    if ops >= 3000 then
-        ops = 0
-        if coroutine.isyieldable() then coroutine.yield() end
-    end
+local function pace(weight)
+    ops = ops + (weight or 1)
+    if ops < (M.clock and 200 or 3000) then return end
+    ops = 0
+    if not coroutine.isyieldable() then return end
+    if M.clock and M.sliceEnds and M.clock() < M.sliceEnds then return end
+    coroutine.yield()
 end
 M.pace = pace
 
@@ -67,7 +78,7 @@ end
 
 local function components(walk, link, w, n)
     local parent = {}
-    for i = 0, n - 1 do parent[i] = i end
+    for i = 0, n - 1 do parent[i] = i; if i % w == 0 then pace(w) end end
     for i = 0, n - 1 do
         pace()
         if walk[i] then
@@ -81,7 +92,7 @@ local function components(walk, link, w, n)
         end
     end
     local comp = {}
-    for i = 0, n - 1 do comp[i] = walk[i] and find(parent, i) or -1 end
+    for i = 0, n - 1 do comp[i] = walk[i] and find(parent, i) or -1; if i % w == 0 then pace(w) end end
     return comp
 end
 
@@ -91,12 +102,14 @@ local function furniture(walk, comp, w, d, maxCells)
     local n = w * d
     local noShadow, bridge, visited = {}, {}, {}
     for i = 0, n - 1 do
+        if i % w == 0 then pace(w) end
         if not walk[i] and not visited[i] then
             local blob, stack, cells, border = {}, { i }, 0, false
             visited[i] = true
             while #stack > 0 do
                 local j = table.remove(stack)
                 cells = cells + 1
+                pace()
                 if cells <= maxCells then blob[#blob + 1] = j end
                 local gz, gx = j // w, j % w
                 if gz == 0 or gx == 0 or gz == d - 1 or gx == w - 1 then border = true end
@@ -109,6 +122,7 @@ local function furniture(walk, comp, w, d, maxCells)
                 for _, j in ipairs(blob) do noShadow[j] = true end
                 local ring, one = nil, true
                 for _, j in ipairs(blob) do
+                    pace()
                     for k = 1, 8 do
                         local m = step(j, k, w, d)
                         if m and walk[m] then
@@ -127,9 +141,9 @@ end
 local function clearance(walk, noShadow, w, d, cell)
     local n, INF = w * d, math.maxinteger // 4
     local dist = {}
-    for i = 0, n - 1 do dist[i] = (walk[i] or noShadow[i]) and INF or 0 end
+    for i = 0, n - 1 do dist[i] = (walk[i] or noShadow[i]) and INF or 0; if i % w == 0 then pace(w) end end
     for gz = 0, d - 1 do
-        pace()
+        pace(w)
         for gx = 0, w - 1 do
             local i = gz * w + gx
             if dist[i] ~= 0 then
@@ -145,7 +159,7 @@ local function clearance(walk, noShadow, w, d, cell)
         end
     end
     for gz = d - 1, 0, -1 do
-        pace()
+        pace(w)
         for gx = w - 1, 0, -1 do
             local i = gz * w + gx
             if dist[i] ~= 0 then
@@ -162,15 +176,19 @@ local function clearance(walk, noShadow, w, d, cell)
     end
     -- A grid with no wall at all has unbounded clearance everywhere.
     local clear = {}
-    for i = 0, n - 1 do clear[i] = dist[i] >= INF and math.huge or dist[i] * cell / 3; if dist[i] >= INF then dist[i] = INF end end
+    for i = 0, n - 1 do
+        clear[i] = dist[i] >= INF and math.huge or dist[i] * cell / 3; if dist[i] >= INF then dist[i] = INF end
+        if i % w == 0 then pace(w) end
+    end
     return clear, dist, INF
 end
 
 local function morph(m, w, d, n, dilate)
     local src = {}
-    for i = 0, n - 1 do src[i] = m[i] end
+    for i = 0, n - 1 do src[i] = m[i]; if i % w == 0 then pace(w) end end
     for i = 0, n - 1 do
         local gz, gx = i // w, i % w
+        if gx == 0 then pace(w) end
         local l, r, s, u = gx > 0 and src[i - 1], gx < w - 1 and src[i + 1], gz > 0 and src[i - w], gz < d - 1 and src[i + w]
         if dilate then m[i] = src[i] or l or r or s or u or false
         else m[i] = src[i] and (gx == 0 or l) and (gx == w - 1 or r) and (gz == 0 or s) and (gz == d - 1 or u) or false end
@@ -180,7 +198,7 @@ end
 local function slope(walk, link, y, w, d, cell)
     local n, sloped = w * d, {}
     for i = 0, n - 1 do
-        if i % w == 0 then pace() end
+        if i % w == 0 then pace(w) end
         local dy = 0
         if walk[i] then
             for k = 1, 4 do
@@ -193,16 +211,16 @@ local function slope(walk, link, y, w, d, cell)
         sloped[i] = walk[i] and dy / cell > M.SLOPE or false
     end
     morph(sloped, w, d, n, true); morph(sloped, w, d, n, false)
-    for i = 0, n - 1 do sloped[i] = sloped[i] and walk[i] or false end
+    for i = 0, n - 1 do sloped[i] = sloped[i] and walk[i] or false; if i % w == 0 then pace(w) end end
     morph(sloped, w, d, n, false); morph(sloped, w, d, n, true)
-    for i = 0, n - 1 do sloped[i] = sloped[i] and walk[i] or false end
+    for i = 0, n - 1 do sloped[i] = sloped[i] and walk[i] or false; if i % w == 0 then pace(w) end end
     return sloped
 end
 
 -- Crossable cardinal edges where two labels meet, optionally grouped by label pair.
 local function boundaries(label, link, w, d, into, byPair)
     for z = 0, d - 1 do
-        pace()
+        pace(w)
         for x = 0, w - 1 do
             local i = z * w + x
             local la = label[i]
@@ -231,6 +249,7 @@ end
 local function runs(edges, w, d)
     local cells, byCell = {}, {}
     for _, e in ipairs(edges) do
+        pace()
         if not byCell[e.i] then byCell[e.i] = {}; cells[#cells + 1] = e.i end
         table.insert(byCell[e.i], e)
     end
@@ -241,6 +260,7 @@ local function runs(edges, w, d)
             local stack, run = { start }, {}
             while #stack > 0 do
                 local c = table.remove(stack)
+                pace()
                 for _, e in ipairs(byCell[c]) do run[#run + 1] = e end
                 for k = 1, 8 do
                     local m = step(c, k, w, d)
@@ -259,6 +279,7 @@ local function widest(edges, w, d)
         local cells = {}
         local count = 0
         for _, e in ipairs(run) do if not cells[e.i] then cells[e.i] = true; count = count + 1 end end
+        pace(#run)
         best = math.max(best, count)
     end
     return best
@@ -270,7 +291,7 @@ local function mergeWide(label, link, sloped, regions, w, d, maxOpening, clear, 
         local edges, walls, size, slopedN, reach, low, high = {}, {}, {}, {}, {}, {}, {}
         for i = 0, w * d - 1 do
             local la = label[i]
-            if i % w == 0 then pace() end
+            if i % w == 0 then pace(w) end
             if la >= 0 then
                 size[la] = (size[la] or 0) + 1
                 reach[la] = math.max(reach[la] or 0, math.min(clear[i], 20))
@@ -314,7 +335,10 @@ local function mergeWide(label, link, sloped, regions, w, d, maxOpening, clear, 
             end
         end
         if not merged then return false end
-        for i = 0, w * d - 1 do if label[i] >= 0 then label[i] = find(parent, label[i]) end end
+        for i = 0, w * d - 1 do
+            if label[i] >= 0 then label[i] = find(parent, label[i]) end
+            if i % w == 0 then pace(w) end
+        end
     end
     return true
 end
@@ -324,6 +348,7 @@ local function mergeSmall(label, y, sloped, link, regions, w, cell, n)
     for r = 0, regions - 1 do cells[r] = {}; slopedCells[r] = 0; minY[r] = math.huge; maxY[r] = -math.huge end
     for i = 0, n - 1 do
         local l = label[i]
+        if i % w == 0 then pace(w) end
         if l >= 0 then
             table.insert(cells[l], i)
             if sloped[i] then slopedCells[l] = slopedCells[l] + 1 end
@@ -341,6 +366,7 @@ local function mergeSmall(label, y, sloped, link, regions, w, cell, n)
             if #cells[rid] > 0 and #cells[rid] * area < (isStair(rid) and M.MIN_STAIR_AREA or M.MIN_ROOM_AREA) then
                 local border = {}
                 for _, i in ipairs(cells[rid]) do
+                    pace()
                     for k = 1, 8 do
                         if bit(link[i], k) then
                             local l = label[(i // w + DZ[k]) * w + (i % w + DX[k])]
@@ -354,7 +380,7 @@ local function mergeSmall(label, y, sloped, link, regions, w, cell, n)
                 end
                 if target < 0 then for l, c in pairs(border) do if c > total then target, total = l, c end end end
                 if target >= 0 then
-                    for _, i in ipairs(cells[rid]) do label[i] = target; table.insert(cells[target], i) end
+                    for _, i in ipairs(cells[rid]) do label[i] = target; table.insert(cells[target], i); pace() end
                     slopedCells[target] = slopedCells[target] + slopedCells[rid]
                     minY[target] = math.min(minY[target], minY[rid]); maxY[target] = math.max(maxY[target], maxY[rid])
                     cells[rid] = {}
@@ -375,7 +401,7 @@ function M.segment(walk, y, conn, w, d, cell)
     local n = w * d
     local link = {}
     for i = 0, n - 1 do
-        if i % w == 0 then pace() end
+        if i % w == 0 then pace(w) end
         local bits = 0
         if walk[i] then
             for k = 1, 8 do
@@ -389,9 +415,9 @@ function M.segment(walk, y, conn, w, d, cell)
     end
     local res = { link = link, boundaries = {}, regions = 0, stairs = {} }
     local wcells = {}
-    for i = 0, n - 1 do if walk[i] then wcells[#wcells + 1] = i end end
+    for i = 0, n - 1 do if walk[i] then wcells[#wcells + 1] = i end; if i % w == 0 then pace(w) end end
     local label = {}
-    for i = 0, n - 1 do label[i] = -1 end
+    for i = 0, n - 1 do label[i] = -1; if i % w == 0 then pace(w) end end
     res.label = label
     if #wcells == 0 then res.clear = {}; return res end
 
@@ -415,12 +441,12 @@ function M.segment(walk, y, conn, w, d, cell)
         end
     end
     local order = {}
-    for _, b in ipairs({ INF }) do for _, i in ipairs(buckets[b] or {}) do order[#order + 1] = i end end
+    for _, b in ipairs({ INF }) do for _, i in ipairs(buckets[b] or {}) do order[#order + 1] = i; pace() end end
     for b = top, 0, -1 do
-        if buckets[b] then for _, i in ipairs(buckets[b]) do order[#order + 1] = i end end
+        if buckets[b] then for _, i in ipairs(buckets[b]) do order[#order + 1] = i; pace() end end
     end
     local parent, peak, seen, queued = {}, {}, {}, {}
-    for i = 0, n - 1 do parent[i] = i end
+    for i = 0, n - 1 do parent[i] = i; if i % w == 0 then pace(w) end end
     local function joins(a, b, k)
         return (bridge[a] or bridge[b] or bit(link[a], k)) and sloped[a] == sloped[b]
     end
@@ -455,9 +481,10 @@ function M.segment(walk, y, conn, w, d, cell)
     while at <= #order do
         local level = clear[order[at]]
         local from = at
-        while at <= #order and clear[order[at]] == level do at = at + 1 end
+        while at <= #order and clear[order[at]] == level do at = at + 1; pace() end
         for t = from, at - 1 do
             local i = order[t]
+            pace()
             for k = 1, 8 do
                 local j = step(i, k, w, d)
                 if j and seen[j] and joins(i, j, k) then queued[i] = true; wave[#wave + 1] = i; break end
@@ -472,6 +499,7 @@ function M.segment(walk, y, conn, w, d, cell)
     end
     local regionOf, regions = {}, 0
     for _, i in ipairs(wcells) do
+        pace()
         if seen[i] then
             local r = find(parent, i)
             if not regionOf[r] then regionOf[r] = regions; regions = regions + 1 end
@@ -479,9 +507,10 @@ function M.segment(walk, y, conn, w, d, cell)
         end
     end
     local q, qh = {}, 1
-    for _, i in ipairs(wcells) do if label[i] >= 0 then q[#q + 1] = i end end
+    for _, i in ipairs(wcells) do if label[i] >= 0 then q[#q + 1] = i end; pace() end
     while qh <= #q do
         local i = q[qh]; qh = qh + 1
+        pace()
         for k = 1, 8 do
             if bit(link[i], k) then
                 local j = (i // w + DZ[k]) * w + (i % w + DX[k])

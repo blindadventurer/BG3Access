@@ -1388,7 +1388,7 @@ function M.new()
                 minC=math.min(minC or c,c); maxC=math.max(maxC or c,c)
                 minR=math.min(minR or r,r); maxR=math.max(maxR or r,r)
             end
-            if i%20000==0 then R.pace() end
+            if i%20000==0 then R.pace(20000) end
         end
         if not minC then return nil end
         local x0=shroud.MinX*0.5+minC*size-size; local z0=shroud.MinZ*0.5+minR*size-size
@@ -1402,8 +1402,9 @@ function M.new()
                 local i=gz*w+gx
                 local p=api.SampleSurface({x0+(gx+0.5)*ROOM_CELL,refY,z0+(gz+0.5)*ROOM_CELL})
                 walk[i]=p~=nil and math.abs(p[2]-refY)<=ROOM_LAYER; y[i]=walk[i] and p[2] or refY
+                -- A ground sample is the build's dearest step (about 7 microseconds).
+                R.pace(20)
             end
-            R.pace()
         end
         local climb=step+0.15
         for i=0,w*d-1 do
@@ -1418,7 +1419,7 @@ function M.new()
                 end
             end
             conn[i]=bits
-            if i%w==0 then R.pace() end
+            if i%w==0 then R.pace(w) end
         end
         local res=R.segment(walk,y,conn,w,d,ROOM_CELL)
         -- Room records: centroid, area, mean clearance and elongation, numbered south to
@@ -1434,7 +1435,7 @@ function M.new()
                 s.gx=s.gx+gx; s.gz=s.gz+gz; s.xx=s.xx+gx*gx; s.zz=s.zz+gz*gz; s.xz=s.xz+gx*gz
                 s.clear=s.clear+math.min(res.clear[i],20); s.cells[#s.cells+1]=i
             end
-            if i%w==0 then R.pace() end
+            if i%w==0 then R.pace(w) end
         end
         local list={}
         for l,s in pairs(stats) do
@@ -1474,7 +1475,11 @@ function M.new()
             h.roomJob=job
         end
         local stop=h.time()+0.004
+        local R=_G.WorldRooms
+        R.clock=h.clock
         while h.time()<stop do
+            -- The build hands control back once this tick's 4 ms are spent (WorldRooms pace).
+            R.sliceEnds=h.clock()+math.max(0.5,(stop-h.time())*1000)
             local ok,result=coroutine.resume(job.co)
             if not ok then
                 h.roomJob=nil; h.roomMap={scene=job.scene,cells=job.cells,at=h.time(),refY=h.actor.position[2],error=tostring(result)}

@@ -366,7 +366,15 @@ Rooms (`a11y-world-rooms.lua`) are a Lua port of WH40KRTAccess's RoomSegmenter (
 WrathAccess's RoomMap). The host samples the AI grid into a 0.5 m raster over the explored
 area of the level at the party's height (one layer, plus or minus 8 m), segments it in a
 coroutine a few milliseconds per frame (about 0.5 s of game time on the Nautiloid) and rebuilds
-when the explored area grows. Two BG3 changes to the thresholds: a doorway may be up to 5 m
+when the explored area grows. The few milliseconds were first a count of 3000 steps, and the
+loops that step once a row of the raster let a single frame run for seconds: in the Emerald
+Grove on 2026-12-07 a build slice took 63 ms on average, more than a second 67 times and 12 s
+at worst, while the player walked. The build now yields on the host's clock when the frame's
+4 ms are spent, each loop weighing its step by the work in it. That held only in the loops
+that paced: the furniture and small-room merges, the mask morphs, the watershed's ordering and
+seeding and the filling of whole-raster tables had no pace at all, and the room part of a slow
+tick still reached 2.2 s in a fight on 2026-12-08. Every loop over the raster or a list as long
+now paces; offline a 520 by 520 build's longest slice fell from 146 ms to 10. Two BG3 changes to the thresholds: a doorway may be up to 5 m
 wide (Nautiloid passages are 4-5 m), and a split also needs a constriction, narrower than 0.6 of
 the wider space, because a corridor's own cross-section otherwise read as a doorway every few
 metres. Stairs need a 0.5 rise/run and a 1.5 m climb; the organic floor read as stairs at 0.35.
