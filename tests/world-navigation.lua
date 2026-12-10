@@ -586,6 +586,24 @@ do
     none.tick(1); none.key("PAGEUP",2); none.key("PAGEDOWN",2)
     check((none.spoken[#none.spoken] or ""):find("this level is explored: look in the journal",1,true),
         "a fully explored level says to look in the journal")
+    -- The player's setting (2026-12-04): Quest targets lists only quests with a target to walk to.
+    local marker={id="quest/m1",name="Helm",kind="quests",questMarker=true,marker=true,near=3,position={0,0,4},visible=true}
+    none.items[#none.items+1]={id="questrow/marked",questRow=true,questId="MARKED",name="Marked Quest",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,4},targets={marker}}
+    none.items[#none.items+1]={id="questrow/bare",questRow=true,questId="BARE",name="Bare Quest",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,0},targets={}}
+    none.items[#none.items+1]={id="questrow/story",questRow=true,storyRow=true,name="Other story items",
+        kind="quests",marker=true,visible=true,position={0,0,2},targets={marker}}
+    row.noTarget="map"; row.targets={explore}
+    none.tick(1)
+    local before=none.nav.status().items
+    none.nav.config.hideTargetless=true; none.tick(1)
+    check(none.nav.status().items==before-2,"hidden: the quest offered only an unexplored place and the quest with no target")
+    none.key("PAGEUP",2); none.key("PAGEDOWN",2)
+    local first=none.spoken[#none.spoken] or ""
+    check(first:find("Marked Quest",1,true) and not first:find("Lost Quest",1,true),"the quest with a marker stays: "..first)
+    none.nav.config.hideTargetless=false; none.tick(1)
+    check(none.nav.status().items==before,"turning the setting off lists them again")
 end
 -- No route to a far target (live 2026-11-30: a quest lead 160 m off, ErrorCause 1): walk part of
 -- the way toward it instead of saying "no path".

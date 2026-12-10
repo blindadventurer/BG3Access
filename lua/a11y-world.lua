@@ -4,7 +4,7 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,questHelp="hints",
+    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideTargetless=false,questHelp="hints",
     rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
@@ -143,7 +143,12 @@ function M.new(host,keys,audio,combat)
             -- the player asked not to step through them again (setting, on by default).
             local looted=n.config.hideLooted and (item.contents=="empty" or item.contents=="none")
                 and (item.kind=="containers" or item.kind=="corpses")
-            if item.visible==true and item.id and item.position and not seen[item.id] then
+            -- A quest the game marks nothing for on this level or another: in a fight, or offered
+            -- only the nearest unexplored place, the same for every such quest. A player who wants
+            -- Quest targets to list only quests to walk to hides them (setting, off by default).
+            local targetless=n.config.hideTargetless and item.questRow and not item.storyRow
+                and (item.noTarget~=nil or #(item.targets or {})==0)
+            if item.visible==true and item.id and item.position and not seen[item.id] and not targetless then
                 seen[item.id]=true; unique[item.id]=not looted or nil; item.distance=distance(n.cursor,item.position)
                 if looted then hidden[#hidden+1]=item else out[#out+1]=item end
             end
@@ -657,6 +662,7 @@ function M.new(host,keys,audio,combat)
         {key="padLayout",label="Pad layout",values={"dpad","chords"}},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
         {key="questHelp",label="Quest helper",values=QUEST_HELP},
+        {key="hideTargetless",label="Hide quests without a target",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="marks",label="Own marks",boolean=true},
     }

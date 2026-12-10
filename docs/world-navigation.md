@@ -485,6 +485,17 @@ levels but "off"):
 
 Checked offline (`tests/world-host.lua`, `tests/world-navigation.lua`); not yet heard in play.
 
+In play (2026-12-04) this had a cost nobody had heard offline: every quest without a target took
+the same nearest unexplored place, so four or five rows in Quest targets said one point, and the
+category had to be stepped through past them each time. The player wanted the category to hold
+only quests there is somewhere to walk for. "Hide quests without a target" in the navigation
+settings (`hideTargetless`, off by default, so the rule above stands for whoever wants the
+category as a short journal) leaves out a quest row that has no target or only the stand-in
+above (`noTarget` set: combat, map or explored). A quest led to another level (a shrine, a
+passage toward the target) keeps its row, and so do Other story items. Rows hidden this way are
+only kept out of the list: the journal and the quest helper's level are untouched, and a quest
+comes back the moment the game marks something for it.
+
 ## The way to a target on another level (2026-11-30, goal 4)
 
 Which level a target stands on:

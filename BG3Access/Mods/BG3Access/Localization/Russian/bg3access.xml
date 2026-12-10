@@ -1036,4 +1036,5 @@
   <content contentuid="BG3AccessPartyFollower" version="1">спутник</content>
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">выбран для группы</content>
   <content contentuid="BG3AccessPartyGroup" version="1">связанная группа [1]</content>
+  <content contentuid="BG3AccessWorldSettinghideTargetless" version="1">Скрывать задания без цели</content>
 </contentList>

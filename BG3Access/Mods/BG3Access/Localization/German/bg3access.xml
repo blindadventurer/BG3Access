@@ -1036,4 +1036,5 @@
   <content contentuid="BG3AccessPartyFollower" version="1">Begleiter</content>
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">zum Gruppieren gewählt</content>
   <content contentuid="BG3AccessPartyGroup" version="1">verbundene Gruppe [1]</content>
+  <content contentuid="BG3AccessWorldSettinghideTargetless" version="1">Quests ohne Ziel ausblenden</content>
 </contentList>
