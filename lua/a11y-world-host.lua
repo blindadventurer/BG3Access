@@ -505,7 +505,14 @@ function M.new()
         local before=h.lastPosition
         h.lastPosition=copy(p)
         if before and h.lastPositionScene==scene and distance(before,p)>15 then soft(function() h.noteJump(before,p) end); h.forgetFacts() end
-        if h.actor.combat~=h.lastFight then h.lastFight=h.actor.combat; h.forgetFacts() end
+        -- A fight beginning keeps which unexplored openings the party can walk to: nothing on
+        -- the way changed, and asking all 40 again cost 1 to 3 s in one tick, after which the
+        -- sight answer was too old for a list ("World visibility unavailable"; fight of
+        -- 2026-12-09, the cache kept nothing in 50 of 51 searches). Its end forgets them.
+        if h.actor.combat~=h.lastFight then
+            local begins=h.actor.combat and not h.lastFight
+            h.lastFight=h.actor.combat; h.forgetFacts(nil,begins)
+        end
         h.lastPositionScene=scene
         part("jump")
         local now=h.time()
@@ -779,7 +786,12 @@ function M.new()
     local FACTS_FOR,FRESH_AFTER_ACT=5,10
     local WATCHED={"Death","InventoryMember","ItemDestroyed","HasOpened","InteractionDisabled"}
     h.facts,h.freshUntil={},{}
-    function h.forgetFacts(id) if id then h.facts[id]=nil else h.facts={}; h.routes={}; h.reachable={} end end
+    -- keepReach: the unexplored openings' verdicts stay (h.frontier), for a fight beginning.
+    function h.forgetFacts(id,keepReach)
+        if id then h.facts[id]=nil; return end
+        h.facts={}; h.routes={}
+        if not keepReach then h.reachable={} end
+    end
     -- The components record reads. Only a change in one of these, or in the name, is a miss
     -- worth logging: the first session logged 711, nearly all sound, outline, culling and
     -- one-frame components the engine turns over all the time (2026-12-07). How many other
@@ -1202,8 +1214,8 @@ function M.new()
                 -- (2026-12-07). Kept by the opening's first cell, it was asked again 6256 times
                 -- and kept 1547 in a day's walking (2026-12-07): the first cell moves as the fog
                 -- recedes, the rest of the opening stays. An opening any of whose cells has a
-                -- verdict takes it. Kept until a scene change, a jump, a fight beginning or
-                -- ending, a game event that can open or close a way, or the layer acting
+                -- verdict takes it. Kept until a scene change, a jump, a fight ending (not its
+                -- beginning), a game event that can open or close a way, or the layer acting
                 -- (h.forgetFacts), and REACH_FOR seconds at most.
                 local REACH_FOR=30
                 h.reachable=h.reachable or {}
