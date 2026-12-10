@@ -938,6 +938,7 @@
   <content contentuid="BG3AccessMarkNumber" version="1">Метка [1]</content>
   <content contentuid="BG3AccessMarkNamed" version="1">Метка [1], [2]</content>
   <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Запоминать увиденные объекты</content>
+  <content contentuid="BG3AccessWorldSettingsayLit" version="1">Говорить, какие светильники горят</content>
   <content contentuid="BG3AccessWorldSettingmarks" version="1">Свои метки</content>
   <content contentuid="BG3AccessWorldBindingmark" version="1">Поставить или убрать метку</content>
   <content contentuid="BG3AccessReactionOption" version="1">[1]: [2]</content>
@@ -1042,4 +1043,9 @@
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">выбран для группы</content>
   <content contentuid="BG3AccessPartyGroup" version="1">связанная группа [1]</content>
   <content contentuid="BG3AccessWorldSettinghideTargetless" version="1">Скрывать задания без цели</content>
+  <content contentuid="BG3AccessSwitchMoving" version="1">движется</content>
+  <content contentuid="BG3AccessLitState" version="1">горит</content>
+  <content contentuid="BG3AccessGlowing" version="1">светится</content>
+  <content contentuid="BG3AccessVisibleEffect" version="1">с видимым эффектом</content>
+  <content contentuid="BG3AccessFacingTo" version="1">смотрит на [1]</content>
 </contentList>

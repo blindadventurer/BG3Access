@@ -286,6 +286,18 @@ function M.new()
             if not snapshot.ok then h.speak(h.translate("MovementUnavailable","Movement unavailable"),true) end
             return false
         end
+        -- What the server read of a usable object (item flags, switch variables), sent when it
+        -- changed: logged before the snapshot is judged, since the server sends it once.
+        if type(snapshot)=="table" and type(snapshot.states)=="table" then
+            for id,state in pairs(snapshot.states) do
+                if type(state)=="table" and state.reading then
+                    local e=soft(function() return Ext.Entity.Get(id) end)
+                    h.diagnostic("object-state-reading",{id=id,name=e and soft(function() return _G.Nav.nameOf(e) end) or nil,
+                        reading=state.reading,switch=state.switch,moved=state.moved})
+                    state.reading=nil
+                end
+            end
+        end
         if type(snapshot)~="table" or not h.actor or snapshot.actor~=h.actor.id
             or type(snapshot.sequence)~="number" or snapshot.sequence<h.lastSequence or snapshot.sequence>h.sequence then return false end
         if type(snapshot.entities)~="table" or type(snapshot.tiles)~="table" then return false end
@@ -885,10 +897,95 @@ function M.new()
             h.diagnostic("facts-stale-on-speech",{was={name=item.name,kind=item.kind,contents=item.contents,downed=item.downed},
                 now={name=fresh.name,kind=fresh.kind,contents=fresh.contents,downed=fresh.downed}})
         end
-        for _,key in ipairs({"name","kind","contents","health","downed","open","closed","locked","clutter","position","breakable"}) do
+        for _,key in ipairs({"name","kind","contents","health","downed","open","closed","locked","clutter","position","breakable",
+            "lit","glow","effect","effects","switch","facing"}) do
             item[key]=fresh[key]
         end
         return item
+    end
+    -- What a sighted player sees on an object besides its name (docs/world-navigation.md,
+    -- object state): lit, a glow or another visible effect, and which way it faces once the
+    -- story has turned it.
+    -- Lit is the BURNING status: torches, candles and braziers tie their flame and light to it
+    -- (the BurningItem script's StatusDrivenLight, Status = "BURNING"), and the story lights
+    -- and puts them out with it. Any other status with a visual (StatusEffect) shows on the
+    -- object too: in its own name when the game shows that name (no DisablePortraitIndicator),
+    -- else "glowing" for the light group and a neutral word for the rest. Surface statuses
+    -- (wet, and the like) are left out: they come from the ground, not from the object.
+    local function text(v)
+        if type(v)=="table" or type(v)=="userdata" then
+            local out={}; soft(function() for _,x in pairs(v) do out[#out+1]=tostring(x) end end)
+            return table.concat(out,";")
+        end
+        return tostring(v or "")
+    end
+    local statusLooks={}
+    local function statusLook(status,object)
+        local look=statusLooks[status]
+        if look~=nil then return look end
+        look=false
+        if status=="BURNING" then look={lit=true}
+        else
+            local s=soft(function() return Ext.Stats.Get(status) end)
+            local effect=s and soft(function() return s.StatusEffect end)
+            local groups=s and text(soft(function() return s.StatusGroups end)) or ""
+            if type(effect)=="string" and effect~="" and not groups:find("SG_Surface",1,true) then
+                local name
+                if not text(soft(function() return s.StatusPropertyFlags end)):find("DisablePortraitIndicator",1,true) then
+                    local handle=text(soft(function() return s.DisplayName end)):match("^([^;]+)")
+                    name=handle and h.translate(handle,nil)
+                    if name==handle or name=="" or (type(name)=="string" and name:find("^h%x")) then name=nil end
+                end
+                look={glow=groups:find("SG_Light",1,true)~=nil,name=name}
+                -- Most of them have only the game's placeholder for a name, "%%% EMPTY", said in
+                -- German as "LEER": no name. It is told by the placeholder's own text in the
+                -- player's language (one of its handles), never by our own words for it.
+                local placeholder=h.translate("h03105996g97e4g4308gad08g8676288b9879",nil)
+                if look.name and (look.name:find("%%%",1,true) or look.name==placeholder) then look.name=nil end
+            end
+        end
+        statusLooks[status]=look
+        -- Each status once, with the first object it was seen on: the test shows whether one
+        -- of them sits on every object and would only be noise.
+        h.diagnostic("object-status-look",{status=status,object=object,look=look})
+        return look
+    end
+    h.facingLogged={}
+    local function looks(entity,id,name,kind,state)
+        local out={}
+        local statuses=soft(function() return entity.StatusContainer.Statuses end)
+        if statuses then
+            local seen={}
+            soft(function()
+                for _,status in pairs(statuses) do
+                    status=tostring(status)
+                    local look=not seen[status] and statusLook(status,name)
+                    seen[status]=true
+                    if look and look.lit then out.lit=true
+                    elseif look and look.name then out.effects=out.effects or {}; out.effects[#out.effects+1]=look.name
+                    elseif look and look.glow then out.glow=true
+                    elseif look then out.effect=true end
+                end
+            end)
+        end
+        if type(state)=="table" then
+            out.switch=state.switch
+            -- Facing only for an object the story has turned or moved (the server's
+            -- TransformChanged): every chest has a facing, and saying it would be noise.
+            if state.moved and kind=="objects" then
+                local xyzw,wxyz
+                if _G.Nav.yawOf then xyzw,wxyz=_G.Nav.yawOf(entity) end
+                if type(xyzw)=="number" then
+                    local names={"north","northeast","east","southeast","south","southwest","west","northwest"}
+                    out.facing=names[math.floor(((xyzw*180/math.pi)%360+22.5)/45)%8+1]
+                    if h.facingLogged[id]~=out.facing then
+                        h.facingLogged[id]=out.facing
+                        h.diagnostic("object-facing",{id=id,name=name,facing=out.facing,xyzw=xyzw,wxyz=wxyz})
+                    end
+                end
+            end
+        end
+        return out
     end
     local function record(entity,id,kind)
         local position=_G.Nav.positionOf(entity)
@@ -966,7 +1063,9 @@ function M.new()
                 contents="unsearched"
             end
         end
+        local look=not character and looks(entity,id,name,kind,state) or {}
         return {id=id,entity=entity,position=position,name=name,kind=kind,visible=true,
+            lit=look.lit,glow=look.glow,effect=look.effect,effects=look.effects,switch=look.switch,facing=look.facing,
             open=type(state)=="table" and state.open or nil,
             closed=type(state)=="table" and state.open==false or nil,
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
@@ -2191,6 +2290,8 @@ function M.new()
                             clutter=row.clutter}
                         item.remembered=true; item.marker=true; item.near=3
                         item.story=item.story or row.story; item.storyInside=item.storyInside or row.storyInside
+                        -- Out of sight a flame or glow is not seen, as a door's state is not.
+                        item.lit,item.glow,item.effect,item.effects,item.switch,item.facing=nil,nil,nil,nil,nil,nil
                         out[#out+1]=item; h.markers[id]=item
                     end
                 end

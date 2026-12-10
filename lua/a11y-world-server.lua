@@ -95,6 +95,31 @@ function M.questSteps(actor,quests)
     end
     return out
 end
+-- Where a lever, button or plate stands, as a sighted player sees it: "on", "off", "moving",
+-- or nil for an object that keeps no position. The game keeps it in two places
+-- (docs/world-navigation.md, object state):
+-- - the item scripts' variable CurrentState, 0 off (the closed pose), 1 on (the open pose),
+--   which the story itself reads with GetVarInteger. Spring-back levers and buttons have the
+--   variable too but return to rest at once; their scripts fire one Event where the
+--   two-position ones fire a pair, so an object with an Event keeps no position;
+-- - the constellation blackboard's Cnst.AnimationState.CurrentState, 0 and 2 the two sides
+--   (2 the "On" output of Lever.clc), 4 and 5 on the way. Whether GetVarInteger reaches the
+--   blackboard is not known yet; the reading goes to the log either way.
+-- An object found to have neither is not asked again.
+M.noSwitch={}
+M.sentReading={}
+local CNST="Cnst.AnimationState.CurrentState"
+function M.switchOf(id)
+    if M.noSwitch[id] then return nil end
+    local script=soft(function() return Osi.GetVarInteger(id,"CurrentState") end)
+    local springs=script~=nil and soft(function() return Osi.GetVarString(id,"Event") end)
+    local cnst=script==nil and soft(function() return Osi.GetVarInteger(id,CNST) end) or nil
+    local reading={script=script,springs=springs,cnst=cnst}
+    if type(script)=="number" and springs==nil then return script==0 and "off" or "on",reading end
+    if type(cnst)=="number" then return cnst==0 and "off" or cnst==2 and "on" or "moving",reading end
+    if script==nil and cnst==nil then M.noSwitch[id]=true end
+    return nil,reading
+end
 function M.snapshot(actor,user,sequence,story,quests,regions)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
@@ -128,8 +153,9 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
         if id then
             local kind
             local names=soft(function() return entity:GetAllComponentNames() end) or {}
-            local isCharacter,isDoor,hasLock,hasInventory=false,false,false,false
+            local isCharacter,isDoor,hasLock,hasInventory,usable=false,false,false,false,false
             for _,name in ipairs(names) do
+                if name:find("UseAction",1,true) then usable=true end
                 if name=="esv::Character" or name=="ServerCharacter" then isCharacter=true
                 elseif name=="eoc::item::DoorComponent" or name=="IsDoor" then isDoor=true
                 elseif name=="eoc::lock::LockComponent" or name=="Lock" then hasLock=true
@@ -143,6 +169,24 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
                 end
                 local locked=soft(function() return Osi.IsLocked(id) end)
                 if type(locked)=="number" then state.locked=locked==1 end
+            end
+            if not isCharacter and usable then
+                local switch,reading=M.switchOf(id)
+                if switch then state.switch=switch end
+                -- The server's item flags: TransformChanged decides whether facing is said (the
+                -- story turned or moved the object); the rest goes to the log until a test
+                -- shows what Activated means (docs/world-navigation.md, object state).
+                local flags=soft(function() return tostring(entity.ServerItem.Flags) end)
+                if flags and flags:find("TransformChanged",1,true) then state.moved=true end
+                -- Sent when it differs from what was sent for this object last, so the log
+                -- holds every change and the snapshot does not carry it each time.
+                local key=tostring(flags).."|"..(reading and (tostring(reading.script).."|"..tostring(reading.springs)
+                    .."|"..tostring(reading.cnst)) or "")
+                local any=flags~=nil or (reading and (reading.script~=nil or reading.cnst~=nil))
+                if any and M.sentReading[id]~=key then
+                    M.sentReading[id]=key
+                    state.reading={flags=flags,switch=reading}
+                end
             end
             local dead=isCharacter and soft(function() return Osi.IsDead(id)==1 end)
             -- Story items, the game's own flag (Osi.IsStoryItem): an item lying in sight, or one

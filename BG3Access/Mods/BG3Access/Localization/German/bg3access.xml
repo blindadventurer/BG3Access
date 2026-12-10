@@ -938,6 +938,7 @@
   <content contentuid="BG3AccessMarkNumber" version="1">Markierung [1]</content>
   <content contentuid="BG3AccessMarkNamed" version="1">Markierung [1], [2]</content>
   <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Gesehene Objekte merken</content>
+  <content contentuid="BG3AccessWorldSettingsayLit" version="1">Sagen, welche Lichter brennen</content>
   <content contentuid="BG3AccessWorldSettingmarks" version="1">Eigene Markierungen</content>
   <content contentuid="BG3AccessWorldBindingmark" version="1">Markierung setzen oder entfernen</content>
   <content contentuid="BG3AccessReactionOption" version="1">[1]: [2]</content>
@@ -1042,4 +1043,9 @@
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">zum Gruppieren gewählt</content>
   <content contentuid="BG3AccessPartyGroup" version="1">verbundene Gruppe [1]</content>
   <content contentuid="BG3AccessWorldSettinghideTargetless" version="1">Quests ohne Ziel ausblenden</content>
+  <content contentuid="BG3AccessSwitchMoving" version="1">bewegt sich</content>
+  <content contentuid="BG3AccessLitState" version="1">brennt</content>
+  <content contentuid="BG3AccessGlowing" version="1">leuchtet</content>
+  <content contentuid="BG3AccessVisibleEffect" version="1">mit sichtbarem Effekt</content>
+  <content contentuid="BG3AccessFacingTo" version="1">nach [1] gerichtet</content>
 </contentList>

@@ -252,6 +252,23 @@ do
     story.nav.config.questHelp="off"; story.key("PAGEUP"); story.key("PAGEDOWN")
     check(not (story.spoken[#story.spoken] or ""):find("story item",1,true),"the quest helper off turns story-item hints off")
 end
+-- What an object shows, said after its name (2026-12-08): one door word (open, else locked, else
+-- closed); a lever's position, a glow, a named effect and the facing of a moved object; a flame
+-- only with the lights setting on.
+do
+    local shown=fixture()
+    shown.items[#shown.items+1]={id="gate",name="Gate",kind="doors",closed=true,locked=true,position={0.5,0,0},visible=true}
+    shown.items[#shown.items+1]={id="lever",name="Lever",kind="objects",switch="on",lit=true,glow=true,
+        effects={"Force Curtain"},facing="east",position={0.6,0,0},visible=true}
+    shown.tick(1); shown.key("PAGEDOWN")
+    local said=shown.spoken[#shown.spoken] or ""
+    check(said:find("Gate, doors, locked",1,true) and not said:find("closed",1,true),"a locked door says locked alone: "..said)
+    shown.key("PAGEDOWN"); said=shown.spoken[#shown.spoken] or ""
+    check(said:find("Lever, objects, on, Force Curtain, glowing, facing east",1,true) and not said:find("lit",1,true),
+        "a lever says its position, effects and facing, and no flame with the setting off: "..said)
+    shown.nav.config.sayLit=true; shown.key("PAGEUP"); shown.key("PAGEDOWN"); said=shown.spoken[#shown.spoken] or ""
+    check(said:find("Lever, objects, on, lit, Force Curtain",1,true),"with the setting on a flame is said: "..said)
+end
 -- Quest targets: one row per quest, followed first; its targets are stepped inside the row.
 do
     local q=fixture()

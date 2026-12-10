@@ -476,10 +476,47 @@ The scanner speaks the state a sighted player sees, in the game's own words:
   "Name - Empty" and "Name*". The client reads `HasOpened` and the contents; contents of a
   never-opened container are not trusted, because they may not be replicated yet.
 
-Levers and switches have no general state in the game. Each lever puzzle keeps its own story
-database (for example `DB_SHA_Trials_ElevatorPosition`), and a lever that is used up is
-switched off with `SetCanInteract(item, 0)`, so it stops being offered. The server item flag
-`Activated` might be a general on/off state; that is unverified.
+Levers and switches have no state in their templates (all of them are `StoryUse`), and many
+lever puzzles keep their meaning in a story database of their own (for example
+`DB_SHA_Trials_ElevatorPosition`). What a sighted player sees of them is kept in other places,
+read since 2026-12-08 from the game's item scripts (Shared.pak, `Public/Shared/Scripts`), the
+constellation scripts (`Mods/Shared/Scripts/constellations`) and the story goals:
+
+- **Where a lever, button or plate stands.** The two-position item scripts
+  (`PUZZLE_Lever_2ST`, `PUZZLE_ButtonOnOff`, `PUZZLE_PressurePlateOnOff`) keep it in the script
+  variable `CurrentState`, 0 off (the closed pose), 1 on (the open pose), which the story itself
+  reads with `GetVarInteger`. The server asks `Osi.GetVarInteger(item, "CurrentState")` for
+  every usable object in sight and sends `switch` ("on", "off"). The spring-back scripts
+  (`PUZZLE_Lever`, `PUZZLE_Button`, the base lever template) have the variable too, but swing
+  back at once and keep no position; their scripts fire one `Event` where the two-position ones
+  fire a pair, so an object answering `GetVarString(item, "Event")` says nothing. Constellation
+  levers (`Lever.cln`) keep it in the blackboard fact `Cnst.AnimationState.CurrentState`, 0 and
+  2 the two sides, 4 and 5 on the way; whether `GetVarInteger` reaches the blackboard is
+  unverified, so the reading goes to the log (`object-state-reading`). An object with neither
+  variable is not asked again (`M.noSwitch`).
+- **Lit.** Torches, candles and braziers tie their flame and light to the `BURNING` status
+  (the `BurningItem` script's `StatusDrivenLight`), and the story lights and puts out braziers
+  with it. The client reads the item's `StatusContainer`; "lit" is said only with the setting
+  "Say which lights are lit" on (`sayLit`, off by default: every torch would have it).
+- **Glow and other visible effects.** A status with a `StatusEffect` on an item shows on it:
+  the druid library's runes, active gems, a door's arcane lock. It is said in the game's own
+  name when the game shows that name (no `DisablePortraitIndicator`), else "glowing" for the
+  light group (`SG_Light`) and "with a visible effect" for the rest; most of these have only a
+  placeholder name (`%%% EMPTY`, German "LEER"), which counts as none. It is told by the
+  placeholder's own text in the player's language, read from one of its handles, so no
+  language's word for it is written in the layer. Surface statuses (`SG_Surface`) come from the
+  ground and are left out. Each status is logged once with its first object
+  (`object-status-look`), so a status that sits on everything can be found and ruled out.
+- **Facing.** Said only for an object the story turned or moved (`ItemRotateY`, `ItemMoveTo`),
+  which the server item flag `TransformChanged` is taken to mean; every chest has a facing and
+  saying it would be noise. Whether the flag stays set, and survives a save, is unverified; the
+  flags go to the log with the switch reading, and each facing said to `object-facing`, with
+  both quaternion readings.
+
+None of this is said for an object remembered out of sight, as a door's state is not. Sockets
+need nothing more: filling one mostly replaces the item with one of a new name ("Leerer Sockel",
+then "Rune des Elchs"). A few keep their name filled and empty; they are still open. Whether the
+server item flag `Activated` is a general on/off is unverified; it is in the logged flags.
 
 Door detection accepts both `IsDoor` and `Door`: the client's component set turns
 `eoc::item::DoorComponent` into `Door`, so a check of `IsDoor` alone may have dropped doors

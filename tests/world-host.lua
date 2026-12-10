@@ -225,6 +225,68 @@ do
     scenery._loading=nil; h.forgetFacts("scenery")
     _G.Nav.compSet=compSet
 end
+-- What an object shows (2026-12-08): where a lever stands, from the item scripts' variable or the
+-- constellation blackboard; a spring-back lever (its script fires one Event) keeps no position.
+do
+    local S=module("a11y-world-server")
+    local cnst="Cnst.AnimationState.CurrentState"
+    Osi.GetVarInteger=function(id,var)
+        if var=="CurrentState" then return ({twoState=1,twoStateOff=0,spring=0})[id] end
+        if var==cnst then return ({cnstOn=2,cnstMoving=4})[id] end
+    end
+    Osi.GetVarString=function(id,var) if id=="spring" and var=="Event" then return "null" end end
+    check(S.switchOf("twoState")=="on" and S.switchOf("twoStateOff")=="off","a two-position lever says where it stands")
+    check(S.switchOf("spring")==nil,"a spring-back lever keeps no position")
+    check(S.switchOf("cnstOn")=="on" and S.switchOf("cnstMoving")=="moving","a constellation lever is read from its blackboard")
+    check(S.switchOf("plain")==nil and S.noSwitch.plain,"an object with neither variable is marked")
+    Osi.GetVarInteger=function() error("asked again") end
+    check(S.switchOf("plain")==nil,"and not asked again")
+    -- The snapshot carries the position and whether the story moved the object; the raw
+    -- reading only when it changed.
+    Osi.GetVarInteger=function(id,var) if id=="item" and var=="CurrentState" then return 1 end end
+    item.ServerItem={Flags="ServerItemFlags(CanUse,TransformChanged)"}
+    local first=S.snapshot(player,65536,1)
+    check(first.states.item and first.states.item.switch=="on" and first.states.item.moved and first.states.item.reading,
+        "the server sends a lever's position, the moved flag and the reading")
+    local again=S.snapshot(player,65536,1)
+    check(again.states.item and again.states.item.switch=="on" and not again.states.item.reading,"an unchanged reading is sent once")
+    Osi.GetVarInteger,Osi.GetVarString,item.ServerItem=nil,nil,nil
+    -- The client: a flame is BURNING, a glow a visual status of the light group, a status the game
+    -- names by its name, surface statuses nothing; facing only for a moved object.
+    local stats={RUNE_GLOW={StatusEffect="fx",StatusGroups={"SG_Light"},StatusPropertyFlags={"DisablePortraitIndicator"}},
+        SHIELD={StatusEffect="fx",DisplayName="hShield;1",StatusPropertyFlags={"DisableOverhead"}},
+        WET={StatusEffect="fx",StatusGroups={"SG_Surface"},DisplayName="hWet;1"},
+        PLAIN={StatusEffect="fx",StatusPropertyFlags={"DisablePortraitIndicator"}},
+        SCRIPT_FLAG={}}
+    Ext.Stats={Get=function(id) return stats[id] end}
+    local translate=_G.Lang.t
+    _G.Lang.t=function(key,fallback) if key=="hShield" then return "Force Curtain" end return translate(key,fallback) end
+    _G.Nav.yawOf=function() return math.pi/2,0 end
+    item.StatusContainer={Statuses={a="BURNING",b="RUNE_GLOW",c="SHIELD",d="WET",e="SCRIPT_FLAG"}}
+    h.states={item={switch="off",moved=true}}
+    local function find(id) for _,entry in ipairs(h.scan({0,0,0},10,actor)) do if entry.id==id then return entry end end end
+    local seenItem=find("item")
+    check(seenItem and seenItem.lit and seenItem.glow and not seenItem.effect and seenItem.effects
+        and seenItem.effects[1]=="Force Curtain" and #seenItem.effects==1,"a flame, a glow and a named effect are read, a surface status is not")
+    check(seenItem.switch=="off" and seenItem.facing=="east","a moved object faces a compass direction, a lever says where it stands")
+    item.StatusContainer={Statuses={a="PLAIN"}}; h.states={item={}}
+    seenItem=find("item")
+    check(seenItem.effect and not seenItem.glow and not seenItem.lit and not seenItem.facing,
+        "an unnamed visual status is a visible effect; an unmoved object says no facing")
+    -- The game's placeholder name is no name: "%%% EMPTY", or its text in the player's language
+    -- ("LEER"), read from the placeholder's handle.
+    stats.EMPTY_EN={StatusEffect="fx",DisplayName="hEmptyEn;1"}
+    stats.EMPTY_DE={StatusEffect="fx",DisplayName="hEmptyDe;1"}
+    _G.Lang.t=function(key,fallback)
+        if key=="hEmptyEn" then return "%%% EMPTY" end
+        if key=="hEmptyDe" or key=="h03105996g97e4g4308gad08g8676288b9879" then return "LEER" end
+        return translate(key,fallback)
+    end
+    item.StatusContainer={Statuses={a="EMPTY_EN",b="EMPTY_DE"}}
+    seenItem=find("item")
+    check(seenItem.effect and not seenItem.effects,"the game's placeholder name is not said: "..tostring(seenItem.effects and seenItem.effects[1]))
+    item.StatusContainer=nil; h.states={}; Ext.Stats=nil; _G.Lang.t=translate; _G.Nav.yawOf=nil
+end
 check(snapshot.states.door.open==false and snapshot.states.door.locked and snapshot.states.openDoor.open
     and not snapshot.states.openDoor.locked and not snapshot.states.chest and not snapshot.states.item,
     "server reports door open/locked state from the game's own queries, for doors and locks only")

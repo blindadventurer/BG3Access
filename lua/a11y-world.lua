@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",
-    rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true}
+    rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true,sayLit=false}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -326,6 +326,18 @@ function M.new(host,keys,audio,combat)
         if item.open then text=text..", "..T("OpenState", "open")
         elseif item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked")
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
+        -- What else a sighted player sees on it (docs/world-navigation.md, object state): where a
+        -- lever, button or plate stands, a flame (only with sayLit: every torch would have it),
+        -- a visible effect in the game's name or ours, and the facing of what the story turned.
+        if item.switch then
+            text=text..", "..(item.switch=="on" and T("On", "on") or item.switch=="off" and T("Off", "off")
+                or T("SwitchMoving", "moving"))
+        end
+        if item.lit and n.config.sayLit then text=text..", "..T("LitState", "lit") end
+        if item.effects then text=text..", "..table.concat(item.effects,", ") end
+        if item.glow then text=text..", "..T("Glowing", "glowing")
+        elseif item.effect then text=text..", "..T("VisibleEffect", "with a visible effect") end
+        if item.facing then text=text..", "..F("FacingTo", "facing %s", E(item.facing)) end
         if item.leads then text=text..", "..item.leads end
         if item.contents=="empty" then text=text..", "..T("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
         elseif item.contents=="unsearched" then text=text..", "..T("NotSearched", "not searched")
@@ -744,6 +756,7 @@ function M.new(host,keys,audio,combat)
         {key="questHelp",label="Quest helper",values=QUEST_HELP},
         {key="hideTargetless",label="Hide quests without a target",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
+        {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
     }
     local function menuRows()
