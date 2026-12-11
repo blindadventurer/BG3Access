@@ -110,6 +110,8 @@ local presets = { astarion, karlach }
 local originCarousel, originBase, originText = carousel("originCarousel", presets, 1, "Astarion")
 local originPanel = node("DockPanel", {}, { customCarousel, node("Control", { Name = "originControls" }, { originCarousel }),
     node("ContentControl", { Name = "PlayIntroduction" }, { prompt(nil, "Play Introduction", "UIAccept") }) })
+-- The prompt draws its caption itself, as the game's do.
+originPanel.children[3].children[1].children = { text("Play Introduction") }
 
 -- Ability tab: a bonus carousel, the six score rows, "Use Recommended".
 local bonusModel = node("ls.VMAbilityBonusSelection", { BonusAbilities = { "Strength", "Dexterity" }, SelectedIndex = 0 })
@@ -293,6 +295,9 @@ check(last():find("Karlach, 2 of 2", 1, true) and last():find("unavailable", 1, 
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, "tab/originTab").reason == "a choice is needed", "the origin tab needs a choice while the origin is locked")
 check(entry(snapshot, "prompt/PlayIntroduction").value == "A", "the origin story prompt beside the content is listed")
+local introSaid = 0
+for _, row in ipairs(snapshot.entries) do if row.label == "Play Introduction" then introSaid = introSaid + 1 end end
+check(introSaid == 1, "a prompt inside a panel is one action, its caption not said again as description")
 cc.props.FocusedElement = customBase
 tick()
 check(last():find("Origin, 2 of 2", 1, true), "Custom or Origin is a two-item carousel")

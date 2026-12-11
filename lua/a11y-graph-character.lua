@@ -174,7 +174,7 @@ function M.new(host)
     -- CCLib_c carousel, list button or toggle, or a spell icon. The game commits every press,
     -- so a row says the value it holds now; staying on it, the navigator says only what changed.
     local function padRowList()
-        local rows = { entries = {}, descriptions = {}, bindings = {}, regionTitles = {} }
+        local rows = { entries = {}, descriptions = {}, bindings = {}, regionTitles = {}, scanned = {}, prompted = {} }
         function rows.add(stop, key, entry, binding)
             local unique, n = key, 1
             while rows.bindings[unique] do n = n + 1; unique = key .. "/" .. n end
@@ -309,9 +309,29 @@ function M.new(host)
             group = tooltipModel and ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end),
             model = tooltipModel }
     end
+    -- A captioned button the pad presses (the prompt bar, or one placed beside content) as an
+    -- action, once. True when the object is a button, so a walk does not descend into it.
+    local function padPrompt(o, parent, rows, screen)
+        if not class(o):find("Button", 1, true) then return false end
+        local caption = text(read(o, "Tag"))
+        if not caption and PAD_WORDED[read(o, "Name")] then caption = words(o, "text")[1] end
+        caption = caption and caption:match("^%s*(.-)%s*$")
+        if caption and caption ~= "" and not rows.prompted[tostring(o)] then
+            rows.prompted[tostring(o)] = true
+            local id = read(o, "Name") or read(parent, "Name") or caption
+            local hold = PAD_HOLD[tostring(screen) .. "/" .. id] or PAD_HOLD[id]
+            local pad = host.promptValue(o, hold, PAD_EVENTS[id])
+            rows.add("actions", "prompt/" .. id, { label = caption, value = pad,
+                enabled = read(o, "IsEnabled") ~= false, speechPosition = false }, { passive = true, control = o })
+        end
+        return caption ~= nil and caption ~= ""
+    end
     -- Walk a panel for its focus targets. Loose text between them is description; with
-    -- groups, it also names the rows below it (the appearance list's sub-headers).
+    -- groups, it also names the rows below it (the appearance list's sub-headers). A prompt
+    -- met on the way is taken here, so the page's prompt walk need not enter the panel again,
+    -- and its caption is not said a second time as description.
     local function padScan(panel, rows, ctx, groups)
+        rows.scanned[tostring(panel)] = true
         local parents, region, regions = {}, nil, 0
         ctx.panel, ctx.rows, ctx.heading = panel, rows, ctx.tabLabel
         function ctx.ancestor(object, test)
@@ -348,6 +368,7 @@ function M.new(host)
                 end
                 return true
             end
+            if padPrompt(o, parent, rows, ctx.screen) then return true end
             if kind == "TextBlock" then
                 local line = host.renderedText(o)
                 if line and not line:match("^[%s%p]+$") then
@@ -370,21 +391,13 @@ function M.new(host)
             end
         end
     end
-    -- The prompt bar and the prompts placed beside content: captioned buttons the pad presses.
+    -- The prompt bar and the prompts placed beside content, outside the panels already scanned
+    -- (the old pad reader's lesson: stop at the landmarks instead of walking them again) and
+    -- outside the tab strip, which holds none.
     local function padPrompts(page, rows, screen)
         walk(page, function(o, _, parent)
-            if not class(o):find("Button", 1, true) then return end
-            local caption = text(read(o, "Tag"))
-            if not caption and PAD_WORDED[read(o, "Name")] then caption = words(o, "text")[1] end
-            caption = caption and caption:match("^%s*(.-)%s*$")
-            if caption and caption ~= "" then
-                local id = read(o, "Name") or read(parent, "Name") or caption
-                local hold = PAD_HOLD[tostring(screen) .. "/" .. id] or PAD_HOLD[id]
-                local pad = host.promptValue(o, hold, PAD_EVENTS[id])
-                rows.add("actions", "prompt/" .. id, { label = caption, value = pad,
-                    enabled = read(o, "IsEnabled") ~= false, speechPosition = false }, { passive = true, control = o })
-            end
-            return true
+            if rows.scanned[tostring(o)] or read(o, "Name") == "gameplayTabs" then return true end
+            if class(o):find("Button", 1, true) then padPrompt(o, parent, rows, screen); return true end
         end, 12000, 64)
     end
     local function padTodo(tag, model, dc)
@@ -510,15 +523,15 @@ function M.new(host)
             return completion.pad(root, model, page, pageName, kit)
         end
         local rows = padRowList()
-        local ctx = { model = model, readers = { abilities.padRow }, texts = padTexts, abilityName = function(ability)
-            return text(ABILITY_NAMES[tostring(ability)]) end }
+        local ctx = { model = model, screen = rootName, readers = { abilities.padRow }, texts = padTexts,
+            abilityName = function(ability) return text(ABILITY_NAMES[tostring(ability)]) end }
         if pageName == "Guardian" or pageName == "Appearance" then
-            local title
+            local title, panel
             walk(page, function(o)
-                if read(o, "Name") == "pageTitle" then title = host.renderedText(o); return true end
+                local id = read(o, "Name")
+                if id == "pageTitle" then title = host.renderedText(o); return true end
+                if id == "appearancePanel" then panel = o; return true end
             end, 4000, 40)
-            local panel
-            walk(page, function(o) if read(o, "Name") == "appearancePanel" then panel = o; return true end end, 4000, 40)
             local picker = panel and guardian.pad(panel, rows, ctx, kit)
             padPrompts(page, rows, rootName)
             if pageName == "Appearance" then
@@ -528,10 +541,8 @@ function M.new(host)
             return padSnapshot(root, model, "Guardian/appearance" .. (picker and "/picker" or ""),
                 picker and picker.title or title or host.translate("Guardian", "Guardian"), rows)
         end
-        local active, count = padTabs(page, model, rows)
-        if not active then return nil, "character section opening" end
-        ctx.tabLabel = active.label
-        local subPanel, subpage = nil, ""
+        -- The landmarks the game names, found in one walk that stops at each of them.
+        local strip, subPanel, subpage = nil, nil, ""
         local panels = {}
         walk(page, function(o)
             local id = read(o, "Name")
@@ -542,8 +553,11 @@ function M.new(host)
                 if read(o, "IsEnabled") == true then panels[#panels + 1] = o end
                 return true
             end
-            if id == "gameplayTabs" then return true end
+            if id == "gameplayTabs" then strip = o; return true end
         end, 12000, 64)
+        local active, count = padTabs(strip or page, model, rows)
+        if not active then return nil, "character section opening" end
+        ctx.tabLabel = active.label
         local picker
         for _, panel in ipairs(panels) do
             if read(panel, "Name") == "appearancePanel" then picker = guardian.pad(panel, rows, ctx, kit) or picker
