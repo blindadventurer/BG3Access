@@ -839,6 +839,8 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">[1] Bewegung</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">Erreichbar, kostet [1]</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">Zu weit, [1], [2] übrig</content>
+  <content contentuid="BG3AccessCombatWalkThereFirst" version="1">[1]. [2] entfernt, I erneut geht hin</content>
+  <content contentuid="BG3AccessCombatWalkingTo" version="1">Gehe zu [1]</content>
   <content contentuid="BG3AccessCombatMovePartialPlan" version="1">Zu weit, [1]. In diesem Zug [2] des Weges, noch [3]</content>
   <content contentuid="BG3AccessCombatMovingToward" version="1">Unterwegs [1] in Richtung [2], noch [3]</content>
   <content contentuid="BG3AccessCombatGoal" version="1">das Ziel</content>

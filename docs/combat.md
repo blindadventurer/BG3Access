@@ -191,7 +191,9 @@ said first, before the hit chance, so a target that cannot be hit is known at th
 - I on a breakable object ("can be broken") with nothing readied attacks it the same way, in
   a fight or out of one, one attack a press. The world's interaction readied the game's attack
   on a spider-silk cocoon and never struck (2026-12-11). An object the game offers no attack
-  on is said so and not clicked.
+  on is said so and not clicked. Out of a fight there is no turn to plan: when the game says
+  the object is too far, I says so with the distance, and I again walks the game's route there
+  (our hover let go first, since the game takes no walk while its attack preview stands).
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
 - Who an area spell catches, from the game's own outline: the fork's
   `ClientSpellPreviewHighlights` on the cast entity (`ecl::spell_preview::HighlightsComponent`),
