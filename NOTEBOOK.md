@@ -224,6 +224,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   vanilla game, other options kept) and a Steam thread of 2023-09-01 (controller-only mode set
   again every launch, a low-vision player). No cause or fix given anywhere; nothing names
   config.lsf. Workaround: change a setting that saves (music volume) after it, or write the key.
+  Input Mode is not in config.lsf at all (not among its keys in the exe), so the game starts in
+  Auto every time. Leads, untested: the command-line flag -startInControllerMode and the
+  config key SteamDeckDefaultControllerMode. The player decided (2026-12-11) to leave Input Mode
+  at Auto: the mod plays on the pad, and the player can pick a device in the menu.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
