@@ -71,6 +71,7 @@ static const char kSkipLauncher[] = "--skip-launcher";
 static const wchar_t kBackupSuffix[] = L".before-bg3access";
 
 static bool g_ru = true, g_auto = false, g_uninstall = false;
+static volatile bool g_cancel = false;  // Cancel pressed in a busy dialog: downloads stop at the next read
 static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_repo = kDefaultRepo;
 static std::vector<std::wstring> g_log;
 
@@ -148,6 +149,7 @@ static HRESULT CALLBACK BusyCb(HWND h, UINT msg, WPARAM wp, LPARAM, LONG_PTR ref
         }
     } else if (msg == TDN_BUTTON_CLICKED && (int)wp == IDCANCEL && !c->work->done) {
         c->work->cancelled = true;
+        g_cancel = true;  // the download stops at its next read instead of running on unseen
     }
     return S_OK;
 }
@@ -155,6 +157,7 @@ static bool RunBusy(const std::wstring& text, bool (*fn)(void*), void* arg) {
     BusyWork w;
     w.fn = fn;
     w.arg = arg;
+    g_cancel = false;
     if (g_auto) return fn(arg);
     HANDLE th = CreateThread(nullptr, 0, BusyThread, &w, 0, nullptr);
     if (!th) return fn(arg);
@@ -168,7 +171,9 @@ static bool RunBusy(const std::wstring& text, bool (*fn)(void*), void* arg) {
     cfg.pfCallback = BusyCb;
     cfg.lpCallbackData = (LONG_PTR)&ctx;
     TaskDialogIndirect(&cfg, nullptr, nullptr, nullptr);
-    WaitForSingleObject(th, INFINITE);  // a cancelled download still has to end
+    // A cancelled download ends at its next read (g_cancel), or at the receive timeout when the
+    // connection has stalled: never silently for as long as the whole download would take.
+    WaitForSingleObject(th, INFINITE);
     CloseHandle(th);
     if (w.cancelled) { Log(L"busy: cancelled by the player"); return false; }
     return w.ok;
@@ -396,9 +401,14 @@ static int CompareVersions(const std::wstring& a, const std::wstring& b) {
 // ---------------------------------------------------------------- download
 
 // GET over HTTPS. With location != nullptr redirects are not followed: a 3xx answer
-// returns its Location header there (and true).
-static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& err, std::wstring* location = nullptr) {
+// returns its Location header there (and true). A body shorter than its Content-Length (a
+// connection that dropped) is a failure, not a download: tar would only say "exit 1" about it.
+// status gets the HTTP status (0 when no answer came).
+static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& err, std::wstring* location = nullptr,
+                    DWORD* statusOut = nullptr) {
     body.clear();
+    err.clear();
+    if (statusOut) *statusOut = 0;
     wchar_t host[256] = L"", path[2048] = L"", extra[2048] = L"";
     URL_COMPONENTS u = {sizeof u};
     u.lpszHostName = host; u.dwHostNameLength = 256;
@@ -410,6 +420,8 @@ static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& er
     if (!s) s = WinHttpOpen(L"BG3Access-Setup", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!s) { err = L"WinHttpOpen " + ErrText(GetLastError()); return false; }
+    // A stalled connection gives up after 30 s instead of WinHTTP's unlimited name lookup.
+    WinHttpSetTimeouts(s, 15000, 15000, 30000, 30000);
     bool ok = false;
     HINTERNET c = WinHttpConnect(s, host, u.nPort, 0);
     HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", (std::wstring(path) + extra).c_str(), nullptr, WINHTTP_NO_REFERER,
@@ -427,15 +439,33 @@ static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& er
             DWORD status = 0, len = sizeof status;
             WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
                                 &status, &len, WINHTTP_NO_HEADER_INDEX);
+            if (statusOut) *statusOut = status;
+            DWORD expected = 0;
+            len = sizeof expected;
+            bool sized = WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                                             WINHTTP_HEADER_NAME_BY_INDEX, &expected, &len, WINHTTP_NO_HEADER_INDEX) != 0;
+            DWORD readErr = 0;
             for (;;) {
+                if (g_cancel) { readErr = ERROR_CANCELLED; break; }
                 DWORD avail = 0;
-                if (!WinHttpQueryDataAvailable(r, &avail) || avail == 0) break;
+                if (!WinHttpQueryDataAvailable(r, &avail)) { readErr = GetLastError(); break; }
+                if (avail == 0) break;
                 std::string chunk(avail, '\0');
                 DWORD got = 0;
-                if (!WinHttpReadData(r, &chunk[0], avail, &got) || got == 0) break;
+                if (!WinHttpReadData(r, &chunk[0], avail, &got)) { readErr = GetLastError(); break; }
+                if (got == 0) break;
                 body.append(chunk.data(), got);
             }
             ok = status == 200;
+            if (ok && readErr == ERROR_CANCELLED) {
+                ok = false;
+                err = T(L"отменено", L"cancelled");
+            } else if (ok && (readErr != 0 || (sized && body.size() != expected))) {
+                ok = false;
+                err = T(L"загрузка оборвалась: получено ", L"the download broke off: got ") + std::to_wstring(body.size()) +
+                      T(L" байт из ", L" of ") + (sized ? std::to_wstring(expected) : L"?") + T(L"", L" bytes") +
+                      (readErr ? L", " + ErrText(readErr) : L"");
+            }
             if (location && status >= 300 && status < 400) {
                 wchar_t loc[2048] = L"";
                 DWORD size = sizeof loc;
@@ -444,7 +474,12 @@ static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& er
                     *location = loc;
                 ok = !location->empty();
             }
-            if (!ok) err = L"HTTP " + std::to_wstring(status);
+            if (!ok && err.empty()) {
+                err = L"HTTP " + std::to_wstring(status);
+                if ((status == 403 || status == 429) && url.find(L"api.github.com") != std::wstring::npos)
+                    err += T(L" (GitHub разрешает 60 запросов в час с одного адреса; попробуйте через час)",
+                             L" (GitHub allows 60 lookups an hour from one address; try again in an hour)");
+            }
         } else {
             err = ErrText(GetLastError());
         }
@@ -507,60 +542,111 @@ static bool CheckPackage(const Package& p, std::wstring& err) {
     return true;
 }
 
-// Newest release asset BG3Access-<version>.zip of the repository. First the web page
-// github.com/<repo>/releases/latest, which redirects to .../releases/tag/v<version> and
-// has no rate limit (the REST API allows 60 requests an hour per address). It needs
-// releases published as normal releases (a prerelease is never "latest"). Then, as a
-// fallback, the REST releases list (newest first, prereleases included).
-static bool FindLatest(std::wstring& url, std::wstring& version, std::wstring& err) {
+// The version in an asset name "BG3Access-<version>.zip" (any case), or false for another file.
+static bool ZipVersion(const std::wstring& name, std::wstring& version) {
+    std::wstring file = Lower(name), prefix = Lower(kMod) + L"-";
+    if (file.compare(0, prefix.size(), prefix) != 0 || file.size() < prefix.size() + 5) return false;
+    if (file.compare(file.size() - 4, 4, L".zip") != 0) return false;
+    std::wstring v = name.substr(prefix.size(), name.size() - prefix.size() - 4);
+    if (VersionParts(v).empty() || Lower(v).find(L"setup") != std::wstring::npos) return false;
+    version = v;
+    return true;
+}
+
+static std::string LowerAscii(std::string s) {
+    for (char& c : s) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    return s;
+}
+
+// GET with up to three tries, two and four seconds apart: a dropped connection or a GitHub
+// hiccup costs a retry, not the install. An answer that will not change (404, 403) is final.
+static bool HttpGetRetry(const std::wstring& url, std::string& body, std::wstring& err) {
+    for (int attempt = 1;; ++attempt) {
+        DWORD status = 0;
+        if (HttpGet(url, body, err, nullptr, &status)) return true;
+        if (g_cancel || attempt == 3 || (status >= 400 && status < 500)) return false;
+        Log(L"retry " + std::to_wstring(attempt) + L" after: " + err);
+        Sleep(2000 * attempt);
+    }
+}
+
+// The newest release: tag, and URL and version of its asset BG3Access-<version>.zip.
+//
+// Only github.com pages first, which have no rate limit (the REST API allows 60 requests an
+// hour per address, and testers behind one address run out of them):
+//  1. github.com/<repo>/releases/latest redirects to .../releases/tag/<tag>. It needs releases
+//     published as normal releases (a prerelease is never "latest").
+//  2. github.com/<repo>/releases/expanded_assets/<tag> is the release's asset list (the page
+//     the release page loads it from); its links name the zip as it really is. When that page
+//     cannot be read, the name is made from the tag (tag v0.8.0 -> BG3Access-0.8.0.zip).
+// Only when the redirect fails, the REST releases list (newest first, prereleases included).
+static bool FindLatest(std::wstring& url, std::wstring& version, std::wstring& tag, std::wstring& err) {
     std::string page;
-    std::wstring loc, mod = kMod;
-    if (HttpGet(L"https://github.com/" + g_repo + L"/releases/latest", page, err, &loc) && !loc.empty()) {
-        size_t t = loc.find(L"/releases/tag/");
-        if (t != std::wstring::npos) {
-            std::wstring tag = loc.substr(t + 14);
-            std::wstring v = (!tag.empty() && (tag[0] == L'v' || tag[0] == L'V')) ? tag.substr(1) : tag;
-            if (!VersionParts(v).empty()) {
-                url = L"https://github.com/" + g_repo + L"/releases/download/" + tag + L"/" + mod + L"-" + v + L".zip";
-                version = v;
-                Log(L"latest (web): " + version + L" " + url);
+    std::wstring loc;
+    for (int attempt = 1; attempt <= 3 && !g_cancel; ++attempt) {
+        DWORD status = 0;
+        if (HttpGet(L"https://github.com/" + g_repo + L"/releases/latest", page, err, &loc, &status) && !loc.empty()) break;
+        if (status >= 400 && status < 500) break;  // no release, or no such repository: final
+        if (attempt < 3) Sleep(2000 * attempt);
+    }
+    size_t t = loc.find(L"/releases/tag/");
+    if (t != std::wstring::npos) {
+        tag = loc.substr(t + 14);
+        std::string assets;
+        std::wstring assetsErr;
+        if (HttpGetRetry(L"https://github.com/" + g_repo + L"/releases/expanded_assets/" + tag, assets, assetsErr)) {
+            std::string low = LowerAscii(assets);
+            std::string link = LowerAscii("/" + Narrow(g_repo) + "/releases/download/" + Narrow(tag) + "/");
+            for (size_t pos = 0; (pos = low.find(link, pos)) != std::string::npos;) {
+                size_t a = pos + link.size(), b = assets.find('"', a);
+                pos = a;
+                if (b == std::string::npos) break;
+                std::wstring name = Widen(assets.substr(a, b - a));
+                if (!ZipVersion(name, version)) continue;
+                url = L"https://github.com" + Widen(assets.substr(pos - link.size(), b - pos + link.size()));
+                Log(L"latest (release page): " + tag + L" " + url);
                 return true;
             }
+            Log(L"release page lists no " + std::wstring(kMod) + L"-<version>.zip");
         }
-        Log(L"latest redirect not understood: " + loc);
+        std::wstring v = (!tag.empty() && (tag[0] == L'v' || tag[0] == L'V')) ? tag.substr(1) : tag;
+        if (!VersionParts(v).empty()) {
+            url = L"https://github.com/" + g_repo + L"/releases/download/" + tag + L"/" + kMod + L"-" + v + L".zip";
+            version = v;
+            Log(L"latest (name from the tag): " + version + L" " + url);
+            return true;
+        }
     }
+    if (g_cancel) return false;
+    Log(L"latest redirect not understood: " + loc);
     std::string json;
-    if (!HttpGet(L"https://api.github.com/repos/" + g_repo + L"/releases?per_page=30", json, err)) return false;
+    if (!HttpGetRetry(L"https://api.github.com/repos/" + g_repo + L"/releases?per_page=30", json, err)) return false;
     const std::string key = "\"browser_download_url\"";
-    std::wstring prefix = Lower(mod) + L"-";
     for (size_t pos = 0; (pos = json.find(key, pos)) != std::string::npos;) {
         size_t a = json.find('"', json.find(':', pos + key.size()) + 1);
         size_t b = a == std::string::npos ? a : json.find('"', a + 1);
         if (b == std::string::npos) break;
         std::wstring u = Widen(json.substr(a + 1, b - a - 1));
-        std::wstring file = Lower(FileName(u));
         pos = b + 1;
-        if (file.compare(0, prefix.size(), prefix) != 0 || file.size() < prefix.size() + 5) continue;
-        if (file.compare(file.size() - 4, 4, L".zip") != 0) continue;
-        std::wstring v = file.substr(prefix.size(), file.size() - prefix.size() - 4);
-        if (VersionParts(v).empty() || v.find(L"setup") != std::wstring::npos) continue;
+        if (!ZipVersion(FileName(u), version)) continue;
         url = u;
-        version = v;
-        Log(L"latest: " + version + L" " + url);
+        size_t d = u.find(L"/releases/download/");
+        tag = d == std::wstring::npos ? L"" : u.substr(d + 19, u.find(L'/', d + 19) - d - 19);
+        Log(L"latest (API): " + version + L" " + url);
         return true;
     }
     err = T(L"в разделе Releases нет архива BG3Access-<версия>.zip", L"Releases have no archive BG3Access-<version>.zip");
     return false;
 }
 
-struct FetchJob { Package pkg; std::wstring err; };
+struct FetchJob { Package pkg; std::wstring err, tag; };
 
 static bool FetchWork(void* p) {
     auto* job = (FetchJob*)p;
     std::wstring url, version;
-    if (!FindLatest(url, version, job->err)) return false;
+    if (!FindLatest(url, version, job->tag, job->err)) return false;
     std::string data;
-    if (!HttpGet(url, data, job->err)) return false;
+    if (!HttpGetRetry(url, data, job->err)) return false;
     std::wstring zip = WorkDir() + L"\\" + FileName(url);
     if (!WriteText(zip, data, job->err)) return false;
     job->pkg.dir = WorkDir() + L"\\" + kMod + L"-" + version;
