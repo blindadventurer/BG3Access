@@ -200,6 +200,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Options > Game, "Перемещение камеры курсором" / "Edge Panning" (h1d070bc1g7d7cg4b4fg9938ga19da5b703bd).
   Not the PRs' fault. For testers on keyboard: the installer could set DisableEdgePanning=1 beside
   the mod policy in config.lsf (a game setting, ask the player first).
+  Proven by experiment (player's idea), the mouse moved on a schedule (SetCursorPos) with the
+  camera recorded: middle 45 s, camera still; top-left corner, camera slid to -35,+35 (46 m) in
+  2 s, and again each time it came back; middle, it stayed where it was left (nothing brings it
+  back but the character's own move); bottom-right corner, it slid the other way to +35,-35. The
+  player switches the game's edge panning off.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
