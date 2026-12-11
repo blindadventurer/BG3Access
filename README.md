@@ -76,7 +76,7 @@ What the installer puts in place:
   up yourself. They stay in `%LOCALAPPDATA%\CrashDumps` and go nowhere unless you send them.
 - The game's edge panning switched off (Options, Game): with keyboard and mouse the game slides
   the camera toward a screen edge the mouse pointer rests on, and a pointer left in a corner
-  carried the camera away from your character. Removing the mod switches it back on.
+  carried the camera away from your character. Removing the mod switches it back on if it was on.
 - The mod itself, switched on in the game's mod list.
 - The game's actions on the mod's letter keys moved to Ctrl plus the same key; for example,
   the map becomes Ctrl+M (it asks first). The list is in [All keys](docs/keys.md#the-games-own-keys-that-move-to-ctrl).

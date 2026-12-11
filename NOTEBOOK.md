@@ -213,6 +213,13 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   row EDGE_PANNING, Value false = panning off; the console needs "client" in the main menu).
   The mod's Enter on the tick box changes the model's Value, so the mod is not at fault. The
   player remembers the same for Input Mode in the old mod (back to hybrid every start).
+  A real mouse click on the tick box, then Back, did not write config.lsf either (22:49), so the
+  game, not the mod, skips the save. A later save (music volume, 22:43) wrote the edge panning as
+  it was at that moment: off, by leaving the entry out, and off it stayed after a restart. So a
+  missing DisableEdgePanning is off, the game's default; the player's old explicit 0 kept it on.
+  Removal now switches it back on only when the record says it was 0. Not the Larian launcher:
+  bg3_dx11.exe itself writes config.lsf (Frida). LariLauncher.exe crashes at each start
+  (%LOCALAPPDATA%\CrashDumps, 19:52 and 21:44), the game runs on regardless.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.

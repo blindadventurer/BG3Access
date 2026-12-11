@@ -1211,7 +1211,7 @@ static Paths MakePaths(const std::wstring& game) {
 //   modpolicy=accepted         Larian's mod policy accepted in config.lsf on the player's word
 //                              (kept across updates; removal leaves it: other mods need it too)
 //   edgepan=<0|missing>        DisableEdgePanning set to 1 in config.lsf, and what it was
-//                              (kept across updates; removal switches edge panning back on)
+//                              (kept across updates; removal switches it back on if it was 0)
 struct Record {
     bool ok = false, keysCreated = false, modPolicy = false;
     std::wstring version;
@@ -1999,9 +1999,11 @@ static void EdgePanning(const Paths& p, const Record& old, std::string& record, 
                 L"\n- edge panning switched off: a mouse pointer at a screen edge no longer slides the camera off the character");
 }
 
-// Removal gives edge panning back, as the game has it by default.
+// Removal gives edge panning back when the profile had it on (DisableEdgePanning=0). A profile
+// with no entry had it off already: the game leaves out a setting at its default, and a save
+// with panning off dropped the entry (2026-12-11), so 1 stays.
 static void EdgePanningBack(const Paths& p, const Record& rec, std::wstring& report) {
-    if (rec.edgePan.empty()) return;
+    if (rec.edgePan != "0") return;
     std::wstring path = p.profile + L"\\config.lsf", err;
     std::string file;
     const uint32_t on = 0;
