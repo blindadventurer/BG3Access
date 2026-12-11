@@ -37,7 +37,7 @@ function M.new(host)
                     if read(child, "Name") == "characterName" and class(child):find("TextBox", 1, true) then
                         local valid = read(read(model, "Validity"), "Name") ~= false
                         add("name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("hfc928d2ega3a9g420egbeb5g0b20ab704959", "Character name"),
-                            { control = child }, { value = read(child, "Text"), nativeEdit = true, stop = "choices",
+                            { control = child }, { value = read(child, "Text"), role = "Edit", nativeEdit = true, stop = "choices",
                                 reason = not valid and host.translate("InvalidName", "Invalid name") or nil })
                         return true
                     end

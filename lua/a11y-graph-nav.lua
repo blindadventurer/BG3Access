@@ -33,7 +33,7 @@ function M.new(host, K, T, P)
     end
     K.hooks.positionText = function(i, count) return host.format("PositionOf", "%s of %s", i, count) end
     K.hooks.expandedStateText = function(expanded) return (expanded and host.translate("Expanded", "expanded") or host.translate("Collapsed", "collapsed")) end
-    local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading" }
+    local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading", Edit = "text field" }
     local function spokenValue(value)
         if type(value) == "boolean" then return (value and host.translate("On", "on") or host.translate("Off", "off")) end
         return value ~= nil and tostring(value) or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")

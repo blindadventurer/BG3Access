@@ -210,6 +210,7 @@
   <content contentuid="BG3AccessGold" version="1">Gold </content>
   <content contentuid="BG3AccessGoneTheListHasBeenRefreshed" version="1">Weg, die Liste wurde aktualisiert</content>
   <content contentuid="BG3AccessGraphRoleComboBox" version="1">Liste</content>
+  <content contentuid="BG3AccessGraphRoleEdit" version="1">Textfeld</content>
   <content contentuid="BG3AccessGraphRoleSlider" version="1">Schieberegler</content>
   <content contentuid="BG3AccessGraphRoleString" version="1">Überschrift</content>
   <content contentuid="BG3AccessGraphRoleTickBox" version="1">Kontrollkästchen</content>

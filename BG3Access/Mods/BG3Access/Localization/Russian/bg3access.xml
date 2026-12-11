@@ -210,6 +210,7 @@
   <content contentuid="BG3AccessGold" version="1">золото </content>
   <content contentuid="BG3AccessGoneTheListHasBeenRefreshed" version="1">Пропало, список обновлён</content>
   <content contentuid="BG3AccessGraphRoleComboBox" version="1">список</content>
+  <content contentuid="BG3AccessGraphRoleEdit" version="1">текстовое поле</content>
   <content contentuid="BG3AccessGraphRoleSlider" version="1">ползунок</content>
   <content contentuid="BG3AccessGraphRoleString" version="1">заголовок</content>
   <content contentuid="BG3AccessGraphRoleTickBox" version="1">флажок</content>

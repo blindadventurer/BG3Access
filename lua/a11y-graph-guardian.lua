@@ -296,7 +296,7 @@ function M.new(host)
             if kind:find("TextBox", 1, true) then
                 if id ~= "characterName" then unsupported = "unknown appearance text entry"; return true end
                 add(controls, "field/name", text("hfc928d2ega3a9g420egbeb5g0b20ab704959") or host.translate("hfc928d2ega3a9g420egbeb5g0b20ab704959", "Character name"),
-                    { control = o }, { nativeEdit = true, value = read(o, "Text"), speechPosition = false })
+                    { control = o }, { role = "Edit", nativeEdit = true, value = read(o, "Text"), speechPosition = false })
                 return true
             end
             if claimed[tostring(o)] then return true end

@@ -260,6 +260,7 @@ nav.start(); tick(nav)
 keys = {}
 for _, k in ipairs(published.keys) do keys[k] = true end
 check(not keys.RETURN and not keys.LEFT and keys.TAB, "typing and Enter reach the game's text box")
+check(last():find("text field", 1, true), "landing on the name says it is a text field: " .. last())
 field.props.Text = "Camp"
 popup.children[4].props.Text = "A save with this name already exists"
 tick(nav)
