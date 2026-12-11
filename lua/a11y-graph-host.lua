@@ -392,15 +392,27 @@ end
 -- Elements visited by every walk since the last followed scan began, for its slow-scan line.
 local walked = 0
 local function walk(root, visit, cap, maxDepth)
-    local seen, count = {}, 0
+    local seen, count, path = {}, 0, {}
     local function rec(object, depth, parent)
         if not object or seen[tostring(object)] then return end
-        if depth > maxDepth or count >= cap then error("Graph UI scan limit exceeded") end
+        if depth > maxDepth or count >= cap then
+            -- Say which limit, where, and the named elements above it: a bare "limit exceeded"
+            -- left a silent screen with nothing to tell which walk or which element (2026-12-11).
+            local names = {}
+            for i = 0, depth - 1 do
+                local name = path[i] and read(path[i], "Name")
+                if type(name) == "string" and name ~= "" then names[#names + 1] = name end
+            end
+            error(string.format("Graph UI scan limit exceeded: %s at %s %s, walk from %s %s, path %s",
+                depth > maxDepth and ("depth " .. maxDepth) or ("count " .. cap), class(object),
+                tostring(read(object, "Name")), class(root), tostring(read(root, "Name")), table.concat(names, "/")))
+        end
         seen[tostring(object)] = true
         count = count + 1
         walked = walked + 1
         if not visible(object) then return end
         if visit(object, depth, parent) then return end
+        path[depth] = object
         for _, child in ipairs(children(object)) do rec(child, depth + 1, object) end
     end
     rec(root, 0)
