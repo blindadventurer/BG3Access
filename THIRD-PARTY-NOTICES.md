@@ -39,3 +39,13 @@ project's own.
 
 `assets/world-navigation/audio/radar/edge.wav` is this project's own, rendered by
 `tools/render-edge-sound.py`.
+
+# Long routes, after GO Mods' BG3 Access
+
+Asking a failed route again with a larger search horizon (`h.reach` in
+`lua/a11y-world-host.lua`) follows a measurement in
+[GO Mods' BG3 Access](https://github.com/gomods1/bg3) by Oriol Gómez and Guillem León: the
+game's default horizon is too small for long winding routes in the Blighted Village. The code is
+this project's own; the idea is theirs. Their repository carries no licence file; they claim the
+design ideas, not the code, and we credit them for each idea we take
+(`docs/ideas-from-go-mods.md`).

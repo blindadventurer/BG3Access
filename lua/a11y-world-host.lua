@@ -834,8 +834,9 @@ function M.new()
         return nil
     end
     -- near: reach a point that is not itself walkable ground (a quest marker above a pod)
-    -- within this many metres, in full 3D.
-    function h.path(from,to,entity,target,near)
+    -- within this many metres, in full 3D. horizon: the search's SearchHorizon when not the
+    -- game's default 32000 (see h.reach).
+    function h.path(from,to,entity,target,near,horizon)
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
         if not path then h.lastPath={from=copy(from),to=copy(to),reason="path allocation failed"}; return nil end
@@ -844,6 +845,7 @@ function M.new()
             -- Without this the Nautiloid's upper deck (helm, Shadowheart's pod) had no route
             -- from the lower deck (2026-11-27: 63 m and 101 m with ladders, none without).
             path.CanUseLadders=true
+            if horizon then path.SearchHorizon=horizon end
             -- Keep the game's entity approach calculation for an object.
             -- Bare ground needs the precise coordinate query instead.
             if target then path.Target=target
@@ -871,13 +873,14 @@ function M.new()
                 searchComplete=path.SearchComplete,errorCause=path.ErrorCause,nodes=#nodes,endpoint=endpoint,gap=gap,
                 targetAdjusted=copy(path.TargetAdjusted),sourceAdjusted=copy(path.SourceAdjusted),
                 targetEntity=target and uuid(target),
-                closeEnoughMin=path.CloseEnoughMin,closeEnoughMax=path.CloseEnoughMax,reached=reached==true}
+                closeEnoughMin=path.CloseEnoughMin,closeEnoughMax=path.CloseEnoughMax,reached=reached==true,
+                horizon=horizon}
             local cost=0; local last=from
             for _,p in ipairs(nodes) do cost=cost+distance(last,p); last=p end
             -- Keep geometric distance separate from authoritative movement cost;
             -- the game controller owns difficult-terrain, jump and action costs.
             return {reached=reached==true,cost=cost,nodes=nodes,destination=endpoint,straight=#nodes<=2 and reached==true,
-                ladders=ladders}
+                ladders=ladders,errorCause=tonumber(tostring(path.ErrorCause))}
         end)
         Ext.Level.ReleasePath(path)
         if not ok then h.lastPath={from=copy(from),to=copy(to),reason=tostring(result)} end
@@ -932,14 +935,34 @@ function M.new()
     -- nearest walkable ground the game routes to: every height under the target first, then
     -- rings of 1.5, 3 and 5 m. Only the game's own path search decides; the result's
     -- `approach` says the end is near the target, not at it.
+    --
+    -- A long winding route can need more search than the game's default allows (GO Mods'
+    -- BG3 Access measured it in the Blighted Village, 2026-09-26: the teahouse, the goblin
+    -- camp and Halsin's marker failed with ErrorCause 1 at the default 32000 tiles and were
+    -- found at 64000 and above, the teahouse 1088 nodes in 47 ms; a search that cannot
+    -- succeed stops when the reachable ground runs out, about 50 ms at any larger horizon).
+    -- ErrorCause 1 is also a point off the grid, which fails at once. So a walk or a quest
+    -- target that fails that way is asked once more with LONG_HORIZON, and so is the ground
+    -- around it. The radar and the cursor's pings keep their own small horizons.
     local RINGS={1.5,3,5}
+    local LONG_HORIZON=256000
     function h.reach(from,to,entity,target,near)
         local route=h.path(from,to,entity,target,near)
         if route and route.reached then return route end
+        local horizon
+        if route and route.errorCause==1 then
+            local shortMs=h.lastPath and h.lastPath.durationMs
+            horizon=LONG_HORIZON
+            local long=h.path(from,to,entity,target,near,horizon)
+            h.diagnostic("route-horizon",{to=copy(to),shortMs=shortMs,longMs=h.lastPath and h.lastPath.durationMs,
+                reached=long and long.reached==true,errorCause=long and long.errorCause,nodes=long and long.nodes and #long.nodes})
+            if long and long.reached then return long end
+            if long then route=long end
+        end
         local tried=0
         local function try(point)
             tried=tried+1
-            local r=h.path(from,point,entity,nil,1)
+            local r=h.path(from,point,entity,nil,1,horizon)
             if r and r.reached then r.approach=true; return r end
         end
         local under={}
@@ -1365,7 +1388,9 @@ function M.new()
     function h.resolve(id,actor)
         local marker=h.markers[id]
         -- A quest marker is where the game's map points; it needs no sight or ground under it.
-        if marker and (marker.questMarker or marker.remembered or marker.mark or marker.portal) then
+        -- Nor does an unexplored place or its door: the walk goes to the walkable ground the
+        -- game routes to nearest it (h.reach).
+        if marker and (marker.questMarker or marker.remembered or marker.mark or marker.portal or marker.placeRow) then
             return actor and actor.context==h.scene and marker or nil
         end
         if marker and (marker.kind=="unexplored" or marker.roomExit) then
@@ -2102,7 +2127,8 @@ function M.new()
     end
     local function flush(s,force)
         if not s.file or not s.dirty or (not force and h.time()-s.savedAt<5) then return end
-        soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows,levels=s.levels})) end)
+        soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows,levels=s.levels,
+            places=s.places,regions=s.regions})) end)
         s.dirty=false; s.savedAt=h.time()
     end
     -- Everything the party has had in sight, on any level, kept across sessions. The quest
@@ -2131,10 +2157,14 @@ function M.new()
         local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
         h.seenStore={file=file,key=key,scene=h.scene,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
             levels=type(saved)=="table" and type(saved.levels)=="table" and saved.levels or {},
+            places=type(saved)=="table" and type(saved.places)=="table" and saved.places or {},
+            regions=type(saved)=="table" and type(saved.regions)=="table" and saved.regions or {},
             next=1,dirty=false,savedAt=h.time()}
         if s and not s.key then
             for id in pairs(s.rows) do h.seenStore.rows[id]=true end
             for level in pairs(s.levels or {}) do h.seenStore.levels[level]=true end
+            for key in pairs(s.places or {}) do h.seenStore.places[key]=true end
+            for key in pairs(s.regions or {}) do h.seenStore.regions[key]=true end
             h.seenStore.dirty=true
         end
         return h.seenStore
@@ -2507,6 +2537,25 @@ function M.new()
     -- has seen, within the scanner's range of the cursor (an unseen hidden door is not given
     -- away). Named by what stands at the portal (the level index), else "way out".
     h.portalThing={}
+    -- What stands at portal row i's door end (the level index's nearest thing within 5 m): its
+    -- uuid, false when nothing does, nil while the index is not loaded. Kept per level and row.
+    function h.portalThingAt(level,i,r)
+        local key=level.."/"..i
+        if h.portalThing[key]==nil then
+            local nav=_G.Nav
+            local index=nav and nav.levelIndex and nav.levelIndex()
+            local src={r[1],r[2],r[3]}
+            local best,bd=false,nil
+            for u,row in pairs(index or {}) do
+                if row.x then
+                    local d=distance(src,{row.x,row.y,row.z})
+                    if d<=5 and (not bd or d<bd) then best,bd=u,d end
+                end
+            end
+            if index then h.portalThing[key]=best end
+        end
+        return h.portalThing[key]
+    end
     function h.portalExits(out,center,range,actor)
         local nav=_G.Nav
         local rows=nav and nav.portalTables and nav.portalTables()
@@ -2520,22 +2569,10 @@ function M.new()
             and back.row or nil
         local byId={}
         for _,item in ipairs(out) do if item.id then byId[item.id]=item end end
-        local index=nav.levelIndex and nav.levelIndex()
         for i,r in ipairs(rows) do
             local src={r[1],r[2],r[3]}
             if r[7]==here and r[8]~=here and (i==backRow or distance(center,src)<=range) then
-                local key=level.."/"..i
-                if h.portalThing[key]==nil then
-                    local best,bd=false,nil
-                    for u,row in pairs(index or {}) do
-                        if row.x then
-                            local d=distance(src,{row.x,row.y,row.z})
-                            if d<=5 and (not bd or d<bd) then best,bd=u,d end
-                        end
-                    end
-                    if index then h.portalThing[key]=best end
-                end
-                local thing=h.portalThing[key]
+                local thing=h.portalThingAt(level,i,r)
                 local item=thing and byId[thing]
                 if not item and (i==backRow or thing and h.seen(thing)) then
                     local entity=thing and soft(function() return Ext.Entity.Get(thing) end)
@@ -2630,6 +2667,207 @@ function M.new()
                         name=h.translate("QuestExploreHere","unexplored place")})
                     r.noTarget="map"
                 else r.noTarget="explored" end
+            end
+        end
+    end
+    -- Unexplored places (the Unexplored category's "places" subcategory): the named places of
+    -- this level (a11y-placedata: the story's own subregions with their outlines) that the
+    -- party has neither stood in nor seen most of on the game's map. A sighted player sees the
+    -- fogged map and knows where the world goes on; this is that, for choosing where to head
+    -- (the player's idea, 2026-12-12). A row has no name unless the placeNames setting is on:
+    -- a place's name can tell what waits there (the no-spoilers rule).
+    -- A place inside another unexplored place is left to it (a grove is one row, not its pond
+    -- and chambers); it comes up once the larger place is explored and it is not.
+    -- No place is dropped for want of a way in (the player's condition, 2026-12-12): one on
+    -- another walkable island of the level (interiors stand hundreds of metres off the building
+    -- they belong to) is led to through the doors between the islands (Nav.routeTo over the
+    -- game's navigation portals). Its row then stands at the first door's place, "entrance",
+    -- with what stands there when the party has seen it, until the party is on the place's
+    -- own island. With no chain of doors known it is still listed, "no known way in".
+    -- Explored on the map counts only on an island the party has stood on: the map is one
+    -- layer, and fog cleared on the ground above must not pass for a cave below it.
+    local PLACE_SHARE=0.5   -- explored this much on the map: seen
+    local PLACE_PROBES=8    -- fog probes per side of each outline's box (64 at most)
+    local PLACE_Y=3         -- metres above and below an outline's band that still count
+    local PLACE_NEAR=3
+    local PLACE_FOG_FOR=3   -- seconds a place's explored share is kept
+    local function inRing(row,pos)
+        local ring=row[8]; local count=type(ring)=="table" and math.floor(#ring/2) or 0
+        if count<3 then return false end
+        if pos[2] and (pos[2]<row[6]-PLACE_Y or pos[2]>row[7]+PLACE_Y) then return false end
+        local x,z=pos[1],pos[3]; local inside,j=false,count
+        for i=1,count do
+            local xi,zi,xj,zj=ring[i*2-1],ring[i*2],ring[j*2-1],ring[j*2]
+            if (zi>z)~=(zj>z) and x<(xj-xi)*(z-zi)/(zj-zi)+xi then inside=not inside end
+            j=i
+        end
+        return inside
+    end
+    h.placeInRing=inRing
+    -- Area and centroid of an outline (shoelace); nil for a bare point.
+    local function ringShape(ring)
+        local count=type(ring)=="table" and math.floor(#ring/2) or 0
+        if count<3 then return 0 end
+        local a,cx,cz=0,0,0
+        for i=1,count do
+            local j=i%count+1
+            local x1,z1,x2,z2=ring[i*2-1],ring[i*2],ring[j*2-1],ring[j*2]
+            local c=x1*z2-x2*z1
+            a=a+c; cx=cx+(x1+x2)*c; cz=cz+(z1+z2)*c
+        end
+        if math.abs(a)<1e-6 then return 0 end
+        return math.abs(a)/2,cx/(3*a),cz/(3*a)
+    end
+    -- The level's places, one group per place id (a place of several floors has an outline
+    -- per floor): rows, area, the point it stands at, fog probes inside it, and the smallest
+    -- larger place it lies in. Built once per level.
+    h.placeGroups={}
+    function h.placeGroupsOf(level)
+        local known=h.placeGroups[level]
+        if known~=nil then return known or nil end
+        local rows=_G.PlaceData and _G.PlaceData.sub and _G.PlaceData.sub[level]
+        if type(rows)~="table" then h.placeGroups[level]=false; return nil end
+        local byId,list={},{}
+        for _,row in ipairs(rows) do
+            local id=tostring(row[1]); local g=byId[id]
+            if not g then g={id=id,handle=row[2],rows={},area=0,probes={}}; byId[id]=g; list[#list+1]=g end
+            g.rows[#g.rows+1]=row
+            local a=ringShape(row[8])
+            g.area=g.area+a
+            if not g.main or a>g.mainArea then g.main,g.mainArea=row,a end
+        end
+        for _,g in ipairs(list) do
+            for _,row in ipairs(g.rows) do
+                local ring=row[8]
+                if type(ring)=="table" and #ring>=6 then
+                    local x0,x1,z0,z1=math.huge,-math.huge,math.huge,-math.huge
+                    for i=1,#ring,2 do
+                        x0,x1=math.min(x0,ring[i]),math.max(x1,ring[i]); z0,z1=math.min(z0,ring[i+1]),math.max(z1,ring[i+1])
+                    end
+                    for a=0,PLACE_PROBES-1 do
+                        for b=0,PLACE_PROBES-1 do
+                            local p={x0+(x1-x0)*(a+0.5)/PLACE_PROBES,row[4],z0+(z1-z0)*(b+0.5)/PLACE_PROBES}
+                            if inRing(row,p) then g.probes[#g.probes+1]=p end
+                        end
+                    end
+                end
+            end
+            local row=g.main
+            local _,cx,cz=ringShape(row[8])
+            local center={cx or row[3],row[4],cz or row[5]}
+            -- A bent outline's centroid can lie outside it: its probe nearest the centroid then.
+            if cx and not inRing(row,center) then
+                local best,gap
+                for _,p in ipairs(g.probes) do
+                    local d=distance(p,center)
+                    if inRing(row,p) and (not gap or d<gap) then best,gap=p,d end
+                end
+                if best then center=copy(best) end
+            end
+            g.center=center
+            if #g.probes==0 then g.probes[1]=copy(center) end
+        end
+        for _,g in ipairs(list) do
+            for _,p in ipairs(list) do
+                if p~=g and p.area>g.area and (not g.parent or p.area<g.parent.area) then
+                    for _,row in ipairs(p.rows) do
+                        if inRing(row,g.center) then g.parent=p; break end
+                    end
+                end
+            end
+        end
+        h.placeGroups[level]=list
+        return list
+    end
+    local function placeRegion(point)
+        local nav=_G.Nav
+        return nav and nav.regionOf and soft(function() return nav.regionOf(point) end) or nil
+    end
+    -- Whether a place counts as explored: stood in, or most of it explored on the game's map
+    -- on an island the party has stood on.
+    local function placeExplored(level,g,s)
+        if s.places[level.."/"..g.id] then return true end
+        local region=placeRegion(g.center)
+        if region and not s.regions[level.."/"..tostring(region)] then return false end
+        local now=h.time()
+        if not g.fog or now-g.fog.at>=PLACE_FOG_FOR then
+            local seen,asked=0,0
+            for _,p in ipairs(g.probes) do
+                local fog=h.fogAt(p)
+                if fog~=nil then asked=asked+1; if fog then seen=seen+1 end end
+            end
+            g.fog={at=now,share=asked>0 and seen/#g.probes or 0}
+        end
+        return g.fog.share>=PLACE_SHARE
+    end
+    function h.unexploredPlaces(out,actor,options)
+        local here=actor and actor.position
+        if not here then return end
+        local level=roomLevel()
+        local groups=h.placeGroupsOf(level)
+        if not groups then return end
+        local s=seenEver()
+        -- Where the party stands now is explored, with every place around it.
+        local region=placeRegion(here)
+        if region and not s.regions[level.."/"..tostring(region)] then s.regions[level.."/"..tostring(region)]=true; s.dirty=true end
+        for _,g in ipairs(groups) do
+            local key=level.."/"..g.id
+            if not s.places[key] then
+                for _,row in ipairs(g.rows) do
+                    if inRing(row,here) then s.places[key]=true; s.dirty=true; break end
+                end
+            end
+        end
+        flush(s)
+        local open={}
+        for _,g in ipairs(groups) do open[g]=not placeExplored(level,g,s) end
+        h.placeVia=h.placeVia or {}
+        local nav=_G.Nav
+        local rows=nav and nav.portalTables and nav.portalTables()
+        for _,g in ipairs(groups) do
+            local inside=false
+            local p=g.parent
+            while p do if open[p] then inside=true; break end; p=p.parent end
+            if open[g] and not inside then
+                -- The point to walk to: walkable ground inside the place, nearest its middle.
+                if not g.target and (not g.targetTried or h.time()-g.targetTried>=10) then
+                    g.targetTried=h.time()
+                    local probes={}
+                    for _,q in ipairs(g.probes) do probes[#probes+1]=q end
+                    table.sort(probes,function(a,b) return distance(a,g.center)<distance(b,g.center) end)
+                    for i=1,math.min(#probes,8) do
+                        local ground=h.surface(probes[i])
+                        if ground then g.target=copy(ground); break end
+                    end
+                end
+                local target=g.target or g.center
+                local name=options and options.placeNames and loca(g.handle) or nil
+                local item={id="place/"..level.."/"..g.id,kind="places",placeRow=true,visible=true,marker=true,
+                    near=PLACE_NEAR,position=copy(target),
+                    name=name and h.format("UnexploredPlaceNamed","%s, unexplored place",name)
+                        or h.translate("UnexploredPlace","Unexplored place")}
+                local goal=placeRegion(target)
+                if region and goal and region~=goal and rows then
+                    local key=level.."/"..g.id.."/"..tostring(region)
+                    local via=h.placeVia[key]
+                    if via==nil then
+                        local route=soft(function() return nav.routeTo(target,here,{uncapped=true}) end)
+                        via=route and route.first and {index=route.firstIndex,
+                            position={route.first[1],route.first[2],route.first[3]}} or false
+                        h.placeVia[key]=via
+                    end
+                    if via then
+                        item.position=copy(via.position); item.entrance=true
+                        local thing=h.portalThingAt(level,via.index,rows[via.index])
+                        local index=thing and nav.levelIndex and nav.levelIndex()
+                        local kind=index and index[thing] and index[thing].kind
+                        if thing and kind and h.seen(thing) then item.leads=h.format("PlaceEntranceThing","entrance: %s",kind)
+                        else item.leads=h.translate("PlaceEntrance","entrance") end
+                    else
+                        item.leads=h.translate("PlaceNoWayIn","no known way in")
+                    end
+                end
+                out[#out+1]=item; h.markers[item.id]=item
             end
         end
     end
@@ -2730,6 +2968,8 @@ function M.new()
         part("unexplored")
         h.leadToOtherLevels(out,actor,options)
         part("other levels")
+        h.unexploredPlaces(out,actor,options)
+        part("places")
         -- The exits of the room the cursor is in (WrathAccess/WH40KRTAccess): doors, ladders
         -- and transitions in or beside it, and the gaps to neighbouring rooms that have no
         -- door within 2.5 m. A door or ladder says where it leads.

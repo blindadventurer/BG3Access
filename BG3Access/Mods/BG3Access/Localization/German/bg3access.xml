@@ -1007,6 +1007,13 @@
   <content contentuid="BG3AccessQuestFightFirst" version="1">Kämpft; wenn es ruhig ist, erscheint ein Ziel</content>
   <content contentuid="BG3AccessQuestNoMapTarget" version="1">Kein Ziel auf der Karte</content>
   <content contentuid="BG3AccessQuestExploreHere" version="1">unerforschter Ort</content>
+  <content contentuid="BG3AccessUnexploredPlace" version="1">Unerforschter Ort</content>
+  <content contentuid="BG3AccessUnexploredPlaceNamed" version="1">[1], unerforschter Ort</content>
+  <content contentuid="BG3AccessWorldplaces" version="1">unerforschte Orte</content>
+  <content contentuid="BG3AccessPlaceEntrance" version="1">Eingang</content>
+  <content contentuid="BG3AccessPlaceEntranceThing" version="1">Eingang: [1]</content>
+  <content contentuid="BG3AccessPlaceNoWayIn" version="1">kein bekannter Weg hinein</content>
+  <content contentuid="BG3AccessWorldSettingplaceNames" version="1">Namen unerforschter Orte</content>
   <content contentuid="BG3AccessQuestAllExplored" version="1">Kein Ziel auf der Karte, und diese Ebene ist erforscht: Seht im Tagebuch nach</content>
   <content contentuid="BG3AccessMovingToward" version="1">Unterwegs dorthin; danach [1] übrig</content>
   <content contentuid="BG3AccessMap" version="1">Karte</content>

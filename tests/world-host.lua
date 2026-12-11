@@ -475,6 +475,27 @@ do
     check(none and not none.reached and h.lastReach.tried==25,"with no ground the game routes to near it, the failed route is kept")
     h.path=function() return {reached=true,cost=2,destination={0,0,2}} end
     check(not h.reach({0,0,0},{0,0,2},player).approach,"a route to the target itself is not an approach")
+    -- A far target the default search horizon cannot reach (GO Mods' measurement, the
+    -- Blighted Village teahouse) is asked once more with the larger horizon.
+    local horizons={}
+    h.path=function(_,_,_,_,_,horizon)
+        horizons[#horizons+1]=horizon or "default"
+        if horizon then return {reached=true,cost=270,destination={0,0,2}} end
+        return {reached=false,errorCause=1}
+    end
+    local far=h.reach({0,0,0},{0,0,2},player)
+    check(far and far.reached and far.cost==270 and #horizons==2 and horizons[1]=="default" and horizons[2]==256000,
+        "a route whose search ran out is asked again with the larger horizon")
+    horizons={}
+    h.path=function(_,_,_,_,_,horizon) horizons[#horizons+1]=horizon or "default"; return {reached=false,errorCause=3} end
+    h.reach({0,0,0},{3,6,4},player)
+    local onlyDefault=true; for _,v in ipairs(horizons) do if v~="default" then onlyDefault=false end end
+    check(onlyDefault,"a route that failed for another cause is not asked again with the larger horizon")
+    horizons={}
+    h.path=function(_,_,_,_,_,horizon) horizons[#horizons+1]=horizon or "default"; return {reached=false,errorCause=1} end
+    h.reach({0,0,0},{3,6,4},player)
+    local ringsLong=#horizons>2; for i=2,#horizons do if horizons[i]~=256000 then ringsLong=false end end
+    check(ringsLong,"after the larger horizon the ground around the target is searched with it too")
     h.path=realPath
 end
 -- A spoken route is kept while the party stands (2026-12-07: a quest target with no way
@@ -1470,5 +1491,61 @@ do
     Ext.Navigation.SampleTile=nil
     check(footHost.groundMaterial({1,0,0})==nil,"no material on an extender without SampleTile")
     Ext.Navigation.SampleTile,Ext.Audio=sample,audio
+end
+-- Unexplored places (the player's idea, 2026-12-12): the level's named places the party has
+-- not stood in nor seen on the map, nameless unless asked, one row for a place and the places
+-- inside it, and a place on another island led to through its door, never dropped.
+do
+    local places,nav=_G.PlaceData,_G.Nav
+    _G.PlaceData={sub={TST_A={
+        {"BIG","hbig",50,0,50,-5,20,{0,0,100,0,100,100,0,100}},
+        {"POND","hpond",50,0,50,-5,20,{40,40,60,40,60,60,40,60}},
+        {"CAVE","hcave",500,0,500,-5,20,{480,480,520,480,520,520,480,520}},
+        {"HOME","hhome",-50,0,-50,-5,20,{-60,-60,-40,-60,-40,-40,-60,-40}}}}}
+    local ph=module("a11y-world-host").new()
+    ph.scene="TST_A/hero"; ph.markers={}
+    local function rows(options,at)
+        local out={}; ph.unexploredPlaces(out,{position=at or {-50,0,-50}},options or {})
+        local by={}; for _,item in ipairs(out) do by[item.id:match("[^/]+$")]=item end
+        return by,out
+    end
+    local by,out=rows()
+    check(by.BIG and by.CAVE and not by.POND and not by.HOME and #out==2,
+        "the places not stood in are listed, a place inside an unexplored one is left to it")
+    check(by.BIG.name=="Unexplored place" and by.BIG.kind=="places" and by.BIG.placeRow and by.BIG.marker,
+        "a place has no name by default: "..tostring(by.BIG.name))
+    check(by.BIG.position[1]>40 and by.BIG.position[1]<60 and by.BIG.position[3]>40 and by.BIG.position[3]<60,
+        "a place is walked to at its middle")
+    check(ph.resolve(by.BIG.id,{context=ph.scene})==by.BIG,"a place resolves without sight or ground under it, so I walks there")
+    by=rows({placeNames=true})
+    check(by.BIG.name=="Localized hbig, unexplored place","with the setting on a place says the game's name: "..tostring(by.BIG.name))
+    by=rows(nil,{10,0,10})
+    check(not by.BIG and by.POND,"a place stood in is explored, and the place inside it comes up")
+    check(ph.seenStore.places["TST_A/BIG"] and ph.seenStore.places["TST_A/HOME"],"the places stood in are kept with the playthrough")
+    -- Another island: the row stands at the first door on the way, said by what stands there
+    -- once the party has seen it.
+    local routed=true
+    _G.Nav=setmetatable({
+        regionOf=function(p) return p[1]>400 and 2 or 1 end,
+        portalTables=function() return {{30,0,30,490,0,490,1,2}} end,
+        routeTo=function(goal,from,opts) check(opts and opts.uncapped,"a place's door is asked for without the length cap")
+            return routed and {first={30,0,30,490,0,490,1,2},firstIndex=1} or nil end,
+        levelIndex=function() return {hatch={x=30,y=0,z=30,kind="hatch"}} end},{__index=nav})
+    by=rows(nil,{10,0,10})
+    check(by.CAVE and by.CAVE.entrance and by.CAVE.position[1]==30 and by.CAVE.leads=="entrance",
+        "a place on another island is led to its door: "..tostring(by.CAVE and by.CAVE.leads))
+    ph.seenStore.rows.hatch=true
+    by=rows(nil,{10,0,10})
+    check(by.CAVE.leads=="entrance: hatch","a door the party has seen is named by what it is: "..tostring(by.CAVE.leads))
+    ph.placeVia={}; routed=false
+    by=rows(nil,{10,0,10})
+    check(by.CAVE and not by.CAVE.entrance and by.CAVE.leads=="no known way in",
+        "with no door known the place is still listed, and says so")
+    -- Explored on the game's map counts only on an island the party has stood on.
+    ph.seenStore.places={}; ph.fogAt=function() return true end
+    for _,g in ipairs(ph.placeGroupsOf("TST_A")) do g.fog=nil end
+    by=rows(nil,{-50,0,-50})
+    check(not by.BIG and not by.POND and by.CAVE,"a place explored on the map is not listed, unless it lies on an island never stood on")
+    _G.PlaceData,_G.Nav=places,nav
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

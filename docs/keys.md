@@ -170,6 +170,15 @@ Items, Hazards, Points of interest and Unexplored places.
 - Home or Slash: move the exploration cursor to the selected object.
 - Semicolon: play a sound along the route to the selected object.
 
+Under Unexplored, the "unexplored places" subcategory lists the places of this level you have
+not been to and that are still mostly under fog on the map, to choose where to head. By default
+a place has no name ("Unexplored place", direction and distance), since a name can tell what
+waits there; names are a navigation setting (Ctrl+Shift+M, "Names of unexplored places"). A
+place inside another unexplored place is not listed on its own until you have been to the
+larger one. A place behind a door, hatch or ladder in another part of the level is led to
+through that entrance ("entrance", or "entrance: hatch" once you have seen what stands there);
+with no entrance known it is still listed, "no known way in". I or Backspace walks there.
+
 ## The world: quick lists
 
 Each of these jumps straight to a group without changing the scanner category. Press again for

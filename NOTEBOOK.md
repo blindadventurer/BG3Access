@@ -269,6 +269,19 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   `docs/playtest-plan.md` and `Documents\BG3 - памятка живого теста.html` (no spoilers).
   Next: the big live test; after it the player says "готово" and Claude runs
   `tools/playtest-report.ps1` and reads `docs/playtest-report.md`.
+- 2026-12-12: read GO Mods' BG3 Access (gomods1/bg3, no licence; their site claims only the
+  design ideas). What to take and how ours would be better: `docs/ideas-from-go-mods.md`
+  (search horizon for long walks, jumps across gaps, detours round surfaces, a shut door on
+  the only way, scene descriptions with their permission, signposts, credits, arrivals).
+  Player's decision: study their code and rebuild the ideas in our own code, credit them in
+  THIRD-PARTY-NOTICES.md for each idea taken; their description data only with permission
+  (asked in https://github.com/gomods1/bg3/issues/1, posted 2026-12-12; no answer yet).
+- 2026-12-12, built (tests pass, installed, not yet heard in play): (1) a failed route with
+  ErrorCause 1 is asked once more with SearchHorizon 256000, the ground around the target too
+  (`h.reach`, log `route-horizon`; GO Mods' measurement); (2) the unexplored places list
+  (Unexplored > places; nameless unless the `placeNames` setting; interiors led to through
+  their door; docs/world-navigation.md "Unexplored places"). To hear: a far quest target that
+  said "no route" before, and the places list in act 1.
 
 ## Decisions
 

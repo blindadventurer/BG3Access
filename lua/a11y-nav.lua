@@ -2012,7 +2012,10 @@ end
 ---
 --- Returns nil when there is nothing to say - same island, no portals, or a route that does not
 --- beat walking straight, which is the guard that makes a misread region harmless.
-function M.routeTo(goal, from)
+--- opts.uncapped drops that guard: the unexplored places list (a11y-world-host) asks for a
+--- place's centre, which stands on its island's own portals, so its region is not a guess, and
+--- an interior hundreds of metres off its building still needs its door.
+function M.routeTo(goal, from, opts)
     local rows = portalTables()
     local pts = portalPoints()
     if rows == nil or pts == nil or goal == nil then return nil end
@@ -2081,7 +2084,7 @@ function M.routeTo(goal, from)
     -- interior it usually is not, because the straight line is through rock and the door is on
     -- the other side of the map. Being unable to walk there is the fact; the length is a sanity
     -- check on it.
-    if endCost > straight * M.ROUTE_MAX then return nil end
+    if endCost > straight * M.ROUTE_MAX and not (opts and opts.uncapped) then return nil end
 
     -- Walk the chain back and keep the portals in it.
     local chain, at = {}, endAt

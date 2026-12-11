@@ -768,6 +768,32 @@ behind the cursor's sun, the cone the one behind the game's IsInSightPyramid con
 of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
 not asked, as a sighted player sees no cone for them either.
 
+## Unexplored places (2026-12-12)
+
+The player's idea: a list of the places not yet visited, to know where to head while the world
+happens on the way. Under Unexplored, the "places" subcategory (`h.unexploredPlaces` in
+`a11y-world-host.lua`) lists the named places of the level (`a11y-placedata.lua`: the story's
+subregions with their outlines, 50 in WLD_Main_A, 30 in SCL_Main_A, 110 in the city) that the
+party has neither stood in nor seen at least half of on the game's map (64 fog probes per
+outline at most). Stood-in places and the islands stood on are kept with the playthrough's seen
+list (`A11y/seen-<avatar>.json`, `places` and `regions`). Explored on the map counts only on an
+island the party has stood on, since the map is one layer and fog cleared over the ground must
+not pass for a cave under it. A place inside another unexplored place is left to the larger
+one. Rows have no name unless `placeNames` is on (off by default: a name can tell what waits
+there). They are only in this subcategory: not in Everything and not in the quick-list keys.
+
+No place is dropped for want of a way in (the player's condition). A place on another walkable
+island of the level is led to through the navigation portals (`Nav.routeTo` with
+`uncapped`, no length cap, since an interior stands hundreds of metres off its building): the
+row stands at the first portal's door end, "entrance", named by what stands there (the level
+index) once the party has seen it. With no chain known it stays listed, "no known way in", at
+the place's own point. The answer is kept per place and island. The walk is the usual one
+(`h.reach`, the long search horizon when the default runs out); a row resolves without sight or
+ground under it, so I does not fall back to the cursor.
+
+Not yet heard in play. A place reached only through a hidden door is led to that door's spot:
+the player chose not to drop entrances.
+
 ## Ladders and quest targets (2026-11-27)
 
 **Ladders.** `Ext.Level.BeginPathfindingImmediate` leaves `CanUseLadders` off, while the

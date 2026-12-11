@@ -4,7 +4,7 @@
 local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
-    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",
+    primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
     rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
@@ -31,7 +31,8 @@ local categories={
     {id="items",label="Items",subs={"all","items","tableware"}},
     {id="hazards",label="Hazards",subs={"all","hazards","traps"}},
     {id="markers",label="Points of interest",subs={"all","markers"}},
-    {id="unexplored",label="Unexplored",subs={"all","unexplored"}},
+    -- "places": the level's named places not yet explored (a11y-world-host h.unexploredPlaces).
+    {id="unexplored",label="Unexplored",subs={"all","unexplored","places"}},
 }
 local characterKinds={enemies=true,allies=true,neutrals=true}
 local objectKinds={containers=true,corpses=true,objects=true}
@@ -56,6 +57,8 @@ local function itemMatches(item,cat)
     if cat=="exits" then return item.roomExit==true end
     -- A quest is one row in Quest targets and nowhere else (its targets live inside it).
     if item.questRow or cat=="quests" then return cat=="quests" and item.questRow==true end
+    -- An unexplored place is far off by nature: in the Unexplored category only.
+    if item.placeRow then return cat=="unexplored" end
     return matches(item.kind,cat) or cat=="markers" and item.poi==true
 end
 -- combat (optional, a11y-combat.lua): sees each announced creature (aiming) and gets the
@@ -369,7 +372,7 @@ function M.new(host,keys,audio,combat,field)
         if item.questRow then return describeQuest(item,index,count,prefix) end
         if host.recheck then host.recheck(item) end
         local text=item.name
-        if not item.party and item.kind~=listed then text=text..", "..E(item.kind) end
+        if not item.party and not item.placeRow and item.kind~=listed then text=text..", "..E(item.kind) end
         -- Seen before and out of sight now: its place is where it was last seen.
         if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
         -- State as a sighted player sees it (open, closed or locked, empty), before the position
@@ -418,7 +421,8 @@ function M.new(host,keys,audio,combat,field)
         if not scanned then refresh(host.time(),true) end
         if not n.scanAvailable then speak(lead(prefix,T("WorldVisibilityUnavailable", "World visibility unavailable"))); return end
         local list=n.view
-        if group then list={}; for _,item in ipairs(n.items) do if itemMatches(item,group) then list[#list+1]=item end end end
+        -- A group key reviews what is near; the unexplored places stay in their subcategory.
+        if group then list={}; for _,item in ipairs(n.items) do if itemMatches(item,group) and not item.placeRow then list[#list+1]=item end end end
         if #list==0 then
             if group=="exits" then
                 speak(lead(prefix,host.roomAt and host.roomAt(n.cursor) and T("NoExitsFromThisRoom", "No exits from this room")
@@ -826,6 +830,8 @@ function M.new(host,keys,audio,combat,field)
         {key="hideFurnishings",label="Furniture and tableware only in their own subcategory",boolean=true},
         {key="questHelp",label="Quest helper",values=QUEST_HELP},
         {key="hideTargetless",label="Hide quests without a target",boolean=true},
+        -- Off by default: a place's name can tell what waits there (the no-spoilers rule).
+        {key="placeNames",label="Names of unexplored places",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
