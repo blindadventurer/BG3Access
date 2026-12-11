@@ -361,7 +361,8 @@ movement allows along the game's own route:
   reads was never filled, and none was said until 2026-12-09. Their turns left are on the
   game's card.
 - Shift+R: initiative order in one line.
-- U: fight summary. Enemy count, how many in reach, allies, nearest enemy.
+- U: who is around, in groups, in a fight or out of one (since 2026-12-10; see
+  `docs/world-navigation.md`, "Who is around, in groups").
 
 Final keys must be checked against world navigation (L is taken) and the game defaults.
 

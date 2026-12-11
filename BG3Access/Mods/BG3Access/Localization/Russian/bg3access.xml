@@ -810,7 +810,6 @@
   <content contentuid="BG3AccessCombatCostAction" version="1">действие</content>
   <content contentuid="BG3AccessCombatCostBonus" version="1">бонусное действие</content>
   <content contentuid="BG3AccessCombatCostReaction" version="1">реакция</content>
-  <content contentuid="BG3AccessCombatCounts" version="1">враги: [1], ваша сторона: [2]</content>
   <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">помеха: [1]</content>
   <content contentuid="BG3AccessCombatDown" version="1">без сознания</content>
   <content contentuid="BG3AccessCombatEnds" version="1">Бой окончен</content>
@@ -844,7 +843,6 @@
   <content contentuid="BG3AccessCombatGoal" version="1">цель</content>
   <content contentuid="BG3AccessCombatGoalLeft" version="1">до цели «[1]»: [2]</content>
   <content contentuid="BG3AccessCombatGoalTurns" version="1">примерно ходов: [1]</content>
-  <content contentuid="BG3AccessCombatNearest" version="1">ближайший [1], [2]</content>
   <content contentuid="BG3AccessCombatNeeds" version="1">нужно: [1]</content>
   <content contentuid="BG3AccessCombatNoCharacter" version="1">Нет персонажа</content>
   <content contentuid="BG3AccessCombatNoPreview" version="1">Нет прогноза для этой цели</content>
@@ -870,7 +868,6 @@
   <content contentuid="BG3AccessCombatFilterOn" version="1">фильтр включён</content>
   <content contentuid="BG3AccessCombatReaction" version="1">реакция</content>
   <content contentuid="BG3AccessCombatReady" version="1">доступно</content>
-  <content contentuid="BG3AccessCombatRound" version="1">раунд [1]</content>
   <content contentuid="BG3AccessCombatSomeone" version="1">кто-то</content>
   <content contentuid="BG3AccessCombatSpellLevel" version="1">заклинание [1] уровня</content>
   <content contentuid="BG3AccessCombatTargetsArea" version="1">область</content>
@@ -890,7 +887,7 @@
   <content contentuid="BG3AccessWorldBindingcombatHud" version="1">Открыть панель действий</content>
   <content contentuid="BG3AccessWorldBindingcombatStatus" version="1">Состояние персонажа</content>
   <content contentuid="BG3AccessWorldBindingcombatOrder" version="1">Порядок ходов</content>
-  <content contentuid="BG3AccessWorldBindingcombatSummary" version="1">Сводка боя</content>
+  <content contentuid="BG3AccessWorldBindingcombatSummary" version="2">Кто рядом</content>
   <content contentuid="BG3AccessWorldBindingcombatLog" version="1">Журнал боя, строка раньше</content>
   <content contentuid="BG3AccessWorldBindingcombatLogNewer" version="1">Журнал боя, строка позже</content>
   <content contentuid="BG3AccessWorldBindingaimDetails" version="1">Подробности прицела</content>
@@ -1109,4 +1106,30 @@
   <content contentuid="BG3AccessKeysPadReaderOpen" version="1">[1], перейти по ссылке строки. B, назад</content>
   <content contentuid="BG3AccessStealthSeenBy" version="1">заметит [1]</content>
   <content contentuid="BG3AccessStealthCheckBy" version="1">проверка скрытности, [1]</content>
+  <content contentuid="BG3AccessFieldAround" version="1">вокруг</content>
+  <content contentuid="BG3AccessFieldSpan" version="1">[1] — [2]</content>
+  <content contentuid="BG3AccessFieldClose" version="1">близко</content>
+  <content contentuid="BG3AccessFieldFar" version="1">далеко</content>
+  <content contentuid="BG3AccessFieldAcross" version="1">шириной [1]</content>
+  <content contentuid="BG3AccessFieldNobody" version="1">Никого рядом</content>
+  <content contentuid="BG3AccessFieldPartyTogether" version="1">Отряд вместе</content>
+  <content contentuid="BG3AccessFieldPartyExcept" version="1">Отряд вместе, кроме [1]</content>
+  <content contentuid="BG3AccessFieldPartyApart" version="1">Отряд разделён: [1]</content>
+  <content contentuid="BG3AccessFieldAndMore" version="1">и ещё [1]</content>
+  <content contentuid="BG3AccessFieldFromSpot" version="1">От намеченной точки</content>
+  <content contentuid="BG3AccessFieldFromCursor" version="1">От курсора</content>
+  <content contentuid="BG3AccessFieldListClosed" version="1">Список закрыт</content>
+  <content contentuid="BG3AccessCountFieldEnemyOne" version="1">[1] враг</content>
+  <content contentuid="BG3AccessCountFieldEnemyFew" version="1">[1] врага</content>
+  <content contentuid="BG3AccessCountFieldEnemyMany" version="1">[1] врагов</content>
+  <content contentuid="BG3AccessCountFieldAllyOne" version="1">[1] союзник</content>
+  <content contentuid="BG3AccessCountFieldAllyFew" version="1">[1] союзника</content>
+  <content contentuid="BG3AccessCountFieldAllyMany" version="1">[1] союзников</content>
+  <content contentuid="BG3AccessCountFieldNeutralOne" version="1">[1] нейтральный</content>
+  <content contentuid="BG3AccessCountFieldNeutralFew" version="1">[1] нейтральных</content>
+  <content contentuid="BG3AccessCountFieldNeutralMany" version="1">[1] нейтральных</content>
+  <content contentuid="BG3AccessCountFieldGroupOne" version="1">[1] группа</content>
+  <content contentuid="BG3AccessCountFieldGroupFew" version="1">[1] группы</content>
+  <content contentuid="BG3AccessCountFieldGroupMany" version="1">[1] групп</content>
+  <content contentuid="BG3AccessWorldBindingfieldList" version="1">Список тех, кто рядом</content>
 </contentList>

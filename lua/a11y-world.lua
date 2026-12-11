@@ -60,7 +60,8 @@ local function itemMatches(item,cat)
 end
 -- combat (optional, a11y-combat.lua): sees each announced creature (aiming) and gets the
 -- first refusal of every action (combat keys; I, Enter and Backspace while aiming).
-function M.new(host,keys,audio,combat)
+-- field (optional, a11y-world-field.lua): who is around, as groups (U and Shift+U).
+function M.new(host,keys,audio,combat,field)
     local n={enabled=true,items={},view={},selected=nil,category=1,subcategory=1,held={},
         facing=0,overlay="continuous",lastScan=-math.huge,lastTime=nil,stepAt=0,serial=0,menu=nil,questTarget={}}
     n.config={}
@@ -189,14 +190,19 @@ function M.new(host,keys,audio,combat)
     -- In a fight with a planned spot (a11y-combat's planSpot), places are said from there, as
     -- the preview is: the game swings its selector back to the character while aiming, and the
     -- distances were from where the character stood (heard 2026-12-05).
-    local function spatial(point,reference)
+    local COMPASS={"north","northeast","east","southeast","south","southwest","west","northwest"}
+    local function compass(yaw) return E(COMPASS[math.floor((yaw+22.5)/45)%8+1]) end
+    local function spatialFrom()
         local spot=n.actor and n.actor.combat and combat and combat.spot and combat.spot.point
-        reference=reference or spot or n.cursor
+        if spot then return spot,true end
+        return n.cursor,false
+    end
+    local function spatial(point,reference)
+        reference=reference or spatialFrom()
         local dx,dz=point[1]-reference[1],point[3]-reference[3]
         local yaw=(math.atan(dx,dz)*180/math.pi)%360
-        local names={"north","northeast","east","southeast","south","southwest","west","northwest"}
         local horizontal=math.sqrt(dx*dx+dz*dz)
-        local bearing=horizontal<0.1 and T("Here", "here") or E(names[math.floor((yaw+22.5)/45)%8+1])
+        local bearing=horizontal<0.1 and T("Here", "here") or compass(yaw)
         local dy=point[2]-reference[2]
         local vertical=math.abs(dy)>0.8 and (", "..(dy>0 and T("Above", "above") or T("Below", "below")).." "..length(math.abs(dy))) or ""
         return bearing..", "..length(horizontal)..vertical
@@ -824,7 +830,11 @@ function M.new(host,keys,audio,combat)
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
     }
+    -- The menu walks other lists too (Shift+U's): opened with rows of its own, read(row) says
+    -- one, enter(row) is Enter on it, escape() may take Escape first (a step back) and closed
+    -- is what closing it says. Opened without them it is the settings.
     local function menuRows()
+        if n.menu and n.menu.rows then return n.menu.rows end
         local out={}; for _,row in ipairs(rows) do out[#out+1]=row end
         for _,binding in ipairs(n.bindings) do out[#out+1]={binding=binding,label=binding.label} end
         out[#out+1]={reset=true,label="Restore navigation defaults"}; return out
@@ -832,6 +842,7 @@ function M.new(host,keys,audio,combat)
     local function menuSpeak()
         local list=menuRows(); local row=list[n.menu.index]
         if not row then return end
+        if n.menu.read then speak(n.menu.read(row)..", "..F("PositionOf", "%s of %s", n.menu.index, #list)); return end
         local value=""
         if row.binding then
             local labels={}; for _,chord in ipairs(row.binding.chords) do labels[#labels+1]=keys.label(chord) end
@@ -855,12 +866,18 @@ function M.new(host,keys,audio,combat)
             n.config.bindings=override; n.bindings,n.keymap=bindings,map
             n.menu.capture=nil; release(); save(); menuSpeak(); return
         end
-        if key==keys.scan.ESCAPE then n.menu=nil; release(); speak(T("NavigationSettingsClosed", "Navigation settings closed")); return end
+        if key==keys.scan.ESCAPE then
+            if n.menu.escape and n.menu.escape() then return end
+            local closed=n.menu.closed
+            n.menu=nil; release(); speak(closed or T("NavigationSettingsClosed", "Navigation settings closed")); return
+        end
         if repeated and (key==keys.scan.RETURN or key==keys.scan.KP_ENTER or key==keys.scan.SPACE) then return end
         if key==keys.scan.UP or key==keys.scan.DOWN then
             n.menu.index=(n.menu.index-1+(key==keys.scan.UP and -1 or 1))%#list+1; menuSpeak()
         elseif key==keys.scan.HOME or key==keys.scan.END then
             n.menu.index=key==keys.scan.HOME and 1 or #list; menuSpeak()
+        elseif n.menu.rows then
+            if (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and n.menu.enter then n.menu.enter(row) end
         elseif key==keys.scan.SPACE then
             speak((row.binding and T("PressEnterThenTheNewKeyOrChordEscapeCancels", "Press Enter, then the new key or chord. Escape cancels.") or T("UseLeftAndRightToChangeThisSettingEscapeClosesSettings", "Use Left and Right to change this setting. Escape closes settings.")))
         elseif (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated and row.binding then
@@ -879,12 +896,113 @@ function M.new(host,keys,audio,combat)
             save(); menuSpeak()
         end
     end
+    -- U and Shift+U: who is around, as groups (a11y-world-field), in a fight or out of one. The
+    -- people are the scanner's, so U and Period speak of the same creatures under the same rules
+    -- of sight; the ones seen earlier are left out, as the game's minimap leaves them out. Places
+    -- are said from where the scanner says them from (spatial), and that point is named first
+    -- when it is not the character; the party is judged from the character wherever the cursor is.
+    -- The party itself comes from the game's own list (host.party), wherever its members stand:
+    -- the scanner holds only what is within its range of the cursor, and a sighted player has
+    -- every portrait and every member on the minimap. Without that list, the scanner's party mark.
+    local FIELD_AWAY=3
+    local fieldWords
+    local function fieldRead()
+        refresh(host.time(),true)
+        if not n.scanAvailable then return nil end
+        local actor=n.actor
+        local units={{name=actor.name,position=copy(actor.position),side="allies",actor=true,party=true}}
+        local members=host.party and host.party()
+        local partyUnit={}
+        for _,m in ipairs(members or {}) do
+            if m.id~=actor.id and type(m.position)=="table" then
+                local u={name=m.name,position=copy(m.position),side="allies",party=true,downed=m.downed,
+                    target={id=m.id,entity=m.entity,position=copy(m.position)}}
+                partyUnit[m.id]=u; units[#units+1]=u
+            end
+        end
+        for _,item in ipairs(n.items) do
+            local isActor=item.id==actor.id or actor.entity~=nil and item.entity~=nil and tostring(item.entity)==tostring(actor.entity)
+            if characterKinds[item.kind] and not item.remembered and not item.marker and not isActor then
+                local u=partyUnit[item.id]
+                if u then u.item=item
+                elseif not (members and item.party) then
+                    units[#units+1]={name=item.name,position=copy(item.position),side=item.kind,downed=item.downed,item=item,party=item.party}
+                end
+            end
+        end
+        local from,spot=spatialFrom()
+        local away=not spot and math.sqrt((from[1]-actor.position[1])^2+(from[3]-actor.position[3])^2)>FIELD_AWAY
+        local fromWord=spot and T("FieldFromSpot", "From the planned spot") or away and T("FieldFromCursor", "From the cursor") or nil
+        fieldWords=fieldWords or {T=T,F=F,plural=host.plural,compass=compass,length=length,
+            downed=T("h371b7c23g65beg45f4g8680gbcd03907e57f", "Downed")}
+        return field.read(units,from,actor.position),fromWord,units,from
+    end
+    -- Every person counted and where, so real fights can show whether the groups' gap is right.
+    local function fieldLog(kind,units,from,said)
+        local people={}
+        for _,u in ipairs(units) do people[#people+1]={name=u.name,side=u.side,position=u.position,actor=u.actor,party=u.party,downed=u.downed} end
+        diagnose(kind,{from=copy(from),people=people,said=said})
+    end
+    local function fieldSummary()
+        local report,fromWord,units,from=fieldRead()
+        if not report then speak(T("WorldVisibilityUnavailable", "World visibility unavailable")); return end
+        local said=field.line(report,fieldWords,fromWord)
+        fieldLog("field-summary",units,from,said)
+        speak(said)
+    end
+    -- Shift+U: the same, one line each, in the menu. Each line pings its group as Period pings a
+    -- creature; Enter opens a group into its members, Escape goes back, and Enter on a member
+    -- chooses it in the scanner as Period would. The list is read once, when it opens.
+    local function fieldList()
+        local report,fromWord,units,from=fieldRead()
+        if not report then speak(T("WorldVisibilityUnavailable", "World visibility unavailable")); return end
+        local groups=field.rows(report,fieldWords,fromWord)
+        fieldLog("field-list",units,from,groups[1].text)
+        local menu
+        -- A party member out of the scanner's range has no scanner item: its ping sounds on where
+        -- it stands, and Enter cannot choose it in the scanner.
+        local function ping(u)
+            local t=u and (u.item or u.target)
+            if t and n.actor then n.audio.review(t,n) end
+        end
+        local function member(u,ref)
+            return (u.downed and (u.name.." "..fieldWords.downed) or u.name)..", "..spatial(u.position,ref)
+        end
+        menu={index=1,rows=groups,closed=T("FieldListClosed", "List closed"),
+            read=function(row) ping(row.ping); return row.text end,
+            enter=function(row)
+                if row.members then
+                    -- The party's members are said from the character, as its row is.
+                    local ref=row.party and n.actor and copy(n.actor.position) or from
+                    local list={}
+                    for _,u in ipairs(row.members) do if not u.actor then list[#list+1]={text=member(u,ref),ping=u,unit=u} end end
+                    if #list==0 then menuSpeak(); return end
+                    table.sort(list,function(a,b) return distance(a.unit.position,ref)<distance(b.unit.position,ref) end)
+                    local back=menu.index
+                    menu.rows,menu.index=list,1
+                    menu.escape=function()
+                        menu.rows,menu.index,menu.escape=groups,back,nil
+                        menuSpeak(); return true
+                    end
+                    menuSpeak()
+                elseif row.unit and row.unit.item then
+                    n.menu=nil; release()
+                    n.selected=row.unit.item.id; n.tourAnchor=n.selected
+                    describe(row.unit.item)
+                else
+                    -- Nothing to open or choose (the counts, a member out of the scanner's range):
+                    -- the line again, so the key is never silent.
+                    menuSpeak()
+                end
+            end}
+        n.menu=menu; release(); n.audio.stop(); menuSpeak()
+    end
     -- The key list (Ctrl+F1, both triggers, B and both triggers): the keys that matter on the world,
     -- named from the tables they are bound in, so a rebinding is said as it is. A fight adds its
     -- own keys; a modifier's list leaves out what only works in a fight while there is none.
-    local HELP={"interactCursor","move","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe"}
-    local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatSummary","combatLog","aimDetails","combatThreat"}
-    local FIGHT_ONLY={combatHud=true,combatOrder=true,combatSummary=true,aimDetails=true,combatThreat=true}
+    local HELP={"interactCursor","move","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList"}
+    local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatLog","aimDetails","combatThreat"}
+    local FIGHT_ONLY={combatHud=true,combatOrder=true,aimDetails=true,combatThreat=true}
     local function bindingNamed(id) for _,b in ipairs(n.bindings) do if b.id==id then return b end end end
     local function actionName(id) local b=bindingNamed(id); return b and T("WorldBinding" .. id, b.label) or id end
     local function padName(button)
@@ -969,6 +1087,8 @@ function M.new(host,keys,audio,combat)
         if id=="keyHelp" then sayKeys(); return end
         if id=="padHelp" then sayPadKeys(); return end
         if id=="padHoldHelp" then sayPadHolds(); return end
+        if field and n.actor and id=="combatSummary" then fieldSummary(); return end
+        if field and n.actor and id=="fieldList" then fieldList(); return end
         if combat then
             local actor=n.actor
             local target=activeTarget(selected())

@@ -22,7 +22,6 @@ local function fixture(extra)
         end,
         state = function() return f.state end,
         order = function() return f.order or {} end,
-        nearestEnemy = function() return { name = "Imp", distance = 4 } end,
         armed = function() return f.armed end,
         preview = function() return f.preview end,
         -- The game's preview task names whatever is aimed at, unless a test says otherwise.
@@ -557,8 +556,6 @@ check(f.last() == "Tav, 20 of 30 health, action, bonus action, reaction, 9 m mov
 f.state.actor.conditions = nil
 f.combat.action("combatOrder")
 check(f.last() == "Tav 20 of 30 health; Imp enemy acting now 7 of 13 health", "Shift+R: " .. f.last())
-f.combat.action("combatSummary")
-check(f.last() == "enemies: 1, your side: 1, nearest Imp, 4 m", "U: " .. f.last())
 check(f.combat.action("combatHud") and f.hud == 1, "Tab opens the action bar")
 f.state.inCombat = false; f.tick()
 check(f.queued[#f.queued] == "Combat over", "the end of a fight is announced")

@@ -791,23 +791,6 @@ function M.new(host)
         say(#parts > 0 and table.concat(parts, "; ") or T("CombatOrderUnknown", "Turn order unavailable"))
     end
 
-    local function summary()
-        local s = host.state()
-        if not s or not s.inCombat then say(T("CombatNotInCombat", "Not in combat")); return end
-        local list = host.order() or {}
-        local enemies, allies = 0, 0
-        for _, who in ipairs(list) do
-            if not who.health or not who.health.hp or who.health.hp > 0 then
-                if who.enemy then enemies = enemies + 1 else allies = allies + 1 end
-            end
-        end
-        local parts = { F("CombatCounts", "enemies: %s, your side: %s", enemies, allies) }
-        local near = host.nearestEnemy and host.nearestEnemy()
-        if near then parts[#parts + 1] = F("CombatNearest", "nearest %s, %s", near.name, metres(near.distance)) end
-        if s.round then parts[#parts + 1] = F("CombatRound", "round %s", number(s.round)) end
-        say(join(parts))
-    end
-
     -- L reads the newest log line, then each press goes one older; Shift+L goes newer.
     local function logStep(dir)
         local lines = host.logLines and host.logLines() or {}
@@ -845,7 +828,6 @@ function M.new(host)
         if id == "combatThreat" then threat(); return true end
         if id == "combatStatus" then status(); return true end
         if id == "combatOrder" then order(); return true end
-        if id == "combatSummary" then summary(); return true end
         if id == "combatLog" then logStep(-1); return true end
         if id == "combatLogNewer" then logStep(1); return true end
         if id == "combatHud" then

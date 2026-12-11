@@ -128,27 +128,55 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
     -- SightUuid is a sight identifier, not an entity UUID. The observer's
     -- EntityViewshed contains sight GUIDs; the global aggregate maps those GUIDs
     -- to the actual visible entity handles. CanSee is empty on the live player.
-    local visible=soft(function() return actor.SightEntityViewshed.Viewshed end)
-    local aggregate
-    if visible then
-        aggregate=soft(function()
+    local own=soft(function() return actor.SightEntityViewshed.Viewshed end)
+    local seen,visible={},{}
+    local function take(entity)
+        local id=entity and uuid(entity)
+        if id and not seen[id] then seen[id]=true; visible[#visible+1]=entity end
+    end
+    if own then
+        local aggregate=soft(function()
             local list=Ext.Entity.GetAllEntitiesWithComponent("ServerSightAggregatedData")
             return list[1].ServerSightAggregatedData.Entities
         end)
         if not aggregate then return nil end
+        local function takeAll(viewshed)
+            for _,entry in pairs(viewshed) do take(soft(function() return aggregate[entry].Entity end)) end
+        end
+        takeAll(own)
+        -- What the party sees, not only the controlled character: a sighted player has every
+        -- member's sight on screen and loses nothing by switching (docs/world-navigation.md, "Who
+        -- the scanner lists": in half the party turns of a fight an enemy was seen only by a
+        -- companion). Members on this level only, and none while the level cannot be read (a
+        -- level change): two unknown levels are not the same level. The hiding rules below apply
+        -- to all of it. The character itself is known by its id: the entity Ext.Entity.Get gives
+        -- back need not be the same object as actor, and its sight was taken already.
+        local function levelOf(e)
+            local name=soft(function() return e.Level.LevelName end)
+            return name~=nil and tostring(name)~="" and tostring(name) or nil
+        end
+        local level=levelOf(actor)
+        local actorUuid=uuid(actor)
+        for _,row in ipairs(level and soft(function() return Osi.DB_PartyMembers:Get(nil) end) or {}) do
+            local name=type(row[1])=="string" and row[1] or nil
+            local member=name and soft(function() return Ext.Entity.Get(#name>36 and name:sub(-36) or name) end)
+            if member and uuid(member)~=actorUuid and levelOf(member)==level then
+                local viewshed=soft(function() return member.SightEntityViewshed.Viewshed end)
+                if viewshed then takeAll(viewshed) end
+            end
+        end
     else
-        visible=soft(function() return actor.ServerViewshedParticipant.CanSee end)
+        local canSee=soft(function() return actor.ServerViewshedParticipant.CanSee end)
+        if not canSee then return nil end
+        for _,entity in pairs(canSee) do take(entity) end
     end
-    if not visible then return nil end
     -- states: what a sighted player sees of a door at a glance, open or shut, and whether a
     -- lock holds it. Only the server answers these (Osi.IsOpened, Osi.IsLocked).
     local out={actor=uuid(actor),sequence=sequence,entities={},states={},tiles={}}
     local actorId=out.actor
     out.entities[actorId]="allies"
     local count=0
-    for _,entry in pairs(visible) do
-        local data=aggregate and aggregate[entry]
-        local entity=aggregate and data and data.Entity or not aggregate and entry
+    for _,entity in ipairs(visible) do
         local id=uuid(entity)
         if id then
             local kind
@@ -213,7 +241,9 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
             end
             if hidden then out.states[id]=nil
             else out.entities[id]=kind or "visible"; count=count+1 end
-            if count>=4096 then break end
+            -- The whole party's sight is a longer list than one character's; a list cut here is
+            -- marked, and the client says so (h.accept), rather than losing the rest in silence.
+            if count>=4096 then out.cut={kept=count,of=#visible}; break end
         end
     end
     -- AiGridViewshed is present on gameplay lights in BG3, not on this player.
