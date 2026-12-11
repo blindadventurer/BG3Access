@@ -476,8 +476,8 @@ do
     k.combat.review(boar)
     k.taskMatch = false
     k.combat.action("interactReview", { item = boar })
-    check(#k.used == 0 and k.last() == "The game refused the action",
-        "a chosen action the game does not preview on the creature is not clicked: " .. k.last())
+    check(#k.used == 0 and k.last() == "The game has not readied Main Hand Attack",
+        "a chosen action the game does not preview on the creature is not clicked, and said not readied: " .. k.last())
     k.taskMatch = nil
     k.combat.action("interactReview", { item = boar })
     check(#k.used == 1 and k.used[1] == "BOAR", "I clicks the chosen action on the aimed creature when the game previews it")
@@ -755,7 +755,7 @@ do
     a.taskMatch, a.pointMatch = false, false
     local usedBeforeChosen = #a.used
     a.combat.action("interactReview", { item = zoneGob })
-    check(#a.used == usedBeforeChosen and a.last() == "The game refused the action",
+    check(#a.used == usedBeforeChosen and a.last() == "The game has not readied Thunderwave",
         "a chosen zone the game does not preview there is not clicked: " .. a.last())
     a.pointMatch = true
     a.combat.action("interactReview", { item = zoneGob })

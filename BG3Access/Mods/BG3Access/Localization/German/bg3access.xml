@@ -793,6 +793,7 @@
   <content contentuid="BG3AccessCombatAction" version="1">Aktion</content>
   <content contentuid="BG3AccessCombatActionCancelled" version="1">Aktion abgebrochen</content>
   <content contentuid="BG3AccessCombatActionRefused" version="1">Das Spiel hat die Aktion abgelehnt</content>
+  <content contentuid="BG3AccessCombatChoiceNotReadied" version="1">Das Spiel hat [1] nicht bereitgemacht</content>
   <content contentuid="BG3AccessCombatPointerCovered" version="1">Der Mauszeiger des Spiels liegt auf der Oberfläche, und es gibt keine freie Stelle, um ihn abzulegen</content>
   <content contentuid="BG3AccessCombatActions" version="1">[1] Aktionen</content>
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">Vorteil: [1]</content>
