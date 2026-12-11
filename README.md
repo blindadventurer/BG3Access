@@ -71,7 +71,9 @@ Act 1 has been played the most. Please tell us what does not work.
 What the installer puts in place:
 
 - Our build of the Script Extender with built-in speech, and its loader, in the game's `bin`
-  folder.
+  folder, with the Script Extender's runtime log switched on.
+- Windows crash dumps for the game (`bg3.exe` and `bg3_dx11.exe`), unless you have set them
+  up yourself. They stay in `%LOCALAPPDATA%\CrashDumps` and go nowhere unless you send them.
 - The mod itself, switched on in the game's mod list.
 - The game's actions on the mod's letter keys moved to Ctrl plus the same key; for example,
   the map becomes Ctrl+M (it asks first). The list is in [All keys](docs/keys.md#the-games-own-keys-that-move-to-ctrl).
@@ -84,9 +86,10 @@ What the installer puts in place:
 ## Updating and removing
 
 Run `BG3Access-Setup.exe` again, with the game closed. If the mod is installed, it offers to
-update it or remove it. Removing puts back exactly what the installer changed: it keeps a
-record of every change in `install.txt` (see the folder below). The accepted mod terms stay
-accepted, since other mods need them too.
+update it, remove it or collect the logs for a bug report. When a newer installer has come
+out, it first asks to update itself, and then goes on as the new one. Removing puts back
+exactly what the installer changed: it keeps a record of every change in `install.txt` (see
+the folder below). The accepted mod terms stay accepted, since other mods need them too.
 
 ## First steps
 
@@ -115,6 +118,14 @@ Open an issue on [GitHub](https://github.com/blindadventurer/BG3Access/issues) a
 
 - what you did and what you heard (or did not hear);
 - keyboard or controller, the game's language, Steam or GOG.
+
+Then attach the logs. Run `BG3Access-Setup.exe` again and choose "Collect logs for a bug
+report". It puts the game's, the Script Extender's and the mod's logs and crash dumps into one
+zip in your Downloads folder, and shows it there: the last crashes with the games they ended,
+and your last three games, so it still helps days later. The crash dumps are made small, and
+the zip usually stays small enough for Discord. Attach that zip. The installer sends nothing
+anywhere itself; the zip holds folder paths, and with them your Windows user name. The Script
+Extender keeps only its newest crash dump, so collect soon after a crash if you can.
 
 If the mod does not speak at all, or the installer fails, also download
 `BG3Access-diagnostic.bat` from the same release and run it. It changes nothing; it writes

@@ -6,6 +6,8 @@
 #   appdata\   Mods\BG3Access.pak, Script Extender\A11y\...   -> %LOCALAPPDATA%\Larian Studios\Baldur's Gate 3
 #   meta.lsx   the module identity for modsettings.lsx
 #   proven.txt the game builds this release was tested on: "<exe> <PE timestamp hex> <size>"
+#   setup.txt  version, sha256 and size of the BG3Access-Setup.exe built here, which must be
+#              published with the zip: installers older than it update themselves to it
 #   licenses\  the licences of everything shipped
 #
 # The build outputs must exist (`just build`). DWrite.dll is the Script Extender loader the
@@ -76,6 +78,17 @@ $lines = foreach ($exe in 'bg3.exe', 'bg3_dx11.exe') {
 }
 [IO.File]::WriteAllText((Join-Path $stage 'proven.txt'), (($lines -join "`r`n") + "`r`n"), (New-Object Text.ASCIIEncoding))
 
+# The installer of this release, and setup.txt naming it: an older installer that reads it
+# updates itself to this one (setup.cpp, self-update) before it installs.
+$setup = Join-Path $root 'dist\release\BG3Access-Setup.exe'
+& (Join-Path $PSScriptRoot 'installer\build-setup.ps1') -OutExe $setup
+$setupVersion = (Get-Item -LiteralPath $setup).VersionInfo.FileVersion
+$setupInfo = @(
+    "version=$setupVersion",
+    "sha256=$((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant())",
+    "size=$((Get-Item -LiteralPath $setup).Length)")
+[IO.File]::WriteAllText((Join-Path $stage 'setup.txt'), (($setupInfo -join "`r`n") + "`r`n"), (New-Object Text.ASCIIEncoding))
+
 # tar.exe makes the zip (forward-slash entry names, which tar.exe on the testers' side reads).
 Push-Location $stage
 try {
@@ -83,9 +96,6 @@ try {
     & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip @top
     if ($LASTEXITCODE -ne 0) { throw "tar.exe failed ($LASTEXITCODE)" }
 } finally { Pop-Location }
-
-$setup = Join-Path $root 'dist\release\BG3Access-Setup.exe'
-& (Join-Path $PSScriptRoot 'installer\build-setup.ps1') -OutExe $setup
 
 $files = (Get-ChildItem -LiteralPath $stage -Recurse -File).Count
 Write-Host ("Packed {0} ({1} files, {2:N1} MB) and {3}" -f $zip, $files, ((Get-Item $zip).Length / 1MB), $setup)

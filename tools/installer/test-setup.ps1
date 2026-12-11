@@ -106,7 +106,11 @@ function Config-Value([xml]$doc, [string]$key) {
 Write-Config $true
 $vdf = "`"UserLocalConfigStore`"`n{`n`t`"Software`"`n`t{`n`t`t`"Valve`"`n`t`t{`n`t`t`t`"Steam`"`n`t`t`t{`n`t`t`t`t`"apps`"`n`t`t`t`t{`n`t`t`t`t`t`"1086940`"`n`t`t`t`t`t{`n`t`t`t`t`t`t`"LastPlayed`"`t`t`"1`"`n`t`t`t`t`t}`n`t`t`t`t}`n`t`t`t}`n`t`t}`n`t}`n}`n"
 [IO.File]::WriteAllText("$steam\userdata\123\config\localconfig.vdf", $vdf)
-$common = @("/game:$G", "/appdata:$app", "/steam:$steam")
+# Windows crash-dump keys go under HKCU here instead of HKLM.
+$werKey = 'Software\BG3AccessSetupTest\LocalDumps'
+if (Test-Path "HKCU:\$werKey") { Remove-Item "HKCU:\$werKey" -Recurse -Force }
+New-Item -Path "HKCU:\$werKey" -Force | Out-Null
+$common = @("/game:$G", "/appdata:$app", "/steam:$steam", "/wer:$werKey")
 
 Write-Host 'never started (no profile):'
 $log = Invoke-Setup (@('/auto', "/source:$Zip", "/game:$G", "/appdata:$T\empty", "/steam:$steam"))
@@ -121,7 +125,10 @@ Check ((Get-FileHash "$G\bin\DWrite.dll").Hash -eq '69352751162BF7E2ADCD6F8BA2EE
 Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'the foreign loader backed up'
 $cfg = Read-Text "$G\bin\ScriptExtenderUpdaterConfig.json" | ConvertFrom-Json
 Check ($cfg.DebugLoadSE -eq $true -and $cfg.DisableUpdates -eq $true -and $cfg.TargetVersion -eq '1.2.3') 'DebugLoadSE and DisableUpdates set, other options kept'
-Check ((Read-Text "$G\bin\ScriptExtenderSettings.json" | ConvertFrom-Json).DeveloperMode -eq $true) 'DeveloperMode set'
+$se = Read-Text "$G\bin\ScriptExtenderSettings.json" | ConvertFrom-Json
+Check ($se.DeveloperMode -eq $true -and $se.LogRuntime -eq $true -and $null -eq $se.EnableLogging) 'DeveloperMode and the runtime log set, the Osiris log left alone'
+$wer = Get-ItemProperty "HKCU:\$werKey\bg3_dx11.exe" -ErrorAction SilentlyContinue
+Check ($wer -and $wer.CustomDumpFlags -eq 0x141 -and $wer.DumpType -eq 0 -and (Get-Item "HKCU:\$werKey\bg3_dx11.exe").GetValue('DumpFolder', $null, 'DoNotExpandEnvironmentNames') -eq '%LOCALAPPDATA%\CrashDumps' -and (Test-Path "HKCU:\$werKey\bg3.exe")) 'Windows crash dumps on for both exes'
 Check (-not (Test-Path "$G\Data\Mods\GustavX")) 'old graft removed'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'mod switched on once'
 Check ([bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'modsettings.lsx still parses'
@@ -133,10 +140,57 @@ Check ($keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $keys -match '"UICop
 Check ($null -ne ($keys | ConvertFrom-Json)) 'inputconfig_p1.json parses'
 Check ($keys -match '"UIAccept": \[ "key:kp_enter", "key:return", "c:a" \]' -and $keys -match '"ToggleInfo": \[[^\]]*"c:dpad_Down"') 'the pad defaults kept beside the keyboard ones'
 Check ((Read-Text "$steam\userdata\123\config\localconfig.vdf") -match '"LaunchOptions"\s+"--skip-launcher"') 'Steam launch option --skip-launcher'
+Check ($record -match 'wer=bg3.exe' -and $record -match 'wer=bg3_dx11.exe' -and $record -match 'json=ScriptExtenderSettings.json\|LogRuntime\|\*') 'record holds the crash dumps and the log options'
 Check ($record -match 'steamlaunch=123\|' -and $record -match 'keysfile=created' -and $record -match 'json=ScriptExtenderUpdaterConfig.json\|DebugLoadSE\|false') 'record holds what to undo'
 $doc = Read-Config
 Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and (Config-Value $doc 'ShowFirstTimeSetup') -eq '0') "Larian's mod policy accepted in place, other settings kept"
 Check ((Test-Path "$profile\config.lsf.before-bg3access") -and $record -match 'modpolicy=accepted') 'config.lsf backed up, the record says so'
+
+Write-Host 'log bundle:'
+# Five game sessions, an hour apart; a crash in the oldest. The bundle must take the session of
+# the crash and the three newest, each with the mod's session logs that started in it, and
+# nothing of the second; of the Script Extender's logs only the runtime log, not the Osiris trace.
+$now = [DateTime]::UtcNow
+$seLogs = Join-Path $app 'Script Extender Logs'
+$a11y = Join-Path $app 'Script Extender\A11y'
+New-Item -ItemType Directory -Force $seLogs | Out-Null
+function Fake([string]$path, [DateTime]$created, [string]$text = 'x') {
+    [IO.File]::WriteAllText($path, $text)
+    $i = Get-Item -LiteralPath $path
+    $i.CreationTimeUtc = $created
+    $i.LastWriteTimeUtc = $created.AddMinutes(20)
+}
+$starts = @($now.AddHours(-4), $now.AddHours(-3), $now.AddHours(-2), $now.AddHours(-1), $now.AddMinutes(-10))
+for ($k = 0; $k -lt 5; $k++) {
+    $s = $starts[$k]
+    Fake "$seLogs\Extender Runtime $($s.ToString('yyyy-MM-dd HH-mm-ss')).log" $s
+    Fake "$seLogs\Osiris Runtime $($s.AddSeconds(30).ToString('yyyy-MM-dd HH-mm-ss')).log" $s.AddSeconds(30)
+    Fake ("$a11y\log-{0:000}-log-1.txt" -f ($k + 1)) $s.AddMinutes(1)
+}
+Fake "$G\bin\CrashDump - crash.dmp" $starts[0].AddMinutes(4)
+(Get-Item -LiteralPath "$G\bin\CrashDump - crash.dmp").LastWriteTimeUtc = $starts[0].AddMinutes(5)
+Fake "$a11y\rooms-WLD_Test.json" $starts[0] '{}'
+$out = Join-Path $T 'bundle'
+New-Item -ItemType Directory -Force $out, "$T\temp", "$T\local" | Out-Null
+# The bundle also looks in %TEMP% and %LOCALAPPDATA%\CrashDumps: the sandbox's, not this machine's.
+$keepTemp = $env:TEMP; $keepLocal = $env:LOCALAPPDATA
+$env:TEMP = "$T\temp"; $env:LOCALAPPDATA = "$T\local"
+try { $p = Start-Process -FilePath $exe -ArgumentList ((@('/auto', "/collectto:$out") + $common) | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru }
+finally { $env:TEMP = $keepTemp; $env:LOCALAPPDATA = $keepLocal }
+$bundleZip = Get-ChildItem -LiteralPath $out -Filter 'BG3Access-logs-*.zip' | Select-Object -First 1
+Check ($p.ExitCode -eq 0 -and $bundleZip) 'one zip in the folder asked for'
+if ($bundleZip) {
+    Expand-Archive -LiteralPath $bundleZip.FullName -DestinationPath "$out\x"
+    $names = @(Get-ChildItem -LiteralPath "$out\x" | ForEach-Object Name)
+    $want = @(0, 2, 3, 4 | ForEach-Object { "se-Extender Runtime $($starts[$_].ToString('yyyy-MM-dd HH-mm-ss')).log" })
+    Check (@($want | Where-Object { $names -contains $_ }).Count -eq 4 -and @($names -like 'se-*').Count -eq 4) 'the runtime logs of the crash session and the three newest, no other, no Osiris trace'
+    Check (@('001', '003', '004', '005' | Where-Object { $names -contains "mod-log-$_-log-1.txt" }).Count -eq 4 -and $names -notcontains 'mod-log-002-log-1.txt') "the mod's session logs of those sessions"
+    Check ($names -contains 'dump-CrashDump - crash.dmp' -and $names -contains 'mod-install.txt' -and $names -notcontains 'mod-rooms-WLD_Test.json' -and @($names -like '*.lua').Count -eq 0) 'the dump and the mod state; no map data, no Lua'
+    Check ($names -contains 'system-info.txt' -and $names -contains 'diagnostic.txt' -and $names -contains 'game-modsettings.lsx' -and $names -contains 'game-bin-ScriptExtenderSettings.json' -and $names -contains 'setup-this-run.log') 'system info, the diagnostic, the settings and the setup log'
+    $info = Read-Text "$out\x\system-info.txt"
+    Check ($info -match 'crashed: dump-CrashDump - crash\.dmp' -and $info -match 'rooms-WLD_Test.json \(1 KB\): map data' -and $info -match 'LogRuntime true') 'system-info pairs the crash and names what was left out'
+}
+Remove-Item -LiteralPath "$G\bin\CrashDump - crash.dmp", $seLogs -Recurse -Force
 
 Write-Host 'update (reinstall):'
 # A key file an earlier installer made from the keyboard defaults alone: the update gives it the pad back.
@@ -148,6 +202,7 @@ $keys = Read-Text "$profile\inputconfig_p1.json"
 Check ($keys -match '"UIAccept": \[ "key:kp_enter", "key:return", "c:a" \]' -and $keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $null -ne ($keys | ConvertFrom-Json)) 'a key file without the pad gets it back, Ctrl moves kept'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'still one entry'
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DebugLoadSE\|false') 'remembers the original value'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'wer=bg3_dx11.exe') 'the crash dumps stay recorded as ours'
 Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'backup not overwritten'
 Check (($log | Select-String '^mod policy: already accepted').Count -eq 1 -and (Read-Text "$app\Script Extender\A11y\install.txt") -match 'modpolicy=accepted') 'the accepted policy is not asked again and stays recorded'
 
@@ -158,6 +213,17 @@ Check (-not (Test-Path "$G\bin\BG3ScriptExtender.dll") -and -not (Test-Path "$G\
 $cfg = Read-Text "$G\bin\ScriptExtenderUpdaterConfig.json" | ConvertFrom-Json
 Check ($cfg.DebugLoadSE -eq $false -and $null -eq $cfg.DisableUpdates -and $cfg.TargetVersion -eq '1.2.3') 'options as before'
 Check (-not (Test-Path "$G\bin\ScriptExtenderSettings.json")) 'settings file we made is gone'
+Check (-not (Test-Path "HKCU:\$werKey\bg3.exe") -and -not (Test-Path "HKCU:\$werKey\bg3_dx11.exe")) 'crash dumps off again'
+
+Write-Host "crash dumps the player set up are left alone:"
+New-Item -Path "HKCU:\$werKey\bg3_dx11.exe" -Force | Out-Null
+New-ItemProperty -Path "HKCU:\$werKey\bg3_dx11.exe" -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+$record = Read-Text "$app\Script Extender\A11y\install.txt"
+Check ($record -match 'wer=bg3.exe' -and $record -notmatch 'wer=bg3_dx11.exe' -and (Get-ItemProperty "HKCU:\$werKey\bg3_dx11.exe").DumpType -eq 2) 'only the missing one is made and recorded'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+Check ((Test-Path "HKCU:\$werKey\bg3_dx11.exe") -and -not (Test-Path "HKCU:\$werKey\bg3.exe")) "the player's key stays on removal"
+Remove-Item "HKCU:\$werKey\bg3_dx11.exe" -Recurse -Force
 Check (@(Get-ChildItem "$G\bin" -Filter '*.before-bg3access').Count -eq 0) 'no backups left in bin'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'BG3Access').Count -eq 0 -and [bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'mod entry removed, file parses'
 Check (-not (Test-Path "$app\Mods\BG3Access.pak") -and -not (Test-Path "$app\Script Extender\A11y\a11y-world.lua") -and -not (Test-Path "$app\Script Extender\A11y\audio")) 'mod files removed'
@@ -198,7 +264,7 @@ New-Item -ItemType Directory -Force "$gog\bin", "$gog\Data", "$gog\Launcher", "$
 Copy-Item -LiteralPath "$G\bin\bg3_dx11.exe" "$gog\bin\"
 Copy-Item -LiteralPath "$G\Data\Engine.pak" "$gog\Data\"
 Set-Content -LiteralPath "$gog\Launcher\LariLauncher.exe" -Value '' -Encoding ASCII
-$gogArgs = @("/game:$gog", "/appdata:$app", "/steam:$steam", "/desktop:$T\desktop")
+$gogArgs = @("/game:$gog", "/appdata:$app", "/steam:$steam", "/desktop:$T\desktop", "/wer:$werKey")
 $log = Invoke-Setup (@('/auto', "/source:$Zip") + $gogArgs)
 $lnk = "$T\desktop\Baldur's Gate 3 (BG3 Access).lnk"
 $sc = if (Test-Path -LiteralPath $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk) } else { $null }
@@ -209,5 +275,46 @@ Check ((Test-Path -LiteralPath $lnk) -and ((Read-Text "$app\Script Extender\A11y
 $log = Invoke-Setup (@('/auto', '/uninstall') + $gogArgs)
 Check (-not (Test-Path -LiteralPath $lnk)) 'removal takes the shortcut away'
 
+Write-Host 'self-update: an older installer finds a newer one in the release:'
+# The installer under test plays the newer one; the same source calling itself 1.0 the older.
+$oldDir = Join-Path $base 'old'
+New-Item -ItemType Directory -Force $oldDir | Out-Null
+$oldCpp = Join-Path $oldDir 'setup.cpp'
+[IO.File]::WriteAllText($oldCpp, ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'setup.cpp')) -replace 'kSetupVersion\[\] = L"[0-9.]+"', 'kSetupVersion[] = L"1.0"'))
+$newVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+# A release folder (named as a downloaded one is) with setup.txt naming the newer installer.
+$rel = Join-Path $base "release\BG3Access-0.0.1"
+if (Test-Path -LiteralPath $rel) { Remove-Item -LiteralPath $rel -Recurse -Force }
+New-Item -ItemType Directory -Force $rel | Out-Null
+& "$env:SystemRoot\System32\tar.exe" -x -f $Zip -C $rel
+function Write-SetupTxt([string]$sha) {
+    [IO.File]::WriteAllText("$rel\setup.txt", "version=$newVersion`r`nsha256=$sha`r`nsize=$((Get-Item -LiteralPath $exe).Length)`r`n")
+}
+function Invoke-Old {
+    # The old installer hands over to the new one and exits; wait for whichever runs from its file.
+    $p = Start-Process -FilePath $oldExe -ArgumentList ((@('/auto', "/source:$rel", "/setupsource:$exe") + $common) | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru
+    for ($i = 0; $i -lt 240 -and @(Get-Process | Where-Object { $_.Path -eq $oldExe }).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
+    Start-Sleep -Milliseconds 500
+    return Get-Content -LiteralPath (Join-Path $env:TEMP 'BG3Access-setup.log') -Encoding UTF8
+}
+$oldExe = Join-Path $oldDir 'BG3Access-Setup.exe'
+
+& (Join-Path $PSScriptRoot 'build-setup.ps1') -OutExe $oldExe -AsInvoker -Source $oldCpp | Out-Null
+Write-SetupTxt ('0' * 64)
+$log = Invoke-Old
+Check (($log | Select-String '^self-update FAILED: sha256').Count -eq 1 -and (Get-Item -LiteralPath $oldExe).VersionInfo.FileVersion -eq '1.0') 'a wrong hash: not updated, the old one stays'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'setup=1.0') '...and it installs by itself'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+
+Write-SetupTxt ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant())
+$log = Invoke-Old
+Check ((Get-Item -LiteralPath $oldExe).VersionInfo.FileVersion -eq $newVersion -and -not (Test-Path -LiteralPath "$oldExe.old")) 'the file started is now the new installer, the old one gone'
+Check (($log | Select-Object -First 1) -match "updated from 1.0" -and ($log | Select-String '^tell: The installer updated itself from version 1.0').Count -eq 1) 'the new one ran on and says it updated'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match "setup=$([regex]::Escape($newVersion))" -and (Read-Text "$app\Script Extender\A11y\install.txt") -match 'version=0.0.1') 'the new one installed the release the old one had'
+$log = Invoke-Old
+Check (($log | Select-String '^self-update: installer .* is current').Count -eq 1) 'a current installer does not update again'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+
+Remove-Item "HKCU:\Software\BG3AccessSetupTest" -Recurse -Force -ErrorAction SilentlyContinue
 if ($failures) { throw "$failures check(s) failed" }
 Write-Host 'all checks passed'
