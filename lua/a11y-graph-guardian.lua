@@ -144,8 +144,12 @@ function M.new(host)
             local byModel = {}
             for _, item in ipairs(realized) do byModel[tostring(item.model)] = item.control end
             for i = 1, count do
-                local dc = collection and collection[i] or realized[i].model
-                local control = collection and byModel[tostring(dc)] or realized[i].control
+                -- A model whose row the game has not built yet has no control; it waits (ready = false).
+                -- "collection and byModel[...] or realized[i]" fell through to a row past the realized
+                -- ones and stopped the whole screen (2026-12-11).
+                local dc, control
+                if collection then dc = collection[i]; control = byModel[tostring(dc)]
+                else dc, control = realized[i].model, realized[i].control end
                 local label = control and words(control, "label")[1]
                 label = label or modelName(dc) or (control and words(control)[1])
                 local identity

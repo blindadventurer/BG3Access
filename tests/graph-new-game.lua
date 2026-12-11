@@ -600,6 +600,13 @@ check(Host.tooltip(snapshot.context, "choice/list1/elf").lines[1].text == "Elven
 check(Host.perform(snapshot.context, "choice/list1/human", "activate") and ccModel.props.SelectedRace == guardianHuman,
     "guardian race selection invokes the real ListBoxItem selection")
 check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "race change invalidates previously queued completion")
+-- A race the game has not built a row for yet waits for its row instead of stopping the screen.
+local guardianDwarf = node("ls.VMRace", { Name = "Dwarf", Guid = "dwarf" })
+ccModel.props.SelectableRaces = { guardianElf, guardianHuman, guardianDwarf }
+snapshot = Host.snapshot()
+check(snapshot and entry(snapshot, "choice/list1/dwarf") and entry(snapshot, "choice/list1/dwarf").ready == false
+    and entry(snapshot, "choice/list1/human").ready ~= false, "a guardian choice without its row waits, and the screen still reads")
+ccModel.props.SelectableRaces = { guardianElf, guardianHuman }
 snapshot = Host.snapshot()
 check(entry(snapshot, "button/femaleBtn").selected
     and entry(snapshot, "button/femaleBtn").label == "Body type 1: feminine figure, slender and of average height"
