@@ -2221,7 +2221,9 @@ function M.new()
                     downed=type(hp)=="number" and hp<=0 or nil}
             end
         end
-        return out
+        -- The controlled character is a member itself: a list without anyone was not read, and
+        -- U falls back to the scanner's party mark rather than counting no party at all.
+        return #out>0 and out or nil
     end
     function h.partyHolds(entity)
         local inner=entity

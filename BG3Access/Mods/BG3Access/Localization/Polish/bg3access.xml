@@ -791,7 +791,6 @@
   <content contentuid="BG3AccessCombatCostAction" version="1">akcja</content>
   <content contentuid="BG3AccessCombatCostBonus" version="1">akcja dodatkowa</content>
   <content contentuid="BG3AccessCombatCostReaction" version="1">reakcja</content>
-  <content contentuid="BG3AccessCombatCounts" version="1">wrogowie: [1], twoja strona: [2]</content>
   <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">utrudnienie: [1]</content>
   <content contentuid="BG3AccessCombatDown" version="1">w agonii</content>
   <content contentuid="BG3AccessCombatEnds" version="1">Koniec walki</content>
@@ -825,7 +824,6 @@
   <content contentuid="BG3AccessCombatGoal" version="1">cel</content>
   <content contentuid="BG3AccessCombatGoalLeft" version="1">do celu „[1]”: [2]</content>
   <content contentuid="BG3AccessCombatGoalTurns" version="1">około [1] tur</content>
-  <content contentuid="BG3AccessCombatNearest" version="1">najbliżej: [1], [2]</content>
   <content contentuid="BG3AccessCombatNeeds" version="1">potrzeba: [1]</content>
   <content contentuid="BG3AccessCombatNoCharacter" version="1">Brak postaci</content>
   <content contentuid="BG3AccessCombatNoPreview" version="1">Brak podglądu dla tego celu</content>
@@ -843,7 +841,6 @@
   <content contentuid="BG3AccessCombatQuantity" version="1">zostało [1]</content>
   <content contentuid="BG3AccessCombatReaction" version="1">reakcja</content>
   <content contentuid="BG3AccessCombatReady" version="1">gotowe</content>
-  <content contentuid="BG3AccessCombatRound" version="1">runda [1]</content>
   <content contentuid="BG3AccessCombatSomeone" version="1">ktoś</content>
   <content contentuid="BG3AccessCombatSpellLevel" version="1">czar [1]. poziomu</content>
   <content contentuid="BG3AccessCombatTargetsArea" version="1">obszar</content>
@@ -863,7 +860,6 @@
   <content contentuid="BG3AccessWorldBindingcombatHud" version="1">Otwórz pasek akcji</content>
   <content contentuid="BG3AccessWorldBindingcombatStatus" version="1">Stan postaci</content>
   <content contentuid="BG3AccessWorldBindingcombatOrder" version="1">Kolejność tur</content>
-  <content contentuid="BG3AccessWorldBindingcombatSummary" version="1">Podsumowanie walki</content>
   <content contentuid="BG3AccessWorldBindingcombatLog" version="1">Dziennik walki, starszy wiersz</content>
   <content contentuid="BG3AccessWorldBindingcombatLogNewer" version="1">Dziennik walki, nowszy wiersz</content>
   <content contentuid="BG3AccessWorldBindingaimDetails" version="1">Szczegóły celowania</content>

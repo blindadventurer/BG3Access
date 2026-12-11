@@ -136,6 +136,16 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   `just install` (SE dll hash matches the build, pak 02:59). Not yet played. Not pushed. Short notes posted
   on the player's word: #26 (to JeanStiletto: our fixes, #29/#31/bg3se#4 points) and #23 (to
   mojsior: Polish edits, 75 handles to translate). The installed game holds this test build.
+- 2026-12-11, JeanStiletto's #32 (the whole party's sight + the people on the minimap, as
+  seen) and #33 (U: who is around in groups, out of a fight too; Shift+U a list in the
+  navigation menu; module a11y-world-field.lua) merged into `test/incoming-prs-2` (#33 holds
+  #32, both on #31; no SE change). Our fixes: Polish drops CombatCounts/Nearest/Round and the
+  stale "fight summary" label; keys.ru.md and README.ru.md say the new U; h.party() gives nil
+  on an empty read, so U falls back to the scanner's party mark. 44 tests, check-lua (80),
+  check-lang pass (Polish lacks 102); installed with `just install`. Not yet played. Open player
+  decision (#32's question): minimap people also count as "seen ever", so the quest helper may
+  name a character only ever seen as a minimap dot. Russian U line reads "2 Гоблин близко
+  север" (compass word as is), judge by ear.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
