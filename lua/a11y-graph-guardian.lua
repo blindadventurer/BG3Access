@@ -171,11 +171,14 @@ function M.new(host)
                 for _, list in ipairs(lists) do
                     if not taken[tostring(list)] and tostring(read(list, "SelectedItem")) == tostring(swatch.colour) then
                         taken[tostring(list)] = true
-                        local items = read(list, "ItemsSource")
-                        local binding, entry = bindings[swatch.entry.key], swatch.entry
-                        binding.choiceList, binding.choiceItems = list, items
-                        entry.adjust, entry.role = true, "ComboBox"
-                        entry.value = choiceValue(entry.value, (tonumber(read(list, "SelectedIndex")) or 0) + 1, items and #items or 0)
+                        -- A Noesis collection: counted by its Count, as the pad counts a carousel.
+                        local count = tonumber(read(read(list, "ItemsSource"), "Count"))
+                        if count then
+                            local binding, entry = bindings[swatch.entry.key], swatch.entry
+                            binding.choiceList, binding.choiceCount = list, count
+                            entry.adjust, entry.role = true, "ComboBox"
+                            entry.value = choiceValue(entry.value, (tonumber(read(list, "SelectedIndex")) or 0) + 1, count)
+                        end
                         break
                     end
                 end
@@ -255,7 +258,7 @@ function M.new(host)
                 local chosen = index and items[index + 1]
                 local control = chosen and byModel[tostring(chosen)]
                 local name = chosen and ((control and words(control, "label")[1]) or modelName(chosen) or (control and words(control)[1]))
-                add(controls, "field/" .. id, heading, { control = list, choiceItems = items },
+                add(controls, "field/" .. id, heading, { control = list, choiceCount = count },
                     { value = choiceValue(name, (index or 0) + 1, count), adjust = true, role = "ComboBox",
                         enabled = read(list, "IsEnabled") ~= false })
                 return true

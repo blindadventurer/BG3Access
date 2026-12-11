@@ -728,7 +728,9 @@ guardianPanel.children[#guardianPanel.children + 1] = picker
 -- Closed, the picker's colour list still holds the button's colour: the arrows step it.
 swatch.props.DataContext = skin1
 picker.children[2].props.SelectedIndex, picker.children[2].props.SelectedItem = 0, skin1
-picker.children[2].props.ItemsSource = { skin1, skin2 }
+-- The game's collection has a Count and no length: "#" on it stopped every scan of the page (2026-12-11).
+picker.children[2].props.ItemsSource = setmetatable(node("ls.Collection", { Count = 2 }),
+    { __len = function() error("attempt to get length of a userdata value") end })
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, "field/swatchSkinColourButton").value == "Warm 1, 1 of 2" and entry(snapshot, "field/swatchSkinColourButton").role == "ComboBox"
     and Host.perform(snapshot.context, "field/swatchSkinColourButton", "adjust", 1) and picker.children[2].props.SelectedIndex == 1
