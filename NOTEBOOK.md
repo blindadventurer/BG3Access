@@ -179,6 +179,17 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   same day: #34 (map layer active from the opening film to character creation), #35 (race and
   class details missing in CC), #37 (crash in CC and speech going silent), #38 (settings in the
   game's Accessibility menu).
+- 2026-12-11, first live run of the test build, keyboard: "Camera is far away" said again and again,
+  footsteps unheard. Probe (read-only): the camera's TrackTarget was Тав, but its TargetCurrent
+  stood still at 116,28,470 with Тав at 151.6,26,434.9 (47.8 m), CameraMode 8, Zoom 3.5, for 8 s
+  and then 4 min. A while later it was fine with no change from us: the camera over Тав (13 m,
+  Zoom 12). Cause not found. Suspect, not proven: the mod's cursor keys W/A/S/D and the arrows are
+  also the game's CameraForward/Back/Left/Right in the player's inputconfig_p1.json, so if a press
+  reaches the game the view pans off and stays. The warning code (a11y-nav cameraTick, 25 m floor)
+  is unchanged since 0.8.0. Next time: probe while it happens (probe-camera3.lua in A11y logs
+  changes), and try W and Home. From the console the mod's modules are under Mods.BG3Access, not
+  _G; Ext.Events.Tick:Unsubscribe(index) (Subscribe returns a number); the debug library has only
+  getinfo and traceback. console-send.ps1 works through `powershell -File`, not `&` from pwsh.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
