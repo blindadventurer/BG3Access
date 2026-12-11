@@ -85,9 +85,10 @@ What the installer puts in place:
 ## Updating and removing
 
 Run `BG3Access-Setup.exe` again, with the game closed. If the mod is installed, it offers to
-update it or remove it. Removing puts back exactly what the installer changed: it keeps a
-record of every change in `install.txt` (see the folder below). The accepted mod terms stay
-accepted, since other mods need them too.
+update it, remove it or collect the logs for a bug report. When a newer installer has come
+out, it first asks to update itself, and then goes on as the new one. Removing puts back
+exactly what the installer changed: it keeps a record of every change in `install.txt` (see
+the folder below). The accepted mod terms stay accepted, since other mods need them too.
 
 ## First steps
 

@@ -1,7 +1,7 @@
 // BG3 Access installer: one exe for the testers. It holds no mod files: it downloads the
-// newest release from GitHub (<repo>/releases, asset BG3Access-<version>.zip), so it is
-// rebuilt only when this file changes, not for every release. Running it again updates
-// the mod (it compares the installed version) or removes it.
+// newest release from GitHub (<repo>/releases, asset BG3Access-<version>.zip), and updates
+// itself to the installer published with that release when it is older. Running it again
+// updates the mod (it compares the installed version), removes it, or collects the logs.
 //
 // The release zip (tools/package-release.ps1) holds:
 //   bin\         BG3ScriptExtender.dll (our Script Extender build with native speech),
@@ -12,10 +12,12 @@
 //                bootstrap prefers them over the pak, so a stale set must never stay)
 //   meta.lsx     the module's identity for modsettings.lsx
 //   proven.txt   "<exe> <PE timestamp hex> <size>" of the game builds the release was tested on
+//   setup.txt    version=, sha256=, size= of the BG3Access-Setup.exe published with it
 //   licenses\
 //
-// Steps: finds the game (Steam libraries, GOG, the installer's folder, or a folder by
-// hand); waits while it runs; downloads and unpacks the release (tar.exe); warns when the
+// Steps: finds the game (Steam libraries, GOG, the installer's folder, or a folder by hand);
+// waits while it runs; downloads and unpacks the release (tar.exe); updates itself first when
+// the release names a newer installer (setup.txt, see the self-update section); warns when the
 // game is not a proven build; needs the player profile the game makes at its first start
 // (modsettings.lsx); removes what the old installer (releases 0.1-0.6) left (the GustavX
 // graft, the speech companion); copies the files, backing up any foreign file in bin as
@@ -23,12 +25,13 @@
 // bin\ScriptExtenderUpdaterConfig.json and DeveloperMode and LogRuntime in
 // ScriptExtenderSettings.json (the Script Extender's runtime log, which a bug report needs);
 // keeps Windows crash dumps of bg3.exe and bg3_dx11.exe (Windows Error Reporting LocalDumps,
-// unless the player has set them up already); switches the mod on in modsettings.lsx; asks to accept Larian's mod policy in
-// PlayerProfiles\Public\config.lsf (the game loads no mod without it); moves the game
-// actions whose keys the mod takes onto Ctrl+key in inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when
-// the player has no such file); offers --skip-launcher in Steam's launch options, or for a
-// copy outside Steam a desktop shortcut that starts the game without the launcher. All of it
-// is written to Script Extender\A11y\install.txt so removal puts back exactly what changed.
+// unless the player has set them up already); switches the mod on in modsettings.lsx; asks to
+// accept Larian's mod policy in PlayerProfiles\Public\config.lsf (the game loads no mod
+// without it); moves the game actions whose keys the mod takes onto Ctrl+key in
+// inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when the player has no
+// such file); offers --skip-launcher in Steam's launch options, or for a copy outside Steam a
+// desktop shortcut that starts the game without the launcher. All of it is written to Script
+// Extender\A11y\install.txt so removal puts back exactly what changed.
 //
 // Only standard Windows dialogs (message boxes and task dialogs with named buttons), which
 // screen readers read at once.
@@ -42,7 +45,10 @@
 // /check only finds, downloads and unpacks the newest release; /find only logs the game
 // folders found; /collect puts the logs and crash dumps into one zip in Downloads (also
 // offered when the mod is installed), /collectto:<folder> into that folder; /wer:<key> keeps
-// the Windows crash-dump keys under HKCU\<key> instead of HKLM.
+// the Windows crash-dump keys under HKCU\<key> instead of HKLM; /noselfupdate never updates
+// the installer itself; /setupsource:<exe> takes that exe as the newer installer (tests; it
+// must match the release's setup.txt); /updated:<version>, /from:<url> are what a
+// self-updated installer is started with.
 // Log: %TEMP%\BG3Access-setup.log (and Script Extender\A11y\setup.log).
 #include <windows.h>
 #include <commctrl.h>
@@ -67,7 +73,7 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.3";
+static const wchar_t kSetupVersion[] = L"1.4";
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
@@ -77,7 +83,8 @@ static const wchar_t kBackupSuffix[] = L".before-bg3access";
 static bool g_ru = true, g_auto = false, g_uninstall = false;
 static volatile bool g_cancel = false;  // Cancel pressed in a busy dialog: downloads stop at the next read
 static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_werArg, g_collectArg, g_repo = kDefaultRepo;
-static bool g_collect = false;
+static bool g_collect = false, g_noSelfUpdate = false, g_handedOver = false;
+static std::wstring g_updatedFrom, g_setupSourceArg, g_fromArg;
 static std::vector<std::wstring> g_log;
 
 static void Log(const std::wstring& s) { g_log.push_back(s); }
@@ -499,7 +506,7 @@ static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& er
 }
 
 // A release ready to install: dir holds bin\, appdata\, meta.lsx and proven.txt.
-struct Package { std::wstring dir, version, source; };
+struct Package { std::wstring dir, version, source, tag; };
 
 // Runs a command line without a window and waits for it; false when it could not start,
 // ran past the timeout (then it is ended) or exited with a code other than 0.
@@ -657,6 +664,7 @@ static bool FetchWork(void* p) {
     job->pkg.dir = WorkDir() + L"\\" + kMod + L"-" + version;
     job->pkg.version = version;
     job->pkg.source = url;
+    job->pkg.tag = job->tag;
     if (!Unzip(zip, job->pkg.dir, job->err)) return false;
     return CheckPackage(job->pkg, job->err);
 }
@@ -664,7 +672,7 @@ static bool FetchWork(void* p) {
 // The release to install: /source (a zip or an unpacked folder) or GitHub.
 static bool GetPackage(Package& pkg, std::wstring& err) {
     if (!g_source.empty()) {
-        pkg.source = g_source;
+        pkg.source = g_fromArg.empty() ? g_source : g_fromArg;
         std::wstring name = FileName(g_source);
         std::wstring low = Lower(name), prefix = Lower(kMod) + L"-";
         pkg.version = low.compare(0, prefix.size(), prefix) == 0 ? name.substr(prefix.size()) : L"local";
@@ -3003,6 +3011,191 @@ static std::wstring Collect(const Paths& p) {
              L"\n\nAttach this file to your bug report on GitHub. The installer sends nothing anywhere. The file holds folder paths, and with them your Windows user name.");
 }
 
+// ---------------------------------------------------------------- self-update
+
+// The installer keeps itself current before it installs: the mod is always the newest (it is
+// downloaded), but what the installer does with it (the key file, the mod policy, the crash
+// dumps) is only as new as the exe the player happens to have. Modelled on the KOTOR
+// accessibility installer's SelfUpdater.
+//
+// The release zip carries setup.txt (tools\package-release.ps1, from the BG3Access-Setup.exe
+// built in the same run and published beside the zip):
+//   version=1.4
+//   sha256=<64 hex>
+//   size=<bytes>
+// When that version is newer than this exe, the exe of the same release is downloaded, and
+// runs only when its SHA-256 and size match and its own version resource is newer than ours.
+// The running exe is renamed to <name>.old (Windows allows renaming a running exe, not
+// overwriting it), the new one takes its name, and it is started with this run's arguments
+// and the package already downloaded (/source, /from), plus /updated:<our version>; it deletes
+// the .old file once we have exited. Where the swap cannot be made (a read-only folder, an
+// antivirus lock) the downloaded copy is started instead and says that the file the player
+// started is still the old one.
+//
+// It never blocks: offline, no setup.txt (a release from before this), a bad hash, a "no":
+// all of them go on with the exe that runs. It never goes back to an older version, and it
+// does not run with /auto (nobody to ask) or /uninstall (removing must not need a download),
+// except in tests with /setupsource:<exe> (a local exe instead of the download).
+
+#pragma comment(lib, "version.lib")
+
+static const wchar_t kAsideSuffix[] = L".old";
+
+// The version in an exe's version resource ("1.4.0.0"), or "".
+static std::wstring ExeVersion(const std::wstring& path) {
+    DWORD handle = 0, n = GetFileVersionInfoSizeW(path.c_str(), &handle);
+    if (!n) return L"";
+    std::vector<BYTE> buf(n);
+    VS_FIXEDFILEINFO* fi = nullptr;
+    UINT len = 0;
+    if (!GetFileVersionInfoW(path.c_str(), 0, n, buf.data()) || !VerQueryValueW(buf.data(), L"\\", (void**)&fi, &len) || !fi)
+        return L"";
+    return std::to_wstring(HIWORD(fi->dwFileVersionMS)) + L"." + std::to_wstring(LOWORD(fi->dwFileVersionMS)) + L"." +
+           std::to_wstring(HIWORD(fi->dwFileVersionLS)) + L"." + std::to_wstring(LOWORD(fi->dwFileVersionLS));
+}
+
+static std::wstring RunningExe() {
+    wchar_t buf[MAX_PATH * 2];
+    DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH * 2);
+    return n && n < MAX_PATH * 2 ? std::wstring(buf, n) : L"";
+}
+
+// Housekeeping on every run: the .old exe a swap left beside us (waiting up to five seconds
+// for the old run to exit when we were just started by it), and downloaded installers.
+static void SelfUpdateCleanUp() {
+    std::wstring aside = RunningExe() + kAsideSuffix;
+    for (int i = 0; FileExists(aside); ++i) {
+        if (DeleteFileW(aside.c_str())) { Log(L"self-update: removed " + aside); break; }
+        if (g_updatedFrom.empty() || i >= 20) { Log(L"self-update: " + aside + L" still in use, left for the next run"); break; }
+        Sleep(250);
+    }
+    for (const LogFile& f : FilesIn(WorkDir(), L"BG3Access-Setup-*.exe"))
+        if (Lower(f.path) != Lower(RunningExe())) DeleteFileW(f.path.c_str());
+}
+
+struct SetupInfo { std::wstring version; std::string sha; unsigned long long size = 0; };
+
+static SetupInfo ReadSetupInfo(const Package& pkg) {
+    SetupInfo s;
+    std::string text;
+    if (!ReadAll(pkg.dir + L"\\setup.txt", text)) return s;
+    if (text.size() >= 3 && (unsigned char)text[0] == 0xEF) text = text.substr(3);  // a byte-order mark
+    for (std::string line : Lines(text)) {
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        if (StartsWith(line, "version=")) s.version = Widen(line.substr(8));
+        else if (StartsWith(line, "sha256=")) s.sha = LowerAscii(line.substr(7));
+        else if (StartsWith(line, "size=")) s.size = _strtoui64(line.c_str() + 5, nullptr, 10);
+    }
+    return s;
+}
+
+struct SetupFetch { std::wstring url, path, err; };
+
+static bool SetupFetchWork(void* arg) {
+    auto* job = (SetupFetch*)arg;
+    std::string data;
+    if (!HttpGetRetry(job->url, data, job->err)) return false;
+    return WriteText(job->path, data, job->err);
+}
+
+// Starts exe with this run's arguments (not /updated, /source, /from) and the ones given.
+static bool StartWith(const std::wstring& exe, const std::wstring& extra) {
+    std::wstring cmd = L"\"" + exe + L"\"";
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    for (int i = 1; i < argc; ++i) {
+        std::wstring a = argv[i], low = Lower(a);
+        if (low.compare(0, 9, L"/updated:") == 0 || low.compare(0, 8, L"/source:") == 0 || low.compare(0, 6, L"/from:") == 0) continue;
+        cmd += L" \"" + a + L"\"";
+    }
+    LocalFree(argv);
+    cmd += L" " + extra;
+    STARTUPINFOW si = {sizeof si};
+    PROCESS_INFORMATION pi = {};
+    bool ok = CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi) != 0;
+    Log(L"self-update: started " + cmd + (ok ? L"" : L" FAILED " + ErrText(GetLastError())));
+    if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    return ok;
+}
+
+// True when a newer installer took over: the caller ends this run without a word.
+static bool SelfUpdate(const Package& pkg) {
+    if (!g_updatedFrom.empty() || g_noSelfUpdate || g_uninstall || g_collect) return false;
+    if (g_auto && g_setupSourceArg.empty()) return false;
+    SetupInfo info = ReadSetupInfo(pkg);
+    if (info.version.empty()) { Log(L"self-update: the release has no setup.txt"); return false; }
+    if (CompareVersions(info.version, kSetupVersion) <= 0) { Log(L"self-update: installer " + std::wstring(kSetupVersion) + L" is current"); return false; }
+    if (info.sha.size() != 64) { Log(L"self-update: setup.txt has no usable sha256, not updating"); return false; }
+    if (g_setupSourceArg.empty() && pkg.tag.empty()) { Log(L"self-update: no release to download it from"); return false; }
+    int r = Ask(T(L"Вышла новая версия установщика: ", L"A newer installer is out: ") + info.version +
+                    T(L" (у вас ", L" (this one is ") + kSetupVersion +
+                    T(L"). Сначала обновить установщик? Он скачается, заменит этот файл и продолжит сам.",
+                      L"). Update the installer first? It downloads, replaces this file and goes on by itself."),
+                MB_YESNO | MB_ICONQUESTION, IDYES);
+    if (r != IDYES) { Log(L"self-update: declined"); return false; }
+
+    SetupFetch job;
+    job.path = WorkDir() + L"\\BG3Access-Setup-" + info.version + L".exe";
+    if (!g_setupSourceArg.empty()) {
+        if (!CopyFileW(g_setupSourceArg.c_str(), job.path.c_str(), FALSE)) job.err = ErrText(GetLastError());
+    } else {
+        job.url = L"https://github.com/" + g_repo + L"/releases/download/" + pkg.tag + L"/BG3Access-Setup.exe";
+        RunBusy(T(L"Скачиваю новую версию установщика...", L"Downloading the new installer..."), SetupFetchWork, &job);
+    }
+    std::wstring problem;
+    std::string have = FileSha256(job.path);
+    WIN32_FILE_ATTRIBUTE_DATA fa = {};
+    unsigned long long size = GetFileAttributesExW(job.path.c_str(), GetFileExInfoStandard, &fa)
+                                  ? ((unsigned long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow : 0;
+    std::wstring fileVersion = ExeVersion(job.path);
+    if (!FileExists(job.path)) problem = job.err.empty() ? T(L"отменено", L"cancelled") : job.err;
+    else if (have != info.sha) problem = L"sha256 " + Widen(have) + L", setup.txt says " + Widen(info.sha);
+    else if (info.size && size != info.size) problem = L"size " + std::to_wstring(size) + L", setup.txt says " + std::to_wstring(info.size);
+    else if (CompareVersions(fileVersion, kSetupVersion) <= 0) problem = L"its version resource says " + fileVersion;
+    if (!problem.empty()) {
+        Log(L"self-update FAILED: " + problem);
+        DeleteFileW(job.path.c_str());
+        Tell(T(L"Не удалось обновить установщик (", L"Could not update the installer (") + problem +
+             T(L"). Продолжаю с этой версией.", L"). Going on with this version."), MB_ICONWARNING);
+        return false;
+    }
+    Log(L"self-update: " + job.path + L" verified, version " + fileVersion);
+
+    // The new exe into our place; where that cannot be done, the downloaded copy runs.
+    std::wstring self = RunningExe(), aside = self + kAsideSuffix, target = job.path;
+    DeleteFileW(aside.c_str());
+    if (!self.empty() && MoveFileExW(self.c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        if (MoveFileExW(job.path.c_str(), self.c_str(), MOVEFILE_COPY_ALLOWED | MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            target = self;
+            Log(L"self-update: replaced " + self + L", the old one is " + aside + L" until the new one removes it");
+        } else {
+            Log(L"self-update: could not move the new installer into place: " + ErrText(GetLastError()));
+            DeleteFileW(self.c_str());  // a copy across drives that died halfway
+            MoveFileExW(aside.c_str(), self.c_str(), MOVEFILE_REPLACE_EXISTING);
+        }
+    } else {
+        Log(L"self-update: could not move the running installer aside: " + ErrText(GetLastError()));
+    }
+    std::wstring extra = L"\"/updated:" + std::wstring(kSetupVersion) + L"\"";
+    // The release already here goes along: a local one as it was given, a downloaded one as
+    // its unpacked folder (named BG3Access-<version>) with the address it came from.
+    if (!g_source.empty()) extra += L" \"/source:" + g_source + L"\"";
+    else if (!pkg.dir.empty()) extra += L" \"/source:" + pkg.dir + L"\" \"/from:" + pkg.source + L"\"";
+    return StartWith(target, extra);
+}
+
+// The line the updated installer adds to its last message.
+static std::wstring SelfUpdateNotice() {
+    if (g_updatedFrom.empty()) return L"";
+    bool staged = Lower(Parent(RunningExe())) == Lower(WorkDir());
+    return T(L"Установщик обновился с версии ", L"The installer updated itself from version ") + g_updatedFrom +
+           T(L" до ", L" to ") + kSetupVersion + L"." +
+           (staged ? T(L" Файл, который вы запускали, заменить не удалось: в следующий раз скачайте BG3Access-Setup.exe заново.",
+                       L" The file you started could not be replaced: next time, download BG3Access-Setup.exe again.")
+                   : L"") +
+           L"\n\n";
+}
+
 static std::wstring Run(std::wstring root) {
     if (root.empty()) {
         if (g_auto) return T(L"Игра не найдена.", L"Game not found.");
@@ -3047,6 +3240,7 @@ static std::wstring Run(std::wstring root) {
     std::wstring err;
     bool got = GetPackage(pkg, err);
     if (!got) Log(L"package FAILED: " + err);
+    if (got && SelfUpdate(pkg)) { g_handedOver = true; return L""; }
     if (installed) {
         std::wstring title = std::wstring(kMod) + T(L" уже установлен", L" is already installed") +
                              (have.empty() ? L"" : T(L", версия ", L", version ") + have) + L".";
@@ -3114,6 +3308,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         else if (_wcsnicmp(a.c_str(), L"/desktop:", 9) == 0) g_desktopArg = a.substr(9);
         else if (_wcsnicmp(a.c_str(), L"/wer:", 5) == 0) g_werArg = a.substr(5);
         else if (_wcsicmp(a.c_str(), L"/collect") == 0) g_collect = true;
+        else if (_wcsicmp(a.c_str(), L"/noselfupdate") == 0) g_noSelfUpdate = true;
+        else if (_wcsnicmp(a.c_str(), L"/updated:", 9) == 0) g_updatedFrom = a.substr(9);
+        else if (_wcsnicmp(a.c_str(), L"/setupsource:", 13) == 0) g_setupSourceArg = a.substr(13);
+        else if (_wcsnicmp(a.c_str(), L"/from:", 6) == 0) g_fromArg = a.substr(6);
         else if (_wcsnicmp(a.c_str(), L"/collectto:", 11) == 0) g_collect = true, g_collectArg = a.substr(11);
     }
     LocalFree(argv);
@@ -3123,7 +3321,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     wchar_t stamp[64];
     swprintf_s(stamp, L"%04d-%02d-%02d %02d:%02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     Log(std::wstring(L"BG3 Access setup ") + kSetupVersion + L" " + stamp + L" repo " + g_repo + (g_auto ? L" auto" : L"") +
-        (g_uninstall ? L" uninstall" : L""));
+        (g_uninstall ? L" uninstall" : L"") + (g_updatedFrom.empty() ? L"" : L" updated from " + g_updatedFrom));
+    SelfUpdateCleanUp();
 
     if (check) {  // test: find, download and unpack the newest release
         FetchJob job;
@@ -3152,7 +3351,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         }
     }
     std::wstring summary = Run(root);
-    Tell(summary + T(L"\n\nЗапустите установщик ещё раз в любой момент, чтобы обновить или удалить мод.",
+    if (g_handedOver) {  // the newer installer goes on and has the last word
+        WriteLog();
+        CoUninitialize();
+        return 0;
+    }
+    Tell(SelfUpdateNotice() + summary + T(L"\n\nЗапустите установщик ещё раз в любой момент, чтобы обновить или удалить мод.",
                      L"\n\nRun this installer again any time to update or remove the mod."));
     WriteLog();
     CoUninitialize();

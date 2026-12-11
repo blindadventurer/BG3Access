@@ -1,14 +1,18 @@
 # Builds BG3Access-Setup.exe, the installer testers run. It holds no mod files (it
-# downloads the newest release from GitHub), so it is rebuilt only when setup.cpp changes,
-# not for every release. Modelled on DragonAgeAccess core\installer\build_setup.ps1.
-# Usage: tools\installer\build-setup.ps1 -OutExe <path> [-AsInvoker]
+# downloads the newest release from GitHub). package-release.ps1 builds it with every release
+# and names it in the zip's setup.txt, so older installers update themselves to it.
+# Modelled on DragonAgeAccess core\installer\build_setup.ps1.
+# Usage: tools\installer\build-setup.ps1 -OutExe <path> [-AsInvoker] [-Source <setup.cpp>]
 param(
     [Parameter(Mandatory = $true)][string]$OutExe,
     # Test builds only: no administrator request, so tests run without the UAC window.
-    [switch]$AsInvoker
+    [switch]$AsInvoker,
+    # Test builds only: another copy of setup.cpp (an older installer, for the self-update).
+    [string]$Source
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+$cpp = if ($Source) { [IO.Path]::GetFullPath($Source) } else { "$here\setup.cpp" }
 $root = Split-Path (Split-Path $here)
 $work = Join-Path $root 'build\setup'
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -16,7 +20,7 @@ $OutExe = [IO.Path]::GetFullPath($OutExe)
 New-Item -ItemType Directory -Force (Split-Path $OutExe) | Out-Null
 
 # Version resource from the installer's own version (kSetupVersion in setup.cpp).
-$m = Select-String -Path "$here\setup.cpp" -Pattern 'kSetupVersion\[\] = L"([0-9.]+)"'
+$m = Select-String -Path $cpp -Pattern 'kSetupVersion\[\] = L"([0-9.]+)"'
 if (-not $m) { throw 'kSetupVersion not found in setup.cpp' }
 $Version = $m.Matches[0].Groups[1].Value
 $nums = @($Version -split '\.' | Where-Object { $_ -ne '' })
@@ -45,7 +49,7 @@ $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
 $env:PATH = "$(Split-Path $vswhere);$env:PATH"  # vcvars looks for vswhere itself
 $level = if ($AsInvoker) { 'asInvoker' } else { 'requireAdministrator' }
 $cmd = "`"$vcvars`" >nul && rc /nologo /fo `"$work\setup.res`" `"$work\setup.rc`" && " +
-       "cl /nologo /std:c++17 /O2 /MT /EHsc /utf-8 /W3 `"$here\setup.cpp`" `"$work\setup.res`" " +
+       "cl /nologo /std:c++17 /O2 /MT /EHsc /utf-8 /W3 `"$cpp`" `"$work\setup.res`" " +
        "/Fo`"$work\\`" /Fe`"$OutExe`" /link /SUBSYSTEM:WINDOWS " +
        "user32.lib shell32.lib ole32.lib advapi32.lib comctl32.lib winhttp.lib bcrypt.lib " +
        "/MANIFEST:EMBED /MANIFESTUAC:`"level='$level' uiAccess='false'`""

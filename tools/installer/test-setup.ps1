@@ -128,7 +128,7 @@ Check ($cfg.DebugLoadSE -eq $true -and $cfg.DisableUpdates -eq $true -and $cfg.T
 $se = Read-Text "$G\bin\ScriptExtenderSettings.json" | ConvertFrom-Json
 Check ($se.DeveloperMode -eq $true -and $se.LogRuntime -eq $true -and $null -eq $se.EnableLogging) 'DeveloperMode and the runtime log set, the Osiris log left alone'
 $wer = Get-ItemProperty "HKCU:\$werKey\bg3_dx11.exe" -ErrorAction SilentlyContinue
-Check ($wer -and $wer.CustomDumpFlags -eq 0x141 -and $wer.DumpType -eq 0 -and $wer.DumpFolder -eq '%LOCALAPPDATA%\CrashDumps' -and (Test-Path "HKCU:\$werKey\bg3.exe")) 'Windows crash dumps on for both exes'
+Check ($wer -and $wer.CustomDumpFlags -eq 0x141 -and $wer.DumpType -eq 0 -and (Get-Item "HKCU:\$werKey\bg3_dx11.exe").GetValue('DumpFolder', $null, 'DoNotExpandEnvironmentNames') -eq '%LOCALAPPDATA%\CrashDumps' -and (Test-Path "HKCU:\$werKey\bg3.exe")) 'Windows crash dumps on for both exes'
 Check (-not (Test-Path "$G\Data\Mods\GustavX")) 'old graft removed'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'mod switched on once'
 Check ([bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'modsettings.lsx still parses'
@@ -177,10 +177,10 @@ $keepTemp = $env:TEMP; $keepLocal = $env:LOCALAPPDATA
 $env:TEMP = "$T\temp"; $env:LOCALAPPDATA = "$T\local"
 try { $p = Start-Process -FilePath $exe -ArgumentList ((@('/auto', "/collectto:$out") + $common) | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru }
 finally { $env:TEMP = $keepTemp; $env:LOCALAPPDATA = $keepLocal }
-$zip = Get-ChildItem -LiteralPath $out -Filter 'BG3Access-logs-*.zip' | Select-Object -First 1
-Check ($p.ExitCode -eq 0 -and $zip) 'one zip in the folder asked for'
-if ($zip) {
-    Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$out\x"
+$bundleZip = Get-ChildItem -LiteralPath $out -Filter 'BG3Access-logs-*.zip' | Select-Object -First 1
+Check ($p.ExitCode -eq 0 -and $bundleZip) 'one zip in the folder asked for'
+if ($bundleZip) {
+    Expand-Archive -LiteralPath $bundleZip.FullName -DestinationPath "$out\x"
     $names = @(Get-ChildItem -LiteralPath "$out\x" | ForEach-Object Name)
     $want = @(0, 2, 3, 4 | ForEach-Object { "se-Extender Runtime $($starts[$_].ToString('yyyy-MM-dd HH-mm-ss')).log" })
     Check (@($want | Where-Object { $names -contains $_ }).Count -eq 4 -and @($names -like 'se-*').Count -eq 4) 'the runtime logs of the crash session and the three newest, no other, no Osiris trace'
@@ -274,6 +274,46 @@ $log = Invoke-Setup (@('/auto', "/source:$Zip") + $gogArgs)
 Check ((Test-Path -LiteralPath $lnk) -and ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'shortcut=')) 'an update keeps the shortcut and its record'
 $log = Invoke-Setup (@('/auto', '/uninstall') + $gogArgs)
 Check (-not (Test-Path -LiteralPath $lnk)) 'removal takes the shortcut away'
+
+Write-Host 'self-update: an older installer finds a newer one in the release:'
+# The installer under test plays the newer one; the same source calling itself 1.0 the older.
+$oldDir = Join-Path $base 'old'
+New-Item -ItemType Directory -Force $oldDir | Out-Null
+$oldCpp = Join-Path $oldDir 'setup.cpp'
+[IO.File]::WriteAllText($oldCpp, ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'setup.cpp')) -replace 'kSetupVersion\[\] = L"[0-9.]+"', 'kSetupVersion[] = L"1.0"'))
+$newVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+# A release folder (named as a downloaded one is) with setup.txt naming the newer installer.
+$rel = Join-Path $base "release\BG3Access-0.0.1"
+if (Test-Path -LiteralPath $rel) { Remove-Item -LiteralPath $rel -Recurse -Force }
+New-Item -ItemType Directory -Force $rel | Out-Null
+& "$env:SystemRoot\System32\tar.exe" -x -f $Zip -C $rel
+function Write-SetupTxt([string]$sha) {
+    [IO.File]::WriteAllText("$rel\setup.txt", "version=$newVersion`r`nsha256=$sha`r`nsize=$((Get-Item -LiteralPath $exe).Length)`r`n")
+}
+function Invoke-Old {
+    # The old installer hands over to the new one and exits; wait for whichever runs from its file.
+    $p = Start-Process -FilePath $oldExe -ArgumentList ((@('/auto', "/source:$rel", "/setupsource:$exe") + $common) | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru
+    for ($i = 0; $i -lt 240 -and @(Get-Process | Where-Object { $_.Path -eq $oldExe }).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
+    Start-Sleep -Milliseconds 500
+    return Get-Content -LiteralPath (Join-Path $env:TEMP 'BG3Access-setup.log') -Encoding UTF8
+}
+$oldExe = Join-Path $oldDir 'BG3Access-Setup.exe'
+
+& (Join-Path $PSScriptRoot 'build-setup.ps1') -OutExe $oldExe -AsInvoker -Source $oldCpp | Out-Null
+Write-SetupTxt ('0' * 64)
+$log = Invoke-Old
+Check (($log | Select-String '^self-update FAILED: sha256').Count -eq 1 -and (Get-Item -LiteralPath $oldExe).VersionInfo.FileVersion -eq '1.0') 'a wrong hash: not updated, the old one stays'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'setup=1.0') '...and it installs by itself'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+
+Write-SetupTxt ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant())
+$log = Invoke-Old
+Check ((Get-Item -LiteralPath $oldExe).VersionInfo.FileVersion -eq $newVersion -and -not (Test-Path -LiteralPath "$oldExe.old")) 'the file started is now the new installer, the old one gone'
+Check (($log | Select-Object -First 1) -match "updated from 1.0" -and ($log | Select-String '^tell: The installer updated itself from version 1.0').Count -eq 1) 'the new one ran on and says it updated'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match "setup=$([regex]::Escape($newVersion))" -and (Read-Text "$app\Script Extender\A11y\install.txt") -match 'version=0.0.1') 'the new one installed the release the old one had'
+$log = Invoke-Old
+Check (($log | Select-String '^self-update: installer .* is current').Count -eq 1) 'a current installer does not update again'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 
 Remove-Item "HKCU:\Software\BG3AccessSetupTest" -Recurse -Force -ErrorAction SilentlyContinue
 if ($failures) { throw "$failures check(s) failed" }
