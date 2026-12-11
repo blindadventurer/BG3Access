@@ -434,6 +434,32 @@ do
         "a click not made says why, and no attack: " .. h.last())
     h.clicks = nil
 end
+-- I on a breakable object with nothing readied attacks it as a sighted click does, out of a fight
+-- too, once a press (a spider-silk cocoon, 2026-12-11: the world's interaction readied the attack
+-- and never struck). An object the game offers no attack on is not clicked; any other object is
+-- the world's interaction.
+do
+    local b = fixture()
+    b.tick()
+    local cocoon = { id = "cocoon", entity = "COCOON", name = "Cocoon", kind = "objects", breakable = true, position = { 0, 0, 2.9 } }
+    b.preview = { canExecute = true, info = {} }
+    check(b.combat.action("interactReview", { item = cocoon, from = { 0, 0, 0 } }) == true and b.hovered == "COCOON",
+        "I on a breakable object out of a fight is the combat layer's attack, hovered first")
+    for _ = 1, 8 do b.tick(0.25) end
+    check(#b.used == 1 and b.used[1] == "COCOON" and b.last() == "Attacking Cocoon",
+        "then the game's click attacks it: " .. b.last())
+    for _ = 1, 8 do b.tick(0.25) end
+    check(#b.used == 1, "one press is one attack")
+    b.taskMatch = false
+    b.combat.action("interactReview", { item = cocoon, from = { 0, 0, 0 } })
+    for _ = 1, 12 do b.tick(0.25) end
+    check(#b.used == 1 and b.last() == "The game offers no attack on Cocoon",
+        "an object the game offers no attack on is not clicked: " .. b.last())
+    b.taskMatch = nil
+    local crate = { id = "crate", entity = "CRATE", name = "Crate", kind = "objects", position = { 0, 0, 2 } }
+    check(b.combat.action("interactReview", { item = crate, from = { 0, 0, 0 } }) == false,
+        "an object that cannot be broken stays the world's interaction")
+end
 -- A preview that flickers between yes and no on an enemy the route puts beyond reach (a phase
 -- spider up in its web, 2026-12-10) is not an attack: one no after the yes, and the route stands.
 do

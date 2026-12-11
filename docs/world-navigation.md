@@ -54,6 +54,8 @@ announce and add the game's preview; I uses the action on it, Enter uses it at t
 cursor and Backspace cancels it. In combat with nothing readied, I on an enemy attacks
 it with the main hand, and the first Backspace
 plans the walk (cost and what is left) and the second, on the same spot, walks.
+With nothing readied, in a fight or out of one, I on an object that can be broken attacks it
+once.
 The game's own Tab, R, U, L and O, and the other actions on keys this layer owns,
 are moved to Ctrl+key by `tools/rebind-vanilla.ps1` (run by `just install`).
 
