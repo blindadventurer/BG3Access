@@ -220,6 +220,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Removal now switches it back on only when the record says it was 0. Not the Larian launcher:
   bg3_dx11.exe itself writes config.lsf (Frida). LariLauncher.exe crashes at each start
   (%LOCALAPPDATA%\CrashDumps, 19:52 and 21:44), the game runs on regardless.
+  Known in public but rare: a GOG thread of 2024-11-29 ("'Edge panning' option resets on exit",
+  vanilla game, other options kept) and a Steam thread of 2023-09-01 (controller-only mode set
+  again every launch, a low-vision player). No cause or fix given anywhere; nothing names
+  config.lsf. Workaround: change a setting that saves (music volume) after it, or write the key.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
