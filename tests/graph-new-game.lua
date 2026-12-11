@@ -452,6 +452,17 @@ check(Host.tooltip(detailsSnapshot.context, featureEntry.key).lines[1].text == "
 local summaryEntry = assert(entryLabel(detailsSnapshot, "Initiative"))
 check(Host.tooltip(detailsSnapshot.context, summaryEntry.key).lines[1].text == "Your initiative bonus.",
     "visible character summary tooltips remain reachable")
+check(summaryEntry.stop == "sheet" and featureEntry.stop == "description"
+    and detailsSnapshot.stopTitles.sheet == "Character sheet",
+    "the character sheet is a stop of its own, apart from the description of the choice")
+do
+    local sheetAt, descriptionAt
+    for i, e in ipairs(detailsSnapshot.entries) do
+        if e.stop == "sheet" and not sheetAt then sheetAt = i end
+        if e.stop == "description" then descriptionAt = i end
+    end
+    check(sheetAt and descriptionAt and descriptionAt < sheetAt, "the character sheet comes after the description")
+end
 local countWisdom = 0
 for _, e in ipairs(detailsSnapshot.entries) do if e.label == "Wisdom" then countWisdom = countWisdom + 1 end end
 check(countWisdom == 1, "tooltip owner and its caption do not become duplicate description entries")

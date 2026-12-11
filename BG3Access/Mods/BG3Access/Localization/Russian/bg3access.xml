@@ -56,6 +56,7 @@
   <content contentuid="BG3AccessChannelDivinity" version="1">божественный канал</content>
   <content contentuid="BG3AccessChannelOath" version="1">канал клятвы</content>
   <content contentuid="BG3AccessCharacterNotFound" version="1">Персонаж не найден</content>
+  <content contentuid="BG3AccessCharacterSheet" version="1">Лист персонажа</content>
   <content contentuid="BG3AccessCharismaSavingThrow" version="1">спасбросок Харизмы</content>
   <content contentuid="BG3AccessCheckbox" version="1">флажок</content>
   <content contentuid="BG3AccessChest" version="1">нагрудник</content>

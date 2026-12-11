@@ -23,6 +23,8 @@ local PANELS = { originPanel = true, racePanel = true, subracePanel = true,
     abilityPanel = true, gameplayPanel = true, gameplaySubPanel = true, Summary = true, DetailsSection = true,
     -- Level-up: the character sheet on the right and the feat panel's heading.
     summaryControls = true, featListPanel = true }
+-- The character sheet: the creation page's summary column, and the level-up's sheet.
+local SHEET_PANELS = { Summary = true, summaryControls = true }
 local SUBTABS = { subTabsSpellsList = true, subTabsPassivesList = true, subTabsEquipmentList = true }
 local ACTIONS = { MakeRandom = true, PrevRandom = true, NextRandom = true, StartOriginStory = true,
     EditAppearanceButton = true, GameplayProceedButton = true, GameplayToCompanionButton = true,
@@ -647,7 +649,7 @@ function M.new(host)
             end
             return completion.inspect(widget, step == "Finish" and "Finish" or "Naming")
         end
-        local tabs, choices, info, actions, bindings = {}, {}, {}, {}, {}
+        local tabs, choices, info, sheet, actions, bindings = {}, {}, {}, {}, {}, {}
         local activeTab, gameplayPage, subpage = "originTab", false, ""
         local selectedChoice, unsupported
         local detailRoots, detailSeen, selectedSubtab = {}, {}, nil
@@ -662,6 +664,11 @@ function M.new(host)
         end
         local function scanDetails(panel, panelId)
             local index, covered = 0, {}
+            -- The character sheet beside every tab (level, abilities, hit points, proficiencies) is
+            -- its own stop, after the description of what the tab offers: in one stop, the sheet
+            -- came first and said more than the race or class being chosen.
+            local stop, destination = "description", info
+            if SHEET_PANELS[panelId] then stop, destination = "sheet", sheet end
             local function detailWords(root)
                 local result = {}
                 walk(root, function(child)
@@ -682,6 +689,13 @@ function M.new(host)
                 local kind, id = class(object), read(object, "Name")
                 if LISTS[id] or id == "gameplayTabs" or SUBTABS[id] or ACTIONS[id] then return true end
                 if id == "separator" then return true end
+                -- classDetailsButtonTemplate: the "Details" caption beside the pop-out button, which
+                -- is an action of its own; the caption alone would be a line that opens nothing.
+                if kind == "StackPanel" then
+                    for _, child in ipairs(host.children(object)) do
+                        if read(child, "Name") == "ClassDetailsButton" then return true end
+                    end
+                end
                 -- boostList is one visible proficiency list, with a label on
                 -- its first item. Keep all its tooltip links in one document.
                 if id == "itemsControl" and kind == "ItemsControl" then
@@ -698,8 +712,8 @@ function M.new(host)
                         index = index + 1
                         local heading = table.remove(labels, 1):gsub("%s*%-%s*$", ""):gsub("%s+$", "")
                         bind({ key = "text/" .. panelId .. "/" .. index,
-                            label = heading .. ": " .. table.concat(labels, ", "), stop = "description" },
-                            { passive = true, control = object, document = true, tooltipLabel = tooltipLabel }, info)
+                            label = heading .. ": " .. table.concat(labels, ", "), stop = stop },
+                            { passive = true, control = object, document = true, tooltipLabel = tooltipLabel }, destination)
                         return true
                     end
                 end
@@ -737,9 +751,9 @@ function M.new(host)
                 if title then
                     index = index + 1
                     local key = "text/" .. panelId .. "/" .. index
-                    bind({ key = key, label = title, value = value, stop = "description" },
+                    bind({ key = key, label = title, value = value, stop = stop },
                         { passive = true, control = object, document = not tip,
-                            tooltipControl = tip and object or nil, tooltipLabel = tooltipLabel }, info)
+                            tooltipControl = tip and object or nil, tooltipLabel = tooltipLabel }, destination)
                     if tip then covered[tostring(object)] = true end
                     -- Keep inline links in the document. Nested icon owners
                     -- are collected separately instead of flattened into text.
@@ -956,7 +970,9 @@ function M.new(host)
             context = screen .. ":" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page .. ":" .. tostring(selectionModel),
             title = abilityResult and abilityResult.popup and abilityResult.title or screenTitle, entries = {},
             stopTitles = { tabs = host.translate("Sections", "Sections"), choices = host.translate("Choices", "Choices"),
-                description = host.translate("Description", "Description"), actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
+                description = host.translate("Description", "Description"),
+                sheet = host.translate("CharacterSheet", "Character sheet"),
+                actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
             initialKey = selectedChoice or (choices[1] and choices[1].key) or (tabs[1] and tabs[1].key),
             modal = abilityResult and abilityResult.popup or false,
             back = back }
@@ -969,9 +985,9 @@ function M.new(host)
                 for i, entry in ipairs(list) do entry.position = { index = i, count = #list } end
             end
         end
-        for _, group in ipairs({ tabs, choices, info, actions }) do
+        for _, group in ipairs({ tabs, choices, info, sheet, actions }) do
             for _, entry in ipairs(group) do
-                if entry.stop == "description" then entry.speechPosition = false end
+                if entry.stop == "description" or entry.stop == "sheet" then entry.speechPosition = false end
                 snapshot.entries[#snapshot.entries + 1] = entry
             end
         end
