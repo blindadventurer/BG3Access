@@ -114,6 +114,14 @@ The full list, with the controller: [All keys](docs/keys.md).
 - Typing the character's name in character creation may not work on some systems.
 - On a controller there is no action bar page as on the keyboard (Tab). Spell slots, turning
   reactions on and off, fleeing and casting at a higher level are easier with the keyboard.
+- Edge Panning (Options, Game) gets in the way with keyboard and mouse. With it on, the game
+  slides the camera toward any screen edge the mouse pointer rests on. A pointer left in a corner
+  carries the view tens of metres away from your character: you stop hearing their footsteps,
+  and the mod keeps saying the camera is far away. The installer switches it off. If you switch it
+  back on, keep the mouse pointer in the middle of the screen. F1 brings the camera back.
+- The game does not save some settings on their own, Edge Panning among them: change one, and it
+  is back as it was at the next start. Changing another setting as well, such as the music
+  volume, makes the game save all of them.
 
 ## Reporting a problem
 
