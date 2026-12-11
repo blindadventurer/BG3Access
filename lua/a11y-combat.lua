@@ -328,18 +328,29 @@ function M.new(host)
     end
     -- I on an enemy with nothing readied attacks it, as a click on an enemy does: hover first,
     -- and once the game has built its preview, click, or say the game's reason it cannot.
+    -- A breakable object is attacked the same way, in a fight or out of one, once a press, as
+    -- a sighted click on it is: the world's interaction installed the game's attack on a
+    -- spider-silk cocoon as a running Spell task that never struck, and "Nothing happened"
+    -- was said (2026-12-11).
     local function attack(ctx)
         local item = ctx and ctx.item
-        if not c.fighting or not item or item.kind ~= "enemies" or not item.entity then return false end
+        if not item or not item.entity then return false end
+        local breakable = item.breakable and true or false
+        if not breakable and (not c.fighting or item.kind ~= "enemies") then return false end
         if notMyTurn() then return true end
         host.hover(item.entity)
         -- The hover on an enemy makes the game ready its default attack; that is not aiming.
         c.hoverUntil = host.time() + 1.5
-        c.attackPending = { entity = item.entity, name = item.name, at = host.time(), ctx = ctx,
+        c.attackPending = { entity = item.entity, name = item.name, at = host.time(), ctx = ctx, breakable = breakable,
             position = item.position and { item.position[1], item.position[2], item.position[3] } }
         return true
     end
-    local function attackNow(pending)
+    local function attackNow(pending, ready)
+        -- On an object the game may offer no attack under the hover, only its use; a click then
+        -- would be that use, not the attack asked for.
+        if pending.breakable and ready == false then
+            say(F("CombatNoAttackOn", "The game offers no attack on %s", pending.name)); return
+        end
         local p = host.preview()
         -- Out of this turn's reach the character walks this turn's part of the game's route
         -- toward the enemy, as a move (c.movePart), keeps the action, and the enemy stays the
@@ -1174,9 +1185,10 @@ function M.new(host)
             end
         end
         followWalkFirst(now)
-        if c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now) ~= nil then
+        local attackReady = c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now)
+        if attackReady ~= nil then
             local pending = c.attackPending; c.attackPending = nil
-            attackNow(pending)
+            attackNow(pending, attackReady)
         end
         if c.walk and c.walk.at then
             local match, kind, at, path

@@ -793,6 +793,7 @@
   <content contentuid="BG3AccessCombatAction" version="1">action</content>
   <content contentuid="BG3AccessCombatActionCancelled" version="1">Action cancelled</content>
   <content contentuid="BG3AccessCombatActionRefused" version="1">The game refused the action</content>
+  <content contentuid="BG3AccessCombatNoAttackOn" version="1">The game offers no attack on [1]</content>
   <content contentuid="BG3AccessCombatChoiceNotReadied" version="1">The game has not readied [1]</content>
   <content contentuid="BG3AccessCombatPointerCovered" version="1">The game's pointer lies on its interface, with no free spot to rest it</content>
   <content contentuid="BG3AccessCombatActions" version="1">[1] actions</content>

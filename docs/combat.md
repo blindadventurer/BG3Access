@@ -188,6 +188,10 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   unannounced.
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
 - I on an enemy with nothing readied attacks it with the main hand, as a click does.
+- I on a breakable object ("can be broken") with nothing readied attacks it the same way, in
+  a fight or out of one, one attack a press. The world's interaction readied the game's attack
+  on a spider-silk cocoon and never struck (2026-12-11). An object the game offers no attack
+  on is said so and not clicked.
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
 - Who an area spell catches, from the game's own outline: the fork's
   `ClientSpellPreviewHighlights` on the cast entity (`ecl::spell_preview::HighlightsComponent`),

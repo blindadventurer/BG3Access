@@ -259,6 +259,7 @@ Moving and attacking:
   Backspace again on the same spot: walk there. If the spot is too far, you walk as far as
   this turn allows, and the rest of the way is kept for the next turns.
 - I on an enemy with nothing readied: attack it with the main weapon.
+- I on an object that can be broken, with nothing readied, in a fight or out of one: attack it once.
 - Space: end turn (the game's own key).
 
 Reaction prompts (for example "use Shield?") open as a screen: arrows to choose, Enter to
