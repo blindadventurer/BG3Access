@@ -309,7 +309,7 @@ $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 Write-SetupTxt ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant())
 $log = Invoke-Old
 Check ((Get-Item -LiteralPath $oldExe).VersionInfo.FileVersion -eq $newVersion -and -not (Test-Path -LiteralPath "$oldExe.old")) 'the file started is now the new installer, the old one gone'
-Check (($log | Select-Object -First 1) -match "updated from 1.0" -and ($log | Select-String '^tell: The installer updated itself from version 1.0').Count -eq 1) 'the new one ran on and says it updated'
+Check (($log | Select-Object -First 1) -match "updated from 1.0" -and ($log | Select-String '^tell: .* 1\.0 \S+ [0-9.]+\.').Count -eq 1) 'the new one ran on and says it updated'  # "from version 1.0 to 1.4." in the Windows language
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match "setup=$([regex]::Escape($newVersion))" -and (Read-Text "$app\Script Extender\A11y\install.txt") -match 'version=0.0.1') 'the new one installed the release the old one had'
 $log = Invoke-Old
 Check (($log | Select-String '^self-update: installer .* is current').Count -eq 1) 'a current installer does not update again'
