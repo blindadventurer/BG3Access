@@ -145,6 +145,8 @@ local MOVEMENT_EVERY,MOVED=1,0.05
 -- How long the client may stand in PrepareRunning with nothing but the HUD up before that is
 -- called a film: a level load ends in that state too, for a moment, behind its loading screen.
 local FILM_AFTER=1.5
+-- A move this recent, or a server walk sent this recently, is a walk still under way (h.act).
+local WALK_RECENT,WALK_SENT=0.5,1.5
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -264,6 +266,7 @@ function M.new()
     function h.walkMove(actor,point)
         if not actor or not actor.id or type(point)~="table" then return false end
         h.diagnostic("walk-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
+        h.walkSentAt=h.time()
         return soft(function()
             Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=actor.id,walk={point[1],point[2],point[3]}}))
             return true
@@ -626,6 +629,8 @@ function M.new()
         -- (h.noteJump finds which, and its way back).
         local before=h.lastPosition
         h.lastPosition=copy(p)
+        -- When the character last moved, for h.act to tell a walk from any other inactive controller.
+        if before and distance(before,p)>0.01 then h.movedAt=h.time() end
         if before and h.lastPositionScene==scene and distance(before,p)>15 then soft(function() h.noteJump(before,p) end); h.forgetFacts() end
         -- A fight beginning keeps which unexplored openings the party can walk to: nothing on
         -- the way changed, and asking all 40 again cost 1 to 3 s in one tick, after which the
@@ -2818,8 +2823,12 @@ function M.new()
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         -- The game takes no order while it moves the character itself: a walk sent to the server
         -- (h.walkMove), a fall or a climb. I pressed then said only "Interaction unavailable" four
-        -- times on 2026-12-10 while Wyll was still walking; the reason is the walk.
-        if not ok and detail=="input controller inactive" then return false,h.translate("StillOnTheWay","Still on the way") end
+        -- times on 2026-12-10 while Wyll was still walking; the reason is the walk. The controller
+        -- is inactive for more than a walk (a dialogue, a scene, a character the game holds), so
+        -- the walk is said only when the character moved just now or a server walk was just sent;
+        -- otherwise the plain refusal stands (blindadventurer, review of #29, 2026-12-11).
+        local walking=(h.movedAt and h.time()-h.movedAt<WALK_RECENT) or (h.walkSentAt and h.time()-h.walkSentAt<WALK_SENT)
+        if not ok and detail=="input controller inactive" and walking then return false,h.translate("StillOnTheWay","Still on the way") end
         return ok,moveOnly and h.translate("MovementUnavailable", "Movement unavailable")
             or h.translate("InteractionUnavailable", "Interaction unavailable")
     end
@@ -2881,6 +2890,11 @@ function M.new()
         if not w then return end
         local me=h.actor
         local moved=me and me.id==w.actor and me.position and distance(me.position,w.from)>ACT_MOVED
+        -- The task the controller runs for it: an object task run without a step is the
+        -- interaction done where the character stands, from farther than ACT_REACH when the
+        -- object's own reach is longer (blindadventurer, review of #29, 2026-12-11).
+        local task=soft(function() local t=w.entity.ClientCharacter.InputController.RunningTask; return t and tostring(t.TaskType) end)
+        if task and OBJECT_TASKS[task] then w.ran=task end
         if screenOpen or moved or unfocused or not me or me.id~=w.actor then
             h.actWatch=nil
             h.diagnostic("interaction-outcome",{target=w.id,moved=moved or false,screen=screenOpen or false,
@@ -2889,6 +2903,10 @@ function M.new()
         end
         if h.time()-w.at<ACT_WATCH then return end
         h.actWatch=nil
+        if w.ran and task~=w.ran then
+            h.diagnostic("interaction-outcome",{target=w.id,moved=false,inPlace=w.ran,waited=h.time()-w.at})
+            return
+        end
         gameAnswer(w.target,function(p)
             local reason=reasonOf(p)
             -- The game's preview is for the hover's own action, which need not be the task ActAt
@@ -2906,7 +2924,7 @@ function M.new()
                 end
             end
             h.diagnostic("interaction-outcome",{target=w.id,moved=false,reasons=p and p.info,canExecute=p and p.canExecute,
-                way=way,waited=h.time()-w.at})
+                way=way,ran=w.ran,running=task,waited=h.time()-w.at})
             h.speak(reason or h.translate("InteractionNothingHappened","Nothing happened"),true)
         end)
     end
