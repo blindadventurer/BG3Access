@@ -310,6 +310,36 @@ end
 inventoryWidget = function(widget)
     return _G.InventoryGraph ~= nil and (_G.InventoryGraph.keyboard(widget, read) or followedBy(widget) == "InventoryGraph")
 end
+-- A DockPanel draws its children where they are docked, not in the order it lists them: the
+-- ones docked to the top or left in order, then the last child filling the rest, then the ones
+-- docked to the bottom or right, the first of them outermost. Listed order put the appearance
+-- tabs' colour buttons, docked below the style grid, before it (2026-12-11). The dock is read
+-- through the panel as the grid's row and column are (Ext.Graph.ReadAttached); a value the
+-- layer does not know is recorded once and leaves the listed order.
+local DOCK_AFTER = { Left = false, Top = false, Right = true, Bottom = true, [0] = false, [1] = false, [2] = true, [3] = true }
+local dockGapNoted
+local function readingOrder(panel, list)
+    if #list < 2 or not class(panel):match("DockPanel$") then return list end
+    local attached = api().ReadAttached
+    if not attached then return list end
+    local fill = read(panel, "LastChildFill") ~= false and list[#list] or nil
+    local before, after = {}, {}
+    for _, child in ipairs(list) do
+        if child ~= fill then
+            local ok, found, dock = pcall(attached, child, panel, "Dock")
+            local later = ok and found and DOCK_AFTER[dock]
+            if ok and found and later == nil and not dockGapNoted and H.recordGap then
+                dockGapNoted = true
+                H.recordGap("dock unread: " .. class(child) .. " in " .. class(panel), tostring(dock))
+            end
+            if later then table.insert(after, 1, child) else before[#before + 1] = child end
+        end
+    end
+    if #after == 0 then return list end
+    before[#before + 1] = fill
+    for _, child in ipairs(after) do before[#before + 1] = child end
+    return before
+end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
@@ -324,6 +354,7 @@ local function children(object)
             out[#out + 1] = child
         end
     end
+    out = readingOrder(object, out)
     if inspectionCache then inspectionCache.children[object] = out end
     return out
 end

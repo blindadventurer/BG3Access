@@ -52,6 +52,11 @@ function Ext.Graph.Read(o, p)
     return o.props[p] ~= nil, o.props[p]
 end
 function Ext.Graph.Children(o) return o.children end
+-- An attached property as its owner stamps it on a child (DockPanel.Dock).
+function Ext.Graph.ReadAttached(o, owner, name)
+    local value = o.props[owner.Type:match("[^.]+$") .. "." .. name]
+    return value ~= nil, value
+end
 function Ext.Graph.IsAvailable() return true end
 function Ext.Graph.IsKeyboardMode() return true end
 function Ext.Graph.CanOwnInput() return true end
@@ -587,7 +592,9 @@ local body2 = node("ls.LSRadioButton", { Name = "maleBtn" }, { node("TextBlock",
 body2.click = function() ccModel.props.BodyTypeAndShape = "Male" end
 local guardianPage = node("Control", { Name = "appearancePage" }, {
     node("Grid", { Name = "companionHeader" }, { node("TextBlock", { Text = "Choose your guardian." }) }),
-    guardianPanel, guardianTabs, body1, body2, button("randomNew", "Random appearance") })
+    guardianPanel, guardianTabs, body1, body2, button("randomNew", "Random appearance"),
+    node("Grid", {}, { button("randomCarouselPrev", nil), button("randomCarouselNext", nil),
+        node("TextBlock", { Name = "randomCarouselText", Text = "Random 3" }) }) })
 gameplay.props.IsVisible = false
 cc.children = { gameplay, guardianPage, guardianBack, guardianFinish }
 snapshot = assert(Host.snapshot())
@@ -638,6 +645,23 @@ local heads = node("ListBox", { Name = "SelectableHeadsListBox" }, {
     node("ListBoxItem", { DataContext = head1 }, { node("TextBlock", { Name = "label", Text = "Head 1" }) }),
     node("ListBoxItem", { DataContext = head2 }, { node("TextBlock", { Name = "label", Text = "Head 2" }) }) })
 generalBase.children[#generalBase.children + 1] = heads
+-- The identity: two buttons around its value (CarouselButtonTemplate), under its header.
+looks.identityText = node("TextBlock", { Name = "IdentityTxt", Text = "Male" })
+looks.identityNext = button("NextIdentity", nil, function() looks.identityText.props.Text = "Female" end)
+generalBase.children[#generalBase.children + 1] = node("ContentControl", {}, { node("TextBlock", { Text = "Identity" }) })
+generalBase.children[#generalBase.children + 1] = node("Grid", { Name = "IdentityContainer" }, {
+    button("PrevIdentity", nil), looks.identityNext, looks.identityText })
+-- The hair tab's layout: the colour buttons docked below the style grid, listed before it.
+looks.hairA = node("ls.VMHair", { Name = "Braids", Id = "braids" })
+ccModel.props.SelectableHair = { looks.hairA }
+generalBase.children[#generalBase.children + 1] = node("DockPanel", {}, {
+    node("StackPanel", { ["DockPanel.Dock"] = "Top" }, { node("TextBlock", { Text = "Hair" }) }),
+    node("StackPanel", { Name = "colorSwatches", ["DockPanel.Dock"] = "Bottom" }, {
+        node("ContentControl", {}, { node("TextBlock", { Text = "Hair colour" }) }),
+        node("ls.LSToggleButton", { Name = "swatchHairButton" }, { node("TextBlock", { Text = "Ash" }) }) }),
+    node("DockPanel", {}, { node("ContentControl", {}, { node("TextBlock", { Text = "Hairstyle" }) }),
+        node("ListBox", { Name = "SelectableHairListBox" }, {
+            node("ListBoxItem", { DataContext = looks.hairA }, { node("TextBlock", { Name = "label", Text = "Braids" }) }) }) }) })
 guardianGeneral.onSelected = function()
     guardianRace.props.IsSelected = false; guardianPanel.children = { generalBase }
 end
@@ -670,6 +694,18 @@ check(Host.perform(snapshot.context, "slider/Freckles", "adjust", 1) and math.ab
     "a slider whose game step rounds to 0 still moves by a fortieth of its range")
 check(entry(snapshot, "choice/swatch/grey1") and entry(snapshot, "choice/swatch/grey1").label == "Grey 1",
     "a greying colour button is a choice named by its colour, and the page stays readable")
+local identity = entry(snapshot, "field/identity")
+check(identity and identity.label == "Identity" and identity.value == "Male" and identity.role == "ComboBox"
+    and Host.perform(snapshot.context, "field/identity", "adjust", 1) and looks.identityText.props.Text == "Female",
+    "the identity is one list under its header, stepped by the game's own buttons")
+local random = entry(snapshot, "field/randomCarousel")
+check(random and random.label == "Random appearance" and random.value == "Random 3" and random.stop == "actions"
+    and not entry(snapshot, "button/randomCarouselPrev"), "the random look is one list saying which look it shows")
+local place = {}
+for i, row in ipairs(snapshot.entries) do place[row.key] = i end
+check(place["choice/SelectableHairListBox/braids"] and place["field/swatchHairButton"]
+    and place["choice/SelectableHairListBox/braids"] < place["field/swatchHairButton"],
+    "colour buttons docked below the style grid are read after it, as drawn")
 end
 localized.h5ec59419gbcbag4572gbf24g259ad7f261f2 = "Confirm"
 local skin1, skin2 = node("ls.VMColour", { Name = "Warm 1" }), node("ls.VMColour", { Name = "Warm 2" })

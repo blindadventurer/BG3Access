@@ -26,12 +26,20 @@ local BODY_LOOKS = {
 }
 local ACTIONS = { randomNew = true, randomPrev = true, randomNext = true,
     nextBodyType = true, avatarGameplay = true, ventureForth = true, ExitCC = true,
-    HearVoice = true, backToGameplayPage = true, toNamingPage = true,
-    randomCarouselPrev = true, randomCarouselNext = true }
+    HearVoice = true, backToGameplayPage = true, toNamingPage = true }
 local ACTION_LABELS = {
     randomPrev = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467", randomNext = "hfbb465c0g5acbg4bf1g9fbagcaf67a9dc6c6",
-    randomCarouselPrev = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467", randomCarouselNext = "hfbb465c0g5acbg4bf1g9fbagcaf67a9dc6c6",
     ExitCC = "hb8f17a12gded0g4ed7g8897gfa821f15093c",
+}
+-- Choices the game builds from two buttons around their value, side by side in one Grid
+-- (CCLib_k CarouselButtonTemplate), by the name of the previous button: one field the arrows
+-- step. The identity takes the header above it; the random look, which has none, the caption
+-- the controller layout gives the same carousel (CCLib_c). Read as two buttons, the random
+-- look's "Random 3" was never said.
+local BUTTON_CAROUSELS = {
+    PrevIdentity = { key = "field/identity", next = "NextIdentity", value = "IdentityTxt" },
+    randomCarouselPrev = { key = "field/randomCarousel", next = "randomCarouselNext", value = "randomCarouselText",
+        label = { "h8b63fa05g09d3g445fgb24agcd8718089484", "Random appearance" } },
 }
 
 function M.new(host)
@@ -71,9 +79,10 @@ function M.new(host)
             return nil, "guardian editor not active"
         end
         local page, panel, tabList, header, popup, popupConfirm
-        local externalActions = {}
-        walk(root, function(o)
+        local externalActions, externalCarousels = {}, {}
+        walk(root, function(o, _, parent)
             local id = read(o, "Name")
+            if BUTTON_CAROUSELS[id] then externalCarousels[#externalCarousels + 1] = { o, parent }; return true end
             if id == "gamePlayPage" or id == "Summary" or id == "namingPage" or id == "readyInfoPage" then return true end
             if id == "appearancePage" then page = o end
             if id == "appearancePanel" then panel = o; return true end
@@ -109,6 +118,26 @@ function M.new(host)
             if entry.enabled == nil then entry.enabled = read(binding.control, "IsEnabled") ~= false end
             destination[#destination + 1], bindings[key] = entry, binding
             if entry.selected and destination == controls and not initial then initial = key end
+        end
+        -- A BUTTON_CAROUSELS choice, met at its previous button: its next button and value are
+        -- claimed, so the walk does not meet them again as a button and a header.
+        local claimed = {}
+        local function addButtonCarousel(destination, previous, container, label)
+            local spec = BUTTON_CAROUSELS[read(previous, "Name")]
+            local nextButton, value
+            walk(container, function(child)
+                local name = read(child, "Name")
+                if name == spec.next then nextButton = child; return true end
+                if name == spec.value then value = child; return true end
+            end, 256, 24)
+            if not nextButton then unsupported = "guardian carousel controls opening: " .. spec.key; return end
+            claimed[tostring(nextButton)] = true
+            if value then claimed[tostring(value)] = true end
+            if spec.label then label = text(spec.label[1]) or host.translate(spec.label[1], spec.label[2]) end
+            -- The game disables the buttons, not the container (an origin's identity is fixed).
+            add(destination, spec.key, label, { control = container, adjustButtons = { previous, nextButton } },
+                { value = value and host.renderedText(value), adjust = true, role = "ComboBox",
+                    enabled = read(previous, "IsEnabled") ~= false or read(nextButton, "IsEnabled") ~= false })
         end
         walk(tabList, function(o)
             if class(o) ~= "ListBoxItem" then return end
@@ -206,20 +235,8 @@ function M.new(host)
                     { control = o }, { nativeEdit = true, value = read(o, "Text"), speechPosition = false })
                 return true
             end
-            if id == "IdentityContainer" then
-                local previous, nextButton
-                walk(o, function(child)
-                    if read(child, "Name") == "PrevIdentity" then previous = child end
-                    if read(child, "Name") == "NextIdentity" then nextButton = child end
-                end, 256, 24)
-                if previous and nextButton then
-                    -- CanEditIdentity disables the buttons, not the container (an origin's identity is fixed).
-                    add(controls, "field/identity", heading, { control = o, adjustButtons = { previous, nextButton } },
-                        { value = words(o, "IdentityTxt")[1], adjust = true, role = "ComboBox",
-                            enabled = read(previous, "IsEnabled") ~= false or read(nextButton, "IsEnabled") ~= false })
-                else unsupported = "guardian identity controls opening" end
-                return true
-            end
+            if claimed[tostring(o)] then return true end
+            if BUTTON_CAROUSELS[id] then addButtonCarousel(controls, o, parent, heading); return true end
             if kind == "ListBox" then return scanList(o) end
             if kind == "ContentControl" then
                 local title = words(o)[1]
@@ -310,6 +327,9 @@ function M.new(host)
                         selected = BODY[id] and tostring(read(model, "BodyTypeAndShape")) == BODY[id] or nil })
                 end
             end
+        end
+        if not popup then
+            for _, found in ipairs(externalCarousels) do addButtonCarousel(actions, found[1], found[2]) end
         end
         if unsupported then return nil, unsupported end
         if #controls == 0 and #actions == 0 then return nil, "guardian controls opening" end
