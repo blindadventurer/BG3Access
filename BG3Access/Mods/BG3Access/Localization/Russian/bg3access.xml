@@ -840,6 +840,8 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">передвижение [1]</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">Достижимо, стоит [1]</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">Слишком далеко, [1], осталось [2]</content>
+  <content contentuid="BG3AccessCombatWalkThereFirst" version="1">[1]. До цели [2], повторное I — идти туда</content>
+  <content contentuid="BG3AccessCombatWalkingTo" version="1">Иду к [1]</content>
   <content contentuid="BG3AccessCombatMovePartialPlan" version="1">Слишком далеко, [1]. За этот ход [2] пути, останется [3]</content>
   <content contentuid="BG3AccessCombatMovingToward" version="1">Иду [1] к цели «[2]», останется [3]</content>
   <content contentuid="BG3AccessCombatGoal" version="1">цель</content>

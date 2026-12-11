@@ -456,6 +456,27 @@ do
     check(#b.used == 1 and b.last() == "The game offers no attack on Cocoon",
         "an object the game offers no attack on is not clicked: " .. b.last())
     b.taskMatch = nil
+    -- Out of a fight an object the game calls too far is no turn plan: the first press says the
+    -- game's reason and how far, the second lets go of the hover and walks the game's route
+    -- (a web 13.8 m off, 2026-12-11: "this turn 7.9 m", then the walk refused twice).
+    local web = { id = "web", entity = "WEB", name = "Web", kind = "objects", breakable = true, position = { 0, 0, 14 } }
+    local walked = {}
+    local wctx = { item = web, from = { 0, 0, 0 },
+        routeTo = function() return { reached = true, cost = 14.3, nodes = { { 0, 0, 7 }, { 0, 0, 13 } } } end,
+        walkTo = function(point) walked[#walked + 1] = point; return #walked >= 2 end }
+    b.preview = { canExecute = false, info = { "Target is too far away!" } }
+    local usedBeforeWeb = #b.used
+    b.combat.action("interactReview", wctx)
+    for _ = 1, 8 do b.tick(0.25) end
+    check(#b.used == usedBeforeWeb and b.last() == "Target is too far away. 14.3 m away, I again walks there",
+        "out of a fight, too far says the game's reason and the distance: " .. b.last())
+    b.aimed = {}
+    b.combat.action("interactReview", wctx)
+    check(b.aimed[#b.aimed] == false, "the second press lets go of the hover first")
+    for _ = 1, 6 do b.tick(0.25) end
+    check(#walked == 2 and walked[2][3] == 13 and b.last() == "Walking to Web" and #b.used == usedBeforeWeb,
+        "then walks the game's route, tried again while the preview holds, and attacks nothing: " .. b.last())
+    b.preview = { canExecute = true, info = {} }
     local crate = { id = "crate", entity = "CRATE", name = "Crate", kind = "objects", position = { 0, 0, 2 } }
     check(b.combat.action("interactReview", { item = crate, from = { 0, 0, 0 } }) == false,
         "an object that cannot be broken stays the world's interaction")

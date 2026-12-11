@@ -25,6 +25,9 @@ local PREVIEW_GIVE_UP = 1.0
 -- turn's movement before the yes is believed (attackNow); its flicker on an unreachable spider
 -- came every 0.1 to 0.2 s.
 local YES_HOLD = 0.5
+-- Out of a fight: how long a "too far" answer waits for the I that walks there, and how long that
+-- walk is tried while the game lets go of the attack preview our hover left.
+local FAR_AGAIN, WALK_TRY, WALK_STEP = 30, 1.5, 0.25
 local POLL = 0.2
 
 function M.new(host)
@@ -338,6 +341,18 @@ function M.new(host)
         local breakable = item.breakable and true or false
         if not breakable and (not c.fighting or item.kind ~= "enemies") then return false end
         if notMyTurn() then return true end
+        -- Out of a fight, the second press on an object the game called too far walks there: our
+        -- hover is let go first, since the game keeps no walk while its attack preview stands
+        -- ("spell preview owns movement", twice on a web 13.8 m off, 2026-12-11), and the walk
+        -- goes once that preview is gone (tick).
+        local far = c.farObject
+        if not c.fighting and far and far.entity == item.entity and host.time() - far.at <= FAR_AGAIN then
+            c.farObject = nil
+            host.aim(nil)
+            c.walkThere = { point = far.point, ctx = ctx, name = item.name, at = host.time() }
+            return true
+        end
+        c.farObject = nil
         host.hover(item.entity)
         -- The hover on an enemy makes the game ready its default attack; that is not aiming.
         c.hoverUntil = host.time() + 1.5
@@ -359,6 +374,21 @@ function M.new(host)
         local ctx, s = pending.ctx, c.state
         local left = s and s.resources and s.resources.movement
         local route = ctx and ctx.routeTo and pending.position and ctx.routeTo(pending.position, pending.entity)
+        -- Out of a fight there is no turn to share out: the game's own answer stands. Too far for
+        -- it (a web 13.8 m off: "Ziel ist zu weit entfernt", 2026-12-11) with a route there, the
+        -- first press says how far and the second walks the game's route (attack, above); the
+        -- turn's plan that was said instead ("this turn 7.9 m") does not exist out of a fight.
+        if not c.fighting then
+            if p and p.canExecute == false and route and route.reached and route.nodes and #route.nodes > 0 then
+                local last = route.nodes[#route.nodes]
+                local point = ctx.ground and ctx.ground(last) or { last[1], last[2], last[3] }
+                c.farObject = { entity = pending.entity, point = point, at = host.time() }
+                local why = (refusalText(p):gsub("[%.!%s]+$", ""))
+                say(F("CombatWalkThereFirst", "%s. %s away, I again walks there", why, metres(route.cost))); return
+            end
+            if p and p.canExecute == false then say(refusalText(p)); return end
+            left = nil
+        end
         -- The game's own preview decides whether the enemy is in reach: its approach route can be
         -- a few centimetres long while the attack needs no step at all (live 2026-11-30: 0 of 9 m
         -- of movement, the enemy 1.6 m off, and the mod said "too far" before the game was asked).
@@ -1172,6 +1202,17 @@ function M.new(host)
             local pending = c.attackPending; c.attackPending = nil
             attackNow(pending, attackReady)
         end
+        local w = c.walkThere
+        if w and w.ctx.walkTo then
+            if now < (w.next or w.at + WALK_STEP) then
+            elseif w.ctx.walkTo(w.point) then
+                c.walkThere = nil
+                say(F("CombatWalkingTo", "Walking to %s", w.name))
+            elseif now - w.at > WALK_TRY then
+                c.walkThere = nil
+                say(T("MovementUnavailable", "Movement unavailable"))
+            else w.next = now + WALK_STEP end
+        elseif w then c.walkThere = nil end
         if c.walk and c.walk.at then
             local match, kind, at, path
             if host.walkPreviewMatches then match, kind, at, path = host.walkPreviewMatches(c.walk.point) end
