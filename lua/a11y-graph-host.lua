@@ -1813,8 +1813,11 @@ function H.perform(context, key, action, direction, large)
         if kind == "Slider" then
             local value, minimum, maximum = read(control, "Value"), read(control, "Minimum"), read(control, "Maximum")
             local step = read(control, large and "LargeChange" or "SmallChange")
-            if type(value) ~= "number" or type(minimum) ~= "number" or type(maximum) ~= "number"
-                or type(step) ~= "number" or step <= 0 then return false end
+            if type(value) ~= "number" or type(minimum) ~= "number" or type(maximum) ~= "number" then return false end
+            -- CCLib_k's CCSliderStyle rounds Maximum/40 and /10 for its steps: on a slider from 0 to 1
+            -- both come out 0 and the arrows did nothing. Then a fortieth or a tenth of the range.
+            if type(step) ~= "number" or step <= 0 then step = (maximum - minimum) / (large and 10 or 40) end
+            if step <= 0 then return false end
             local nextValue = math.max(minimum, math.min(maximum, value + direction * step))
             return nextValue ~= value and api().SetControlValue(control, "Value", nextValue)
         elseif kind == "ComboBox" then

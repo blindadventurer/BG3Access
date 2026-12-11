@@ -55,6 +55,15 @@ function M.new(host)
         end, 2048, 40)
         return out
     end
+    -- A body type button shows only its number over a silhouette: the number and the figure.
+    local function bodyLabel(o, id)
+        local label = words(o)[1] or text(ACTION_LABELS[id])
+        if not BODY[id] then return label end
+        local typeLabel = text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("hc4f5c05bgc2feg4333ga08fg229b33c42437", "Body type")
+        local looks = host.translate("Body" .. BODY[id], BODY_LOOKS[BODY[id]])
+        if host.format then return host.format("BodyTypeDescribed", "%s %s: %s", typeLabel, label or "", looks) end
+        return typeLabel .. " " .. (label or "") .. ": " .. looks
+    end
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
         local companion = tostring(read(model, "CharacterCreationStep")) == "Companion"
@@ -76,10 +85,24 @@ function M.new(host)
         local tabs, controls, info, actions, bindings = {}, {}, {}, {}, {}
         local choiceModels, siblingLabels = {}, {}
         local activeTab, activeLabel, initial, unsupported = "", nil, nil, nil
+        -- Each sub-header the game draws (CCLib_k decoratedHeader: Face, Scarring, Maturity...) opens a
+        -- group of its own: said on entering it, its rows counted in it alone, Ctrl+Up/Down between
+        -- groups. One flat run of every grid, slider and toggle on a tab was heard 2026-12-11.
+        local region, regionCount, regionTitles, regionRows = nil, 0, {}, {}
+        local function openRegion(title)
+            regionCount = regionCount + 1
+            region = "group/" .. regionCount
+            regionTitles[region] = title
+        end
         local function add(destination, key, label, binding, fields)
             if not label then unsupported = "guardian label not ready: " .. key; return end
             if bindings[key] then error("Duplicate guardian identity: " .. key) end
             local entry = fields or {}; entry.key, entry.label = key, label
+            if destination == controls and region then
+                entry.region = region
+                regionRows[region] = regionRows[region] or {}
+                table.insert(regionRows[region], entry)
+            end
             entry.stop = destination == tabs and "tabs" or destination == actions and "actions"
                 or destination == info and "description" or "choices"
             if destination == info then entry.speechPosition = false end
@@ -108,6 +131,9 @@ function M.new(host)
         end, 8000, 64)
         if popup then tabs = {} end
         local scanRoot, heading, listNumber, fieldNumber = popup or panel, activeLabel, 0, 0
+        -- A picker is titled by its own first header, not by whatever text the walk met last
+        -- (an intensity slider's caption overwrote it).
+        local popupTitle
         local function scanList(list)
             listNumber = listNumber + 1
             local id = read(list, "Name") or ("list" .. listNumber)
@@ -128,7 +154,8 @@ function M.new(host)
             if previous and nextButton then
                 add(controls, "field/" .. id, heading, { control = list,
                     adjustButtons = { previous, nextButton } },
-                    { value = words(list, "cTxt")[1] or modelName(read(list, "SelectedItem")), adjust = true })
+                    { value = words(list, "cTxt")[1] or modelName(read(list, "SelectedItem")), adjust = true, role = "ComboBox",
+                        enabled = read(list, "IsEnabled") ~= false and (read(previous, "IsEnabled") ~= false or read(nextButton, "IsEnabled") ~= false) })
                 return true
             end
             local property = COLLECTIONS[id]
@@ -186,15 +213,22 @@ function M.new(host)
                     if read(child, "Name") == "NextIdentity" then nextButton = child end
                 end, 256, 24)
                 if previous and nextButton then
+                    -- CanEditIdentity disables the buttons, not the container (an origin's identity is fixed).
                     add(controls, "field/identity", heading, { control = o, adjustButtons = { previous, nextButton } },
-                        { value = words(o, "IdentityTxt")[1], adjust = true })
+                        { value = words(o, "IdentityTxt")[1], adjust = true, role = "ComboBox",
+                            enabled = read(previous, "IsEnabled") ~= false or read(nextButton, "IsEnabled") ~= false })
                 else unsupported = "guardian identity controls opening" end
                 return true
             end
             if kind == "ListBox" then return scanList(o) end
             if kind == "ContentControl" then
                 local title = words(o)[1]
-                if title then heading = title; return true end
+                if title then
+                    heading = title
+                    if popup then popupTitle = popupTitle or title end
+                    openRegion(title)
+                    return true
+                end
             end
             if kind == "TextBlock" then
                 local line = host.renderedText(o)
@@ -209,15 +243,34 @@ function M.new(host)
             if kind == "Slider" then
                 fieldNumber = fieldNumber + 1
                 local dc = read(o, "DataContext")
+                -- Its own value label when the game shows one, else the place between its ends in
+                -- percent, as the pad says it: the raw value is a fraction of 1 ("0.35").
+                local value, low, high = tonumber(read(o, "Value")), tonumber(read(o, "Minimum")) or 0, tonumber(read(o, "Maximum"))
+                local percent = value and high and high > low
+                    and host.format("PercentValue", "%s percent", math.floor((value - low) * 100 / (high - low) + 0.5))
                 add(controls, "slider/" .. (read(parent, "Name") or fieldNumber), display(read(dc, "Text")) or heading,
-                    { control = o, slider = true }, { value = words(o)[1] or read(o, "Value"), adjust = true, role = "Slider" })
+                    { control = o, slider = true }, { value = words(o)[1] or percent or value, adjust = true, role = "Slider" })
                 return true
             end
             if kind:find("Button", 1, true) then
                 if o == popupConfirm then
                     add(actions, "button/confirm", words(o)[1], { control = o }, { activate = true }); return true
                 end
-                if ACTIONS[id] or BODY[id] then externalActions[#externalActions + 1] = o; return true end
+                -- The body type row stands first on the page: read there, not after every choice.
+                if BODY[id] or id == "nextBodyType" then
+                    add(controls, "button/" .. id, bodyLabel(o, id), { control = o }, { activate = true,
+                        selected = BODY[id] and tostring(read(model, "BodyTypeAndShape")) == BODY[id] or nil })
+                    return true
+                end
+                if ACTIONS[id] then externalActions[#externalActions + 1] = o; return true end
+                -- A colour of the beard's greying (CCLib_k ColorSwatchStyle): its name is only in its tooltip.
+                if id == "btn" then
+                    local dc = read(o, "DataContext")
+                    fieldNumber = fieldNumber + 1
+                    add(controls, "choice/swatch/" .. tostring(read(dc, "Id") or read(dc, "Name") or fieldNumber), modelName(dc),
+                        { control = o, tooltipControl = o }, { activate = true, selected = read(dc, "IsSelected") == true or nil })
+                    return true
+                end
                 if id and id:match("^swatch") then
                     add(controls, "field/" .. id, heading, { control = o },
                         { value = words(o)[1] or modelName(read(o, "DataContext")), activate = true }); return true
@@ -251,31 +304,26 @@ function M.new(host)
         if not popup then
             for _, o in ipairs(externalActions) do
                 local id = read(o, "Name")
-                local label = words(o)[1] or text(ACTION_LABELS[id])
                 local key = "button/" .. id
                 if not bindings[key] then
-                    if BODY[id] then
-                        local typeLabel = text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("hc4f5c05bgc2feg4333ga08fg229b33c42437", "Body type")
-                        local looks = host.translate("Body" .. BODY[id], BODY_LOOKS[BODY[id]])
-                        if host.format then
-                            label = host.format("BodyTypeDescribed", "%s %s: %s", typeLabel, label or "", looks)
-                        else
-                            label = typeLabel .. " " .. (label or "") .. ": " .. looks
-                        end
-                    end
-                    add(actions, key, label, { control = o }, { activate = true,
+                    add(actions, key, bodyLabel(o, id), { control = o }, { activate = true,
                         selected = BODY[id] and tostring(read(model, "BodyTypeAndShape")) == BODY[id] or nil })
                 end
             end
         end
         if unsupported then return nil, unsupported end
         if #controls == 0 and #actions == 0 then return nil, "guardian controls opening" end
+        for _, list in pairs(regionRows) do
+            for i, entry in ipairs(list) do
+                if #list > 1 then entry.position = { index = i, count = #list } else entry.speechPosition = false end
+            end
+        end
         local pageKey = (companion and "Guardian/" or "Appearance/") .. activeTab .. (popup and "/picker" or "")
         local snapshot = { key = pageKey, context = pageKey .. ":" .. tostring(root) .. ":" .. tostring(model)
             .. ":" .. tostring(read(model, "SelectedRace")) .. ":" .. tostring(read(model, "BodyTypeAndShape"))
             .. ":" .. tostring(popup) .. ":" .. table.concat(choiceModels, "|"), entries = {},
-            title = popup and heading or header or (companion and host.translate("Guardian", "Guardian") or host.translate("h261cce55g1d1eg4c09g9675ge5c1be13e820", "Appearance")),
-            modal = popup ~= nil, initialKey = initial or (controls[1] and controls[1].key) or (tabs[1] and tabs[1].key),
+            title = popup and (popupTitle or heading) or header or (companion and host.translate("Guardian", "Guardian") or host.translate("h261cce55g1d1eg4c09g9675ge5c1be13e820", "Appearance")),
+            regionTitles = regionTitles, modal = popup ~= nil, initialKey = initial or (controls[1] and controls[1].key) or (tabs[1] and tabs[1].key),
             back = popup and "button/confirm" or (bindings["button/avatarGameplay"] and "button/avatarGameplay"
                 or bindings["button/backToGameplayPage"] and "button/backToGameplayPage" or nil),
             stopTitles = { tabs = host.translate("Sections", "Sections"), choices = activeLabel or host.translate("Choices", "Choices"),

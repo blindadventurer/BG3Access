@@ -622,8 +622,15 @@ local guardianCarousel = node("ListBox", { Name = "SelectablePiercingsListBox" }
 local ageModel = node("ls.VMScalar", { Value = 0.2 })
 local ageSlider = node("Slider", { DataContext = ageModel, Value = 0.2, Minimum = 0, Maximum = 1, SmallChange = 0.025, LargeChange = 0.1 })
 local swatch = node("ls.LSToggleButton", { Name = "swatchSkinColourButton" }, { node("TextBlock", { Text = "Warm 1" }) })
+-- CCSliderStyle rounds Maximum/40 for its step: a slider from 0 to 1 gets a step of 0.
+local looks = { frecklesModel = node("ls.VMScalar", { Value = 0 }) }
+looks.frecklesSlider = node("Slider", { DataContext = looks.frecklesModel, Value = 0, Minimum = 0, Maximum = 1, SmallChange = 0, LargeChange = 0 })
+-- The beard greying picker's colours (ColorSwatchStyle): buttons named btn, the colour only in the model.
+looks.greyButton = node("ls.LSButton", { Name = "btn", DataContext = node("ls.VMColour", { Name = "Grey 1", Id = "grey1" }) })
 local generalBase = node("StackPanel", { Name = "basePanel" }, { generalHeader, guardianCarousel,
     node("StackPanel", { Name = "Age" }, { node("ContentControl", {}, { node("TextBlock", { Text = "Maturity" }) }), ageSlider }),
+    node("StackPanel", { Name = "Freckles" }, { node("ContentControl", {}, { node("TextBlock", { Text = "Freckle Quantity" }) }), looks.frecklesSlider }),
+    node("ContentControl", {}, { node("TextBlock", { Text = "Greying" }) }), node("ItemsControl", {}, { looks.greyButton }),
     node("ContentControl", {}, { node("TextBlock", { Text = "Skin colour" }) }), swatch })
 local head1, head2 = node("ls.VMHead", { Guid = "", Id = "", Name = "" }), node("ls.VMHead", { Guid = "", Id = "", Name = "" })
 ccModel.props.SelectableHeads = { head1, head2 }
@@ -649,19 +656,39 @@ check(Host.perform(snapshot.context, "slider/Age", "adjust", 1) and math.abs(age
     "guardian slider retains native step and value binding")
 check(entry(snapshot, "field/swatchSkinColourButton").label == "Skin colour"
     and entry(snapshot, "field/swatchSkinColourButton").value == "Warm 1", "colour picker opener speaks heading and selected colour")
+-- Each header the game draws is a group of its own, its rows counted in it alone.
+do
+local piercing, age, skin = entry(snapshot, "field/SelectablePiercingsListBox"), entry(snapshot, "slider/Age"),
+    entry(snapshot, "field/swatchSkinColourButton")
+local head = entry(snapshot, "choice/SelectableHeadsListBox/1")
+check(snapshot.regionTitles[piercing.region] == "Piercing" and snapshot.regionTitles[age.region] == "Maturity"
+    and piercing.region ~= age.region and head.region == skin.region and head.position.count == 3
+    and age.speechPosition == false, "appearance rows are grouped under the headers the game draws")
+check(piercing.role == "ComboBox" and age.role == "Slider", "a left/right carousel says it is a list, a slider a slider")
+check(age.value == "20 percent", "a slider says its place in percent, not a fraction: " .. tostring(age.value))
+check(Host.perform(snapshot.context, "slider/Freckles", "adjust", 1) and math.abs(looks.frecklesModel.props.Value - 0.025) < 0.0001,
+    "a slider whose game step rounds to 0 still moves by a fortieth of its range")
+check(entry(snapshot, "choice/swatch/grey1") and entry(snapshot, "choice/swatch/grey1").label == "Grey 1",
+    "a greying colour button is a choice named by its colour, and the page stays readable")
+end
 localized.h5ec59419gbcbag4572gbf24g259ad7f261f2 = "Confirm"
 local skin1, skin2 = node("ls.VMColour", { Name = "Warm 1" }), node("ls.VMColour", { Name = "Warm 2" })
 ccModel.props.SelectableSkinColours = { skin1, skin2 }
 local pickerConfirm = node("ls.LSToggleButton", {}, { node("TextBlock", { Text = "Confirm" }) })
+-- The picker's header, its colours, then an intensity slider whose caption comes last in the walk.
+looks.intensity = node("Slider", { DataContext = node("ls.VMSliderSetting", { Text = "Intensity" }), Value = 0.5, Minimum = 0, Maximum = 1 })
 local picker = node("Grid", { IsVisible = false }, {
-    node("TextBlock", { Text = "Skin colour" }), node("ListBox", {}, { ccChoice(skin1, true), ccChoice(skin2, false) }), pickerConfirm })
+    node("ContentControl", {}, { node("TextBlock", { Text = "Skin colour" }) }),
+    node("ListBox", {}, { ccChoice(skin1, true), ccChoice(skin2, false) }),
+    node("StackPanel", {}, { node("TextBlock", { Text = "Intensity" }), looks.intensity }), pickerConfirm })
 guardianPanel.children[#guardianPanel.children + 1] = picker
 swatch.click = function() picker.props.IsVisible = true; generalBase.props.IsEnabled = false end
 pickerConfirm.click = function() picker.props.IsVisible = false; generalBase.props.IsEnabled = true end
 check(Host.perform(snapshot.context, "field/swatchSkinColourButton", "activate"), "colour opener invokes the native toggle")
 local pickerSnapshot = assert(Host.snapshot())
-check(pickerSnapshot.modal and pickerSnapshot.back == "button/confirm" and #pickerSnapshot.entries == 3,
-    "colour picker confines navigation to colours and its own confirm control")
+check(pickerSnapshot.modal and pickerSnapshot.back == "button/confirm" and #pickerSnapshot.entries == 4,
+    "colour picker confines navigation to colours, its slider and its own confirm control")
+check(pickerSnapshot.title == "Skin colour", "a picker is titled by its own header, not its last slider: " .. tostring(pickerSnapshot.title))
 check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "open palette rejects stale completion action")
 check(Host.perform(pickerSnapshot.context, pickerSnapshot.back, "activate") and not picker.props.IsVisible,
     "palette Escape can close through native Confirm toggle")
