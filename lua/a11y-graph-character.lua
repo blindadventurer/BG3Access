@@ -280,13 +280,24 @@ function M.new(host)
             end
             local spec = PAD_CAROUSELS[listId]
             local label = named.title or named.text
-                or (spec and text(PAD_TAB_LABELS[spec[1]])) or text(PAD_CAROUSEL_LABELS[listId]) or ctx.heading
+                or (spec and text(PAD_TAB_LABELS[spec[1]])) or text(PAD_CAROUSEL_LABELS[listId])
             local selected = read(list, "SelectedItem")
             local value = named.cTxt or named.selectionName
             for name, line in pairs(named) do
                 if not value and name:match("ValueText$") then value = line end
             end
             value = value or modelName(selected) or display(read(selected, "Content"))
+            -- Else the carousel's own unnamed caption, the line it draws that is no named text and
+            -- not the value (the random appearance's "Random appearance" over its "1/0"), before
+            -- the section's name.
+            if not label then
+                local shown = { [value or false] = true }
+                for _, line in pairs(named) do shown[line] = true end
+                for _, line in ipairs(all) do
+                    if not shown[line] and not line:match("^%s*~") then label = line; break end
+                end
+            end
+            label = label or ctx.heading
             for _, line in ipairs(all) do -- a colour's name beside its swatch (" ~ Ash")
                 if line:match("^%s*~") then value = (value or "") .. " " .. line:gsub("^%s*~%s*", "") end
             end

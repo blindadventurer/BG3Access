@@ -173,8 +173,13 @@ local genitalsValue = text("Off", "displayGenitalsValueText")
 local clothesBase = node("ContentControl", { Name = "base", DataContext = model }, {
     node("Grid", { Name = "displayGenitalsToggle", Tag = false }, { text("Hide clothes", "text"), genitalsValue }) })
 local clothesList = node("ListBox", { Name = "hideClothes" }, { clothesBase })
+-- The random appearance row: an unnamed caption over the game's own "index/count" (CCLib_c).
+local randomBase = node("ContentControl", { Name = "base", DataContext = model }, { node("Grid", {}, {
+    node("ls.LSRepeatButton", { Name = "leftBtn", BoundEvent = "UILeft" }), node("ls.LSRepeatButton", { Name = "rightBtn", BoundEvent = "UIRight" }),
+    node("StackPanel", {}, { text("Random appearance"), text("1/0", "cTxt") }) }) })
+local randomList = node("ListBox", { Name = "randomAppearancesCarousel" }, { randomBase })
 local appearanceListBox = node("ListBox", { Name = "appearanceListBox" }, {
-    text("Body"), frecklesList, clothesList, text("Hair"), hairList })
+    randomList, text("Body"), frecklesList, clothesList, text("Hair"), hairList })
 local gridItems = { node("ListBoxItem", { DataContext = hair3, IsSelected = true }), node("ListBoxItem", { DataContext = hair4 }) }
 local subTitle = text("Hairstyle", "subTitleText")
 local grid = node("Control", { Name = "appearanceSelectedContents", Visibility = "Collapsed" },
@@ -363,6 +368,9 @@ check(last():find("Appearance, 6 of 6", 1, true) and last():find("Freckles, 40 p
 freckles.props.Value = 41
 tick()
 check(last() == "41 percent", "moving the slider says only the new percent")
+local randomRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
+check(randomRow and randomRow.label == "Random appearance" and randomRow.value == "1/0",
+    "a carousel with an unnamed caption is named by it, not by its section")
 cc.props.FocusedElement = clothesBase
 tick()
 check(last():find("Hide clothes, Off", 1, true), "a toggle row is a carousel of two words")
