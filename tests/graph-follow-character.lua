@@ -178,13 +178,14 @@ local randomBase = node("ContentControl", { Name = "base", DataContext = model }
     node("ls.LSRepeatButton", { Name = "leftBtn", BoundEvent = "UILeft" }), node("ls.LSRepeatButton", { Name = "rightBtn", BoundEvent = "UIRight" }),
     node("StackPanel", {}, { text("Random appearance"), text("1/0", "cTxt") }) }) })
 local randomList = node("ListBox", { Name = "randomAppearancesCarousel" }, { randomBase })
--- "Randomise" is a plain item of the appearance list, and the list, scrolled down, holds more
+-- "Randomise" is a plain item of the appearance list, here met as the game hands it once scrolled
+-- away: straight from the list's items, no list item between. The list, scrolled down, holds more
 -- elements than a carousel's dot search may walk (each slider draws a dash per step).
 local randomize = node("ls.LSButton", { Name = "newRandomAppearance" }, { text("Randomise", "text") })
 local filler = {}
 for i = 1, 2100 do filler[i] = node("Rectangle", { Name = "dashLine" }) end
 local appearanceListBox = node("ListBox", { Name = "appearanceListBox" }, {
-    node("ListBoxItem", {}, { randomize }), randomList, text("Body"), frecklesList, clothesList, text("Hair"), hairList,
+    randomize, randomList, text("Body"), frecklesList, clothesList, text("Hair"), hairList,
     node("ListBoxItem", {}, filler) })
 local gridItems = { node("ListBoxItem", { DataContext = hair3, IsSelected = true }), node("ListBoxItem", { DataContext = hair4 }) }
 local subTitle = text("Hairstyle", "subTitleText")

@@ -120,7 +120,11 @@ local PAD_CAROUSEL_LABELS = { bodyTypeCarousel = "hc4f5c05bgc2feg4333ga08fg229b3
 -- Lists whose items are what a level gives, not choices (CharacterLevelUp_c animatedLevelUpItems:
 -- the hit points, the class's new features): each item is a read-only row with its own text,
 -- never the heading above the list (2026-12-03: three items in a row said "You gain the following:").
-local PAD_FEATURE_LISTS = { animatedLevelUpItems = true }
+-- The appearance list (CCLib_c appearanceListBox) is one too: its items are the rows. It builds
+-- only the rows near the screen, and a row scrolled away is met through the list's own items,
+-- with no list item between: taken as that row's carousel, the whole list was walked for dots
+-- and stopped the page (2026-12-11, after a few sliders).
+local PAD_FEATURE_LISTS = { animatedLevelUpItems = true, appearanceListBox = true }
 local PAD_FIXED_COUNTS = { customCarousel = 2, bodyTypeCarousel = 4, identityCarousel = 3 }
 -- A hold prompt's event comes from its unreadable Content; selectButton has no BoundEvent at all.
 -- The appearance page's confirmButton is held; respec's, of the same name, is pressed.
