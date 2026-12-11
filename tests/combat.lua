@@ -260,6 +260,34 @@ check(f.combat.action("interactReview", { item = imp }) and #f.used == 0 and f.l
 local before = #f.spoken
 f.combat.padConfirm()
 check(#f.spoken == before + 1 and f.last() == "Out of range", "the pad's A on a refused target gives the game's reason: " .. f.last())
+-- A click the game accepted with its firing spot a walk away is followed by the same look: one
+-- that moved nobody and drew no log line says nothing happened (a web 37.7 m of way off,
+-- 2026-12-11: "Main Hand Attack on Web", and lenar stood still); one that walked says nothing more.
+do
+    local traced, spot = {}, { 0, 0, 30 }
+    local a = fixture({ trace = function(line) traced[#traced + 1] = line end, firingSpot = function() return spot end })
+    a.tick(1)
+    a.armed = { key = "Target_MainHandAttack/0", name = "Main Hand Attack", spell = "Target_MainHandAttack" }; a.tick()
+    local web = { id = "web", entity = "WEB", name = "Web", kind = "objects", breakable = true, position = { 0, 0, 38 } }
+    a.combat.review(web); a.tick(0.2); a.tick(0.02)
+    a.preview = { canExecute = true, hit = 100, info = {} }
+    a.position = { 0, 0, 0 }; a.lines = { "earlier" }
+    a.combat.action("interactReview", { item = web })
+    check(a.used[#a.used] == "WEB" and a.last() == "Main Hand Attack on Web", "the accepted click is said: " .. a.last())
+    a.tick(1.1)
+    check(a.last() == "Nothing happened" and traced[#traced]:find("nothing happened, said", 1, true),
+        "a click that moved nobody and drew no log line says nothing happened: " .. a.last())
+    a.combat.action("interactReview", { item = web })
+    local said = #a.spoken
+    a.position = { 0, 0, 3 }
+    a.tick(1.1)
+    check(#a.spoken == said, "a click that walked says nothing more")
+    spot = { 0, 0, 3.1 }
+    a.combat.action("interactReview", { item = web })
+    said = #a.spoken
+    a.tick(1.1)
+    check(#a.spoken == said, "a click from where the character stands is not followed")
+end
 -- A refusal the game's own click walks past (too far, out of sight, path interrupted) is
 -- clicked through; the click is followed and logged, since the game decides where to walk.
 -- Mixed with a real refusal it stays refused.

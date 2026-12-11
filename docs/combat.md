@@ -343,6 +343,11 @@ movement allows along the game's own route:
     first look came after two seconds, which was heard as a long wait the same day; a walk the
     game starts shows within frames, so it comes after one second now. A refusal says only the
     reason: "Path is interrupted!, 55% to hit" had sounded as if the bolt was cast after all.
+  - A click the game accepts can do nothing too. On 2026-12-11, out of a fight, its preview said
+    yes for the main-hand attack on a web 37.7 m of way off, the click went, and lenar neither
+    moved nor struck while "Main Hand Attack on Web" was said. A click accepted with the game's
+    firing spot a walk away is now followed by the same first look, and one that did none of the
+    three says "Nothing happened".
 - That refusal had a second cause. ClientControl was on two party members, Shadowheart and
   "Us" (the intellect devourer), and `Nav.me()` took the first, Us, whose turn it was not and
   whose input controller was inactive. Routes and cuts were then measured from Us while the
