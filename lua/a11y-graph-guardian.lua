@@ -118,6 +118,12 @@ function M.new(host)
             if entry.enabled == nil then entry.enabled = read(binding.control, "IsEnabled") ~= false end
             destination[#destination + 1], bindings[key] = entry, binding
             if entry.selected and destination == controls and not initial then initial = key end
+            return entry
+        end
+        -- The chosen item and its place, as a carousel says it (the pad's rows, the identity).
+        local function choiceValue(name, index, count)
+            if not name then return host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
+            return name .. ", " .. host.format("PositionOf", "%s of %s", index, count)
         end
         -- A BUTTON_CAROUSELS choice, met at its previous button: its next button and value are
         -- claimed, so the walk does not meet them again as a button and a header.
@@ -138,6 +144,42 @@ function M.new(host)
             add(destination, spec.key, label, { control = container, adjustButtons = { previous, nextButton } },
                 { value = value and host.renderedText(value), adjust = true, role = "ComboBox",
                     enabled = read(previous, "IsEnabled") ~= false or read(nextButton, "IsEnabled") ~= false })
+        end
+        -- A colour button steps its colour with the arrows, as the pad's colour rows do; Enter still
+        -- opens the picker and its other settings. The colours are the picker's list, built though
+        -- hidden: the one whose selection is the button's colour, each list taken once, in the
+        -- order drawn (the left eye's list after the right's when both eyes share a colour).
+        -- host.walk skips what is hidden, so the panel is searched through host.children, down to
+        -- the lists and not into them.
+        local function stepSwatches(found, root)
+            if #found == 0 then return end
+            local lists, seen, count = {}, {}, 0
+            local function search(o, depth)
+                if not o or seen[tostring(o)] then return end
+                count = count + 1
+                if depth > 64 or count > 12000 then error("Guardian colour list scan limit exceeded") end
+                seen[tostring(o)] = true
+                if class(o) == "ListBox" then
+                    if read(o, "SelectedItem") then lists[#lists + 1] = o end
+                    return
+                end
+                for _, child in ipairs(host.children(o)) do search(child, depth + 1) end
+            end
+            search(root, 0)
+            local taken = {}
+            for _, swatch in ipairs(found) do
+                for _, list in ipairs(lists) do
+                    if not taken[tostring(list)] and tostring(read(list, "SelectedItem")) == tostring(swatch.colour) then
+                        taken[tostring(list)] = true
+                        local items = read(list, "ItemsSource")
+                        local binding, entry = bindings[swatch.entry.key], swatch.entry
+                        binding.choiceList, binding.choiceItems = list, items
+                        entry.adjust, entry.role = true, "ComboBox"
+                        entry.value = choiceValue(entry.value, (tonumber(read(list, "SelectedIndex")) or 0) + 1, items and #items or 0)
+                        break
+                    end
+                end
+            end
         end
         walk(tabList, function(o)
             if class(o) ~= "ListBoxItem" then return end
@@ -160,6 +202,7 @@ function M.new(host)
         end, 8000, 64)
         if popup then tabs = {} end
         local scanRoot, heading, listNumber, fieldNumber = popup or panel, activeLabel, 0, 0
+        local swatches = {}
         -- A picker is titled by its own first header, not by whatever text the walk met last
         -- (an intensity slider's caption overwrote it).
         local popupTitle
@@ -199,6 +242,24 @@ function M.new(host)
             if count > 1024 then error("Guardian choice limit exceeded") end
             local byModel = {}
             for _, item in ipairs(realized) do byModel[tostring(item.model)] = item.control end
+            -- Outside a picker a style list (Face, Scarring, Hairstyle...) is one row the arrows step,
+            -- as on the pad and as the identity beside it: each step is the game's own selection.
+            -- One row per style ran Scar 1 to Scar 10 down the page (2026-12-11).
+            if COLLECTIONS[id] and not popup then
+                local items = {}
+                for i = 1, count do
+                    if collection then items[i] = collection[i] else items[i] = realized[i].model end
+                    choiceModels[#choiceModels + 1] = tostring(items[i])
+                end
+                local index = tonumber(read(list, "SelectedIndex"))
+                local chosen = index and items[index + 1]
+                local control = chosen and byModel[tostring(chosen)]
+                local name = chosen and ((control and words(control, "label")[1]) or modelName(chosen) or (control and words(control)[1]))
+                add(controls, "field/" .. id, heading, { control = list, choiceItems = items },
+                    { value = choiceValue(name, (index or 0) + 1, count), adjust = true, role = "ComboBox",
+                        enabled = read(list, "IsEnabled") ~= false })
+                return true
+            end
             for i = 1, count do
                 -- A model whose row the game has not built yet has no control; it waits (ready = false).
                 -- "collection and byModel[...] or realized[i]" fell through to a row past the realized
@@ -289,8 +350,10 @@ function M.new(host)
                     return true
                 end
                 if id and id:match("^swatch") then
-                    add(controls, "field/" .. id, heading, { control = o },
-                        { value = words(o)[1] or modelName(read(o, "DataContext")), activate = true }); return true
+                    local entry = add(controls, "field/" .. id, heading, { control = o },
+                        { value = words(o)[1] or modelName(read(o, "DataContext")), activate = true })
+                    if entry then swatches[#swatches + 1] = { entry = entry, colour = read(o, "DataContext") } end
+                    return true
                 end
                 if id == "heteroChromiaToggle" or id == "ColorOptionTickBoxToggleButton"
                     or id == "displayGenitalsToggle" or id == "linesToggleButton" then
@@ -330,6 +393,7 @@ function M.new(host)
         end
         if not popup then
             for _, found in ipairs(externalCarousels) do addButtonCarousel(actions, found[1], found[2]) end
+            stepSwatches(swatches, panel)
         end
         if unsupported then return nil, unsupported end
         if #controls == 0 and #actions == 0 then return nil, "guardian controls opening" end

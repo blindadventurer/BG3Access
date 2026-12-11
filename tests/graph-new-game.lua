@@ -641,7 +641,7 @@ local generalBase = node("StackPanel", { Name = "basePanel" }, { generalHeader, 
     node("ContentControl", {}, { node("TextBlock", { Text = "Skin colour" }) }), swatch })
 local head1, head2 = node("ls.VMHead", { Guid = "", Id = "", Name = "" }), node("ls.VMHead", { Guid = "", Id = "", Name = "" })
 ccModel.props.SelectableHeads = { head1, head2 }
-local heads = node("ListBox", { Name = "SelectableHeadsListBox" }, {
+local heads = node("ListBox", { Name = "SelectableHeadsListBox", SelectedIndex = 0, SelectedItem = head1 }, {
     node("ListBoxItem", { DataContext = head1 }, { node("TextBlock", { Name = "label", Text = "Head 1" }) }),
     node("ListBoxItem", { DataContext = head2 }, { node("TextBlock", { Name = "label", Text = "Head 2" }) }) })
 generalBase.children[#generalBase.children + 1] = heads
@@ -660,7 +660,7 @@ generalBase.children[#generalBase.children + 1] = node("DockPanel", {}, {
         node("ContentControl", {}, { node("TextBlock", { Text = "Hair colour" }) }),
         node("ls.LSToggleButton", { Name = "swatchHairButton" }, { node("TextBlock", { Text = "Ash" }) }) }),
     node("DockPanel", {}, { node("ContentControl", {}, { node("TextBlock", { Text = "Hairstyle" }) }),
-        node("ListBox", { Name = "SelectableHairListBox" }, {
+        node("ListBox", { Name = "SelectableHairListBox", SelectedIndex = 0, SelectedItem = looks.hairA }, {
             node("ListBoxItem", { DataContext = looks.hairA }, { node("TextBlock", { Name = "label", Text = "Braids" }) }) }) }) })
 guardianGeneral.onSelected = function()
     guardianRace.props.IsSelected = false; guardianPanel.children = { generalBase }
@@ -671,8 +671,15 @@ check(Host.perform(snapshot.context, "tab/generalTab", "focus") and not guardian
 check(Host.perform(snapshot.context, "tab/generalTab", "activate"), "guardian tabs open through native selection")
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, "field/SelectablePiercingsListBox").value == "None", "carousel speaks its rendered current value")
-check(entry(snapshot, "choice/SelectableHeadsListBox/1").label == "Head 1"
-    and entry(snapshot, "choice/SelectableHeadsListBox/2").label == "Head 2", "empty native IDs do not merge numbered appearance choices")
+-- A style list is one row the arrows step, saying the chosen style and its place.
+check(entry(snapshot, "field/SelectableHeadsListBox").value == "Head 1, 1 of 2" and entry(snapshot, "field/SelectableHeadsListBox").role == "ComboBox"
+    and not entry(snapshot, "choice/SelectableHeadsListBox/1"), "a style list is one list row, named by its rendered style even without native IDs")
+check(Host.perform(snapshot.context, "field/SelectableHeadsListBox", "adjust", 1) and heads.props.SelectedIndex == 1
+    and entry(assert(Host.snapshot()), "field/SelectableHeadsListBox").value == "Head 2, 2 of 2", "the arrows step the game's own selection")
+check(not Host.perform(snapshot.context, "field/SelectableHeadsListBox", "adjust", 1) and heads.props.SelectedIndex == 1,
+    "the last style does not step past the end")
+heads.props.SelectedIndex, heads.props.SelectedItem = 0, head1
+snapshot = assert(Host.snapshot())
 local oldGuardianClicks = clicks
 check(Host.perform(snapshot.context, "field/SelectablePiercingsListBox", "adjust", 1)
     and clicks == oldGuardianClicks + 1 and carouselText.props.Text == "Ring", "carousel uses real arrow button with game sound and handler")
@@ -684,9 +691,9 @@ check(entry(snapshot, "field/swatchSkinColourButton").label == "Skin colour"
 do
 local piercing, age, skin = entry(snapshot, "field/SelectablePiercingsListBox"), entry(snapshot, "slider/Age"),
     entry(snapshot, "field/swatchSkinColourButton")
-local head = entry(snapshot, "choice/SelectableHeadsListBox/1")
+local head = entry(snapshot, "field/SelectableHeadsListBox")
 check(snapshot.regionTitles[piercing.region] == "Piercing" and snapshot.regionTitles[age.region] == "Maturity"
-    and piercing.region ~= age.region and head.region == skin.region and head.position.count == 3
+    and piercing.region ~= age.region and head.region == skin.region and head.position.count == 2
     and age.speechPosition == false, "appearance rows are grouped under the headers the game draws")
 check(piercing.role == "ComboBox" and age.role == "Slider", "a left/right carousel says it is a list, a slider a slider")
 check(age.value == "20 percent", "a slider says its place in percent, not a fraction: " .. tostring(age.value))
@@ -703,8 +710,8 @@ check(random and random.label == "Random appearance" and random.value == "Random
     and not entry(snapshot, "button/randomCarouselPrev"), "the random look is one list saying which look it shows")
 local place = {}
 for i, row in ipairs(snapshot.entries) do place[row.key] = i end
-check(place["choice/SelectableHairListBox/braids"] and place["field/swatchHairButton"]
-    and place["choice/SelectableHairListBox/braids"] < place["field/swatchHairButton"],
+check(place["field/SelectableHairListBox"] and place["field/swatchHairButton"]
+    and place["field/SelectableHairListBox"] < place["field/swatchHairButton"],
     "colour buttons docked below the style grid are read after it, as drawn")
 end
 localized.h5ec59419gbcbag4572gbf24g259ad7f261f2 = "Confirm"
@@ -718,6 +725,15 @@ local picker = node("Grid", { IsVisible = false }, {
     node("ListBox", {}, { ccChoice(skin1, true), ccChoice(skin2, false) }),
     node("StackPanel", {}, { node("TextBlock", { Text = "Intensity" }), looks.intensity }), pickerConfirm })
 guardianPanel.children[#guardianPanel.children + 1] = picker
+-- Closed, the picker's colour list still holds the button's colour: the arrows step it.
+swatch.props.DataContext = skin1
+picker.children[2].props.SelectedIndex, picker.children[2].props.SelectedItem = 0, skin1
+picker.children[2].props.ItemsSource = { skin1, skin2 }
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "field/swatchSkinColourButton").value == "Warm 1, 1 of 2" and entry(snapshot, "field/swatchSkinColourButton").role == "ComboBox"
+    and Host.perform(snapshot.context, "field/swatchSkinColourButton", "adjust", 1) and picker.children[2].props.SelectedIndex == 1
+    and not picker.props.IsVisible, "a colour button steps its colour in the closed picker's list")
+picker.children[2].props.SelectedIndex = 0
 swatch.click = function() picker.props.IsVisible = true; generalBase.props.IsEnabled = false end
 pickerConfirm.click = function() picker.props.IsVisible = false; generalBase.props.IsEnabled = true end
 check(Host.perform(snapshot.context, "field/swatchSkinColourButton", "activate"), "colour opener invokes the native toggle")

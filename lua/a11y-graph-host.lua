@@ -676,7 +676,7 @@ local function characterAdapterFor()
     if not characterAdapter then
         if not _G.CharacterGraph then return nil end
         characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, renderedText = renderedText, walk = walk,
-            class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
+            class = class, children = children, translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
     return characterAdapter
@@ -1839,8 +1839,11 @@ function H.perform(context, key, action, direction, large)
         local button = binding.adjustButtons[direction < 0 and 1 or 2]
         return button and read(button, "IsEnabled") ~= false and api().Activate(button) or false
     end
-    if action == "adjust" and (binding.model or binding.slider) then
-        local kind = binding.slider and "Slider" or tostring(read(binding.model, "ListItemType"))
+    if action == "adjust" and (binding.model or binding.slider or binding.choiceItems) then
+        -- A list stepped by its selection: an option's ComboItems, or the items a reader hands over
+        -- with the list itself (the appearance styles; a colour button, with its picker's list).
+        local kind = binding.slider and "Slider" or binding.choiceItems and "ComboBox"
+            or tostring(read(binding.model, "ListItemType"))
         if kind == "Slider" then
             local value, minimum, maximum = read(control, "Value"), read(control, "Minimum"), read(control, "Maximum")
             local step = read(control, large and "LargeChange" or "SmallChange")
@@ -1852,11 +1855,12 @@ function H.perform(context, key, action, direction, large)
             local nextValue = math.max(minimum, math.min(maximum, value + direction * step))
             return nextValue ~= value and api().SetControlValue(control, "Value", nextValue)
         elseif kind == "ComboBox" then
-            local index, items = read(control, "SelectedIndex"), binding.choiceItems or read(binding.model, "ComboItems")
+            local list = binding.choiceList or control
+            local index, items = read(list, "SelectedIndex"), binding.choiceItems or read(binding.model, "ComboItems")
             if type(index) ~= "number" or not items then return false end
             local nextIndex = index + direction
             if nextIndex < 0 or nextIndex >= #items then return false end
-            return api().SetControlValue(control, "SelectedIndex", nextIndex)
+            return api().SetControlValue(list, "SelectedIndex", nextIndex)
         end
     end
     return false
