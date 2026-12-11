@@ -381,7 +381,8 @@ function M.new(host)
         if not c.fighting then
             if p and p.canExecute == false and route and route.reached and route.nodes and #route.nodes > 0 then
                 local last = route.nodes[#route.nodes]
-                local point = ctx.ground and ctx.ground(last) or { last[1], last[2], last[3] }
+                local point = host.firingSpot and host.firingSpot()
+                    or ctx.ground and ctx.ground(last) or { last[1], last[2], last[3] }
                 c.farObject = { entity = pending.entity, point = point, at = host.time() }
                 local why = (refusalText(p):gsub("[%.!%s]+$", ""))
                 say(F("CombatWalkThereFirst", "%s. %s away, I again walks there", why, metres(route.cost))); return
