@@ -251,12 +251,21 @@ function M.new(host)
     -- of these by the first look says the game's reason after all, as a refused one does at once.
     local WALK_FIRST_LOOKS = { 1, 8 }
     local STOOD_STILL = 0.3
-    local function watchWalkFirst(p, target)
+    -- said: what a dead click says instead of the game's refusal (one the game accepted).
+    local function watchWalkFirst(p, target, said)
         local s = c.state
         local lines = host.logLines and host.logLines() or {}
         c.walkFirst = { at = host.time(), from = host.position and host.position(), target = target,
-            spell = c.armed and c.armed.spell, reasons = table.concat(p.info, " | "), lastLine = lines[#lines],
-            movement = s and s.resources and s.resources.movement, look = 1, refusal = refusalText(p) }
+            spell = c.armed and c.armed.spell, reasons = table.concat(p and p.info or {}, " | "), lastLine = lines[#lines],
+            movement = s and s.resources and s.resources.movement, look = 1, refusal = said or refusalText(p) }
+    end
+    -- A click the game accepted with its firing spot a walk away is followed the same way: out of
+    -- a fight its preview said yes for a web 37.7 m of way off, the click went, and lenar never
+    -- moved nor struck while "Main Hand Attack on Web" was said (2026-12-11).
+    local function firingWalk()
+        local spot = host.firingSpot and host.firingSpot()
+        local at = host.position and host.position()
+        return spot ~= nil and at ~= nil and math.sqrt((spot[1] - at[1]) ^ 2 + (spot[3] - at[3]) ^ 2) > STOOD_STILL
     end
     local function followWalkFirst(now)
         local w = c.walkFirst
@@ -323,8 +332,10 @@ function M.new(host)
         -- waits for the click to go: one the host could not make (the game's pointer on its
         -- interface) says why instead (clicked).
         local name = c.armed.name
+        local away = not walking and firingWalk()
         local function clicked(ok, reason)
-            if ok and walking then watchWalkFirst(p, item.name) end
+            if ok and walking then watchWalkFirst(p, item.name)
+            elseif ok and away then watchWalkFirst(p, item.name, T("InteractionNothingHappened", "Nothing happened")) end
             say(ok and F("CombatUsingOn", "%s on %s", name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
         end
         local ok, reason
@@ -439,7 +450,10 @@ function M.new(host)
         end
         -- The click on the enemy with nothing readied: the game's default attack, walking into
         -- reach within the movement as it does for a sighted player.
+        c.walkFirst = nil
+        local away = firingWalk()
         local function clicked(ok, reason)
+            if ok and away then watchWalkFirst(p, pending.name, T("InteractionNothingHappened", "Nothing happened")) end
             say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
         end
         local ok, reason = host.useOn(pending.entity, clicked)
