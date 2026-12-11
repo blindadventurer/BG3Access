@@ -163,6 +163,22 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   LogRuntime makes SE write a log every session that nothing prunes; setup.txt names the hash of
   the Setup.exe built by `just release`, so a release must publish that very exe (rebuilding it
   changes the hash and every older installer then refuses the update). Pushed to glos only.
+- 2026-12-11, JeanStiletto rebased #29-#33 (no new PR numbers; SE PRs unchanged, all in our
+  submodule). Eight new commits: #29 c1f5169 ("Still on the way" only during a walk, answers our
+  review); #31 4a16d83 ("The game has not readied X" instead of "refused", the cage case from our
+  review), 793b594/312252a/0430c40/fd89866 (I on a breakable object with nothing readied attacks
+  it, in or out of a fight; out of a fight "too far" says the distance and I again walks to the
+  game's firing spot), fabcc98 (the party's own damage and misses read out of a fight),
+  507a6a5 ("Nothing happened" after an accepted click that neither walks nor strikes).
+  "Breakable" is only an item with Health and CanBeTargeted and no UseAction, CanInteract or
+  CanMove, so crates and barrels that open stay the world's interaction. A plain merge of his
+  rebased tip conflicts everywhere (new SHAs for the same changes): applied as cherry-picks (one
+  conflict, FILM_AFTER beside WALK_RECENT in a11y-world-host.lua, both kept) plus a `-s ours`
+  merge of his tip 630d4d7 so GitHub sees the stack merged. 44 tests, check-lua (80), check-lang
+  pass (Polish lacks 106); installed with `just install`. Not yet played. New tester issues the
+  same day: #34 (map layer active from the opening film to character creation), #35 (race and
+  class details missing in CC), #37 (crash in CC and speech going silent), #38 (settings in the
+  game's Accessibility menu).
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
