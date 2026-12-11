@@ -27,12 +27,17 @@
 --
 -- Nothing here may fail its caller: every entry point is wrapped in pcall.
 local M = {}
-M.PART_BYTES = 512 * 1024
+-- A part is rewritten whole on every flush, so its size is the cost of a write late in it.
+M.PART_BYTES = 128 * 1024
 M.IMMEDIATE_PART_BYTES = 64 * 1024
 M.FLUSH_SECONDS = 1
 M.SLOW_WRITE_MS = 5
 M.FOLDER = "A11y/"
 M.SESSION_FILE = "A11y/log-session.txt"
+-- Session numbers run 1..KEEP_SESSIONS and then start over, writing over the oldest session's
+-- files: Ext.IO cannot delete, and a tester's A11y folder must not fill up (2026-12-11). A later
+-- part the newer session did not reach stays from the older one: go by the files' times.
+M.KEEP_SESSIONS = 30
 
 -- Injected for tests; the game's own functions otherwise.
 M.io = nil
@@ -70,7 +75,7 @@ local function sessionNumber(io)
     if session then return session end
     local ok, text = pcall(io.load, M.SESSION_FILE)
     local last = ok and type(text) == "string" and tonumber(text:match("%d+")) or 0
-    session = last + 1
+    session = last % M.KEEP_SESSIONS + 1
     pcall(io.save, M.SESSION_FILE, tostring(session))
     return session
 end

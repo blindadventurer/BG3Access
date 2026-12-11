@@ -103,6 +103,38 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Bradley Renshaw's (now Darkvision, bradjrenshaw/darkvision-wotr), not Alex's; WH40KRTAccess
   is alex19EP's. Not confirmed: whether the name field typing bug is still there (listed as a
   known problem). Keep all four player pages in step when keys or the installer change.
+- 2026-12-11, review of new outside PRs (nothing merged, nothing posted): mojsior #23 (Polish),
+  #24 (world closed during the opening film), #25 (Polish key list); JeanStiletto stack #26-#31
+  (each on the previous; #29 needs bg3se#5, #30 bg3se#4, #31 bg3se#6; se#6 contains #4 and #5).
+  All nine merge cleanly together; 32 Lua tests pass on the merge (guide-coverage needs
+  build/native to exist, it does not fail on main). SE at se#6 (b6ecc190) compiles (msbuild 0
+  errors); submodule restored to f81e454d, but external/bg3se/x64 holds that se#6 build until the
+  next build. check-lang on everything merged fails: Polish keeps 3 handles #31 deletes
+  (BG3AccessCombatBaseChance, CombatDamage, CombatDamageExact) and lacks 77 new ones.
+  Confirmed bugs: #26 calls h.clock() which only #27 defines (world tick error in "changes" mode
+  if #26 lands alone); #27 a11y-world-host.lua:1066 `not character` (undefined) gives creatures
+  object states; #31 a11y-combat-host.lua finishRest clicks "where it lies" when RestCursor is
+  refused (may click the action bar). Open player decisions: hidden enemies in #30's threat key
+  and safe tock, enemy spell-book reach, "From there" hit chance; #27 furniture hidden by default
+  and StoryUse objects moved to furniture; #28 room numbers change every rebuild, log never
+  pruned; #29 ledges under 2.1 m silent, one sound for fire and cliffs; #30 combat cues cut from
+  Larian's banks committed as wav; #31 bar choice the game did not ready now refused out of a
+  fight (the cage case). bg3se#4: unchecked layouts (EntityWorld offsets, GetLaunchPosition row,
+  SightAt structs) can crash the game; patterns all match once in the installed exes.
+- 2026-12-11, the player chose to take everything and fix afterwards: branch
+  `test/incoming-prs-2` = main + #31 (whole stack #26-#31) + #23 + #24 + #25, SE submodule at our
+  58c10d92 (bg3se#6 b6ecc190 + a raw input range check in BoundInput and a 0x40 launchOut in
+  ProjectilePathFrom; branch bg3access-test2 in the submodule, not pushed). Our fixes on top:
+  a click is no longer sent "where it lies" when RestCursor is refused (says CombatPointerCovered),
+  a FireInputEvent that was not dispatched says CombatActionRefused instead of "Attacking";
+  Polish drops the 3 deleted combat handles and gets the 2 film lines (75 still English); logs
+  cycle 30 session numbers and parts are 128 KB. The #27 `not character` bug is already fixed
+  later in the stack. Hidden enemies in the threat key, reach sounds and burst list are KEPT
+  (player 2026-12-11: comfort first, judge after play). The Larian-cut combat wavs are kept for
+  now (cutting at install needs Divine, wwiser and vgmstream); decide before a release.
+  32 Lua tests, check-lua (79) and check-lang pass; SE builds (0 errors); installed with
+  `just install` (SE dll hash matches the build, pak 02:59). Not yet played. Not pushed, not
+  posted to the PRs.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.

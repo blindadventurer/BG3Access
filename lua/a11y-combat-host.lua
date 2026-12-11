@@ -1212,9 +1212,12 @@ function M.new()
     end
     local function finishRest(rest, go, fail)
         if not rest then go(); return end
+        -- The pointer lies on the interface (beginRest is only reached then): a click where it lies
+        -- would press whatever button is under it, the action bar or End Turn.
         if rest.refused then
-            trace(string.format("%s rest refused: %s; clicking where it lies", rest.what, rest.refused))
-            go(); return
+            trace(string.format("%s rest refused: %s; not clicking on the interface", rest.what, rest.refused))
+            fail(h.translate("CombatPointerCovered", "The game's pointer lies on its interface, with no free spot to rest it"))
+            return
         end
         if rest.full then
             trace(rest.what .. " rest: no free spot; " .. tostring(soft(pointerState)))
@@ -1266,13 +1269,20 @@ function M.new()
                     local ok, sent, detail = pcall(Ext.Input.FireInputEvent, event, pressed)
                     if not (ok and sent) then
                         Ext.Utils.PrintError("[combat] " .. event .. " not dispatched: " .. tostring(ok and detail or sent))
+                        return false
                     elseif pressed then trace(what .. " " .. event .. " " .. tostring(detail) .. "; " .. tostring(pointer)) end
+                    return true
                 end
                 finishRest(rest, function()
                     -- The hover is held a full second from the click itself, whatever resting took.
                     clickHold = h.time() + CLICK_HOLD
                     if aimTarget == target and aimUntil then aimUntil = clickHold end
-                    fire(true)
+                    -- A press the game never got is no action: say the refusal, not "Attacking".
+                    if not fire(true) then
+                        local why = h.translate("CombatActionRefused", "The game refused the action")
+                        if settled then settled(false, why) else h.speak(why) end
+                        return
+                    end
                     Ext.OnNextTick(function() fire(false) end)
                     if settled then settled(true) end
                 end, function(why)

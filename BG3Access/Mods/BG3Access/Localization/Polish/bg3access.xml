@@ -194,6 +194,8 @@
   <content contentuid="BG3AccessFeet" version="1">stóp</content>
   <content contentuid="BG3AccessFileName" version="1">nazwa pliku</content>
   <content contentuid="BG3AccessFilledIn" version="1">wypełnione</content>
+  <content contentuid="BG3AccessFilmPlaying" version="1">Trwa film</content>
+  <content contentuid="BG3AccessFilmPlayingEscapeSkips" version="1">Trwa film; Escape go pomija</content>
   <content contentuid="BG3AccessFiveOClock" version="1">na piątej</content>
   <content contentuid="BG3AccessFocusLost" version="1">utracono fokus</content>
   <content contentuid="BG3AccessFocusWatcherEnabled" version="1">Śledzenie fokusu włączone. Poruszaj padem. Ekrany bez fokusu będą czytane w całości.</content>
@@ -780,7 +782,6 @@
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">ułatwienie: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Celowanie: [1]</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">na poziomie [1]</content>
-  <content contentuid="BG3AccessCombatBaseChance" version="1">bazowo [1]%</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Walka</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">akcja dodatkowa</content>
   <content contentuid="BG3AccessCombatCanKill" version="1">może zabić</content>
@@ -791,8 +792,6 @@
   <content contentuid="BG3AccessCombatCostBonus" version="1">akcja dodatkowa</content>
   <content contentuid="BG3AccessCombatCostReaction" version="1">reakcja</content>
   <content contentuid="BG3AccessCombatCounts" version="1">wrogowie: [1], twoja strona: [2]</content>
-  <content contentuid="BG3AccessCombatDamage" version="1">obrażenia od [1] do [2]</content>
-  <content contentuid="BG3AccessCombatDamageExact" version="1">obrażenia: [1]</content>
   <content contentuid="BG3AccessCombatDisadvantageFrom" version="1">utrudnienie: [1]</content>
   <content contentuid="BG3AccessCombatDown" version="1">w agonii</content>
   <content contentuid="BG3AccessCombatEnds" version="1">Koniec walki</content>
