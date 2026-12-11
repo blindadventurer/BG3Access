@@ -2680,7 +2680,7 @@ function M.new()
     -- and chambers); it comes up once the larger place is explored and it is not.
     -- No place is dropped for want of a way in (the player's condition, 2026-12-12): one on
     -- another walkable island of the level (interiors stand hundreds of metres off the building
-    -- they belong to) is led to through the doors between the islands (Nav.routeTo over the
+    -- they belong to) is led to through the doors between the islands (Nav.routesFrom over the
     -- game's navigation portals). Its row then stands at the first door's place, "entrance",
     -- with what stands there when the party has seen it, until the party is on the place's
     -- own island. With no chain of doors known it is still listed, "no known way in".
@@ -2824,6 +2824,7 @@ function M.new()
         h.placeVia=h.placeVia or {}
         local nav=_G.Nav
         local rows=nav and nav.portalTables and nav.portalTables()
+        local routes
         for _,g in ipairs(groups) do
             local inside=false
             local p=g.parent
@@ -2851,7 +2852,13 @@ function M.new()
                     local key=level.."/"..g.id.."/"..tostring(region)
                     local via=h.placeVia[key]
                     if via==nil then
-                        local route=soft(function() return nav.routeTo(target,here,{uncapped=true}) end)
+                        -- One search from here for every place (Nav.routesFrom), kept with the
+                        -- answers it gave.
+                        if not routes then
+                            routes=nav.routesFrom and soft(function() return nav.routesFrom(here) end)
+                                or function(goal,opts) return nav.routeTo(goal,here,opts) end
+                        end
+                        local route=routes and soft(function() return routes(target,{uncapped=true}) end)
                         via=route and route.first and {index=route.firstIndex,
                             position={route.first[1],route.first[2],route.first[3]}} or false
                         h.placeVia[key]=via

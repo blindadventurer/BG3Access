@@ -1919,9 +1919,11 @@ M.portalTables = portalTables
 
 --- Both ends of every portal as one list: position, region, which portal, and which end.
 local function portalPoints()
-    if M.portalPts ~= nil then return M.portalPts end
+    -- portalTables first: it drops the points of the level left behind, which a region asked
+    -- right after a level change would otherwise still be read from.
     local rows = portalTables()
     if rows == nil then return nil end
+    if M.portalPts ~= nil then return M.portalPts end
     local out = {}
     for i = 1, #rows do
         local r = rows[i]
@@ -2004,32 +2006,26 @@ function M.markCross(list)
     return list
 end
 
---- The cheapest way from one point to another, through the doors between the islands.
+--- The cheapest ways from one point, through the doors between the islands.
 ---
 --- Dijkstra over the portal endpoints: you may walk between two endpoints of the same region,
---- you may take a portal for nothing, and the character and the goal join the endpoints of
---- their own regions. Two hundred and fifty nodes at the worst, and only ever on a keypress.
+--- you may take a portal for nothing, and the character joins the endpoints of its own region.
+--- Two hundred and fifty nodes at the worst. One search serves every goal: the unexplored
+--- places list (a11y-world-host) asks for a hundred goals at once in the city, and a search per
+--- goal was some 24 million steps there.
 ---
---- Returns nil when there is nothing to say - same island, no portals, or a route that does not
---- beat walking straight, which is the guard that makes a misread region harmless.
---- opts.uncapped drops that guard: the unexplored places list (a11y-world-host) asks for a
---- place's centre, which stands on its island's own portals, so its region is not a guess, and
---- an interior hundreds of metres off its building still needs its door.
-function M.routeTo(goal, from, opts)
+--- Returns a function goal, opts -> route or nil, or nil when there is nothing to search from.
+function M.routesFrom(from)
     local rows = portalTables()
     local pts = portalPoints()
-    if rows == nil or pts == nil or goal == nil then return nil end
+    if rows == nil or pts == nil then return nil end
     if from == nil then
         local me = M.me()
         from = me and positionOf(me)
     end
     if from == nil then return nil end
-
     local hereR = M.regionOf(from)
-    local goalR = M.regionOf(goal)
-    if hereR == nil or goalR == nil or hereR == goalR then return nil end
-
-    local straight = math.sqrt((goal[1] - from[1]) ^ 2 + (goal[3] - from[3]) ^ 2)
+    if hereR == nil then return function() return nil end end
 
     local n = #pts
     local dist, done, prev = {}, {}, {}
@@ -2069,38 +2065,57 @@ function M.routeTo(goal, from, opts)
         end
     end
 
-    -- The last leg: off whichever endpoint of the goal's island is cheapest.
-    local endAt, endCost = nil, math.huge
-    for i = 1, n do
-        local p = pts[i]
-        if p[4] == goalR and dist[i] < math.huge then
-            local c = dist[i] + math.sqrt((p[1] - goal[1]) ^ 2 + (p[3] - goal[3]) ^ 2)
-            if c < endCost then endAt, endCost = i, c end
+    return function(goal, opts)
+        if goal == nil then return nil end
+        local goalR = M.regionOf(goal)
+        if goalR == nil or hereR == goalR then return nil end
+        local straight = math.sqrt((goal[1] - from[1]) ^ 2 + (goal[3] - from[3]) ^ 2)
+        -- The last leg: off whichever endpoint of the goal's island is cheapest.
+        local endAt, endCost = nil, math.huge
+        for i = 1, n do
+            local p = pts[i]
+            if p[4] == goalR and dist[i] < math.huge then
+                local c = dist[i] + math.sqrt((p[1] - goal[1]) ^ 2 + (p[3] - goal[3]) ^ 2)
+                if c < endCost then endAt, endCost = i, c end
+            end
         end
-    end
-    if endAt == nil then return nil end
-    -- A route far longer than the straight line is more likely to be the region test having
-    -- gone wrong than a real way round. Note this is not "the route must be shorter": for an
-    -- interior it usually is not, because the straight line is through rock and the door is on
-    -- the other side of the map. Being unable to walk there is the fact; the length is a sanity
-    -- check on it.
-    if endCost > straight * M.ROUTE_MAX and not (opts and opts.uncapped) then return nil end
+        if endAt == nil then return nil end
+        -- A route far longer than the straight line is more likely to be the region test having
+        -- gone wrong than a real way round. Note this is not "the route must be shorter": for an
+        -- interior it usually is not, because the straight line is through rock and the door is
+        -- on the other side of the map. Being unable to walk there is the fact; the length is a
+        -- sanity check on it. opts.uncapped drops it: the unexplored places list asks for a
+        -- place's centre, which stands on its island's own portals, so its region is not a
+        -- guess, and an interior hundreds of metres off its building still needs its door.
+        if endCost > straight * M.ROUTE_MAX and not (opts and opts.uncapped) then return nil end
 
-    -- Walk the chain back and keep the portals in it.
-    local chain, at = {}, endAt
-    while at ~= nil do
-        local p = pts[at]
-        local from2 = prev[at]
-        if from2 ~= nil and pts[from2][5] == p[5] and p[6] then
-            chain[#chain + 1] = p[5]
+        -- Walk the chain back and keep the portals in it.
+        local chain, at = {}, endAt
+        while at ~= nil do
+            local p = pts[at]
+            local from2 = prev[at]
+            if from2 ~= nil and pts[from2][5] == p[5] and p[6] then
+                chain[#chain + 1] = p[5]
+            end
+            at = from2
         end
-        at = from2
+        if #chain == 0 then return nil end
+        -- Back to front: the walk was traced from the goal.
+        local first = chain[#chain]
+        return { first = rows[first], firstIndex = first, hops = #chain, cost = endCost,
+                 straight = straight }
     end
-    if #chain == 0 then return nil end
-    -- Back to front: the walk was traced from the goal.
-    local first = chain[#chain]
-    return { first = rows[first], firstIndex = first, hops = #chain, cost = endCost,
-             straight = straight }
+end
+
+--- The cheapest way from one point to another, through the doors between the islands.
+---
+--- Returns nil when there is nothing to say - same island, no portals, or a route that does not
+--- beat walking straight, which is the guard that makes a misread region harmless (opts.uncapped
+--- drops that guard, see M.routesFrom).
+function M.routeTo(goal, from, opts)
+    if goal == nil then return nil end
+    local routes = M.routesFrom(from)
+    return routes and routes(goal, opts) or nil
 end
 
 --- The thing to walk to at a portal, as a scan entry.

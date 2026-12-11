@@ -282,6 +282,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (Unexplored > places; nameless unless the `placeNames` setting; interiors led to through
   their door; docs/world-navigation.md "Unexplored places"). To hear: a far quest target that
   said "no route" before, and the places list in act 1.
+- 2026-12-12, the places list checked on the game's data (tests/nav-routes.lua): no place lacks a
+  door chain except four story-only islands (Rivington jungle, the city's djinni lamp, the
+  Nightsong's prison, the intermezzo), listed "no known way in". The door router is now one
+  search for all goals (Nav.routesFrom, 50 times faster in the city), and regionOf no longer
+  reads the previous level's portals right after a level change.
 
 ## Decisions
 

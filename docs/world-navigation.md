@@ -794,6 +794,19 @@ ground under it, so I does not fall back to the cursor.
 Not yet heard in play. A place reached only through a hidden door is led to that door's spot:
 the player chose not to drop entrances.
 
+Checked offline on the game's data (2026-12-12, `tests/nav-routes.lua`): every place of act 1,
+the Shadow-Cursed Lands, Rivington and the city has a door chain from the island where most of
+its places stand, except four islands the game reaches only by its own means and no portal
+leads into: WYR_Jungle_SUB (Rivington), LOW_DjinniTrap_Lamp_SUB (the city),
+SHA_Temple_SUB_NightsongPrison (the Shadow-Cursed Lands) and INT_Intermezzo_SUB. They stay
+listed, "no known way in". Four places of END_Main lie more than 250 m from any portal, have no
+island and are walked to straight. A few islands have no portal out (a one-way arrival); from
+there every place says "no known way in" until the party walks off. The router is one search
+from the character for all goals (`Nav.routesFrom`): 14 ms for the city's places, where a search
+per place took 770 ms; its answers match the old router on 12,380 routes. The same check found
+that a region asked right after a level change was read from the previous level's portals; fixed
+in `portalPoints`.
+
 ## Ladders and quest targets (2026-11-27)
 
 **Ladders.** `Ext.Level.BeginPathfindingImmediate` leaves `CanUseLadders` off, while the
