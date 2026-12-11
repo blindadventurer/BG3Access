@@ -930,6 +930,11 @@
   <content contentuid="BG3AccessWorldquests" version="1">Questziel</content>
   <content contentuid="BG3AccessRouteLength" version="1">Weg [1]</content>
   <content contentuid="BG3AccessNoRoute" version="1">kein Weg</content>
+  <content contentuid="BG3AccessRouteDoor" version="1">Weg durch eine geschlossene Tür, [1] bis dorthin</content>
+  <content contentuid="BG3AccessRouteDoorNamed" version="1">Weg durch eine geschlossene Tür, [1], [2] bis dorthin</content>
+  <content contentuid="BG3AccessRouteDoorLocked" version="1">Weg durch eine verschlossene Tür, [1], [2] bis dorthin</content>
+  <content contentuid="BG3AccessMovingToDoor" version="1">Gehe zur geschlossenen Tür auf dem Weg, [1]</content>
+  <content contentuid="BG3AccessAtShutDoor" version="1">An der geschlossenen Tür; M wählt sie, I handelt mit ihr</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] Leiter</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] Leitern</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] Leitern</content>

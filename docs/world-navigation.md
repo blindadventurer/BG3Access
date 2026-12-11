@@ -768,6 +768,24 @@ behind the cursor's sun, the cone the one behind the game's IsInSightPyramid con
 of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
 not asked, as a sighted player sees no cone for them either.
 
+## A shut door on the only way (2026-12-12)
+
+GO Mods' finding (docs/ideas-from-go-mods.md, 4): a door the character cannot open on its way
+(their case, the grove's portcullis) fails the game's search, while the same search with
+`CheckLockedDoors` off goes through it. When a route fails, `h.doorOnWay` asks once more that
+way (the long horizon too when the default runs out) and takes the first door the route passes
+within 2 m of (the client's `IsDoor` entities, kept per scene in 4 m cells). A quest target then
+says "route through a shut door, 20 m to it" instead of "no route": named once the party has
+seen the door, and "locked" when it is in sight and the server says so (a door's state is not
+known out of sight). I or Backspace walks up to the door (the game's approach to it as an
+object, else the ground within 1.5 m) and says "At the shut door; M selects it, I acts on it" on
+arrival: opening it, with a key, a lockpick or a lever, is the player's. Not in a fight. Kept as
+routes are, 10 s while the party stands; logged as `route-door`.
+
+Not yet heard in play. Our extender's path request has `CheckLockedDoors` as a writable field
+(external/bg3se, Ai.h and the property map, beside `SearchHorizon`); next to it stands
+`AvailableKeys`, which suggests the game passes a locked door the character has the key for.
+
 ## Unexplored places (2026-12-12)
 
 The player's idea: a list of the places not yet visited, to know where to head while the world

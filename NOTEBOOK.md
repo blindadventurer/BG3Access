@@ -287,6 +287,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Nightsong's prison, the intermezzo), listed "no known way in". The door router is now one
   search for all goals (Nav.routesFrom, 50 times faster in the city), and regionOf no longer
   reads the previous level's portals right after a level change.
+- 2026-12-12, built (tests pass, not yet heard): a shut door on the only way (GO Mods' idea):
+  "route through a shut door, 20 m" instead of "no route", I walks up to it
+  (docs/world-navigation.md "A shut door on the only way"). To hear: a target behind a locked
+  door or a portcullis; read `route-door` in the log (CheckLockedDoors is a field of our
+  extender's path request).
 
 ## Decisions
 

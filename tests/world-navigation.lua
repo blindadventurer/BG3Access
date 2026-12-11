@@ -711,6 +711,35 @@ do
     check(walked and walked.move and walked.position[3]>25 and walked.position[3]<35 and said:find("Moving toward it",1,true)
         and said:find("70",1,true), "with no route to a far target the party walks the farthest routable stretch toward it: "..said)
 end
+-- No way but through a door the character cannot open (GO Mods' idea): the route is said
+-- through it, and I walks up to the door instead of part of the way.
+do
+    local g=fixture()
+    local far={id="trigger/gated",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={0,0,100},visible=true}
+    g.items[#g.items+1]={id="questrow/gated",questRow=true,questId="GATE",name="Gate Quest",objective="Go in",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,100},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    local door={id="gate",entity="gate entity",position={0,0,20},along=20}
+    g.host.doorOnWay=function() return door end
+    g.host.path=function(from,to,entity,target)
+        if target=="gate entity" then return {reached=true,cost=19,nodes={{0,0,10},{0,0,19}},destination={0,0,19}} end
+        return {reached=false}
+    end
+    g.tick(1); g.key("PAGEDOWN",2)
+    local said=table.concat(g.spoken," | ")
+    check(said:find("route through a shut door, 20",1,true),"a target behind a shut door says the door and how far: "..said)
+    door.name="Iron gate"; door.locked=true; g.key("PAGEDOWN")
+    check((g.spoken[#g.spoken] or ""):find("route through a locked door, Iron gate, 20",1,true),
+        "a door in sight is named and said locked")
+    g.key("I")
+    local walked=g.acted[#g.acted]; said=g.spoken[#g.spoken] or ""
+    check(walked and walked.move and walked.position[3]==19 and said:find("Moving to the shut door on the way",1,true),
+        "I walks up to the door in the way: "..said)
+    g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
+    check((g.spoken[#g.spoken] or ""):find("At the shut door",1,true),"arriving at the door says so and how to open it")
+end
 -- Delete, the quest guide (2026-11-30): toward a target out of sight, to the nearest ground the
 -- game routes to; I keeps its standard meaning and refuses a target it cannot see.
 do

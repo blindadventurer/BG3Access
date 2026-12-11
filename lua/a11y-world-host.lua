@@ -836,7 +836,10 @@ function M.new()
     -- near: reach a point that is not itself walkable ground (a quest marker above a pod)
     -- within this many metres, in full 3D. horizon: the search's SearchHorizon when not the
     -- game's default 32000 (see h.reach).
-    function h.path(from,to,entity,target,near,horizon)
+    -- doors: search through doors the character cannot open on its way (CheckLockedDoors off;
+    -- GO Mods' finding, verified there 2026-09-24: the grove's portcullis fails the search
+    -- otherwise), to tell which door shuts the way (h.doorOnWay). Never walked as it stands.
+    function h.path(from,to,entity,target,near,horizon,doors)
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
         if not path then h.lastPath={from=copy(from),to=copy(to),reason="path allocation failed"}; return nil end
@@ -846,6 +849,7 @@ function M.new()
             -- from the lower deck (2026-11-27: 63 m and 101 m with ladders, none without).
             path.CanUseLadders=true
             if horizon then path.SearchHorizon=horizon end
+            if doors then path.CheckLockedDoors=false end
             -- Keep the game's entity approach calculation for an object.
             -- Bare ground needs the precise coordinate query instead.
             if target then path.Target=target
@@ -874,7 +878,7 @@ function M.new()
                 targetAdjusted=copy(path.TargetAdjusted),sourceAdjusted=copy(path.SourceAdjusted),
                 targetEntity=target and uuid(target),
                 closeEnoughMin=path.CloseEnoughMin,closeEnoughMax=path.CloseEnoughMax,reached=reached==true,
-                horizon=horizon}
+                horizon=horizon,doors=doors or nil}
             local cost=0; local last=from
             for _,p in ipairs(nodes) do cost=cost+distance(last,p); last=p end
             -- Keep geometric distance separate from authoritative movement cost;
@@ -1012,6 +1016,73 @@ function M.new()
         end
         h.routes[key]={route=route,reached=reached,from=copy(from),at=now,due=now+ROUTE_FOR}
         return route
+    end
+    -- The doors of the level (the client's IsDoor entities), kept per scene: where each stands,
+    -- in 4 m cells for the route walk below.
+    local DOOR_CELL,DOOR_NEAR=4,2
+    function h.levelDoors()
+        if h.doorsScene==h.scene and h.doorCells then return h.doorCells end
+        local cells={}
+        for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("IsDoor") end) or {}) do
+            local id=uuid(e); local p=id and _G.Nav and _G.Nav.positionOf and _G.Nav.positionOf(e)
+            if p then
+                local key=math.floor(p[1]/DOOR_CELL)..","..math.floor(p[3]/DOOR_CELL)
+                local cell=cells[key] or {}; cells[key]=cell
+                cell[#cell+1]={id=id,position=copy(p),entity=e}
+            end
+        end
+        h.doorsScene,h.doorCells=h.scene,cells
+        return cells
+    end
+    -- The first door the game's route crosses, within DOOR_NEAR metres of one of its nodes,
+    -- and how far along the route it stands.
+    function h.firstDoorOn(nodes,from)
+        local cells=h.levelDoors()
+        local walked,last=0,from
+        for _,p in ipairs(nodes or {}) do
+            walked=walked+distance(last,p); last=p
+            local cx,cz=math.floor(p[1]/DOOR_CELL),math.floor(p[3]/DOOR_CELL)
+            local best,bd
+            for dx=-1,1 do for dz=-1,1 do
+                for _,door in ipairs(cells[(cx+dx)..","..(cz+dz)] or {}) do
+                    local d=distance(door.position,p)
+                    if d<=DOOR_NEAR and (not bd or d<bd) then best,bd=door,d end
+                end
+            end end
+            if best then return best,walked end
+        end
+    end
+    -- When the game finds no way to a point, the way through doors the character cannot open
+    -- (GO Mods' idea, docs/ideas-from-go-mods.md 4): the first such door on it, how far, its
+    -- name and whether it is locked once the party sees it (a door's state is not known out of
+    -- sight), so "no route" becomes "a shut door, 20 m". Kept as routes are (h.keptRoute).
+    function h.doorOnWay(from,to,entity,target,near)
+        local now=h.time()
+        local key=routeKey("door",to,target,near)
+        h.doorRoutes=h.doorRoutes or {}
+        local kept=h.doorRoutes[key]
+        if kept and now<kept.due and distance(kept.from,from)<=ROUTE_MOVE and not (h.routesFreshUntil and now<h.routesFreshUntil) then
+            return kept.door or nil
+        end
+        local route=h.path(from,to,entity,target,near,nil,true)
+        if route and not route.reached and route.errorCause==1 then route=h.path(from,to,entity,target,near,LONG_HORIZON,true) end
+        local door
+        if route and route.reached then
+            local found,along=h.firstDoorOn(route.nodes,from)
+            if found then
+                local seen=h.seen(found.id)
+                local state=h.visible[found.id] and h.states and h.states[found.id]
+                local name=seen and _G.Nav and _G.Nav.nameOf and soft(function() return _G.Nav.nameOf(found.entity) end) or nil
+                door={id=found.id,position=copy(found.position),entity=found.entity,along=along,seen=seen or nil,
+                    name=type(name)=="string" and name~="" and name or nil,
+                    locked=type(state)=="table" and state.locked==true or nil,through=route.cost}
+            end
+        end
+        h.diagnostic("route-door",{to=copy(to),found=route and route.reached==true or false,
+            errorCause=route and route.errorCause,door=door and door.id,along=door and math.floor(door.along+0.5),
+            ms=h.lastPath and h.lastPath.durationMs})
+        h.doorRoutes[key]={door=door or false,from=copy(from),due=now+ROUTE_FOR}
+        return door
     end
     -- An entity's components, name and furniture mark are read once and kept: all its
     -- component names with a match on each, for every item every 0.4 s, were most of a scan

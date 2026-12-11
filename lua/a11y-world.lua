@@ -316,6 +316,13 @@ function M.new(host,keys,audio,combat,field)
         for i,t in ipairs(list) do if t.id==want then return t,i end end
         return list[1],1
     end
+    -- A door the character cannot open on the only way (host.doorOnWay): named and said locked
+    -- once seen, else "a shut door", with how far along the way it stands.
+    local function doorText(door)
+        if door.name and door.locked then return F("RouteDoorLocked","route through a locked door, %s, %s to it",door.name,length(door.along)) end
+        if door.name then return F("RouteDoorNamed","route through a shut door, %s, %s to it",door.name,length(door.along)) end
+        return F("RouteDoor","route through a shut door, %s to it",length(door.along))
+    end
     local function routeText(t)
         if not n.actor then return "" end
         -- Said, not walked: a kept answer serves (host.keptRoute).
@@ -326,6 +333,8 @@ function M.new(host,keys,audio,combat,field)
             if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end
             return text
         end
+        local door=host.doorOnWay and host.doorOnWay(n.actor.position,t.position,n.actor.entity,nil,t.near)
+        if door then return ", "..doorText(door) end
         return ", "..T("NoRoute","no route")
     end
     -- One target of a quest: its name, what the story wants done with it, the game's route
@@ -654,6 +663,27 @@ function M.new(host,keys,audio,combat,field)
         local near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil
         local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
         local hopLeft
+        -- No way but through a door the character cannot open: go to that door, as a sighted
+        -- player walks up to the gate in the way; opening it is theirs (M, then I).
+        if (not route or not route.reached) and host.doorOnWay and not n.actor.combat then
+            local door=host.doorOnWay(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
+            local toDoor=door and reach(n.actor.position,door.position,n.actor.entity,door.entity)
+            -- A door the game will not approach as an object is gone up to as ground.
+            if door and not (toDoor and toDoor.reached) then toDoor=reach(n.actor.position,door.position,n.actor.entity,nil,1.5) end
+            if toDoor and toDoor.reached and toDoor.destination then
+                local ok,stop,reason,leg=order(toDoor,toDoor.destination)
+                what.route=ok and "door" or "refused"; what.door=door.id; what.metres=toDoor.cost and math.floor(toDoor.cost+0.5) or nil
+                what.leg=leg; journal("walk",what)
+                if ok then
+                    if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                    n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
+                        still=host.time(),last=copy(n.actor.position),final=leg and copy(toDoor.destination) or nil,legs=leg and 1 or nil,
+                        door=true}
+                    speak(F("MovingToDoor","Moving to the shut door on the way, %s",length(toDoor.cost or door.along)))
+                else speak(reason or T("MovementUnavailable", "Movement unavailable")) end
+                release(); return
+            end
+        end
         if not route or not route.reached then
             local goal=fresh and fresh.position or ground
             local hop,left=hopToward(goal)
@@ -721,6 +751,7 @@ function M.new(host,keys,audio,combat,field)
             end
             result=n.actor.combat and "combat" or "legRefused"; left=distance(here,w.final)
             if not n.actor.combat then speak(T("GuideNoRoute", "No route toward the target")) end
+        elseif result=="arrived" and w.door then speak(T("AtShutDoor", "At the shut door; M selects it, I acts on it"))
         elseif result=="arrived" and w.guide then speak(T("GuideArrived", "Arrived; the target is near")) end
         if result then
             n.walkWatch=nil

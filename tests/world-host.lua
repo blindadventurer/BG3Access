@@ -498,6 +498,51 @@ do
     check(ringsLong,"after the larger horizon the ground around the target is searched with it too")
     h.path=realPath
 end
+-- A shut door on the only way (GO Mods' finding): the search is asked once more through doors
+-- the character cannot open, and the first door the route crosses is said, by name and lock
+-- once seen.
+do
+    path.CheckLockedDoors=nil
+    h.path({0,0,0},{0,0,2},player,nil,nil,nil,true)
+    check(path.CheckLockedDoors==false,"a door search lets the game's route through doors it cannot open")
+    local realPath,all=h.path,Ext.Entity.GetAllEntitiesWithComponent
+    local gate={Uuid={EntityUuid="gate"},Transform={Transform={Translate={0.5,0,10}}}}
+    local far={Uuid={EntityUuid="far door"},Transform={Transform={Translate={0,0,30}}}}
+    Ext.Entity.GetAllEntitiesWithComponent=function(name)
+        if name=="IsDoor" then return {far,gate} end
+        return all and all(name) or {}
+    end
+    h.doorCells=nil; h.doorRoutes={}
+    local calls={}
+    h.path=function(_,_,_,_,_,horizon,doors)
+        calls[#calls+1]={horizon=horizon,doors=doors}
+        if not doors then return {reached=false,errorCause=3} end
+        return {reached=true,cost=40,nodes={{0,0,5},{0,0,10},{0,0,20},{0,0,30},{0,0,40}},destination={0,0,40}}
+    end
+    local door=h.doorOnWay({0,0,0},{0,0,40},player)
+    check(door and door.id=="gate" and math.abs(door.along-10)<0.01 and calls[1].doors,
+        "the first door along the route is the one in the way, with how far along it stands")
+    check(not door.name and not door.seen,"a door the party has not seen is not named")
+    h.doorOnWay({0,0,0},{0,0,40},player)
+    check(#calls==1,"the door answer is kept while the party stands")
+    h.doorRoutes={}; h.visible.gate="visible"; h.states.gate={locked=true}
+    door=h.doorOnWay({0,0,0},{0,0,40},player)
+    check(door.name=="gate" and door.locked,"a door in sight is named, and said locked when it is")
+    h.visible.gate=nil; h.states.gate=nil
+    h.doorRoutes={}; calls={}
+    h.path=function(_,_,_,_,_,horizon,doors)
+        calls[#calls+1]={horizon=horizon,doors=doors}
+        if horizon then return {reached=true,cost=40,nodes={{0,0,10}},destination={0,0,40}} end
+        return {reached=false,errorCause=1}
+    end
+    check(h.doorOnWay({0,0,0},{0,0,40},player) and #calls==2 and calls[2].horizon==256000 and calls[2].doors,
+        "a door search whose horizon ran out is asked with the larger one")
+    h.doorRoutes={}
+    h.path=function() return {reached=false,errorCause=3} end
+    check(h.doorOnWay({0,0,0},{0,0,40},player)==nil,"with no way even through doors there is no door to say")
+    h.path,Ext.Entity.GetAllEntitiesWithComponent=realPath,all
+    h.doorCells=nil; h.doorRoutes={}
+end
 -- A spoken route is kept while the party stands (2026-12-07: a quest target with no way
 -- there searched 470 to 700 ms on every switch back to it); one with no way there stays so
 -- within 10 m; the game's events and the layer acting drop them, and a kept answer the next

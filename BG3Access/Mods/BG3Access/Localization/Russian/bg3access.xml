@@ -930,6 +930,11 @@
   <content contentuid="BG3AccessWorldquests" version="1">цель задания</content>
   <content contentuid="BG3AccessRouteLength" version="1">путь [1]</content>
   <content contentuid="BG3AccessNoRoute" version="1">пути нет</content>
+  <content contentuid="BG3AccessRouteDoor" version="1">путь через закрытую дверь, до неё [1]</content>
+  <content contentuid="BG3AccessRouteDoorNamed" version="1">путь через закрытую дверь, [1], до неё [2]</content>
+  <content contentuid="BG3AccessRouteDoorLocked" version="1">путь через запертую дверь, [1], до неё [2]</content>
+  <content contentuid="BG3AccessMovingToDoor" version="1">Иду к закрытой двери на пути, [1]</content>
+  <content contentuid="BG3AccessAtShutDoor" version="1">У закрытой двери; M выбирает её, I — действие с ней</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] лестница</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] лестницы</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] лестниц</content>
