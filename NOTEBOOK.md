@@ -146,6 +146,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (minimap people also count as "seen ever", so the quest helper may name a character only ever
   seen as a minimap dot): KEPT as the author made it (player 2026-12-11: see in play first). Russian U line reads "2 Гоблин близко
   север" (compass word as is), judge by ear.
+- 2026-12-11, on the player's word `test/incoming-prs-2` (796bb4e) pushed to glos-access/BG3Access
+  as a branch, and the SE submodule's `bg3access-test2` (58c10d92) to glos-access/bg3se, so Alex
+  can build it; main untouched on both (4386d8b), nothing on origin. glos-access/BG3Access has
+  no PRs of its own; all come to origin. New and not yet reviewed: JeanStiletto #36 (installer
+  updates itself, safer downloads, switches on SE logs and crash dumps, gathers them in a zip).
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
