@@ -133,8 +133,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (player 2026-12-11: comfort first, judge after play). The Larian-cut combat wavs are kept for
   now (cutting at install needs Divine, wwiser and vgmstream); decide before a release.
   32 Lua tests, check-lua (79) and check-lang pass; SE builds (0 errors); installed with
-  `just install` (SE dll hash matches the build, pak 02:59). Not yet played. Not pushed, not
-  posted to the PRs.
+  `just install` (SE dll hash matches the build, pak 02:59). Not yet played. Not pushed. Short notes posted
+  on the player's word: #26 (to JeanStiletto: our fixes, #29/#31/bg3se#4 points) and #23 (to
+  mojsior: Polish edits, 75 handles to translate). The installed game holds this test build.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
