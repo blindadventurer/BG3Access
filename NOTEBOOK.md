@@ -205,6 +205,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   2 s, and again each time it came back; middle, it stayed where it was left (nothing brings it
   back but the character's own move); bottom-right corner, it slid the other way to +35,-35. The
   player switches the game's edge panning off.
+  The game does not keep that switch (2026-12-11, Frida on CreateFileW and file times): toggling
+  Edge Panning in Options, Game, then Back or Exit Game never writes config.lsf. Changing the
+  music volume did write it (config.lsf and profile8.lsf at once, 22:13:49), and that save
+  dropped the DisableEdgePanning entry. Written by hand as DisableEdgePanning=1, the game reads
+  it: the menu and the live model say off (probe-edgepan.lua: GameOptions DataContext.Options,
+  row EDGE_PANNING, Value false = panning off; the console needs "client" in the main menu).
+  The mod's Enter on the tick box changes the model's Value, so the mod is not at fault. The
+  player remembers the same for Input Mode in the old mod (back to hybrid every start).
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
