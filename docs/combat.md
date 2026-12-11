@@ -193,7 +193,10 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   on a spider-silk cocoon and never struck (2026-12-11). An object the game offers no attack
   on is said so and not clicked. Out of a fight there is no turn to plan: when the game says
   the object is too far, I says so with the distance, and I again walks the game's route there
-  (our hover let go first, since the game takes no walk while its attack preview stands).
+  (our hover let go first, since the game takes no walk while its attack preview stands), to
+  the spot the game's own preview would attack from.
+- Out of a fight, the outcome of a party member's own action is read from the log as in a fight
+  (hit, damage, miss, resisted); another's action out of a fight stays unsaid.
 - Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
 - Who an area spell catches, from the game's own outline: the fork's
   `ClientSpellPreviewHighlights` on the cast entity (`ecl::spell_preview::HighlightsComponent`),
