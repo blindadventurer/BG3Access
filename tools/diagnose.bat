@@ -6,7 +6,8 @@
 # Run it while the game is open at the main menu (speaking or not), then send the file.
 # Read-only: it changes nothing. Windows PowerShell 5 compatible, ASCII only.
 
-$out = Join-Path ([Environment]::GetFolderPath('Desktop')) 'BG3Access-diagnostic.txt'
+# The installer's log bundle runs this too, and names its own file.
+$out = if ($env:BG3ACCESS_DIAGNOSTIC_OUT) { $env:BG3ACCESS_DIAGNOSTIC_OUT } else { Join-Path ([Environment]::GetFolderPath('Desktop')) 'BG3Access-diagnostic.txt' }
 $lines = New-Object System.Collections.Generic.List[string]
 function W($s) { $lines.Add([string]$s) }
 function Section($t) { W ''; W ('== ' + $t) }

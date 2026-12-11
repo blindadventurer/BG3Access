@@ -32,7 +32,9 @@ $rc = @(
     "   VALUE `"ProductVersion`", `"$Version`"",
     '   VALUE "LegalCopyright", "BG3Access contributors"',
     "   VALUE `"OriginalFilename`", `"$(Split-Path $OutExe -Leaf)`"",
-    '  END', ' END', ' BLOCK "VarFileInfo"', ' BEGIN', '  VALUE "Translation", 0x409, 1200', ' END', 'END')
+    '  END', ' END', ' BLOCK "VarFileInfo"', ' BEGIN', '  VALUE "Translation", 0x409, 1200', ' END', 'END', '',
+    # The read-only diagnostic, which the log bundle runs (resource 101 in setup.cpp).
+    ('101 RCDATA "' + ((Join-Path (Split-Path $here) 'diagnose.bat') -replace '\\', '\\') + '"'))
 [IO.File]::WriteAllText("$work\setup.rc", ($rc -join "`r`n"), (New-Object Text.ASCIIEncoding))
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

@@ -40,7 +40,9 @@
 // /steam:<Steam folder> uses that folder's userdata and never closes or starts Steam;
 // /desktop:<folder> puts the shortcut of a copy outside Steam there instead of the desktop;
 // /check only finds, downloads and unpacks the newest release; /find only logs the game
-// folders found.
+// folders found; /collect puts the logs and crash dumps into one zip in Downloads (also
+// offered when the mod is installed), /collectto:<folder> into that folder; /wer:<key> keeps
+// the Windows crash-dump keys under HKCU\<key> instead of HKLM.
 // Log: %TEMP%\BG3Access-setup.log (and Script Extender\A11y\setup.log).
 #include <windows.h>
 #include <commctrl.h>
@@ -74,7 +76,8 @@ static const wchar_t kBackupSuffix[] = L".before-bg3access";
 
 static bool g_ru = true, g_auto = false, g_uninstall = false;
 static volatile bool g_cancel = false;  // Cancel pressed in a busy dialog: downloads stop at the next read
-static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_werArg, g_repo = kDefaultRepo;
+static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_werArg, g_collectArg, g_repo = kDefaultRepo;
+static bool g_collect = false;
 static std::vector<std::wstring> g_log;
 
 static void Log(const std::wstring& s) { g_log.push_back(s); }
@@ -2381,6 +2384,625 @@ static std::wstring Uninstall(const Paths& p) {
     return report;
 }
 
+// ---------------------------------------------------------------- log bundle
+
+// One zip in Downloads with everything a bug report needs, read by whoever fixes it, never
+// sent anywhere by the installer. Modelled on the KOTOR accessibility installer's
+// LogCollector, with BG3's places:
+//   crash dumps    the game's own (bin\CrashDump - <date>.dmp, small), the Script
+//                  Extender's (%TEMP%\OsiExtMiniDump.dmp, one file, the newest crash with
+//                  extender code on the stack) and Windows' (%LOCALAPPDATA%\CrashDumps\
+//                  bg3*.exe.*.dmp, when the game's handler could not run): the newest three
+//                  of each, Windows' made smaller (StripDump) so the zip goes on Discord
+//   the Script Extender's runtime logs   the session each of those dumps crashed in, and
+//                  the three newest sessions: a crash is followed by a new start, and a report
+//                  may come days later. Not the Osiris story trace (too large to send).
+//   the mod's files     Script Extender\A11y: its state, settings and logs, the numbered
+//                  session logs (log-<session>-...) that started in those game sessions, no
+//                  Lua, sounds or map data
+//   the game's mod list and key file, the Script Extender's settings, the installer's logs,
+//   and the read-only diagnostic (tools\diagnose.bat, carried inside this exe)
+// system-info.txt says what was found, what was taken, which log belongs to which dump, and
+// what was left out and why: nothing is dropped without a line saying so.
+// The game may run meanwhile; its open logs are read as they stand.
+
+struct LogFile { std::wstring path, name; ULONGLONG created = 0, written = 0, size = 0; };
+
+static ULONGLONG Ticks(const FILETIME& f) { return ((ULONGLONG)f.dwHighDateTime << 32) | f.dwLowDateTime; }
+
+static std::wstring UtcText(ULONGLONG t) {
+    if (!t) return L"?";
+    FILETIME f{(DWORD)t, (DWORD)(t >> 32)};
+    SYSTEMTIME st;
+    FileTimeToSystemTime(&f, &st);
+    wchar_t b[40];
+    swprintf_s(b, L"%04d-%02d-%02d %02d:%02d:%02d UTC", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    return b;
+}
+
+static std::wstring SizeText(ULONGLONG n) {
+    wchar_t b[40];
+    if (n >= 1024 * 1024) swprintf_s(b, L"%.1f MB", n / 1048576.0);
+    else swprintf_s(b, L"%llu KB", (n + 1023) / 1024);
+    return b;
+}
+
+// Files in dir matching pattern (no folders), newest written first.
+static std::vector<LogFile> FilesIn(const std::wstring& dir, const wchar_t* pattern) {
+    std::vector<LogFile> out;
+    if (dir.empty() || !DirExists(dir)) return out;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\" + pattern).c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        LogFile f;
+        f.name = fd.cFileName;
+        f.path = dir + L"\\" + f.name;
+        f.created = Ticks(fd.ftCreationTime);
+        f.written = Ticks(fd.ftLastWriteTime);
+        f.size = ((ULONGLONG)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+        out.push_back(f);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(out.begin(), out.end(), [](const LogFile& a, const LogFile& b) { return a.written > b.written; });
+    return out;
+}
+
+// Sessions as start times, oldest first; the one running at time t is the latest that had
+// started by then (a crashing session's log stops at the crash, a little before the dump is
+// written, so "the log's span holds the crash" would miss it; the start has no such race).
+struct Sessions {
+    std::vector<ULONGLONG> starts;
+    void Add(ULONGLONG t) { if (std::find(starts.begin(), starts.end(), t) == starts.end()) starts.push_back(t); }
+    void Sort() { std::sort(starts.begin(), starts.end()); }
+    ULONGLONG At(ULONGLONG t) const {
+        ULONGLONG s = 0;
+        for (ULONGLONG x : starts) if (x <= t) s = x;
+        return s;
+    }
+    ULONGLONG Newest() const { return starts.empty() ? 0 : starts.back(); }
+    ULONGLONG After(ULONGLONG s) const {
+        for (ULONGLONG x : starts) if (x > s) return x;
+        return ~0ULL;
+    }
+};
+
+struct Bundle {
+    std::wstring staging;
+    // system-info.txt: what the bundle holds first, then every file found, for a reader who
+    // goes through it line by line.
+    std::vector<std::wstring> info, detail;
+    int files = 0, dumps = 0;
+    std::wstring failed;
+};
+
+static void Info(Bundle& b, const std::wstring& s) { b.info.push_back(s); }
+static void Detail(Bundle& b, const std::wstring& s) { b.detail.push_back(s); }
+
+// Copies a file into the bundle under name. A file the game still writes is read shared.
+static bool Take(Bundle& b, const std::wstring& from, const std::wstring& name) {
+    std::wstring to = b.staging + L"\\" + name;
+    bool ok = CopyFileW(from.c_str(), to.c_str(), FALSE) != 0;
+    if (!ok) {
+        std::string data;
+        std::wstring err;
+        ok = ReadAll(from, data) && WriteText(to, data, err);
+    }
+    Log((ok ? L"bundled " : L"bundle FAILED ") + from);
+    if (ok) ++b.files;
+    else b.failed += L"\n" + from;
+    return ok;
+}
+
+static std::wstring RegText(HKEY root, const wchar_t* key, const wchar_t* value) {
+    wchar_t buf[256] = L"";
+    DWORD size = sizeof buf;
+    if (RegGetValueW(root, key, value, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS) return L"";
+    return buf;
+}
+
+static std::wstring WerText(const std::wstring& exe) {
+    HKEY k = nullptr;
+    if (RegOpenKeyExW(WerRoot(), WerKey(exe).c_str(), 0, KEY_READ | KEY_WOW64_64KEY, &k) != ERROR_SUCCESS) return L"not set up";
+    DWORD type = 0, flags = 0, size = sizeof type;
+    RegGetValueW(k, nullptr, L"DumpType", RRF_RT_REG_DWORD, nullptr, &type, &size);
+    size = sizeof flags;
+    RegGetValueW(k, nullptr, L"CustomDumpFlags", RRF_RT_REG_DWORD, nullptr, &flags, &size);
+    RegCloseKey(k);
+    return L"on, DumpType " + std::to_wstring(type) + L", CustomDumpFlags 0x" + Hex(flags);
+}
+
+// The Script Extender's log folder: LogDirectory in ScriptExtenderSettings.json, or its
+// default, "Script Extender Logs" in the game's per-user folder.
+static std::wstring SeLogDir(const Paths& p) {
+    std::string s;
+    if (ReadAll(p.bin + L"\\ScriptExtenderSettings.json", s)) {
+        JsonVal v = JsonGet(s, "LogDirectory");
+        if (v.found && v.text.size() > 2 && v.text[0] == '"') {
+            std::string raw = v.text.substr(1, v.text.size() - 2), dir;
+            for (size_t i = 0; i < raw.size(); ++i) {
+                if (raw[i] == '\\' && i + 1 < raw.size()) ++i;
+                dir += raw[i];
+            }
+            if (!dir.empty()) return Widen(dir);
+        }
+    }
+    return p.appData + L"\\Script Extender Logs";
+}
+
+// The read-only diagnostic: tools\diagnose.bat, built into this exe (build-setup.ps1),
+// run as the PowerShell it carries after its three cmd lines, writing into the bundle.
+static void RunDiagnostic(Bundle& b) {
+    HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(101), MAKEINTRESOURCEW(10));  // 10: RT_RCDATA
+    HGLOBAL g = r ? LoadResource(nullptr, r) : nullptr;
+    const char* data = g ? (const char*)LockResource(g) : nullptr;
+    if (!data) { Info(b, L"diagnostic: not built into this installer"); return; }
+    std::string bat(data, SizeofResource(nullptr, r)), script;
+    std::vector<std::string> lines = Lines(bat);
+    for (size_t i = 3; i < lines.size(); ++i) script += lines[i] + "\r\n";
+    std::wstring ps1 = WorkDir() + L"\\diagnostic.ps1", err;
+    if (!WriteText(ps1, script, err)) { Info(b, L"diagnostic: could not be written: " + err); return; }
+    std::wstring out = b.staging + L"\\diagnostic.txt";
+    SetEnvironmentVariableW(L"BG3ACCESS_DIAGNOSTIC_OUT", out.c_str());
+    std::wstring cmd = L"\"" + Env(L"SystemRoot") + L"\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + ps1 + L"\"";
+    bool ok = RunHidden(cmd, L"", 120000, L"diagnostic", err);
+    SetEnvironmentVariableW(L"BG3ACCESS_DIAGNOSTIC_OUT", nullptr);
+    DeleteFileW(ps1.c_str());
+    if (FileExists(out)) ++b.files;
+    Info(b, std::wstring(L"diagnostic: ") + (FileExists(out) ? L"diagnostic.txt" : L"FAILED") + (ok ? L"" : L" (" + err + L")"));
+}
+
+static const ULONGLONG kTakeAtMost = 64ULL * 1024 * 1024;  // per file of the mod's state; its session logs always go
+static const ULONGLONG kSecond = 10000000ULL;                // in FILETIME ticks
+
+// Map data the mod keeps between sessions: large, and about the map, not about what went wrong.
+static bool MapData(const std::wstring& name) {
+    std::wstring n = Lower(name);
+    for (const wchar_t* prefix : {L"rooms-", L"seen-", L"explored", L"handle-census-"})
+        if (n.compare(0, wcslen(prefix), prefix) == 0) return true;
+    return false;
+}
+
+// "log-<session>-<channel>-<part>.txt": the session number, or -1.
+static int SessionOf(const std::wstring& name) {
+    if (Lower(name).compare(0, 4, L"log-") != 0) return -1;
+    size_t dash = name.find(L'-', 4);
+    if (dash == std::wstring::npos || dash == 4) return -1;
+    int n = 0;
+    for (size_t i = 4; i < dash; ++i) {
+        if (name[i] < L'0' || name[i] > L'9') return -1;
+        n = n * 10 + (name[i] - L'0');
+    }
+    return n;
+}
+
+// A crash dump made smaller for sending. Windows' dump of the game holds, with the flags this
+// installer sets (data segments among them), the data sections of every DLL loaded: on
+// 2026-12-11 64 of 88 MB were graphics drivers' (nvwgf2umx 25 MB, nvngx_dlss 14 MB, Intel's
+// 9 MB), data that does not compress and that no triage reads. Kept: everything outside a
+// module (heap, stacks, thread blocks), the memory of the game's exes and of our own DLLs, the
+// thread list, contexts, exception, module list and every other stream. That dump went from
+// 88.5 MB to 27.5 MB, 1.6 MB zipped instead of 22.5 MB; Windows' dbghelp read every stream of
+// it, and every kept range held the original's bytes.
+//
+// Ported from the KOTOR accessibility installer's MinidumpStripper. It relies on the layout
+// Windows writes without full memory (checked on that dump): the memory blobs form the tail of
+// the file, everything else lies before the first blob. So the front is copied as it is, the
+// kept blobs follow, the shortened memory list goes last, and only the memory list's directory
+// entry and each thread's stack position change. A full-memory dump (Memory64List) or anything
+// unexpected leaves the dump whole: the caller then sends it as it is.
+static const wchar_t* const kDumpKeepModules[] = {L"bg3.exe", L"bg3_dx11.exe", L"bg3scriptextender.dll", L"dwrite.dll", L"prism.dll"};
+
+static bool StripDump(const std::string& in, std::string& out, std::wstring& why) {
+    auto fits = [&](size_t at, size_t n) { return at <= in.size() && n <= in.size() - at; };
+    auto u64 = [&](size_t at) { uint64_t v; memcpy(&v, in.data() + at, 8); return v; };
+    if (!fits(0, 16) || U32(in, 0) != 0x504D444D) { why = L"not a minidump"; return false; }
+    uint32_t streams = U32(in, 8), dir = U32(in, 12);
+    if (!fits(dir, (size_t)streams * 12)) { why = L"stream directory out of range"; return false; }
+    size_t memEntry = 0, memAt = 0, threadAt = 0, moduleAt = 0;
+    for (uint32_t i = 0; i < streams; ++i) {
+        size_t e = dir + (size_t)i * 12;
+        uint32_t type = U32(in, e), rva = U32(in, e + 8);
+        if (type == 9) { why = L"a full-memory dump (Memory64List)"; return false; }
+        if (type == 5) memEntry = e, memAt = rva;
+        else if (type == 3) threadAt = rva;
+        else if (type == 4) moduleAt = rva;
+    }
+    if (!memEntry || !moduleAt || !fits(memAt, 4) || !fits(moduleAt, 4) || (threadAt && !fits(threadAt, 4))) {
+        why = L"no memory or module list";
+        return false;
+    }
+
+    struct Module { uint64_t from, to; bool keep; };
+    std::vector<Module> modules;
+    uint32_t moduleCount = U32(in, moduleAt);
+    if (!fits(moduleAt + 4, (size_t)moduleCount * 108)) { why = L"module list out of range"; return false; }
+    for (uint32_t m = 0; m < moduleCount; ++m) {
+        size_t r = moduleAt + 4 + (size_t)m * 108;
+        uint32_t nameAt = U32(in, r + 20);
+        std::wstring name;
+        if (fits(nameAt, 4) && fits(nameAt + 4, U32(in, nameAt)))
+            name = Lower(FileName(std::wstring((const wchar_t*)(in.data() + nameAt + 4), U32(in, nameAt) / 2)));
+        bool keep = false;
+        for (const wchar_t* k : kDumpKeepModules) keep = keep || name == k;
+        modules.push_back({u64(r), u64(r) + U32(in, r + 8), keep});
+    }
+    auto kept = [&](uint64_t address) {
+        for (const Module& m : modules)
+            if (address >= m.from && address < m.to) return m.keep;
+        return true;  // heap, stack, thread block
+    };
+
+    struct Range { uint64_t start; uint32_t size, rva; };
+    std::vector<Range> ranges;
+    uint32_t rangeCount = U32(in, memAt);
+    if (!fits(memAt + 4, (size_t)rangeCount * 16)) { why = L"memory list out of range"; return false; }
+    uint32_t front = 0xFFFFFFFF;
+    for (uint32_t r = 0; r < rangeCount; ++r) {
+        size_t d = memAt + 4 + (size_t)r * 16;
+        Range x{u64(d), U32(in, d + 8), U32(in, d + 12)};
+        if (x.rva && !fits(x.rva, x.size)) { why = L"memory range out of range"; return false; }
+        if (x.rva) front = (std::min)(front, x.rva);
+        ranges.push_back(x);
+    }
+    uint32_t threads = threadAt ? U32(in, threadAt) : 0;
+    if (threads && !fits(threadAt + 4, (size_t)threads * 48)) { why = L"thread list out of range"; return false; }
+    for (uint32_t t = 0; t < threads; ++t) {
+        uint32_t rva = U32(in, threadAt + 4 + (size_t)t * 48 + 36);
+        if (rva) front = (std::min)(front, rva);  // a thread without a stack has none
+    }
+    if (front == 0xFFFFFFFF || front > in.size()) { why = L"no memory in the dump"; return false; }
+    // The layout this relies on: every stream before the first memory blob.
+    for (uint32_t i = 0; i < streams; ++i) {
+        size_t e = dir + (size_t)i * 12;
+        if (U32(in, e) != 5 && U32(in, e + 8) && (uint64_t)U32(in, e + 8) + U32(in, e + 4) > front) {
+            why = L"a stream lies among the memory blobs";
+            return false;
+        }
+    }
+
+    out.assign(in, 0, front);
+    std::vector<std::pair<uint32_t, uint32_t>> moved;  // old rva -> new rva
+    auto place = [&](uint32_t rva, uint32_t size) -> uint32_t {
+        for (const auto& m : moved) if (m.first == rva) return m.second;
+        uint32_t now = (uint32_t)out.size();
+        out.append(in, rva, size);
+        moved.push_back({rva, now});
+        return now;
+    };
+    std::string list(4, '\0');
+    uint32_t keptCount = 0;
+    for (const Range& x : ranges) {
+        if (!x.rva || !x.size || !kept(x.start)) continue;
+        uint32_t rva = place(x.rva, x.size);
+        list.append((const char*)&x.start, 8);
+        AddU32(list, x.size);
+        AddU32(list, rva);
+        ++keptCount;
+    }
+    for (uint32_t t = 0; t < threads; ++t) {
+        size_t r = threadAt + 4 + (size_t)t * 48;
+        uint32_t size = U32(in, r + 32), rva = U32(in, r + 36);
+        if (rva && fits(rva, size)) PutU32(out, r + 36, place(rva, size));
+    }
+    PutU32(list, 0, keptCount);
+    if ((uint64_t)out.size() + list.size() > 0xFFFFFFFFULL) { why = L"too large"; return false; }
+    PutU32(out, memEntry + 4, (uint32_t)list.size());
+    PutU32(out, memEntry + 8, (uint32_t)out.size());
+    out += list;
+    return true;
+}
+
+struct CollectJob { Paths p; std::wstring zip, err; Bundle b; };
+
+// A time span [from, to): a session of the game, from its start to the next one's, and why
+// it is in the bundle.
+struct Span {
+    ULONGLONG from = 0, to = 0;
+    std::wstring why;
+    bool Holds(ULONGLONG t) const { return from && t >= from && t < to; }
+};
+
+// How far back the bundle reaches, for a report sent days after the crash: the newest dumps
+// of each kind, and the newest game sessions besides those the dumps crashed in.
+static const size_t kDumpsPerKind = 3, kRecentSessions = 3;
+
+// A dump into the bundle, made smaller where it can be (StripDump); otherwise as it is.
+static bool TakeDump(Bundle& b, const LogFile& f, const std::wstring& name, std::wstring& note) {
+    std::string in, out;
+    std::wstring why, err;
+    if (!ReadAll(f.path, in)) why = L"not read: " + ErrText(GetLastError());
+    else if (!StripDump(in, out, why)) {}
+    else if (out.size() >= in.size()) return Take(b, f.path, name);  // nothing of a driver in it: the dumps the game and the Script Extender write
+    else if (WriteText(b.staging + L"\\" + name, out, err)) {
+        note = L", made smaller from " + SizeText(in.size()) + L" to " + SizeText(out.size());
+        Log(L"bundled " + f.path + note);
+        ++b.files;
+        return true;
+    }
+    if (!err.empty()) why = err;
+    note = L", whole (" + why + L")";
+    Log(L"dump not made smaller: " + f.path + L": " + why);
+    return Take(b, f.path, name);
+}
+
+static bool CollectWork(void* arg) {
+    auto* job = (CollectJob*)arg;
+    const Paths& p = job->p;
+    Bundle& b = job->b;
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    wchar_t stamp[32];
+    swprintf_s(stamp, L"%04d%02d%02d-%02d%02d%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    b.staging = WorkDir() + L"\\logs-" + stamp;
+    DeleteTree(b.staging);
+    MakeDirs(b.staging);
+    FILETIME nowFt;
+    GetSystemTimeAsFileTime(&nowFt);
+
+    Info(b, L"BG3 Access log bundle");
+    Info(b, L"Captured: " + UtcText(Ticks(nowFt)) + L" (local " + std::wstring(stamp) + L")");
+    Info(b, std::wstring(L"Installer: ") + kSetupVersion);
+    const wchar_t* nt = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    wchar_t lang[LOCALE_NAME_MAX_LENGTH] = L"";
+    LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), lang, LOCALE_NAME_MAX_LENGTH, 0);
+    Info(b, L"Windows: " + RegText(HKEY_LOCAL_MACHINE, nt, L"ProductName") + L" " + RegText(HKEY_LOCAL_MACHINE, nt, L"DisplayVersion") +
+                L", build " + RegText(HKEY_LOCAL_MACHINE, nt, L"CurrentBuild") + L", language " + lang);
+    Info(b, L"Game folder: " + p.game);
+    Info(b, L"Player data: " + p.appData);
+    std::string rec;
+    if (ReadAll(p.record, rec)) {
+        for (const std::string& l : Lines(rec))
+            if (StartsWith(l, "version=") || StartsWith(l, "setup=") || StartsWith(l, "source=")) Info(b, L"install.txt " + Widen(l));
+    } else {
+        Info(b, L"install.txt: none (not installed by this installer)");
+    }
+    for (const wchar_t* exe : kGameExes) {
+        ExeStamp s = ReadStamp(p.bin + L"\\" + exe);
+        Info(b, std::wstring(exe) + L": " + (s.ok ? L"build " + Hex(s.ts) + L", " + std::to_wstring(s.size) + L" bytes" : L"missing") +
+                    L"; Windows crash dumps " + WerText(exe));
+    }
+    std::string seSettings;
+    std::wstring runtime = L"missing";
+    if (ReadAll(p.bin + L"\\ScriptExtenderSettings.json", seSettings)) {
+        JsonVal v = JsonGet(seSettings, "LogRuntime");
+        runtime = v.found ? L"LogRuntime " + Widen(v.text) : L"no LogRuntime (the runtime log is off)";
+    }
+    Info(b, L"ScriptExtenderSettings.json: " + runtime);
+
+    // Crash dumps: every one found is listed, the newest of each kind is taken.
+    std::wstring werDir = Env(L"LOCALAPPDATA") + L"\\CrashDumps";
+    struct DumpKind { const wchar_t* what; std::vector<LogFile> files; };
+    std::vector<DumpKind> kinds = {
+        {L"the game's crash handler", FilesIn(p.bin, L"CrashDump*.dmp")},
+        {L"the Script Extender", FilesIn(Env(L"TEMP"), L"OsiExtMiniDump.dmp")},
+        {L"Windows", {}},
+    };
+    for (const wchar_t* exe : kGameExes)
+        for (const LogFile& f : FilesIn(werDir, (std::wstring(exe) + L".*.dmp").c_str())) kinds[2].files.push_back(f);
+    std::sort(kinds[2].files.begin(), kinds[2].files.end(), [](const LogFile& a, const LogFile& c) { return a.written > c.written; });
+    struct Crash { ULONGLONG when; std::wstring name; };
+    std::vector<Crash> crashes;
+    Info(b, L"");
+    Info(b, L"Crash dumps in the bundle (the newest " + std::to_wstring(kDumpsPerKind) + L" of each kind):");
+    Detail(b, L"Crash dumps found, newest first:");
+    for (DumpKind& k : kinds) {
+        Detail(b, std::wstring(L"  from ") + k.what + L": " + std::to_wstring(k.files.size()));
+        for (size_t i = 0; i < k.files.size(); ++i) {
+            const LogFile& f = k.files[i];
+            std::wstring note;
+            bool take = i < kDumpsPerKind && !g_cancel && TakeDump(b, f, L"dump-" + f.name, note);
+            if (take) {
+                ++b.dumps;
+                crashes.push_back({f.written, L"dump-" + f.name});
+                Info(b, std::wstring(L"  from ") + k.what + L": dump-" + f.name + L", written " + UtcText(f.written) + L", " +
+                            SizeText(f.size) + note);
+            }
+            Detail(b, L"    " + UtcText(f.written) + L"  " + SizeText(f.size) + L"  " + f.path + (take ? L"  [in the bundle]" : L""));
+        }
+    }
+    if (crashes.empty()) Info(b, L"  none found");
+
+    // The game's sessions, from the Script Extender's logs: each starts with an Extender
+    // Runtime log (or, with the runtime log off, any log); a session's files are those
+    // started before the next one. Taken: the session each dump in the bundle crashed in, and
+    // the newest sessions (a crash is followed by a new start, and a report may come days
+    // after the trouble).
+    std::wstring seDir = SeLogDir(p);
+    std::vector<LogFile> seLogs = FilesIn(seDir, L"*.log");
+    Sessions se;
+    for (const LogFile& f : seLogs)
+        if (Lower(f.name).compare(0, 16, L"extender runtime") == 0) se.Add(f.created);
+    if (se.starts.empty()) for (const LogFile& f : seLogs) se.Add(f.created);
+    se.Sort();
+    std::vector<Span> spans;
+    auto addSpan = [&](ULONGLONG from, const std::wstring& why) {
+        if (!from) return;
+        for (Span& s : spans)
+            if (s.from == from) { s.why += L", " + why; return; }
+        spans.push_back({from, se.After(from), why});
+    };
+    // A dump belongs to the session started last before it, if that session's runtime log was
+    // still being written then (a crash stops the log a moment before the dump is written);
+    // otherwise the session that crashed left no log (the runtime log was off then).
+    auto sessionOf = [&](ULONGLONG when) -> ULONGLONG {
+        ULONGLONG s = se.At(when);
+        for (const LogFile& f : seLogs)
+            if (f.created == s && when > f.written + 15 * 60 * kSecond) return 0;
+        return s;
+    };
+    for (const Crash& c : crashes) addSpan(sessionOf(c.when), L"crashed: " + c.name);
+    for (size_t i = 0; i < kRecentSessions && i < se.starts.size(); ++i)
+        addSpan(se.starts[se.starts.size() - 1 - i], i == 0 ? L"the newest" : L"recent");
+    std::sort(spans.begin(), spans.end(), [](const Span& x, const Span& y) { return x.from > y.from; });
+    auto chosen = [&](ULONGLONG t) {
+        for (const Span& s : spans) if (s.Holds(t)) return true;
+        return false;
+    };
+
+    // The mod's numbered session logs: one game session holds several (the client's and the
+    // server's Lua, and one more for every save loaded). Those that started within the chosen
+    // game sessions are taken; without the Script Extender's logs, the two that started last
+    // before each crash and the newest few.
+    std::vector<LogFile> mod = FilesIn(p.loose, L"*");
+    std::vector<std::pair<ULONGLONG, int>> modStarts;  // first file's start, session
+    for (const LogFile& f : mod) {
+        int n = SessionOf(f.name);
+        if (n < 0) continue;
+        bool known = false;
+        for (auto& s : modStarts)
+            if (s.second == n) { s.first = (std::min)(s.first, f.created); known = true; }
+        if (!known) modStarts.push_back({f.created, n});
+    }
+    std::sort(modStarts.begin(), modStarts.end());
+    std::vector<int> modTaken;
+    for (size_t i = 0; i < modStarts.size(); ++i) {
+        bool take = chosen(modStarts[i].first);
+        if (spans.empty()) {
+            take = i + 2 * kRecentSessions >= modStarts.size();
+            for (const Crash& c : crashes) {
+                size_t lastBefore = modStarts.size();
+                for (size_t j = 0; j < modStarts.size(); ++j)
+                    if (modStarts[j].first <= c.when) lastBefore = j;
+                if (lastBefore < modStarts.size() && i <= lastBefore && i + 2 > lastBefore) take = true;
+            }
+        }
+        if (take) modTaken.push_back(modStarts[i].second);
+    }
+
+    Info(b, L"");
+    Info(b, L"Game sessions in the bundle, newest first (the Script Extender's log of each, and the mod's logs that started in it):");
+    for (const Span& s : spans) Info(b, L"  started " + UtcText(s.from) + L": " + s.why);
+    for (const Crash& c : crashes)
+        if (!sessionOf(c.when)) Info(b, L"  " + c.name + L": no Script Extender log of that session");
+    if (spans.empty()) Info(b, L"  none: no Script Extender log in " + seDir + L" (is LogRuntime on?)");
+    Detail(b, L"");
+    Detail(b, L"Script Extender logs found in " + seDir + L": " + std::to_wstring(seLogs.size()) + L" files, " +
+                  std::to_wstring(se.starts.size()) + L" sessions, newest first:");
+    for (const LogFile& f : seLogs) {
+        bool take = chosen(f.created);
+        std::wstring why;
+        // The runtime log only: the Osiris story trace (EnableLogging, on developers' machines)
+        // runs to 200 MB a session and would make the zip too large to send.
+        if (take && Lower(f.name).compare(0, 16, L"extender runtime") != 0) why = L"left out, not the runtime log";
+        else if (take && (g_cancel || !Take(b, f.path, L"se-" + f.name))) why = L"could not be read";
+        if (take && why.empty()) Info(b, L"  se-" + f.name + L", " + SizeText(f.size));
+        Detail(b, L"    started " + UtcText(f.created) + L", last written " + UtcText(f.written) + L"  " + SizeText(f.size) + L"  " +
+                      f.name + (take && why.empty() ? L"  [in the bundle]" : why.empty() ? L"" : L"  [" + why + L"]"));
+    }
+
+    // The mod's folder: those session logs, and everything else but Lua and map data.
+    Info(b, L"");
+    std::wstring taken;
+    for (int n : modTaken) taken += L" " + std::to_wstring(n);
+    Info(b, L"The mod's folder " + p.loose + L": " + std::to_wstring(modStarts.size()) + L" logged sessions; in the bundle:" +
+                (taken.empty() ? L" none" : taken));
+    Detail(b, L"");
+    Detail(b, L"The mod's logged sessions, first file's start:");
+    for (const auto& s : modStarts) {
+        bool in = std::find(modTaken.begin(), modTaken.end(), s.second) != modTaken.end();
+        Detail(b, L"    " + std::to_wstring(s.second) + L"  " + UtcText(s.first) + (in ? L"  [in the bundle]" : L""));
+    }
+    std::vector<std::wstring> left;
+    for (const LogFile& f : mod) {
+        std::wstring low = Lower(f.name);
+        int n = SessionOf(f.name);
+        if (low.size() > 4 && low.compare(low.size() - 4, 4, L".lua") == 0) continue;  // the mod itself
+        if (n >= 0 && std::find(modTaken.begin(), modTaken.end(), n) == modTaken.end()) continue;  // listed above
+        std::wstring why;
+        if (MapData(f.name)) why = L"map data";
+        else if (n < 0 && f.size > kTakeAtMost) why = L"larger than " + SizeText(kTakeAtMost);
+        else if (g_cancel) why = L"cancelled";
+        else if (!Take(b, f.path, L"mod-" + f.name)) why = L"could not be read";
+        if (!why.empty()) left.push_back(L"    " + f.name + L" (" + SizeText(f.size) + L"): " + why);
+    }
+    Info(b, L"  left out: " + (left.empty() ? std::wstring(L"nothing") : std::to_wstring(left.size()) + L" files, listed at the end"));
+    if (!left.empty()) {
+        Detail(b, L"");
+        Detail(b, L"Left out of the mod's folder:");
+        for (const std::wstring& l : left) Detail(b, l);
+    }
+
+    // The game's settings the mod touches, and the installer's logs.
+    Take(b, p.settings, L"game-modsettings.lsx");
+    if (FileExists(p.inputs)) Take(b, p.inputs, L"game-inputconfig_p1.json");
+    for (const wchar_t* f : {L"ScriptExtenderSettings.json", L"ScriptExtenderUpdaterConfig.json"})
+        if (FileExists(p.bin + L"\\" + f)) Take(b, p.bin + L"\\" + f, std::wstring(L"game-bin-") + f);
+    std::wstring lastRun = Env(L"TEMP") + L"\\BG3Access-setup.log";
+    if (FileExists(lastRun)) Take(b, lastRun, L"setup-previous-run.log");
+
+    Info(b, L"");
+    if (!g_cancel) RunDiagnostic(b);
+    if (!b.failed.empty()) Info(b, L"Could not be read:" + b.failed);
+    std::string text;
+    for (const std::wstring& l : b.info) text += Narrow(l) + "\r\n";
+    text += "\r\nDetails\r\n";
+    for (const std::wstring& l : b.detail) text += Narrow(l) + "\r\n";
+    WriteText(b.staging + L"\\system-info.txt", text, job->err);
+    text.clear();
+    for (const std::wstring& l : g_log) text += Narrow(l) + "\r\n";
+    WriteText(b.staging + L"\\setup-this-run.log", text, job->err);
+    if (g_cancel) { job->err = T(L"отменено", L"cancelled"); DeleteTree(b.staging); return false; }
+
+    // Windows' own tar.exe writes the zip (-a: the format from the name).
+    std::vector<std::wstring> names;
+    ListFiles(b.staging, L"", names);
+    std::wstring tar = L"\"" + Env(L"SystemRoot") + L"\\System32\\tar.exe\" -a -c -f \"" + job->zip + L"\" -C \"" + b.staging + L"\"";
+    std::wstring cmd = tar;
+    for (const std::wstring& n : names) cmd += L" \"" + n + L"\"";
+    if (cmd.size() > 30000) cmd = tar + L" .";
+    DeleteFileW(job->zip.c_str());
+    bool ok = RunHidden(cmd, L"", 600000, L"tar.exe", job->err) && FileExists(job->zip);
+    DeleteTree(b.staging);
+    return ok;
+}
+
+// Downloads, or the desktop when Windows names no Downloads folder; /collectto:<folder> in tests.
+static std::wstring BundleFolder() {
+    if (!g_collectArg.empty()) return g_collectArg;
+    PWSTR path = nullptr;
+    std::wstring dir;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &path)) && path) dir = path;
+    CoTaskMemFree(path);
+    if (dir.empty() || !DirExists(dir)) dir = DesktopFolder();
+    return dir;
+}
+
+static std::wstring Collect(const Paths& p) {
+    CollectJob job;
+    job.p = p;
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    wchar_t name[64];
+    swprintf_s(name, L"BG3Access-logs-%04d%02d%02d-%02d%02d%02d.zip", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    std::wstring dir = BundleFolder();
+    MakeDirs(dir);
+    job.zip = dir + L"\\" + name;
+    Log(L"collect: game " + p.game + L" -> " + job.zip);
+    bool ok = RunBusy(T(L"Собираю журналы и дампы...", L"Collecting the logs and crash dumps..."), CollectWork, &job);
+    if (!ok) {
+        Log(L"collect FAILED: " + job.err);
+        return T(L"Не удалось собрать журналы: ", L"Could not collect the logs: ") + (job.err.empty() ? T(L"отменено", L"cancelled") : job.err);
+    }
+    LARGE_INTEGER size{};
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (GetFileAttributesExW(job.zip.c_str(), GetFileExInfoStandard, &fa)) {
+        size.LowPart = fa.nFileSizeLow;
+        size.HighPart = (LONG)fa.nFileSizeHigh;
+    }
+    Log(L"collect: " + std::to_wstring(job.b.files) + L" files, " + std::to_wstring(job.b.dumps) + L" dumps, " +
+        SizeText((ULONGLONG)size.QuadPart));
+    if (!g_auto) ShellRunUnelevated(L"explorer.exe", L"/select,\"" + job.zip + L"\"");
+    return T(L"Журналы собраны в один файл:\n", L"The logs are collected in one file:\n") + job.zip + L"\n\n" +
+           std::to_wstring(job.b.files) + T(L" файлов, из них дампов при вылете: ", L" files, crash dumps among them: ") +
+           std::to_wstring(job.b.dumps) + L", " + SizeText((ULONGLONG)size.QuadPart) + L"." +
+           (job.b.failed.empty() ? L"" : T(L" Некоторые файлы не прочитались, это записано в system-info.txt.",
+                                            L" Some files could not be read; system-info.txt names them.")) +
+           T(L"\n\nПриложите этот файл к сообщению об ошибке на GitHub. Установщик ничего никуда не отправляет. В файле есть пути к папкам, а в них ваше имя пользователя Windows.",
+             L"\n\nAttach this file to your bug report on GitHub. The installer sends nothing anywhere. The file holds folder paths, and with them your Windows user name.");
+}
+
 static std::wstring Run(std::wstring root) {
     if (root.empty()) {
         if (g_auto) return T(L"Игра не найдена.", L"Game not found.");
@@ -2397,6 +3019,7 @@ static std::wstring Run(std::wstring root) {
             if (r != IDRETRY) return T(L"Отменено.", L"Cancelled.");
         }
     }
+    if (g_collect) return Collect(MakePaths(root));  // the game may run: its logs are read as they stand
     for (;;) {
         std::wstring running = GameRunning();
         if (running.empty()) break;
@@ -2429,7 +3052,7 @@ static std::wstring Run(std::wstring root) {
                              (have.empty() ? L"" : T(L", версия ", L", version ") + have) + L".";
         std::wstring text;
         std::vector<Choice> choices;
-        enum { kUpdate = 201, kRemove = 202 };
+        enum { kUpdate = 201, kRemove = 202, kCollect = 203 };
         if (got) {
             int cmp = have.empty() ? -1 : CompareVersions(have, pkg.version);
             if (cmp < 0) {
@@ -2444,8 +3067,11 @@ static std::wstring Run(std::wstring root) {
         }
         choices.push_back({kRemove, T(L"Удалить мод\nУбрать мод из игры и вернуть её настройки",
                                       L"Remove the mod\nTake the mod out of the game and put its settings back")});
+        choices.push_back({kCollect, T(L"Собрать журналы для сообщения об ошибке\nЖурналы игры, Script Extender и мода и дампы при вылете в один zip-файл в папке «Загрузки»",
+                                       L"Collect logs for a bug report\nThe game's, the Script Extender's and the mod's logs and crash dumps in one zip in Downloads")});
         int r = Choose(title, text, choices, got ? kUpdate : IDCANCEL);
         if (r == kRemove) return Uninstall(p);
+        if (r == kCollect) return Collect(p);
         if (r != kUpdate) return T(L"Без изменений.", L"Nothing changed.");
     } else if (!got) {
         return T(L"Не удалось скачать мод: ", L"Could not download the mod: ") + err +
@@ -2487,6 +3113,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         else if (_wcsnicmp(a.c_str(), L"/steam:", 7) == 0) g_steamArg = a.substr(7);
         else if (_wcsnicmp(a.c_str(), L"/desktop:", 9) == 0) g_desktopArg = a.substr(9);
         else if (_wcsnicmp(a.c_str(), L"/wer:", 5) == 0) g_werArg = a.substr(5);
+        else if (_wcsicmp(a.c_str(), L"/collect") == 0) g_collect = true;
+        else if (_wcsnicmp(a.c_str(), L"/collectto:", 11) == 0) g_collect = true, g_collectArg = a.substr(11);
     }
     LocalFree(argv);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

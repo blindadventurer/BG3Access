@@ -146,6 +146,52 @@ $doc = Read-Config
 Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and (Config-Value $doc 'ShowFirstTimeSetup') -eq '0') "Larian's mod policy accepted in place, other settings kept"
 Check ((Test-Path "$profile\config.lsf.before-bg3access") -and $record -match 'modpolicy=accepted') 'config.lsf backed up, the record says so'
 
+Write-Host 'log bundle:'
+# Five game sessions, an hour apart; a crash in the oldest. The bundle must take the session of
+# the crash and the three newest, each with the mod's session logs that started in it, and
+# nothing of the second; of the Script Extender's logs only the runtime log, not the Osiris trace.
+$now = [DateTime]::UtcNow
+$seLogs = Join-Path $app 'Script Extender Logs'
+$a11y = Join-Path $app 'Script Extender\A11y'
+New-Item -ItemType Directory -Force $seLogs | Out-Null
+function Fake([string]$path, [DateTime]$created, [string]$text = 'x') {
+    [IO.File]::WriteAllText($path, $text)
+    $i = Get-Item -LiteralPath $path
+    $i.CreationTimeUtc = $created
+    $i.LastWriteTimeUtc = $created.AddMinutes(20)
+}
+$starts = @($now.AddHours(-4), $now.AddHours(-3), $now.AddHours(-2), $now.AddHours(-1), $now.AddMinutes(-10))
+for ($k = 0; $k -lt 5; $k++) {
+    $s = $starts[$k]
+    Fake "$seLogs\Extender Runtime $($s.ToString('yyyy-MM-dd HH-mm-ss')).log" $s
+    Fake "$seLogs\Osiris Runtime $($s.AddSeconds(30).ToString('yyyy-MM-dd HH-mm-ss')).log" $s.AddSeconds(30)
+    Fake ("$a11y\log-{0:000}-log-1.txt" -f ($k + 1)) $s.AddMinutes(1)
+}
+Fake "$G\bin\CrashDump - crash.dmp" $starts[0].AddMinutes(4)
+(Get-Item -LiteralPath "$G\bin\CrashDump - crash.dmp").LastWriteTimeUtc = $starts[0].AddMinutes(5)
+Fake "$a11y\rooms-WLD_Test.json" $starts[0] '{}'
+$out = Join-Path $T 'bundle'
+New-Item -ItemType Directory -Force $out, "$T\temp", "$T\local" | Out-Null
+# The bundle also looks in %TEMP% and %LOCALAPPDATA%\CrashDumps: the sandbox's, not this machine's.
+$keepTemp = $env:TEMP; $keepLocal = $env:LOCALAPPDATA
+$env:TEMP = "$T\temp"; $env:LOCALAPPDATA = "$T\local"
+try { $p = Start-Process -FilePath $exe -ArgumentList ((@('/auto', "/collectto:$out") + $common) | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru }
+finally { $env:TEMP = $keepTemp; $env:LOCALAPPDATA = $keepLocal }
+$zip = Get-ChildItem -LiteralPath $out -Filter 'BG3Access-logs-*.zip' | Select-Object -First 1
+Check ($p.ExitCode -eq 0 -and $zip) 'one zip in the folder asked for'
+if ($zip) {
+    Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$out\x"
+    $names = @(Get-ChildItem -LiteralPath "$out\x" | ForEach-Object Name)
+    $want = @(0, 2, 3, 4 | ForEach-Object { "se-Extender Runtime $($starts[$_].ToString('yyyy-MM-dd HH-mm-ss')).log" })
+    Check (@($want | Where-Object { $names -contains $_ }).Count -eq 4 -and @($names -like 'se-*').Count -eq 4) 'the runtime logs of the crash session and the three newest, no other, no Osiris trace'
+    Check (@('001', '003', '004', '005' | Where-Object { $names -contains "mod-log-$_-log-1.txt" }).Count -eq 4 -and $names -notcontains 'mod-log-002-log-1.txt') "the mod's session logs of those sessions"
+    Check ($names -contains 'dump-CrashDump - crash.dmp' -and $names -contains 'mod-install.txt' -and $names -notcontains 'mod-rooms-WLD_Test.json' -and @($names -like '*.lua').Count -eq 0) 'the dump and the mod state; no map data, no Lua'
+    Check ($names -contains 'system-info.txt' -and $names -contains 'diagnostic.txt' -and $names -contains 'game-modsettings.lsx' -and $names -contains 'game-bin-ScriptExtenderSettings.json' -and $names -contains 'setup-this-run.log') 'system info, the diagnostic, the settings and the setup log'
+    $info = Read-Text "$out\x\system-info.txt"
+    Check ($info -match 'crashed: dump-CrashDump - crash\.dmp' -and $info -match 'rooms-WLD_Test.json \(1 KB\): map data' -and $info -match 'LogRuntime true') 'system-info pairs the crash and names what was left out'
+}
+Remove-Item -LiteralPath "$G\bin\CrashDump - crash.dmp", $seLogs -Recurse -Force
+
 Write-Host 'update (reinstall):'
 # A key file an earlier installer made from the keyboard defaults alone: the update gives it the pad back.
 [IO.File]::WriteAllText("$profile\inputconfig_p1.json", ($keys -replace ',? "c:[^"]*"', ''))

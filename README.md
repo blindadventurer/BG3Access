@@ -117,6 +117,14 @@ Open an issue on [GitHub](https://github.com/blindadventurer/BG3Access/issues) a
 - what you did and what you heard (or did not hear);
 - keyboard or controller, the game's language, Steam or GOG.
 
+Then attach the logs. Run `BG3Access-Setup.exe` again and choose "Collect logs for a bug
+report". It puts the game's, the Script Extender's and the mod's logs and crash dumps into one
+zip in your Downloads folder, and shows it there: the last crashes with the games they ended,
+and your last three games, so it still helps days later. The crash dumps are made small, and
+the zip usually stays small enough for Discord. Attach that zip. The installer sends nothing
+anywhere itself; the zip holds folder paths, and with them your Windows user name. The Script
+Extender keeps only its newest crash dump, so collect soon after a crash if you can.
+
 If the mod does not speak at all, or the installer fails, also download
 `BG3Access-diagnostic.bat` from the same release and run it. It changes nothing; it writes
 `BG3Access-diagnostic.txt` to your desktop. Attach that file.
