@@ -214,7 +214,8 @@ player sees on the map to a full guide. It never names what is to come.
 
 ## The world: sounds
 
-- Ctrl+Shift+F1: wall tones off, only while moving, or always.
+- Ctrl+Shift+F1: wall tones in turn: off, only while moving, on changes (a side sounds only when
+  its way opens or closes), or always.
 - Ctrl+Shift+F2: sonar (sounds of nearby objects) off, only while moving, or always.
 - Shift+F1, held: play wall tones while held.
 - Shift+F2, held: play sonar while held.
