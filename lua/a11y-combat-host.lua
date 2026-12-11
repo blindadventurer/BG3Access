@@ -859,6 +859,16 @@ function M.new()
     -- (DefaultTargetAction) counts only while nothing is readied.
     -- Returns true, false, or nil when the character's input controller cannot be read (no
     -- preview task yet is false); and the task's spell and target for the trace.
+    -- Where the game's previewed attack would be made from: the spot its own search for a place
+    -- in range chose (the Spell task's MoveInSpellRangeCache), or nil. A walk out of a fight goes
+    -- there: the end of our route under a web 13.8 m off was a point the game took no walk to
+    -- ("no executable action for target", six tries, 2026-12-11).
+    function h.firingSpot()
+        local _, _, me = selected()
+        local task = me and soft(function() return me.ClientCharacter.InputController.PreviewTask end)
+        if not task or soft(function() return tostring(task.TaskType) end) ~= "Spell" then return nil end
+        return vec(soft(function() return task.MoveInSpellRangeCache.Solution.field_0 end))
+    end
     function h.previewMatches(entity, spell)
         local _, _, me = selected()
         local controller = me and soft(function() return me.ClientCharacter.InputController end)
