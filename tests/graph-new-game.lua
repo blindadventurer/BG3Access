@@ -773,9 +773,20 @@ local equipmentModel = node("ls.VMCharacterCreationEquipment", { Name = "Instrum
 local equipmentOwner = node("ContentControl", { DataContext = equipmentModel }, {
     node("TextBlock", { Name = "text", Text = "Instrument", ToolTip = "Choose an instrument." }) })
 equipmentOwner.mouseClick = function() equipmentModel.props.Value = 1 end
+-- The chosen list keeps one empty slot per pick still to make (a reference with no spell).
+local emptySlots = { button("DeselectAddedSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) }),
+    button("DeselectAddedSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) }) }
 subPanel.props.DataContext = node("ls.VMSpellSelector", { Id = "spells" })
-subPanel.children = { selectSpell, passiveOwner, equipmentOwner }; gameplay.children = { abilityTab, subPanel }
+subPanel.children = { emptySlots[1], emptySlots[2], selectSpell, passiveOwner, equipmentOwner }
+gameplay.children = { abilityTab, subPanel }
 snapshot = assert(Host.snapshot())
+local empties = {}
+for _, e in ipairs(snapshot.entries) do
+    if e.key:find("selection/DeselectAddedSpell/", 1, true) == 1 then empties[#empties + 1] = e end
+end
+check(#empties == 2 and empties[1].label == "empty" and empties[2].label == "empty"
+    and not empties[1].selected and empties[1].key ~= empties[2].key,
+    "empty chosen-spell slots are read as empty, not chosen, and keep the page readable")
 check(Host.perform(snapshot.context, "selection/SelectAvailableSpell/Fire Bolt", "activate")
     and selectableSpell.props.Selected, "spell selection invokes native button")
 check(Host.perform(snapshot.context, "selection/ls.VMCharacterCreationPassive/Defense", "activate")

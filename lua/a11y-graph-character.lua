@@ -809,6 +809,10 @@ function M.new(host)
                 local spell = not enhancement and read(dc, "Spell")
                 local title = enhancement and words(object, "text")[1] or modelName(spell)
                 title = title or modelName(dc)
+                -- The chosen list holds one slot per pick still to make, with no spell in it
+                -- (selectedSpellTemplate draws it empty): say so, as the controller twin does.
+                local empty = not enhancement and not title and dc ~= nil and spell == nil
+                if empty then title = host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
                 if not title then unsupported = "character selection label not ready"; return true end
                 local identity = read(dc, "Id") or read(spell, "Id") or read(spell, "SpellId")
                 if type(identity) ~= "string" or identity == "" then identity = title end
@@ -827,7 +831,8 @@ function M.new(host)
                     end, 512, 24)
                 end
                 bind({ key = key, label = title, stop = "choices", activate = true, enabled = enabled,
-                    selected = enhancement and read(dc, "Value") == 1 or read(dc, "Selected") == true or SPELL_BUTTONS[id] == true },
+                    selected = enhancement and read(dc, "Value") == 1 or read(dc, "Selected") == true
+                        or (SPELL_BUTTONS[id] == true and not empty) },
                     { control = object, mouseClick = enhancement, enabled = enabled, tooltipControl = tooltip,
                         tooltipLabel = tooltipLabel }, choices)
                 selectionControls[tostring(object)] = true
