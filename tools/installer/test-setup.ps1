@@ -80,7 +80,8 @@ if (-not (Test-Path -LiteralPath $divine)) { throw "Divine.exe not found (BG3ACC
 function ConfigLsx([bool]$withPolicy) {
     $entry = { param($key, $type, $vtype, $value) "<node id=`"ConfigEntry`" key=`"MapKey`"><attribute id=`"MapKey`" type=`"FixedString`" value=`"$key`" /><attribute id=`"Type`" type=`"int32`" value=`"$type`" /><attribute id=`"Value`" type=`"$vtype`" value=`"$value`" /></node>" }
     $entries = @()
-    if ($withPolicy) { $entries += & $entry 'WasLarianModPolicyAccepted' 0 'int32' 0 }
+    # The edge-panning entry as a profile that never touched it holds it; the other fixture has none.
+    if ($withPolicy) { $entries += & $entry 'WasLarianModPolicyAccepted' 0 'int32' 0; $entries += & $entry 'DisableEdgePanning' 0 'int32' 0 }
     $entries += & $entry 'MusicVolume' 2 'float' 50
     $entries += & $entry 'ShowFirstTimeSetup' 0 'int32' 0
     '<?xml version="1.0" encoding="utf-8"?><save><version major="4" minor="8" revision="0" build="700" lslib_meta="v1,bswap_guids,lsf_keys_adjacency" />' +
@@ -144,6 +145,7 @@ Check ($record -match 'wer=bg3.exe' -and $record -match 'wer=bg3_dx11.exe' -and 
 Check ($record -match 'steamlaunch=123\|' -and $record -match 'keysfile=created' -and $record -match 'json=ScriptExtenderUpdaterConfig.json\|DebugLoadSE\|false') 'record holds what to undo'
 $doc = Read-Config
 Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and (Config-Value $doc 'ShowFirstTimeSetup') -eq '0') "Larian's mod policy accepted in place, other settings kept"
+Check ((Config-Value $doc 'DisableEdgePanning') -eq '1' -and $record -match 'edgepan=0') 'edge panning switched off, the record says what it was'
 Check ((Test-Path "$profile\config.lsf.before-bg3access") -and $record -match 'modpolicy=accepted') 'config.lsf backed up, the record says so'
 
 Write-Host 'log bundle:'
@@ -231,12 +233,13 @@ Check (Test-Path "$app\Script Extender\A11y\seen.json") 'the mod notes kept'
 $keys = Read-Text "$profile\inputconfig_p1.json"
 Check ($keys -match '"ToggleMap": \[ "key:m" \]' -and $keys -match '"UICopy": \[ "ctrl\+key:c" \]') 'keys back'
 Check ((Config-Value (Read-Config) 'WasLarianModPolicyAccepted') -eq '1' -and -not (Test-Path "$profile\config.lsf.before-bg3access")) "Larian's mod policy stays accepted, its backup is gone"
+Check ((Config-Value (Read-Config) 'DisableEdgePanning') -eq '0') 'edge panning back on after removal'
 
 Write-Host 'a config without the policy entry:'
 Write-Config $false
 $log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
 $doc = Read-Config
-Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and @($doc.SelectNodes("//node[@id='ConfigEntry']")).Count -eq 3) 'the entry is added, the file still reads'
+Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and @($doc.SelectNodes("//node[@id='ConfigEntry']")).Count -eq 4 -and (Config-Value $doc 'DisableEdgePanning') -eq '1') 'the policy and edge-panning entries are added, the file still reads'
 $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 Remove-Item "$profile\config.lsf"
 $log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)

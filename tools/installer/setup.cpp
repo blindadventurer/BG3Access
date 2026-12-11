@@ -27,7 +27,8 @@
 // keeps Windows crash dumps of bg3.exe and bg3_dx11.exe (Windows Error Reporting LocalDumps,
 // unless the player has set them up already); switches the mod on in modsettings.lsx; asks to
 // accept Larian's mod policy in PlayerProfiles\Public\config.lsf (the game loads no mod
-// without it); moves the game actions whose keys the mod takes onto Ctrl+key in
+// without it) and switches off the game's edge panning there (a mouse pointer left at a screen
+// edge slid the camera off the character); moves the game actions whose keys the mod takes onto Ctrl+key in
 // inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when the player has no
 // such file); offers --skip-launcher in Steam's launch options, or for a copy outside Steam a
 // desktop shortcut that starts the game without the launcher. All of it is written to Script
@@ -1209,9 +1210,12 @@ static Paths MakePaths(const std::wstring& game) {
 //                              (kept across updates; removal switches them off again)
 //   modpolicy=accepted         Larian's mod policy accepted in config.lsf on the player's word
 //                              (kept across updates; removal leaves it: other mods need it too)
+//   edgepan=<0|missing>        DisableEdgePanning set to 1 in config.lsf, and what it was
+//                              (kept across updates; removal switches edge panning back on)
 struct Record {
     bool ok = false, keysCreated = false, modPolicy = false;
     std::wstring version;
+    std::string edgePan;  // DisableEdgePanning before this installer switched it off ("0", "missing")
     struct BinFile { std::wstring path; std::string sha; bool keep = false; };
     std::vector<BinFile> binFiles;
     std::vector<std::wstring> appFiles, steamLaunch, shortcuts, wer;
@@ -1242,6 +1246,7 @@ static Record ReadRecord(const Paths& p) {
         else if (StartsWith(line, "key=")) r.keys.push_back(line.substr(4));
         else if (line == "keysfile=created") r.keysCreated = true;
         else if (line == "modpolicy=accepted") r.modPolicy = true;
+        else if (StartsWith(line, "edgepan=")) r.edgePan = line.substr(8);
         else if (StartsWith(line, "steamlaunch=")) r.steamLaunch.push_back(Widen(line.substr(12)));
         else if (StartsWith(line, "shortcut=")) r.shortcuts.push_back(Widen(line.substr(9)));
         else if (StartsWith(line, "wer=")) r.wer.push_back(Widen(line.substr(4)));
@@ -1776,9 +1781,11 @@ static uint32_t U32(const std::string& s, size_t at) { uint32_t v; memcpy(&v, s.
 static void PutU32(std::string& s, size_t at, uint32_t v) { memcpy(&s[at], &v, 4); }
 static void AddU32(std::string& s, uint32_t v) { s.append((const char*)&v, 4); }
 
-// -1: the file is not understood; 0: not accepted; 1: accepted. With accept, the file is
-// changed to accepted (the entry's value set to 1, or the entry added).
-static int ModPolicy(std::string& file, bool accept, std::wstring& err) {
+// An integer setting of config.lsf: its value, kConfigMissing when the profile has no entry for
+// it, or -1 when the file is not understood. With want, the file is changed to hold that value
+// (the entry's value set, or the entry added) unless it holds it already.
+static const int kConfigMissing = -2;
+static int ConfigInt(std::string& file, const char* setting, const uint32_t* want, std::wstring& err) {
     if (file.size() < 64 || file.compare(0, 4, "LSOF") != 0) { err = L"not LSOF"; return -1; }
     uint32_t version = U32(file, 4);
     if (version < 6 || version > 7) { err = L"LSF version " + std::to_wstring(version); return -1; }
@@ -1854,29 +1861,30 @@ static int ModPolicy(std::string& file, bool accept, std::wstring& err) {
                 if (name == nValue && type == 4 && len == 4) valueAttr = a;
                 a = (int32_t)U32(attrs, a * 16 + 8);
             }
-            if (key != kPolicyKey) continue;
-            if (valueAttr < 0) { err = L"policy value not int32"; return -1; }
+            if (key != setting) continue;
+            if (valueAttr < 0) { err = Widen(setting) + L" value not int32"; return -1; }
             uint32_t off = U32(attrs, valueAttr * 16 + 12);
-            if (U32(values, off) != 0) return 1;
-            if (!accept) return 0;
-            PutU32(values, off, 1);
-            PutU32(file, 64 + strings.size() + nodes.size() + attrs.size() + off, 1);
-            return 1;
+            uint32_t now = U32(values, off);
+            if (want && now != *want) {
+                PutU32(values, off, *want);
+                PutU32(file, 64 + strings.size() + nodes.size() + attrs.size() + off, *want);
+            }
+            return (int)now;
         }
     }
-    if (!accept) return 0;
+    if (!want) return kConfigMissing;
     // No entry yet: append one after the last ConfigEntry, as the game itself would hold it.
     if (!haveEntry || !haveMapKey || !haveType || !haveValue) { err = L"no ConfigEntry names to add with"; return -1; }
     uint32_t node = (uint32_t)nodeCount, attr = (uint32_t)attrCount, voff = (uint32_t)values.size();
     if (last >= 0) PutU32(nodes, last * 16 + 8, node);
     AddU32(nodes, nEntry); AddU32(nodes, (uint32_t)config); AddU32(nodes, 0xFFFFFFFF); AddU32(nodes, attr);
-    uint32_t keyLen = (uint32_t)strlen(kPolicyKey) + 1;
+    uint32_t keyLen = (uint32_t)strlen(setting) + 1;
     AddU32(attrs, nMapKey); AddU32(attrs, 22 | (keyLen << 6)); AddU32(attrs, attr + 1); AddU32(attrs, voff);
     AddU32(attrs, nType); AddU32(attrs, 4 | (4 << 6)); AddU32(attrs, attr + 2); AddU32(attrs, voff + keyLen);
     AddU32(attrs, nValue); AddU32(attrs, 4 | (4 << 6)); AddU32(attrs, 0xFFFFFFFF); AddU32(attrs, voff + keyLen + 4);
-    values.append(kPolicyKey, keyLen);
+    values.append(setting, keyLen);
     AddU32(values, 0);  // Type: an integer setting
-    AddU32(values, 1);  // Value: accepted
+    AddU32(values, *want);
     if (size[1] > 0 || !keys.empty()) { AddU32(keys, node); AddU32(keys, nMapKey); }
     std::string out = file.substr(0, 64);
     PutU32(out, 16 + 1 * 8, (uint32_t)keys.size());
@@ -1885,7 +1893,18 @@ static int ModPolicy(std::string& file, bool accept, std::wstring& err) {
     PutU32(out, 16 + 4 * 8, (uint32_t)values.size());
     out += strings + nodes + attrs + values + keys;
     file = out;
-    return 1;
+    return kConfigMissing;
+}
+
+// -1: the file is not understood; 0: not accepted; 1: accepted. With accept, the file is
+// changed to accepted (the entry's value set to 1, or the entry added).
+static int ModPolicy(std::string& file, bool accept, std::wstring& err) {
+    const uint32_t yes = 1;
+    int now = ConfigInt(file, kPolicyKey, nullptr, err);
+    if (now < 0 && now != kConfigMissing) return -1;
+    if (now > 0) return 1;
+    if (!accept) return 0;
+    return ConfigInt(file, kPolicyKey, &yes, err) == -1 ? -1 : 1;
 }
 
 // Asks before accepting on the player's behalf, the same two documents the game's page shows.
@@ -1940,6 +1959,58 @@ static void LarianModPolicy(const Paths& p, const Record& old, std::string& reco
     Log(L"mod policy: accepted in " + path);
     record += "modpolicy=accepted\r\n";
     report += T(L"\n- правила модов Larian приняты: игра будет загружать моды", L"\n- Larian's mod policy accepted: the game loads mods");
+}
+
+// ---------------------------------------------------------------- edge panning
+//
+// With keyboard and mouse the game slides the camera toward any screen edge the mouse pointer
+// rests on. A blind player's pointer lies wherever it was left; at a corner the view slid 46 m
+// off the character within two seconds, again each time it came back, the footsteps went
+// unheard and "Camera is far away" was said over and over (proven 2026-12-11 by moving the
+// pointer from corner to corner on a schedule). The game's own switch is Options > Game,
+// "Edge Panning" (DisableEdgePanning in config.lsf); the pad has no edge panning at all.
+static const char kEdgePanKey[] = "DisableEdgePanning";
+
+static void EdgePanning(const Paths& p, const Record& old, std::string& record, std::wstring& report) {
+    std::wstring path = p.profile + L"\\config.lsf", err;
+    std::string file;
+    if (!ReadAll(path, file)) { Log(L"edge panning: no " + path); return; }
+    std::string probe = file;
+    int now = ConfigInt(probe, kEdgePanKey, nullptr, err);
+    if (now == -1) { Log(L"edge panning: config.lsf not understood: " + err); return; }
+    if (now > 0) {
+        // Already off: ours from an earlier run stays recorded, the player's own is left alone.
+        Log(L"edge panning: already off");
+        if (!old.edgePan.empty()) record += "edgepan=" + old.edgePan + "\r\n";
+        return;
+    }
+    const uint32_t off = 1;
+    std::string changed = file;
+    if (ConfigInt(changed, kEdgePanKey, &off, err) == -1 || !Backup(path, path + kBackupSuffix) || !WriteText(path, changed, err)) {
+        Log(L"edge panning: FAILED " + err);
+        report += T(L"\n- не удалось выключить в игре перемещение камеры курсором: выключите его сами в «Параметры», «Игра»",
+                    L"\n- could not switch off the game's edge panning: switch it off in Options, Game");
+        return;
+    }
+    std::string before = now == kConfigMissing ? "missing" : std::to_string(now);
+    Log(L"edge panning: switched off (was " + Widen(before) + L")");
+    record += "edgepan=" + before + "\r\n";
+    report += T(L"\n- перемещение камеры курсором выключено: мышь у края экрана больше не уводит камеру от персонажа",
+                L"\n- edge panning switched off: a mouse pointer at a screen edge no longer slides the camera off the character");
+}
+
+// Removal gives edge panning back, as the game has it by default.
+static void EdgePanningBack(const Paths& p, const Record& rec, std::wstring& report) {
+    if (rec.edgePan.empty()) return;
+    std::wstring path = p.profile + L"\\config.lsf", err;
+    std::string file;
+    const uint32_t on = 0;
+    if (!ReadAll(path, file) || ConfigInt(file, kEdgePanKey, &on, err) == -1 || !WriteText(path, file, err)) {
+        Log(L"edge panning: could not switch it back on: " + err);
+        report += T(L"\n- не удалось вернуть перемещение камеры курсором", L"\n- could not switch edge panning back on");
+        return;
+    }
+    Log(L"edge panning: back on");
 }
 
 // ---------------------------------------------------------------- crash dumps
@@ -2194,6 +2265,8 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
 
     // Larian's mod policy: without it the game loads no mod.
     LarianModPolicy(p, old, record, report);
+    // The camera stays on the character whatever edge the mouse pointer was left on.
+    EdgePanning(p, old, record, report);
 
     // Keys: the game's own actions on the mod's letters move to Ctrl.
     std::vector<std::string> moved = old.keys;
@@ -2329,9 +2402,10 @@ static std::wstring Uninstall(const Paths& p) {
     }
     RemoveEmptyDirs(p.loose + L"\\audio");
     CleanOldInstall(p, report);
+    EdgePanningBack(p, rec, report);
     // Larian's mod policy stays accepted: the player accepted it, and every other mod needs it.
+    if (rec.modPolicy || !rec.edgePan.empty()) DeleteFileW((p.profile + L"\\config.lsf" + kBackupSuffix).c_str());
     if (rec.modPolicy) {
-        DeleteFileW((p.profile + L"\\config.lsf" + kBackupSuffix).c_str());
         report += T(L"\n- правила модов Larian остаются принятыми: без них игра не загружает и другие моды",
                     L"\n- Larian's mod policy stays accepted: the game needs it for any other mod too");
     }
