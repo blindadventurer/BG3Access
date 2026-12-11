@@ -228,6 +228,16 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Auto every time. Leads, untested: the command-line flag -startInControllerMode and the
   config key SteamDeckDefaultControllerMode. The player decided (2026-12-11) to leave Input Mode
   at Auto: the mod plays on the pad, and the player can pick a device in the menu.
+- 2026-12-11, released v0.9.0 on the player's word, after their live walk on keyboard (no
+  crash; no fight reached, so combat is not yet heard live). main fast-forwarded to the test
+  branch, d4bc7f1 "Release 0.9.0", tag v0.9.0, pushed to origin and upstream; GitHub marked
+  #23-#33 and #36 merged. Release on blindadventurer/BG3Access (normal, latest): zip, Setup.exe
+  1.4 (sha256 1a5053c9..., size 632320, the one setup.txt names), tools/diagnose.bat as
+  BG3Access-diagnostic.bat. The 55 Larian-cut wavs ship (player: no real risk). Checks: 44
+  tests, check-lua 80, check-lang OK (Polish lacks 106), test-setup all pass; the published
+  Setup.exe /check found and unpacked 0.9.0. Installer 1.3 cannot self-update: the notes tell
+  testers to download 1.4 by hand once. Notes RU/EN in the release body. SE submodule stays on
+  glos-access/bg3se branch bg3access-test2 (58c10d92).
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
