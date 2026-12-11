@@ -886,6 +886,12 @@ function M.new()
         local want = uuidOf(entity)
         local sameTarget = want ~= nil and uuidOf(target) == want
         if kind ~= "Spell" and kind ~= "DefaultTargetAction" then return false, kind, nil end
+        -- On an object the Spell task leaves its own target empty: the main-hand attack previewed
+        -- on a spider-silk cocoon named it only in the cast's targeting (aim-frames, 2026-12-11),
+        -- and every I on it was said to have no attack. The cast's targeting then decides.
+        if kind == "Spell" and want ~= nil and uuidOf(target) == nil and aimedAt({ entity = entity }) then
+            sameTarget = true; target = entity
+        end
         local forSpell = spell == nil or kind == "Spell" and sameSpell(taskSpell, spell) == true
         return sameTarget and forSpell, taskSpell or kind, target and entityName(target)
     end
