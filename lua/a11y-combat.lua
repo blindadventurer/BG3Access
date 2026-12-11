@@ -292,11 +292,19 @@ function M.new(host)
         -- interaction. It is used once. A zone aimed at a creature's place (c.review) has that
         -- place as its target, no creature: the preview there is the one asked for.
         if c.armed.chosen then
-            local match
+            -- A preview of something else is the game not having readied the choice, not a refusal:
+            -- out of a fight the cage's weak bottom showed its ordinary interaction, and "refused"
+            -- was said every time (blindadventurer, review of #31, 2026-12-11). What the game
+            -- previewed instead is traced, since why it readied nothing there is not known yet.
+            local match, previewed, previewTarget
             if c.aim.point then match = host.pointPreviewMatches and host.pointPreviewMatches(c.aim.point, c.armed.spell, true)
-            else match = host.previewMatches and host.previewMatches(item.entity, c.armed.spell) end
+            else match, previewed, previewTarget = host.previewMatches and host.previewMatches(item.entity, c.armed.spell) end
             if match ~= true then
-                say(T("CombatActionRefused", "The game refused the action")); return
+                if host.trace then
+                    host.trace(string.format("choice not readied: %s on %s, game previews %s on %s, fighting %s",
+                        tostring(c.armed.spell), tostring(item.name), tostring(previewed), tostring(previewTarget), tostring(c.fighting == true)))
+                end
+                say(F("CombatChoiceNotReadied", "The game has not readied %s", c.armed.name)); return
             end
             c.chosen = nil
         end
