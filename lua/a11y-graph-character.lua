@@ -30,7 +30,9 @@ local ACTIONS = { MakeRandom = true, PrevRandom = true, NextRandom = true, Start
     -- Level-up: Accept, Close, the class carousel, Add class (multiclass) and the two
     -- Change buttons of spell replacement (each opens its over-panel of spells).
     finishLevelUpButton = true, CloseLevelUpButton = true, leftBtn = true, rightBtn = true,
-    AddClassButton = true, editOutSpellButton = true, editInSpellButton = true }
+    AddClassButton = true, editOutSpellButton = true, editInSpellButton = true,
+    -- The class's "Details" pop-out (weapon, armour and skill proficiencies) and its close button.
+    ClassDetailsButton = true, OpenClassDetailsButton = true }
 local ACTION_LABELS = { -- authored tooltips for icon-only buttons
     ExitCC = "hb8f17a12gded0g4ed7g8897gfa821f15093c",
     PrevRandom = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467",
@@ -38,6 +40,9 @@ local ACTION_LABELS = { -- authored tooltips for icon-only buttons
     -- "Close" and "Add class" (live 2026-11-28: Закрыть, Добавить класс).
     CloseLevelUpButton = "h6fefa28bg2149g4cacga071gd95b236b2d0b",
     AddClassButton = "hcbc3c9a8g9e80g4139g952bga971015c1f41",
+    -- The caption beside the pop-out button ("Details"), and "Close" on the pop-out itself.
+    ClassDetailsButton = "hed33453fg7adfg4057g98c8g7ed6447c7475",
+    OpenClassDetailsButton = "h6fefa28bg2149g4cacga071gd95b236b2d0b",
 }
 -- The class carousel's arrows carry no text or tooltip of their own.
 local MOD_LABELS = { leftBtn = { "LevelUpPreviousClass", "Previous class" },
@@ -145,7 +150,10 @@ function M.new(host)
         if s then return s end
         if type(value) == "userdata" or type(value) == "table" then
             local ok, str = pcall(read, value, "Str")
-            if ok then return text(str) end
+            if ok and text(str) then return text(str) end
+            -- A translated string object (a feature's NameCTS) keeps its words on Text.
+            local okText, words = pcall(read, value, "Text")
+            if okText then return text(words) end
         end
     end
     local function words(object, wanted)
@@ -165,7 +173,10 @@ function M.new(host)
     end
     local function modelName(model)
         if not model then return nil end
-        return display(read(model, "DisplayName")) or display(read(model, "Name"))
+        -- A race, subrace or class feature (VMFeatureBoost) is named only by NameCTS; without it
+        -- every trait icon in the features boxes (Darkvision, Fey Ancestry) was dropped unsaid.
+        return display(read(model, "NameCTS"))
+            or display(read(model, "DisplayName")) or display(read(model, "Name"))
             or display(read(model, "Title")) or display(read(model, "ShortName"))
     end
     local function tooltipLabel(object)

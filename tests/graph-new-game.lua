@@ -437,7 +437,9 @@ check(Host.tooltip(snapshot.context, spellEntry.key).lines[1].text == "Deal fire
 local hiddenTip = node("Control", { IsVisible = false, ToolTip = "Secret", DataContext = node("ls.VMSpell", { Name = "Hidden spell" }) })
 abilityPanel.children[#abilityPanel.children + 1] = hiddenTip
 check(not entryLabel(Host.snapshot(), "Hidden spell"), "hidden tooltip owners are excluded")
-local featureIcon = node("Grid", { DataContext = node("ls.VMFeatureBoost", { Name = "Darkvision" }), ToolTip = "See in the dark." })
+-- The game names a feature only by NameCTS, a translated string object with its words on Text.
+local featureIcon = node("Grid", { DataContext = node("ls.VMFeatureBoost", {
+    NameCTS = node("ls.TranslatedString", { Text = "Darkvision" }) }), ToolTip = "See in the dark." })
 local details = node("ContentPresenter", { Name = "DetailsSection" }, { featureIcon })
 local summary = node("Control", { Name = "Summary" }, { node("StackPanel", { ToolTip = "Your initiative bonus." }, {
     node("TextBlock", { Text = "Initiative" }) }) })
@@ -453,6 +455,22 @@ check(Host.tooltip(detailsSnapshot.context, summaryEntry.key).lines[1].text == "
 local countWisdom = 0
 for _, e in ipairs(detailsSnapshot.entries) do if e.label == "Wisdom" then countWisdom = countWisdom + 1 end end
 check(countWisdom == 1, "tooltip owner and its caption do not become duplicate description entries")
+do -- The class's icon-only "Details" button opens its proficiencies pop-out.
+    local loca = Ext.Loca.GetTranslatedString
+    Ext.Loca.GetTranslatedString = function(s)
+        if s == "hed33453fg7adfg4057g98c8g7ed6447c7475" then return "Details" end
+        return loca(s)
+    end
+    local opened = false
+    local detailsButton = node("ls.LSButton", { Name = "ClassDetailsButton" }); detailsButton.click = function() opened = true end
+    gameplay.children[#gameplay.children + 1] = detailsButton
+    local s = Host.snapshot()
+    check(entry(s, "button/ClassDetailsButton") and entry(s, "button/ClassDetailsButton").label == "Details"
+        and Host.perform(s.context, "button/ClassDetailsButton", "activate") and opened,
+        "the class Details button is an action that opens the pop-out")
+    table.remove(gameplay.children)
+    Ext.Loca.GetTranslatedString = loca
+end
 richText.props.Inlines = { node("ls.LSSpan", { Text = "Saving Throws", TagTooltip = "SavingThrow", ToolTip = managedTip }) }
 check(not Host.tooltip(snapshot.context, richEntry.key, termTarget), "rebuilt description rejects the old inline reference")
 
