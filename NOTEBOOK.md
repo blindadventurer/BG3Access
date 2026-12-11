@@ -142,9 +142,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   #32, both on #31; no SE change). Our fixes: Polish drops CombatCounts/Nearest/Round and the
   stale "fight summary" label; keys.ru.md and README.ru.md say the new U; h.party() gives nil
   on an empty read, so U falls back to the scanner's party mark. 44 tests, check-lua (80),
-  check-lang pass (Polish lacks 102); installed with `just install`. Not yet played. Open player
-  decision (#32's question): minimap people also count as "seen ever", so the quest helper may
-  name a character only ever seen as a minimap dot. Russian U line reads "2 Гоблин близко
+  check-lang pass (Polish lacks 102); installed with `just install`. Not yet played. #32's question
+  (minimap people also count as "seen ever", so the quest helper may name a character only ever
+  seen as a minimap dot): KEPT as the author made it (player 2026-12-11: see in play first). Russian U line reads "2 Гоблин близко
   север" (compass word as is), judge by ear.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
