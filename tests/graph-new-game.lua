@@ -794,6 +794,11 @@ end
 check(#empties == 2 and empties[1].label == "empty" and empties[2].label == "empty"
     and not empties[1].selected and empties[1].key ~= empties[2].key,
     "empty chosen-spell slots are read as empty, not chosen, and keep the page readable")
+local offered = entry(snapshot, "selection/SelectAvailableSpell/Fire Bolt")
+check(empties[1].region == "spells/chosen" and empties[2].position.index == 2 and empties[2].position.count == 2
+    and offered.region == "spells/available" and offered.position.index == 1 and offered.position.count == 1
+    and snapshot.regionTitles["spells/chosen"] == "Selected" and snapshot.regionTitles["spells/available"] == "Available",
+    "chosen and offered spells are two named lists, each counting its own places")
 check(Host.perform(snapshot.context, "selection/SelectAvailableSpell/Fire Bolt", "activate")
     and selectableSpell.props.Selected, "spell selection invokes native button")
 check(Host.perform(snapshot.context, "selection/ls.VMCharacterCreationPassive/Defense", "activate")

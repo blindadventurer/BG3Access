@@ -605,6 +605,9 @@ function M.new(host)
         local detailRoots, detailSeen, selectedSubtab = {}, {}, nil
         local abilityPanel, abilityResult, selectionModel
         local selectionControls, selectionNumber = {}, 0
+        -- Spells chosen and spells on offer, each its own list: the game keeps a chosen spell in
+        -- the offer too, marked, so one run of both said it twice with nothing to tell them apart.
+        local spellLists = {}
         local function bind(entry, binding, destination)
             if bindings[entry.key] then error("Duplicate character creation identity: " .. entry.key) end
             bindings[entry.key] = binding; destination[#destination + 1] = entry
@@ -835,6 +838,13 @@ function M.new(host)
                         or (SPELL_BUTTONS[id] == true and not empty) },
                     { control = object, mouseClick = enhancement, enabled = enabled, tooltipControl = tooltip,
                         tooltipLabel = tooltipLabel }, choices)
+                if not enhancement then
+                    local list = SPELL_BUTTONS[id] and "spells/chosen" or "spells/available"
+                    spellLists[list] = spellLists[list] or {}
+                    local added = choices[#choices]
+                    added.region = list
+                    table.insert(spellLists[list], added)
+                end
                 selectionControls[tostring(object)] = true
                 return true
             end
@@ -902,6 +912,15 @@ function M.new(host)
             initialKey = selectedChoice or (choices[1] and choices[1].key) or (tabs[1] and tabs[1].key),
             modal = abilityResult and abilityResult.popup or false,
             back = back }
+        -- Each spell list under the game's own header, its rows counted in that list alone.
+        if next(spellLists) then
+            snapshot.regionTitles = {
+                ["spells/chosen"] = host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "Selected"),
+                ["spells/available"] = host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "Available") }
+            for _, list in pairs(spellLists) do
+                for i, entry in ipairs(list) do entry.position = { index = i, count = #list } end
+            end
+        end
         for _, group in ipairs({ tabs, choices, info, actions }) do
             for _, entry in ipairs(group) do
                 if entry.stop == "description" then entry.speechPosition = false end
