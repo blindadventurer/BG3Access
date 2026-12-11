@@ -190,6 +190,16 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   changes), and try W and Home. From the console the mod's modules are under Mods.BG3Access, not
   _G; Ext.Events.Tick:Unsubscribe(index) (Subscribe returns a number); the debug library has only
   getinfo and traceback. console-send.ps1 works through `powershell -File`, not `&` from pwsh.
+  SOLVED the same evening: the game's edge panning. The Windows mouse pointer lay at 0,0 and the
+  game's pointer (Ext.Graph.MouseOver MouseX/CursorX) with it; on keyboard and mouse the camera
+  then slides up-left (-X, +Z with north up) about 45 m within 1.5 s each time it comes back to the
+  character (probe-camera4, 3 min). The pad has no edge pan, so the player heard nothing wrong
+  with it. Ext.Input.RestCursor moved only the game's pointer, and the game took the OS pointer
+  back the moment it got focus again (t=70 s in the recording): no fix. SetCursorPos(960,324)
+  moved the real pointer. The game's own switch: config.lsf `DisableEdgePanning` (0 here), menu
+  Options > Game, "Перемещение камеры курсором" / "Edge Panning" (h1d070bc1g7d7cg4b4fg9938ga19da5b703bd).
+  Not the PRs' fault. For testers on keyboard: the installer could set DisableEdgePanning=1 beside
+  the mod policy in config.lsf (a game setting, ask the player first).
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
