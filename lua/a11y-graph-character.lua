@@ -242,7 +242,15 @@ function M.new(host)
             if row then return row end
         end
         local named, all = padTexts(base)
-        local list = ctx.ancestor(base, function(o) return class(o):match("ListBox$") ~= nil end)
+        -- The row's own carousel is the list whose template holds it. A list item on the way up
+        -- means the row is an item of an outer list (the appearance list's "Randomise"): taken
+        -- as its carousel, that whole list was walked for its dots and, once scrolled far enough
+        -- to hold 2048 elements, stopped the page (heard 2026-12-11: only the first slider read).
+        local list = ctx.ancestor(base, function(o)
+            local kind = class(o)
+            return kind:match("ListBox$") ~= nil or kind:find("ListBoxItem", 1, true) ~= nil
+        end)
+        if list and class(list):find("ListBoxItem", 1, true) then list = nil end
         if PAD_REPLACE[id] then
             local spell = read(read(read(ctx.model, "ClassProgressionDetails"), PAD_REPLACE[id]), "Spell")
             return { key = "replace/" .. id, label = ctx.heading or id,

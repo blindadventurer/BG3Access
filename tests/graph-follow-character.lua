@@ -178,8 +178,14 @@ local randomBase = node("ContentControl", { Name = "base", DataContext = model }
     node("ls.LSRepeatButton", { Name = "leftBtn", BoundEvent = "UILeft" }), node("ls.LSRepeatButton", { Name = "rightBtn", BoundEvent = "UIRight" }),
     node("StackPanel", {}, { text("Random appearance"), text("1/0", "cTxt") }) }) })
 local randomList = node("ListBox", { Name = "randomAppearancesCarousel" }, { randomBase })
+-- "Randomise" is a plain item of the appearance list, and the list, scrolled down, holds more
+-- elements than a carousel's dot search may walk (each slider draws a dash per step).
+local randomize = node("ls.LSButton", { Name = "newRandomAppearance" }, { text("Randomise", "text") })
+local filler = {}
+for i = 1, 2100 do filler[i] = node("Rectangle", { Name = "dashLine" }) end
 local appearanceListBox = node("ListBox", { Name = "appearanceListBox" }, {
-    randomList, text("Body"), frecklesList, clothesList, text("Hair"), hairList })
+    node("ListBoxItem", {}, { randomize }), randomList, text("Body"), frecklesList, clothesList, text("Hair"), hairList,
+    node("ListBoxItem", {}, filler) })
 local gridItems = { node("ListBoxItem", { DataContext = hair3, IsSelected = true }), node("ListBoxItem", { DataContext = hair4 }) }
 local subTitle = text("Hairstyle", "subTitleText")
 local grid = node("Control", { Name = "appearanceSelectedContents", Visibility = "Collapsed" },
@@ -386,6 +392,10 @@ check(last():find("Appearance, 6 of 6", 1, true) and last():find("Freckles, 40 p
 freckles.props.Value = 41
 tick()
 check(last() == "41 percent", "moving the slider says only the new percent")
+local appearanceSnapshot = Host.snapshot()
+check(appearanceSnapshot and entry(appearanceSnapshot, "row/Randomise")
+    and not entry(appearanceSnapshot, "carousel/appearanceListBox"),
+    "an item of the appearance list is a row of its own, not a carousel made of the whole list")
 local randomRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
 check(randomRow and randomRow.label == "Random appearance" and randomRow.value == "1/0",
     "a carousel with an unnamed caption is named by it, not by its section")
