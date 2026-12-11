@@ -151,6 +151,18 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   can build it; main untouched on both (4386d8b), nothing on origin. glos-access/BG3Access has
   no PRs of its own; all come to origin. New and not yet reviewed: JeanStiletto #36 (installer
   updates itself, safer downloads, switches on SE logs and crash dumps, gathers them in a zip).
+- 2026-12-11, on the player's word #36 reviewed and merged into `test/incoming-prs-2` (merge
+  91735a7, clean; installer only, no Lua, nothing to `just install`). Read all of it: minidump
+  offsets in StripDump match the format, the bundle's session parse fits our log names
+  (log-%03d-<name>-<part>.txt), SE writes "Extender Runtime *.log" under %LOCALAPPDATA%\Larian
+  Studios\Baldur's Gate 3\Script Extender Logs as the bundle expects. No bug found. Our fix: the
+  self-update check in test-setup.ps1 matched only the English message (fails on Russian
+  Windows). `just test-setup` (pwsh): 65 checks pass; Windows PowerShell 5 reads that file as
+  cp1251 and fails the Cyrillic check at line 117, a matter of the shell, not the code. Not
+  checked on a real machine: UAC, HKLM dump keys, a real swap of the exe. Points for later:
+  LogRuntime makes SE write a log every session that nothing prunes; setup.txt names the hash of
+  the Setup.exe built by `just release`, so a release must publish that very exe (rebuilding it
+  changes the hash and every older installer then refuses the update). Pushed to glos only.
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
   closed: `just install`.
