@@ -28,6 +28,8 @@ local YES_HOLD = 0.5
 -- Out of a fight: how long a "too far" answer waits for the I that walks there, and how long that
 -- walk is tried while the game lets go of the attack preview our hover left.
 local FAR_AGAIN, WALK_TRY, WALK_STEP = 30, 1.5, 0.25
+-- Out of a fight, how long after a party member's action its outcome lines are still its own.
+local PARTY_ACTION = 5
 local POLL = 0.2
 
 function M.new(host)
@@ -1085,7 +1087,18 @@ function M.new(host)
         c.statusSaid = c.statusSaid or {}
         for i, line in ipairs(fresh) do
             local kind = kindOf(kinds, i)
-            if kind:find("RollFinished", 1, true) then
+            -- What the party itself does out of a fight is followed to its end, as in a fight: the
+            -- outcome lines after a party member's own action (the damage to a web shot out of a
+            -- fight went unsaid, only its destruction was heard, 2026-12-11). Another's action
+            -- ends it.
+            if kind:find("SpellEntry", 1, true) then
+                c.partyAction = startsWithParty(line) and now or nil
+            end
+            local outcome = kind:find("HitDamaged", 1, true) or kind:find("HitFailed", 1, true)
+                or kind:find("HitResisted", 1, true) or kind:find("HitNullDamage", 1, true)
+            if outcome and c.partyAction and now - c.partyAction <= PARTY_ACTION and not mentionsParty(line) then
+                say(line, false)
+            elseif kind:find("RollFinished", 1, true) then
                 if worldActive and mentionsParty(line) then
                     c.rollAt = now
                     say(line, false)

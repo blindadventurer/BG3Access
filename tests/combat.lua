@@ -1303,6 +1303,16 @@ do
     g.tick(); g.tick(); g.tick()
     check(g.spoken[before + 1] == "Gale healed Tav by 12 hit points." and #g.spoken == before + 1,
         "a heal on the party is said, one elsewhere is not: " .. tostring(g.spoken[before + 1]) .. " (" .. (#g.spoken - before) .. ")")
+    -- The outcome of the party's own action is said out of a fight (2026-12-11: a web shot,
+    -- its damage unsaid); another's action and its outcome are not.
+    g.lines[11] = "Tav used Ranged Attack on Web."; g.kinds[11] = "ls.VMSpellEntry"
+    g.lines[12] = "Web was hit and takes 3 piercing damage."; g.kinds[12] = "ls.VMHitDamagedEntry"
+    g.lines[13] = "Goblin used Ranged Attack on Rat."; g.kinds[13] = "ls.VMSpellEntry"
+    g.lines[14] = "Rat was hit and takes 2 piercing damage."; g.kinds[14] = "ls.VMHitDamagedEntry"
+    before = #g.spoken
+    g.tick(); g.tick(); g.tick()
+    check(g.spoken[before + 1] == "Web was hit and takes 3 piercing damage." and #g.spoken == before + 1,
+        "the damage the party deals is said, another's is not: " .. tostring(g.spoken[before + 1]) .. " (" .. (#g.spoken - before) .. ")")
     g.state.inCombat = true; g.party[1].health = { hp = 1, max = 12 }
     before = #g.spoken
     g.tick(); g.tick(); g.tick()
