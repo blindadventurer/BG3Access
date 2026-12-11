@@ -106,7 +106,11 @@ function Config-Value([xml]$doc, [string]$key) {
 Write-Config $true
 $vdf = "`"UserLocalConfigStore`"`n{`n`t`"Software`"`n`t{`n`t`t`"Valve`"`n`t`t{`n`t`t`t`"Steam`"`n`t`t`t{`n`t`t`t`t`"apps`"`n`t`t`t`t{`n`t`t`t`t`t`"1086940`"`n`t`t`t`t`t{`n`t`t`t`t`t`t`"LastPlayed`"`t`t`"1`"`n`t`t`t`t`t}`n`t`t`t`t}`n`t`t`t}`n`t`t}`n`t}`n}`n"
 [IO.File]::WriteAllText("$steam\userdata\123\config\localconfig.vdf", $vdf)
-$common = @("/game:$G", "/appdata:$app", "/steam:$steam")
+# Windows crash-dump keys go under HKCU here instead of HKLM.
+$werKey = 'Software\BG3AccessSetupTest\LocalDumps'
+if (Test-Path "HKCU:\$werKey") { Remove-Item "HKCU:\$werKey" -Recurse -Force }
+New-Item -Path "HKCU:\$werKey" -Force | Out-Null
+$common = @("/game:$G", "/appdata:$app", "/steam:$steam", "/wer:$werKey")
 
 Write-Host 'never started (no profile):'
 $log = Invoke-Setup (@('/auto', "/source:$Zip", "/game:$G", "/appdata:$T\empty", "/steam:$steam"))
@@ -121,7 +125,10 @@ Check ((Get-FileHash "$G\bin\DWrite.dll").Hash -eq '69352751162BF7E2ADCD6F8BA2EE
 Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'the foreign loader backed up'
 $cfg = Read-Text "$G\bin\ScriptExtenderUpdaterConfig.json" | ConvertFrom-Json
 Check ($cfg.DebugLoadSE -eq $true -and $cfg.DisableUpdates -eq $true -and $cfg.TargetVersion -eq '1.2.3') 'DebugLoadSE and DisableUpdates set, other options kept'
-Check ((Read-Text "$G\bin\ScriptExtenderSettings.json" | ConvertFrom-Json).DeveloperMode -eq $true) 'DeveloperMode set'
+$se = Read-Text "$G\bin\ScriptExtenderSettings.json" | ConvertFrom-Json
+Check ($se.DeveloperMode -eq $true -and $se.LogRuntime -eq $true -and $null -eq $se.EnableLogging) 'DeveloperMode and the runtime log set, the Osiris log left alone'
+$wer = Get-ItemProperty "HKCU:\$werKey\bg3_dx11.exe" -ErrorAction SilentlyContinue
+Check ($wer -and $wer.CustomDumpFlags -eq 0x141 -and $wer.DumpType -eq 0 -and $wer.DumpFolder -eq '%LOCALAPPDATA%\CrashDumps' -and (Test-Path "HKCU:\$werKey\bg3.exe")) 'Windows crash dumps on for both exes'
 Check (-not (Test-Path "$G\Data\Mods\GustavX")) 'old graft removed'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'mod switched on once'
 Check ([bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'modsettings.lsx still parses'
@@ -133,6 +140,7 @@ Check ($keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $keys -match '"UICop
 Check ($null -ne ($keys | ConvertFrom-Json)) 'inputconfig_p1.json parses'
 Check ($keys -match '"UIAccept": \[ "key:kp_enter", "key:return", "c:a" \]' -and $keys -match '"ToggleInfo": \[[^\]]*"c:dpad_Down"') 'the pad defaults kept beside the keyboard ones'
 Check ((Read-Text "$steam\userdata\123\config\localconfig.vdf") -match '"LaunchOptions"\s+"--skip-launcher"') 'Steam launch option --skip-launcher'
+Check ($record -match 'wer=bg3.exe' -and $record -match 'wer=bg3_dx11.exe' -and $record -match 'json=ScriptExtenderSettings.json\|LogRuntime\|\*') 'record holds the crash dumps and the log options'
 Check ($record -match 'steamlaunch=123\|' -and $record -match 'keysfile=created' -and $record -match 'json=ScriptExtenderUpdaterConfig.json\|DebugLoadSE\|false') 'record holds what to undo'
 $doc = Read-Config
 Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Value $doc 'MusicVolume') -eq '50' -and (Config-Value $doc 'ShowFirstTimeSetup') -eq '0') "Larian's mod policy accepted in place, other settings kept"
@@ -148,6 +156,7 @@ $keys = Read-Text "$profile\inputconfig_p1.json"
 Check ($keys -match '"UIAccept": \[ "key:kp_enter", "key:return", "c:a" \]' -and $keys -match '"ToggleMap": \[ "ctrl\+key:m" \]' -and $null -ne ($keys | ConvertFrom-Json)) 'a key file without the pad gets it back, Ctrl moves kept'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="BG3Access"').Count -eq 2) 'still one entry'
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DebugLoadSE\|false') 'remembers the original value'
+Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'wer=bg3_dx11.exe') 'the crash dumps stay recorded as ours'
 Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'backup not overwritten'
 Check (($log | Select-String '^mod policy: already accepted').Count -eq 1 -and (Read-Text "$app\Script Extender\A11y\install.txt") -match 'modpolicy=accepted') 'the accepted policy is not asked again and stays recorded'
 
@@ -158,6 +167,17 @@ Check (-not (Test-Path "$G\bin\BG3ScriptExtender.dll") -and -not (Test-Path "$G\
 $cfg = Read-Text "$G\bin\ScriptExtenderUpdaterConfig.json" | ConvertFrom-Json
 Check ($cfg.DebugLoadSE -eq $false -and $null -eq $cfg.DisableUpdates -and $cfg.TargetVersion -eq '1.2.3') 'options as before'
 Check (-not (Test-Path "$G\bin\ScriptExtenderSettings.json")) 'settings file we made is gone'
+Check (-not (Test-Path "HKCU:\$werKey\bg3.exe") -and -not (Test-Path "HKCU:\$werKey\bg3_dx11.exe")) 'crash dumps off again'
+
+Write-Host "crash dumps the player set up are left alone:"
+New-Item -Path "HKCU:\$werKey\bg3_dx11.exe" -Force | Out-Null
+New-ItemProperty -Path "HKCU:\$werKey\bg3_dx11.exe" -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+$log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
+$record = Read-Text "$app\Script Extender\A11y\install.txt"
+Check ($record -match 'wer=bg3.exe' -and $record -notmatch 'wer=bg3_dx11.exe' -and (Get-ItemProperty "HKCU:\$werKey\bg3_dx11.exe").DumpType -eq 2) 'only the missing one is made and recorded'
+$log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+Check ((Test-Path "HKCU:\$werKey\bg3_dx11.exe") -and -not (Test-Path "HKCU:\$werKey\bg3.exe")) "the player's key stays on removal"
+Remove-Item "HKCU:\$werKey\bg3_dx11.exe" -Recurse -Force
 Check (@(Get-ChildItem "$G\bin" -Filter '*.before-bg3access').Count -eq 0) 'no backups left in bin'
 Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'BG3Access').Count -eq 0 -and [bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'mod entry removed, file parses'
 Check (-not (Test-Path "$app\Mods\BG3Access.pak") -and -not (Test-Path "$app\Script Extender\A11y\a11y-world.lua") -and -not (Test-Path "$app\Script Extender\A11y\audio")) 'mod files removed'
@@ -198,7 +218,7 @@ New-Item -ItemType Directory -Force "$gog\bin", "$gog\Data", "$gog\Launcher", "$
 Copy-Item -LiteralPath "$G\bin\bg3_dx11.exe" "$gog\bin\"
 Copy-Item -LiteralPath "$G\Data\Engine.pak" "$gog\Data\"
 Set-Content -LiteralPath "$gog\Launcher\LariLauncher.exe" -Value '' -Encoding ASCII
-$gogArgs = @("/game:$gog", "/appdata:$app", "/steam:$steam", "/desktop:$T\desktop")
+$gogArgs = @("/game:$gog", "/appdata:$app", "/steam:$steam", "/desktop:$T\desktop", "/wer:$werKey")
 $log = Invoke-Setup (@('/auto', "/source:$Zip") + $gogArgs)
 $lnk = "$T\desktop\Baldur's Gate 3 (BG3 Access).lnk"
 $sc = if (Test-Path -LiteralPath $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk) } else { $null }
@@ -209,5 +229,6 @@ Check ((Test-Path -LiteralPath $lnk) -and ((Read-Text "$app\Script Extender\A11y
 $log = Invoke-Setup (@('/auto', '/uninstall') + $gogArgs)
 Check (-not (Test-Path -LiteralPath $lnk)) 'removal takes the shortcut away'
 
+Remove-Item "HKCU:\Software\BG3AccessSetupTest" -Recurse -Force -ErrorAction SilentlyContinue
 if ($failures) { throw "$failures check(s) failed" }
 Write-Host 'all checks passed'

@@ -20,8 +20,10 @@
 // (modsettings.lsx); removes what the old installer (releases 0.1-0.6) left (the GustavX
 // graft, the speech companion); copies the files, backing up any foreign file in bin as
 // <name>.before-bg3access; sets DebugLoadSE and DisableUpdates in
-// bin\ScriptExtenderUpdaterConfig.json and DeveloperMode in ScriptExtenderSettings.json;
-// switches the mod on in modsettings.lsx; asks to accept Larian's mod policy in
+// bin\ScriptExtenderUpdaterConfig.json and DeveloperMode and LogRuntime in
+// ScriptExtenderSettings.json (the Script Extender's runtime log, which a bug report needs);
+// keeps Windows crash dumps of bg3.exe and bg3_dx11.exe (Windows Error Reporting LocalDumps,
+// unless the player has set them up already); switches the mod on in modsettings.lsx; asks to accept Larian's mod policy in
 // PlayerProfiles\Public\config.lsf (the game loads no mod without it); moves the game
 // actions whose keys the mod takes onto Ctrl+key in inputconfig_p1.json (from the game's own defaults in Data\Engine.pak when
 // the player has no such file); offers --skip-launcher in Steam's launch options, or for a
@@ -72,7 +74,7 @@ static const wchar_t kBackupSuffix[] = L".before-bg3access";
 
 static bool g_ru = true, g_auto = false, g_uninstall = false;
 static volatile bool g_cancel = false;  // Cancel pressed in a busy dialog: downloads stop at the next read
-static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_repo = kDefaultRepo;
+static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_werArg, g_repo = kDefaultRepo;
 static std::vector<std::wstring> g_log;
 
 static void Log(const std::wstring& s) { g_log.push_back(s); }
@@ -1192,6 +1194,8 @@ static Paths MakePaths(const std::wstring& game) {
 //   keysfile=created           inputconfig_p1.json was made by this installer
 //   steamlaunch=<Steam account id>|<launch options before>       (kept across updates)
 //   shortcut=<path>            the desktop shortcut without the launcher (kept across updates)
+//   wer=<exe>                  Windows crash dumps for that exe switched on by this installer
+//                              (kept across updates; removal switches them off again)
 //   modpolicy=accepted         Larian's mod policy accepted in config.lsf on the player's word
 //                              (kept across updates; removal leaves it: other mods need it too)
 struct Record {
@@ -1199,7 +1203,7 @@ struct Record {
     std::wstring version;
     struct BinFile { std::wstring path; std::string sha; bool keep = false; };
     std::vector<BinFile> binFiles;
-    std::vector<std::wstring> appFiles, steamLaunch, shortcuts;
+    std::vector<std::wstring> appFiles, steamLaunch, shortcuts, wer;
     std::vector<std::string> json, keys;
 };
 
@@ -1229,6 +1233,7 @@ static Record ReadRecord(const Paths& p) {
         else if (line == "modpolicy=accepted") r.modPolicy = true;
         else if (StartsWith(line, "steamlaunch=")) r.steamLaunch.push_back(Widen(line.substr(12)));
         else if (StartsWith(line, "shortcut=")) r.shortcuts.push_back(Widen(line.substr(9)));
+        else if (StartsWith(line, "wer=")) r.wer.push_back(Widen(line.substr(4)));
     }
     return r;
 }
@@ -1926,6 +1931,85 @@ static void LarianModPolicy(const Paths& p, const Record& old, std::string& reco
     report += T(L"\n- правила модов Larian приняты: игра будет загружать моды", L"\n- Larian's mod policy accepted: the game loads mods");
 }
 
+// ---------------------------------------------------------------- crash dumps
+
+// Windows keeps a dump of a crashing program when HKLM\SOFTWARE\Microsoft\Windows\Windows
+// Error Reporting\LocalDumps\<exe> exists. The game's own crash handler writes a small dump
+// (bin\CrashDump - <date>.dmp) for most crashes; Windows' dump is the one left when that
+// handler cannot run, and with these flags it holds what a crash in the layer needs:
+//   0x0001 MiniDumpWithDataSegs                   globals
+//   0x0040 MiniDumpWithIndirectlyReferencedMemory heap pages the stacks and registers point at
+//                                                 (the object a native call was reading)
+//   0x0100 MiniDumpWithProcessThreadData          process and per-thread state
+// A full dump runs to gigabytes for this game. The same level as the KOTOR accessibility
+// installer's, without code segments: bg3's code is not packed on disk.
+static const wchar_t* const kGameExes[] = {L"bg3.exe", L"bg3_dx11.exe"};
+
+// The key for one exe: HKLM, or for tests (/wer:<path>) a key under HKCU.
+static HKEY WerRoot() { return g_werArg.empty() ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER; }
+static std::wstring WerKey(const std::wstring& exe) {
+    return (g_werArg.empty() ? std::wstring(L"SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps") : g_werArg) +
+           L"\\" + exe;
+}
+
+static bool WerExists(const std::wstring& exe) {
+    HKEY k = nullptr;
+    if (RegOpenKeyExW(WerRoot(), WerKey(exe).c_str(), 0, KEY_READ | KEY_WOW64_64KEY, &k) != ERROR_SUCCESS) return false;
+    RegCloseKey(k);
+    return true;
+}
+
+static bool WerCreate(const std::wstring& exe, std::wstring& err) {
+    HKEY k = nullptr;
+    LONG r = RegCreateKeyExW(WerRoot(), WerKey(exe).c_str(), 0, nullptr, 0, KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &k, nullptr);
+    if (r != ERROR_SUCCESS) { err = ErrText((DWORD)r); return false; }
+    const wchar_t folder[] = L"%LOCALAPPDATA%\\CrashDumps";
+    DWORD count = 10, type = 0, flags = 0x141;
+    r = RegSetValueExW(k, L"DumpFolder", 0, REG_EXPAND_SZ, (const BYTE*)folder, sizeof folder);
+    if (r == ERROR_SUCCESS) r = RegSetValueExW(k, L"DumpCount", 0, REG_DWORD, (const BYTE*)&count, sizeof count);
+    if (r == ERROR_SUCCESS) r = RegSetValueExW(k, L"DumpType", 0, REG_DWORD, (const BYTE*)&type, sizeof type);
+    if (r == ERROR_SUCCESS) r = RegSetValueExW(k, L"CustomDumpFlags", 0, REG_DWORD, (const BYTE*)&flags, sizeof flags);
+    RegCloseKey(k);
+    if (r != ERROR_SUCCESS) { err = ErrText((DWORD)r); return false; }
+    return true;
+}
+
+// Switches the dumps on for both exes, unless a key is there already (the player's own, or
+// ours from an earlier run: the record says which).
+static void CrashDumps(const Record& old, std::string& record, std::wstring& report) {
+    int made = 0;
+    std::wstring failed;
+    for (const wchar_t* exe : kGameExes) {
+        bool ours = false;
+        for (const std::wstring& w : old.wer) ours = ours || Lower(w) == Lower(exe);
+        std::wstring err;
+        if (WerExists(exe)) {
+            Log(std::wstring(L"crash dumps: ") + exe + (ours ? L" on (ours)" : L" already set up, left as it is"));
+        } else if (WerCreate(exe, err)) {
+            Log(std::wstring(L"crash dumps: switched on for ") + exe);
+            ours = true;
+            ++made;
+        } else {
+            Log(std::wstring(L"crash dumps: FAILED for ") + exe + L": " + err);
+            failed += std::wstring(L" ") + exe;
+            ours = false;
+        }
+        if (ours) record += "wer=" + Narrow(exe) + "\r\n";
+    }
+    if (made > 0)
+        report += T(L"\n- Windows сохраняет дамп при вылете игры: его можно приложить к сообщению об ошибке",
+                    L"\n- Windows keeps a dump when the game crashes, for a bug report");
+    if (!failed.empty())
+        report += T(L"\n- не удалось включить дампы Windows при вылете:", L"\n- could not switch on Windows crash dumps for:") + failed;
+}
+
+static void CrashDumpsOff(const Record& rec) {
+    for (const std::wstring& exe : rec.wer) {
+        LONG r = RegDeleteKeyExW(WerRoot(), WerKey(exe).c_str(), KEY_WOW64_64KEY, 0);
+        Log(L"crash dumps: " + exe + (r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND ? L" off" : L" off FAILED " + ErrText((DWORD)r)));
+    }
+}
+
 // ---------------------------------------------------------------- install / remove
 
 static std::wstring BinDest(const Paths& p, const std::wstring& rel) { return p.bin + L"\\" + rel; }
@@ -2057,7 +2141,12 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
         if (FileExists(p.bin + f) && !old.ok) Backup(p.bin + f, p.bin + f + kBackupSuffix);
     if (!SetOption(p, old, "ScriptExtenderUpdaterConfig.json", "DebugLoadSE", "true", record, err) ||
         !SetOption(p, old, "ScriptExtenderUpdaterConfig.json", "DisableUpdates", "true", record, err) ||
-        !SetOption(p, old, "ScriptExtenderSettings.json", "DeveloperMode", "true", record, err)) {
+        !SetOption(p, old, "ScriptExtenderSettings.json", "DeveloperMode", "true", record, err) ||
+        // The Script Extender's runtime log (its console: the layer's prints and Lua errors),
+        // in its default folder Script Extender Logs beside Mods. Off by default, and without
+        // it a bug report has nothing of the layer's own lines. EnableLogging stays as it is:
+        // it adds the Osiris story trace, some 80 MB a session that the layer never needs.
+        !SetOption(p, old, "ScriptExtenderSettings.json", "LogRuntime", "true", record, err)) {
         WriteText(p.record, record, err);
         return head + T(L"не удалось изменить настройки Script Extender: ", L"could not change the Script Extender settings: ") + err;
     }
@@ -2157,6 +2246,7 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
 
     SteamLaunchOption(p, old, record, report);
     LauncherShortcut(p, old, record, report);
+    CrashDumps(old, record, report);
     MakeDirs(p.loose);
     WriteText(p.record, record, err);
     report += T(L"\nЗапустите игру как обычно. В главном меню мод начнёт читать пункты меню через вашу программу экранного доступа.",
@@ -2283,6 +2373,7 @@ static std::wstring Uninstall(const Paths& p) {
                                      : T(L"\n- не удалось вернуть параметры запуска в Steam:", L"\n- could not put the Steam launch options back:") + failed;
         }
     }
+    CrashDumpsOff(rec);
     DeleteFileW(p.record.c_str());
     DeleteFileW((p.loose + L"\\setup.log").c_str());
     report += T(L"\nСохранения игры не тронуты. Заметки мода (что вы видели и где были) остались в папке Script Extender\\A11y.",
@@ -2395,6 +2486,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         else if (_wcsnicmp(a.c_str(), L"/repo:", 6) == 0) g_repo = a.substr(6);
         else if (_wcsnicmp(a.c_str(), L"/steam:", 7) == 0) g_steamArg = a.substr(7);
         else if (_wcsnicmp(a.c_str(), L"/desktop:", 9) == 0) g_desktopArg = a.substr(9);
+        else if (_wcsnicmp(a.c_str(), L"/wer:", 5) == 0) g_werArg = a.substr(5);
     }
     LocalFree(argv);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

@@ -70,7 +70,9 @@ Act 1 has been played the most. Please tell us what does not work.
 What the installer puts in place:
 
 - Our build of the Script Extender with built-in speech, and its loader, in the game's `bin`
-  folder.
+  folder, with the Script Extender's runtime log switched on.
+- Windows crash dumps for the game (`bg3.exe` and `bg3_dx11.exe`), unless you have set them
+  up yourself. They stay in `%LOCALAPPDATA%\CrashDumps` and go nowhere unless you send them.
 - The mod itself, switched on in the game's mod list.
 - The game's actions on the mod's letter keys moved to Ctrl plus the same key; for example,
   the map becomes Ctrl+M (it asks first). The list is in [All keys](docs/keys.md#the-games-own-keys-that-move-to-ctrl).
