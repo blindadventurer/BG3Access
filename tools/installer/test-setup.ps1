@@ -191,6 +191,7 @@ if ($bundleZip) {
     Check ($names -contains 'system-info.txt' -and $names -contains 'diagnostic.txt' -and $names -contains 'game-modsettings.lsx' -and $names -contains 'game-bin-ScriptExtenderSettings.json' -and $names -contains 'setup-this-run.log') 'system info, the diagnostic, the settings and the setup log'
     $info = Read-Text "$out\x\system-info.txt"
     Check ($info -match 'crashed: dump-CrashDump - crash\.dmp' -and $info -match 'rooms-WLD_Test.json \(1 KB\): map data' -and $info -match 'LogRuntime true') 'system-info pairs the crash and names what was left out'
+    Check ($info -match "Larian's mod policy: accepted") 'system-info says the mod policy is accepted'
 }
 Remove-Item -LiteralPath "$G\bin\CrashDump - crash.dmp", $seLogs -Recurse -Force
 
@@ -243,8 +244,19 @@ Check ((Config-Value $doc 'WasLarianModPolicyAccepted') -eq '1' -and (Config-Val
 $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
 Remove-Item "$profile\config.lsf"
 $log = Invoke-Setup (@('/auto', "/source:$Zip") + $common)
-Check (($log | Select-String '^mod policy: no ').Count -eq 1) 'no config.lsf: says so and goes on'
+Check (($log | Select-String '^mod policy: no .*first start not finished').Count -eq 1 -and -not (Test-Path "$profile\config.lsf")) 'no config.lsf: noted in the log, none is made'
+Check (-not ($log -match 'mod policy: FAILED')) 'no config.lsf: nothing fails'
 $log = Invoke-Setup (@('/auto', '/uninstall') + $common)
+# The log bundle of a profile without config.lsf says the first start was never finished.
+$bundle = Join-Path $T 'bundle-policy'
+New-Item -ItemType Directory -Force $bundle | Out-Null
+$keepTemp = $env:TEMP; $keepLocal = $env:LOCALAPPDATA
+$env:TEMP = "$T\temp"; $env:LOCALAPPDATA = "$T\local"
+try { Start-Process -FilePath $exe -ArgumentList ((@('/auto', "/collectto:$bundle") + $common) | ForEach-Object { '"' + $_ + '"' }) -Wait | Out-Null }
+finally { $env:TEMP = $keepTemp; $env:LOCALAPPDATA = $keepLocal }
+$bundleZip = Get-ChildItem -LiteralPath $bundle -Filter 'BG3Access-logs-*.zip' | Select-Object -First 1
+if ($bundleZip) { Expand-Archive -LiteralPath $bundleZip.FullName -DestinationPath "$bundle\x" }
+Check ((Read-Text "$bundle\x\system-info.txt") -match "Larian's mod policy: no config.lsf: the first start was never finished") 'the log bundle says when there is no config.lsf'
 Write-Config $true
 
 Write-Host 'same loader already there, a key the player moved:'

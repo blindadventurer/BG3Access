@@ -66,6 +66,30 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   and kept the entry on exit; the original file restored byte for byte. Released as v0.7.2 on the
   player's word 2026-12-04 (main = 4b7bdfb, assets: zip, Setup.exe 1.2, BG3Access-diagnostic.bat);
   `Setup.exe /check` found and unpacked it from GitHub. The gamma fix ships in it too.
+- 2026-12-12, a tester on 0.9.0 / installer 1.4: SE up, the mod never started (boot.json none,
+  SE log ends at "Loaded module", no bootstrap line), no config.lsf in PlayerProfiles\Public,
+  pak route (BG3Access in modsettings.lsx, kept by the game), release SE dll. Root cause NOT
+  found. Proven here instead (Steam Cloud for BG3 off, config.lsf removed locally and from
+  userdata\<id>\1086940\remote): with NO config.lsf the mod loads at the first start and
+  reads the licence; the first start written by the game leaves a config.lsf with only
+  ShowFirstTimeSetup=0 and SteamDeckDefaultControllerMode=0 - no WasLarianModPolicyAccepted -
+  and the next start loads the mod too. So a missing config.lsf or a missing policy entry is
+  not the cause; only an entry at 0 is (12-04). Installer 1.5 no longer warns "mods will not
+  load" when config.lsf is missing (logs it only) and the log bundle's system-info names the
+  policy state ("no config.lsf: the first start was never finished"). A config.lsf made by
+  the installer was tried and dropped: unneeded.
+  - Do not trust my scripted restarts for such tests: closing the game by script (often on the
+    loading screen) and replacing config.lsf gave silent starts even with the original bytes,
+    then the player's own exit and start from the menu spoke at once. Have the player exit
+    through the game's menu and start it, or wait a minute; Steam Cloud restores a removed
+    config.lsf before the game starts unless cloud sync is off.
+  - Seen live the same day: the keyboard Eula page also names a Title (only Eula_c names
+    CurrentUser), so the layer took it for the pad twin, followed it and pressed nothing -
+    Enter could not accept the licence. M.CONTROLLER.Eula is now "CurrentUser"; the player then
+    went through licence, sensitive settings and gamma to the main menu by keyboard.
+  - Other testers' report: after installing, they took the licence by OCR to the main menu,
+    quit, started again, and the mod spoke. Fits a first start that never finished, not a
+    policy at 0; still unexplained why their first start was silent.
 
 - 2026-12-09, outside PRs to blindadventurer/BG3Access: JeanStiletto #16-#21 (a chain: small
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;

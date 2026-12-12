@@ -74,7 +74,7 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.4";
+static const wchar_t kSetupVersion[] = L"1.5";
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
@@ -1914,9 +1914,10 @@ static void LarianModPolicy(const Paths& p, const Record& old, std::string& reco
                             L" Accept them in the game: main menu, Mods, tick both boxes and press Accept, then restart the game.");
     std::string file;
     if (!ReadAll(path, file)) {
-        Log(L"mod policy: no " + path);
-        report += T(L"\n- игра ещё не записала свои настройки, поэтому установщик не может проверить, приняты ли правила модов Larian. Без них игра не загружает моды.",
-                    L"\n- the game has not written its settings yet, so the installer cannot check Larian's mod policy. Without it the game loads no mods.") + inGame;
+        // No settings saved yet: the first start was not finished. Mods load without the file
+        // (proven live 2026-12-12: with no config.lsf, and after the first start with a
+        // config.lsf that has no policy entry, the mod spoke both times): nothing to warn of.
+        Log(L"mod policy: no " + path + L" (the first start not finished yet)");
         return;
     }
     std::string probe = file;
@@ -2854,6 +2855,16 @@ static bool CollectWork(void* arg) {
         runtime = v.found ? L"LogRuntime " + Widen(v.text) : L"no LogRuntime (the runtime log is off)";
     }
     Info(b, L"ScriptExtenderSettings.json: " + runtime);
+    // The policy entry, and whether the game saved settings at all: no config.lsf means the
+    // first start (licence, gamma) was never finished.
+    std::string config;
+    std::wstring policy = L"no config.lsf: the first start was never finished";
+    if (ReadAll(p.profile + L"\\config.lsf", config)) {
+        std::wstring err;
+        int state = ModPolicy(config, false, err);
+        policy = state == 1 ? L"accepted" : state == 0 ? L"not accepted" : L"config.lsf not understood: " + err;
+    }
+    Info(b, L"Larian's mod policy: " + policy);
 
     // Crash dumps: every one found is listed, the newest of each kind is taken.
     std::wstring werDir = Env(L"LOCALAPPDATA") + L"\\CrashDumps";
