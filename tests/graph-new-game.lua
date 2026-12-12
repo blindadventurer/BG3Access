@@ -440,7 +440,10 @@ check(not entryLabel(Host.snapshot(), "Hidden spell"), "hidden tooltip owners ar
 -- The game names a feature only by NameCTS, a translated string object with its words on Text.
 local featureIcon = node("Grid", { DataContext = node("ls.VMFeatureBoost", {
     NameCTS = node("ls.TranslatedString", { Text = "Darkvision" }) }), ToolTip = "See in the dark." })
-local details = node("ContentPresenter", { Name = "DetailsSection" }, { featureIcon })
+-- Anything else that carries a NameCTS too keeps the name the game shows for it.
+local details = node("ContentPresenter", { Name = "DetailsSection" }, { featureIcon,
+    node("Grid", { DataContext = node("ls.VMSpell", { DisplayName = "Shield",
+        NameCTS = node("ls.TranslatedString", { Text = "Shield of the context" }) }), ToolTip = "Raise a ward." }) })
 local summary = node("Control", { Name = "Summary" }, { node("StackPanel", { ToolTip = "Your initiative bonus." }, {
     node("TextBlock", { Text = "Initiative" }) }) })
 gameplay.children[#gameplay.children + 1] = details
@@ -449,6 +452,8 @@ local detailsSnapshot = Host.snapshot()
 local featureEntry = assert(entryLabel(detailsSnapshot, "Darkvision"))
 check(Host.tooltip(detailsSnapshot.context, featureEntry.key).lines[1].text == "See in the dark.",
     "class details include icon-only feature tooltips")
+check(entryLabel(detailsSnapshot, "Shield") and not entryLabel(detailsSnapshot, "Shield of the context"),
+    "only a feature boost is named by NameCTS first; a spell keeps the name the game shows")
 local summaryEntry = assert(entryLabel(detailsSnapshot, "Initiative"))
 check(Host.tooltip(detailsSnapshot.context, summaryEntry.key).lines[1].text == "Your initiative bonus.",
     "visible character summary tooltips remain reachable")

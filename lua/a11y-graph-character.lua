@@ -177,9 +177,12 @@ function M.new(host)
         if not model then return nil end
         -- A race, subrace or class feature (VMFeatureBoost) is named only by NameCTS; without it
         -- every trait icon in the features boxes (Darkvision, Fey Ancestry) was dropped unsaid.
-        return display(read(model, "NameCTS"))
-            or display(read(model, "DisplayName")) or display(read(model, "Name"))
-            or display(read(model, "Title")) or display(read(model, "ShortName"))
+        -- The game draws NameCTS as the name of a feature boost only (the character sheet's
+        -- VMPassiveFeatureBoost); anything else keeps the name it shows, NameCTS last.
+        local cts = display(read(model, "NameCTS"))
+        if cts and class(model):find("FeatureBoost", 1, true) then return cts end
+        return display(read(model, "DisplayName")) or display(read(model, "Name"))
+            or display(read(model, "Title")) or display(read(model, "ShortName")) or cts
     end
     local function tooltipLabel(object)
         local dc = read(object, "DataContext")
