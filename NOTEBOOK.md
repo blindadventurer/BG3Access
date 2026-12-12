@@ -292,6 +292,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (docs/world-navigation.md "A shut door on the only way"). To hear: a target behind a locked
   door or a portcullis; read `route-door` in the log (CheckLockedDoors is a field of our
   extender's path request).
+- 2026-12-12, built (not yet heard): routes off fire. The extender's player weighting dropped
+  the surface cost it computed (upstream bug, also in Norbyte/bg3se); fixed in our fork
+  (external/bg3se Ai.inl, not pushed), and out of a fight every route asks for it
+  (docs/world-navigation.md "Routes off dangerous surfaces"). To hear: walk past a burning
+  patch in calm; the log's lastPath shows weighted=true and the search time.
 
 ## Decisions
 

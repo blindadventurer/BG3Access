@@ -842,6 +842,7 @@ function M.new()
     function h.path(from,to,entity,target,near,horizon,doors)
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
+        local weighted
         if not path then h.lastPath={from=copy(from),to=copy(to),reason="path allocation failed"}; return nil end
         local ok,result=pcall(function()
             -- The extender's request leaves ladders off; the player's own walk climbs them.
@@ -850,6 +851,16 @@ function M.new()
             path.CanUseLadders=true
             if horizon then path.SearchHorizon=horizon end
             if doors then path.CheckLockedDoors=false end
+            -- Out of a fight, the player's weighting: dangerous surfaces by the character's own
+            -- influences (fire, acid; immunities count), traps, obstacles and characters in the
+            -- way cost more, so the route keeps off them where it can, as a sighted player's
+            -- click-walk does. Our extender adds the surface cost the upstream port dropped and
+            -- fills the influences from the character (external/bg3se, Ai.inl). In a fight the
+            -- route stays the game's plain one, as its movement costs are counted on it.
+            local fighting=soft(function() return entity.CombatParticipant.CombatHandle end)~=nil
+            if not fighting and path.UsePlayerWeighting then
+                weighted=soft(function() path:UsePlayerWeighting(); return true end) or false
+            end
             -- Keep the game's entity approach calculation for an object.
             -- Bare ground needs the precise coordinate query instead.
             if target then path.Target=target
@@ -878,7 +889,7 @@ function M.new()
                 targetAdjusted=copy(path.TargetAdjusted),sourceAdjusted=copy(path.SourceAdjusted),
                 targetEntity=target and uuid(target),
                 closeEnoughMin=path.CloseEnoughMin,closeEnoughMax=path.CloseEnoughMax,reached=reached==true,
-                horizon=horizon,doors=doors or nil}
+                horizon=horizon,doors=doors or nil,weighted=weighted}
             local cost=0; local last=from
             for _,p in ipairs(nodes) do cost=cost+distance(last,p); last=p end
             -- Keep geometric distance separate from authoritative movement cost;

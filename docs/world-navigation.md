@@ -768,6 +768,25 @@ behind the cursor's sun, the cone the one behind the game's IsInSightPyramid con
 of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
 not asked, as a sighted player sees no cone for them either.
 
+## Routes off dangerous surfaces (2026-12-12)
+
+GO Mods found the extender's routes go straight through fire and `UsePlayerWeighting()`
+changed nothing. The reason is in the extender: its port of the game's player weight function
+(`CheckPlayerWeightCell`, BG3Extender/GameDefinitions/Ai.inl, upstream since 2024-12-30 and still
+so in Norbyte/bg3se) computes the surface cost and never adds it to the tile's score, and a
+request made from Lua carries no surface influences to weigh. Our fork adds the cost and, when
+the request has none, copies the source character's `SurfacePathInfluences` component (its
+immunities count). Units as the port has them: a surface under the tile costs twice its
+influence, one only round it a fifth; influences under `DamagingSurfacesThreshold` count at most
+12. Traps (+500 on the tile), obstacles (+20) and characters in the way (+200) are weighted too.
+
+`h.path` asks for the weighting on every route out of a fight, so the routes we say, the leg
+points we order and the hazard said "on the way" are those of a sighted player's click-walk,
+which keeps off fire where it can; a hazard is still said when the only way crosses it. In a
+fight the route stays the plain one. Ghidra was not used: the game's own function was not
+compared (the project's Ghidra holds no BG3 binary yet), so the units are the port's. Not yet
+heard: a walk past a burning patch in calm, with `weighted=true` and its duration in the log.
+
 ## A shut door on the only way (2026-12-12)
 
 GO Mods' finding (docs/ideas-from-go-mods.md, 4): a door the character cannot open on its way

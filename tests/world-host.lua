@@ -505,6 +505,19 @@ do
     path.CheckLockedDoors=nil
     h.path({0,0,0},{0,0,2},player,nil,nil,nil,true)
     check(path.CheckLockedDoors==false,"a door search lets the game's route through doors it cannot open")
+    -- Out of a fight the route asks for the player's weighting (off dangerous surfaces), in one
+    -- the plain route stays.
+    local weighed=0
+    path.UsePlayerWeighting=function(self) check(self==path,"the weighting is asked of the route's own request"); weighed=weighed+1 end
+    check(h.path({0,0,0},{0,0,2},player).reached and weighed==1 and h.lastPath.weighted,"a calm route keeps off dangerous surfaces")
+    local participant=player.CombatParticipant
+    player.CombatParticipant={CombatHandle={}}
+    h.path({0,0,0},{0,0,2},player)
+    check(weighed==1,"a route in a fight is the game's plain one")
+    player.CombatParticipant=participant
+    path.UsePlayerWeighting=function() error("no weighting here") end
+    check(h.path({0,0,0},{0,0,2},player).reached,"an extender without the weighting still routes")
+    path.UsePlayerWeighting=nil
     local realPath,all=h.path,Ext.Entity.GetAllEntitiesWithComponent
     local gate={Uuid={EntityUuid="gate"},Transform={Transform={Translate={0.5,0,10}}}}
     local far={Uuid={EntityUuid="far door"},Transform={Transform={Translate={0,0,30}}}}
