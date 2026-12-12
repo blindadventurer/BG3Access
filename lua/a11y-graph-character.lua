@@ -312,16 +312,12 @@ function M.new(host)
                 if not value and name:match("ValueText$") then value = line end
             end
             value = value or modelName(selected) or display(read(selected, "Content"))
-            -- Else the carousel's own unnamed caption, the line it draws that is no named text and
-            -- not the value (the random appearance's "Random appearance" over its "1/0"), before
-            -- the section's name.
-            if not label then
-                local shown = { [value or false] = true }
-                for _, line in pairs(named) do shown[line] = true end
-                for _, line in ipairs(all) do
-                    if not shown[line] and not line:match("^%s*~") then label = line; break end
-                end
-            end
+            -- Else the caption the carousel draws itself: every appearance carousel in CCLib_c draws
+            -- its title first, most titles unnamed (the random look's "Random appearance" over
+            -- "1/0", the voice's "Voice" over its dots). A carousel whose first line is its value
+            -- (the origin tab's, under a sub-header) draws no caption and keeps the section's name;
+            -- a line after the first, a counter or a colour, never names it.
+            if not label and all[1] and all[1] ~= value then label = all[1] end
             label = label or ctx.heading
             for _, line in ipairs(all) do -- a colour's name beside its swatch (" ~ Ash")
                 if line:match("^%s*~") then value = (value or "") .. " " .. line:gsub("^%s*~%s*", "") end

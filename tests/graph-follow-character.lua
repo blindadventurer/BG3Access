@@ -400,6 +400,20 @@ check(appearanceSnapshot and entry(appearanceSnapshot, "row/Randomise")
 local randomRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
 check(randomRow and randomRow.label == "Random appearance" and randomRow.value == "1/0",
     "a carousel with an unnamed caption is named by it, not by its section")
+local randomTexts = randomBase.children[1].children[3]
+local drawn = randomTexts.children
+randomTexts.children = { text("1/0", "cTxt"), text("2/5") }
+local strayRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
+check(strayRow and strayRow.label ~= "2/5" and strayRow.label ~= "1/0",
+    "a line drawn after a carousel's value never names it: " .. tostring(strayRow and strayRow.label))
+-- The voice draws its caption over dots; its value is only in the model.
+randomTexts.children = { text("Voice") }
+randomList.props.SelectedItem = node("ls.VMVoice", { Name = "Voice 2" })
+strayRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
+check(strayRow and strayRow.label == "Voice" and strayRow.value == "Voice 2",
+    "a carousel that draws only its caption is named by it: " .. tostring(strayRow and strayRow.label))
+randomList.props.SelectedItem = nil
+randomTexts.children = drawn
 cc.props.FocusedElement = clothesBase
 tick()
 check(last():find("Hide clothes, Off", 1, true), "a toggle row is a carousel of two words")
