@@ -626,6 +626,11 @@ local function combatAdapterFor()
             time = function() return H.time() end, trace = function(line) H.trace(line) end,
             -- A real click on a game button (its Click triggers run), as the mod manager's rows.
             press = function(control) return api().Activate(control) == true end,
+            -- A wheel's pointed item, as the stick sets it (the quick menu's d-pad steps).
+            select = function(list, index)
+                local ok, done = pcall(api().SetControlValue, list, "SelectedIndex", index)
+                return ok and done == true
+            end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             speak = function(line) H.speak(line, true) end })
@@ -671,6 +676,41 @@ local function tutorialAdapterFor()
     return tutorialAdapter
 end
 tutorialPresent = function(widget) return tutorialAdapterFor().present(widget) end
+-- Mod windows drawn with the extender's IMGUI (Trials of Tav, the Mod Configuration Menu).
+local imguiAdapter
+local function imguiAdapterFor()
+    if not _G.ImguiGraph or not Ext.IMGUI or not (Ext.Types and Ext.Types.GetObjectType) then return nil end
+    if not imguiAdapter then
+        imguiAdapter = _G.ImguiGraph.new({
+            typeOf = function(object) return Ext.Types.GetObjectType(object) end,
+            isImgui = function(value)
+                if type(value) ~= "userdata" then return false end
+                local ok, kind = pcall(Ext.Types.GetValueType, value)
+                return ok and kind == "ImguiObject"
+            end,
+            windows = Ext.IMGUI.GetWindows and function()
+                local ok, list = pcall(Ext.IMGUI.GetWindows)
+                return ok and list or {}
+            end or nil,
+            -- Mods is the state's global; this module's own globals reach it through their index.
+            mods = function() return Mods end,
+            translate = function(key, fallback) return H.translate(key, fallback) end,
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+            now = function() return H.time() end,
+            log = function(message) H.log(message) end })
+    end
+    return imguiAdapter
+end
+-- An open mod window takes the keys before the game's screen beneath it, but not before a box
+-- the game asks a question in (Trials asks its own questions in one).
+local OVER_MOD_WINDOWS = { MessageBox = true }
+local function modWindow(widget)
+    if widget and OVER_MOD_WINDOWS[widget.name] then return nil end
+    local adapter = imguiAdapterFor()
+    if not adapter then return nil end
+    local ok, window = pcall(adapter.window, H.time())
+    return ok and window or nil, adapter
+end
 worldMenuClosed = function() if inventoryAdapter then inventoryAdapter.worldMenuClosed() end end
 local function characterAdapterFor()
     if not characterAdapter then
@@ -1404,6 +1444,13 @@ function H.snapshot()
     local started = clock()
     walked = 0
     local widget, reason = current()
+    local window, imgui = modWindow(widget)
+    if window and api().IsKeyboardMode() then
+        if not api().CanOwnInput() then return nil, "game window unfocused" end
+        local snapshot, details = imgui.inspect(window)
+        if not snapshot then return nil, details end
+        return snapshot
+    end
     local listed, now = clock(), H.time()
     local pressed = settling(now)
     if tally and (not widget or tostring(widget.object) ~= tally.widget) then flushTally() end
@@ -1741,9 +1788,27 @@ function H.perform(context, key, action, direction, large)
     -- What the graph does on the game's screen is a press too: the screen is read whole after it.
     inputAt = H.time()
     local widget = current()
+    if type(context) == "string" and context:sub(1, 6) == "imgui/" then
+        local window, imgui = modWindow(widget)
+        if not window then return false end
+        local snapshot, bindings = imgui.inspect(window)
+        if not snapshot or snapshot.context ~= context or not bindings[key] then return false end
+        H.blackbox("ui", { action = action, key = key, screen = snapshot.key })
+        return imgui.perform(bindings[key], action, direction)
+    end
     if not widget then return false end
-    -- The game performs every press on a screen it drives.
-    if followedTwin(widget) then return false end
+    -- The game performs every press on a screen it drives; a step its own d-pad does not take
+    -- (the quick menu's wheel, stepped as the stick turns it) is the reader's.
+    if followedTwin(widget) then
+        -- "use" points a wheel at a slot the d-pad reached, for the game's own A that follows.
+        if action ~= "step" and action ~= "use" then return false end
+        local snapshot, bindings = inspect(widget)
+        local binding = snapshot and snapshot.context == context and bindings[key]
+        local run = binding and binding[action]
+        if not run then return false end
+        H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = direction })
+        return run(direction) == true
+    end
     local snapshot, bindings = inspect(widget)
     if not snapshot or snapshot.context ~= context then return false end
     local binding = bindings[key]

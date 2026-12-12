@@ -161,6 +161,23 @@ s = assert(Host.snapshot())
 check(s.focusKey ~= "quick/Map", "a moment later it is let go, so the menu opened again does not start on it")
 check(quiet(), "the quick menu took no key and drove nothing")
 Nav.stop()
+-- The d-pad steps the wheel: the reader sets the pointed index as the stick would, and the
+-- game keeps it; every other press stays the game's.
+s = assert(Host.snapshot())
+check(s.padStep == "quick/step", "the quick menu offers the d-pad a step")
+local setIndex
+local realSet = Ext.Graph.SetControlValue
+Ext.Graph.SetControlValue = function(o, name, value)
+    if o == menuRadial and name == "SelectedIndex" then setIndex = value; menuRadial.props.SelectedIndex = value; return true end
+    return false
+end
+menuRadial.props.SelectedIndex = -1
+check(Host.perform(s.context, "quick/step", "step", 1) and setIndex == 0, "from rest, on goes to the first item")
+check(Host.perform(s.context, "quick/step", "step", -1) and setIndex == 2, "back from the first wraps to the last")
+check(Host.perform(s.context, "quick/step", "step", 1) and setIndex == 0, "on from the last wraps to the first")
+check(not Host.perform(s.context, "quick/CharacterSheet", "activate"), "the game still performs every other press")
+check(not Host.perform(s.context, "quick/step", "activate"), "the step is no press")
+Ext.Graph.SetControlValue, menuRadial.props.SelectedIndex = realSet, nil
 
 -- SelectionFlyOut_c: the variants of a spell, opened from the radial, which stays up below it.
 local function slot(name, extra)

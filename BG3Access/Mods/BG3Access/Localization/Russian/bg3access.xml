@@ -1152,4 +1152,19 @@
   <content contentuid="BG3AccessCountFieldGroupFew" version="1">[1] группы</content>
   <content contentuid="BG3AccessCountFieldGroupMany" version="1">[1] групп</content>
   <content contentuid="BG3AccessWorldBindingfieldList" version="1">Список тех, кто рядом</content>
+  <content contentuid="BG3AccessGraphRoleRadioButton" version="1">переключатель</content>
+  <content contentuid="BG3AccessGraphRoleTab" version="1">вкладка</content>
+  <content contentuid="BG3AccessModWindow" version="1">Окно мода</content>
+  <content contentuid="BG3AccessModWindowTabs" version="1">Вкладки</content>
+  <content contentuid="BG3AccessModWindowPrevious" version="1">Назад</content>
+  <content contentuid="BG3AccessModWindowNext" version="1">Вперёд</content>
+  <content contentuid="BG3AccessModWindowPage" version="1">Страница [1] из [2]</content>
+  <content contentuid="BG3AccessModWindowButton" version="1">кнопка</content>
+  <content contentuid="BG3AccessModWindowProgress" version="1">прогресс</content>
+  <content contentuid="BG3AccessKeysSwitchWindow" version="1">Ctrl+Tab, следующее окно мода</content>
+  <content contentuid="BG3AccessAlchemyRecipes" version="1">Рецепты</content>
+  <content contentuid="BG3AccessAlchemyCrafting" version="1">Изготовление</content>
+  <content contentuid="BG3AccessAlchemySort" version="1">Сортировка</content>
+  <content contentuid="BG3AccessAlchemyNew" version="1">новый</content>
+  <content contentuid="BG3AccessAlchemyMissing" version="1">не хватает ингредиентов</content>
 </contentList>

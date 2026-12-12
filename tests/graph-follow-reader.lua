@@ -215,6 +215,56 @@ check(pad.published ~= nil, "published again on a followed screen")
 n.stop()
 check(pad.published == nil, "stop releases the pad context")
 
+-- A wheel the stick turns (the quick menu names its step, padStep): the d-pad is the graph's
+-- there, up and left step back, down and right on; A stays the game's.
+do
+    local performed, steps = host.perform, {}
+    host.perform = function(context, key, action, direction)
+        steps[#steps + 1] = context .. " " .. key .. " " .. action .. " " .. tostring(direction); return true
+    end
+    local LEFT = P.padChord("DPAD_LEFT")
+    local wheel = Nav.new(host, K, T, P)
+    current = screen("a"); current.padStep = "test/step"
+    now = now + 100; wheel.tick()
+    check(pad.published and pad.published.chords[UP] and pad.published.chords[DOWN] and pad.published.chords[LEFT]
+        and pad.published.chords[RIGHT] and not pad.published.chords[A], "a wheel claims the d-pad, never A")
+    press(DOWN); now = now + 100; wheel.tick()
+    press(LEFT); now = now + 100; wheel.tick()
+    check(table.concat(steps, "|") == "test test/step step 1|test test/step step -1",
+        "down steps on, left steps back: " .. table.concat(steps, "|"))
+    current = screen("a"); now = now + 100; wheel.tick()
+    check(not pad.published.chords[DOWN], "a screen without a step leaves the d-pad to the game")
+    wheel.stop()
+    host.perform = performed
+end
+
+-- The action wheel (padBrowse with padUse): the d-pad walks the graph's own cursor over the
+-- page's slots, left and right as up and down; A is claimed only once the d-pad has moved, and
+-- runs the game's own use command on the slot reached. The stick moving again gives
+-- the cursor and A back to the game.
+do
+    local performed, uses = host.perform, {}
+    host.perform = function(context, key, action) uses[#uses + 1] = key .. " " .. action; return true end
+    pad.taps = {}
+    local wheel = Nav.new(host, K, T, P)
+    local function wheelScreen(focusKey)
+        local s = screen(focusKey); s.padBrowse, s.padUse = "list", true; return s
+    end
+    current = wheelScreen(nil)
+    now = now + 100; wheel.tick()
+    check(pad.published.chords[DOWN] and pad.published.chords[RIGHT] and not pad.published.chords[A],
+        "a wheel at rest claims the d-pad, not A")
+    press(RIGHT); now = now + 100; wheel.tick()
+    check(wheel.status().focus == "b" and has(last(), "Beta"), "right steps on and says the slot: " .. last())
+    check(pad.published.chords[A], "after a d-pad step A is the graph's")
+    press(A); now = now + 100; wheel.tick()
+    check(uses[#uses] == "b use" and #pad.taps == 0, "A runs the game's use on that slot, with no tap")
+    current = wheelScreen("a"); now = now + 100; wheel.tick()
+    check(wheel.status().focus == "a" and not pad.published.chords[A], "the stick moving takes the cursor and A back")
+    wheel.stop()
+    host.perform = performed
+end
+
 -- Without the pad keys (an older extender) nothing is published at all.
 local plain = Nav.new(host, K, T)
 pad.published = nil

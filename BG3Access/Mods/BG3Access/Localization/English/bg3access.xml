@@ -1152,4 +1152,19 @@
   <content contentuid="BG3AccessCountFieldGroupFew" version="1">[1] more groups</content>
   <content contentuid="BG3AccessCountFieldGroupMany" version="1">[1] more groups</content>
   <content contentuid="BG3AccessWorldBindingfieldList" version="1">List who is around</content>
+  <content contentuid="BG3AccessGraphRoleRadioButton" version="1">radio button</content>
+  <content contentuid="BG3AccessGraphRoleTab" version="1">tab</content>
+  <content contentuid="BG3AccessModWindow" version="1">Mod window</content>
+  <content contentuid="BG3AccessModWindowTabs" version="1">Tabs</content>
+  <content contentuid="BG3AccessModWindowPrevious" version="1">Previous</content>
+  <content contentuid="BG3AccessModWindowNext" version="1">Next</content>
+  <content contentuid="BG3AccessModWindowPage" version="1">Page [1] of [2]</content>
+  <content contentuid="BG3AccessModWindowButton" version="1">button</content>
+  <content contentuid="BG3AccessModWindowProgress" version="1">progress</content>
+  <content contentuid="BG3AccessKeysSwitchWindow" version="1">Ctrl+Tab, next mod window</content>
+  <content contentuid="BG3AccessAlchemyRecipes" version="1">Recipes</content>
+  <content contentuid="BG3AccessAlchemyCrafting" version="1">Crafting</content>
+  <content contentuid="BG3AccessAlchemySort" version="1">Sort</content>
+  <content contentuid="BG3AccessAlchemyNew" version="1">new</content>
+  <content contentuid="BG3AccessAlchemyMissing" version="1">missing ingredients</content>
 </contentList>

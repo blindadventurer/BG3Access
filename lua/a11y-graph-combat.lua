@@ -208,6 +208,31 @@ function M.new(ui)
         local hotBarList, panel = radialParts(root)
         local page = hotBarList and read(hotBarList, "Tag")
         local slots = page and list(page, "ItemsSource") or {}
+        -- The page's own wheel (HotBarRadial in the ls.PageView), its twelve LSRadialListItems in
+        -- the wheel's order, each one's DataContext the slot. Live 2026-12-12 the page's
+        -- ItemsSource read as no list, and only the slot under the stick was known; the wheel's
+        -- items are what it draws, so they stand in, and they are what the d-pad points at.
+        local wheel, wheelItems = nil, {}
+        if page and ui.walk then
+            pcall(ui.walk, page, function(object)
+                if wheel then return true end
+                if read(object, "Name") == "HotBarRadial" then wheel = object; return true end
+            end, 600, 30)
+        end
+        if wheel then
+            local seenItem = {}
+            pcall(ui.walk, wheel, function(object)
+                if object ~= wheel and tostring(object.Type or ""):find("RadialListItem", 1, true) then
+                    if not seenItem[tostring(object)] then
+                        seenItem[tostring(object)] = true
+                        wheelItems[#wheelItems + 1] = read(object, "DataContext") or false
+                    end
+                    return true
+                end
+            end, 2000, 12)
+        end
+        local fromWheel = #slots <= 1 and #wheelItems > 1
+        if fromWheel then slots = wheelItems end
         -- Else the page the list has selected, as the keyboard bar reads a bar (SlotList).
         local selected = #slots == 0 and hotBarList and read(hotBarList, "SelectedItem") or nil
         if selected then slots = list(selected, "SlotList") end
@@ -241,11 +266,33 @@ function M.new(ui)
         local snapshot = { key = "CombatRadial", title = #parts > 0 and table.concat(parts, ", ") or nil, entries = {},
             back = "close", context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page), noGameFocus = true }
         local bindings = {}
+        -- The d-pad walks the page's slots with the graph's own cursor (the wheel lets go of a
+        -- slot set while the stick is centred: SelectedIndex set by the reader was back at -1
+        -- within ten frames, live 2026-12-12), and A on a slot reached so points the wheel at it
+        -- and hands the press to the game, whose own A uses what the wheel points at.
+        if wheel then snapshot.padBrowse, snapshot.padUse = "slots", true end
         for i, slot in ipairs(slots) do
-            local content = read(slot, "Content")
-            local row = { key = "radial/" .. i, role = "Button", enabled = true }
+            local content = slot and read(slot, "Content")
+            local row = { key = "radial/" .. i, role = "Button", enabled = true, stop = wheel and "slots" or nil }
             local binding = { slot = slot, model = slot, combat = true, passive = true }
-            if content then
+            if wheel and slot then
+                -- The game's A on the wheel is the hidden LSButton UseSlotBinding: the widget's
+                -- UseSlotCommand with ActionRadials.Tag, the slot under the stick, which is nil
+                -- with the stick centred (PreloadedActionRadials_c.xaml). Tapping A after setting
+                -- SelectedIndex did nothing live (2026-12-12): the same command is run with the
+                -- slot the d-pad reached, as the keyboard bar runs it with its slot.
+                binding.use = function()
+                    local command = read(model, "UseSlotCommand")
+                    if not command then return false end
+                    local ok = pcall(function() command:Execute(slot) end)
+                    if not ok and ui.trace then ui.trace("radial use failed: " .. tostring(slot)) end
+                    return ok
+                end
+            end
+            -- The wheel's empty slots are left out: the game marks one under the stick by its
+            -- sound, and the d-pad has none to step over.
+            if fromWheel and not content then row = nil
+            elseif content then
                 local item = enum(read(slot, "SlotType")) == "Item"
                 local label, usable = slotLabel(slot, content, item)
                 row.label = label
@@ -260,12 +307,24 @@ function M.new(ui)
                 -- An empty slot says nothing: the game's own sound marks it (2026-12-06, the user).
                 row.label = ""
             end
-            snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
-            if isPointed(slot) then
-                snapshot.focusKey = row.key
-                -- A goes to the game here; the host learns what it readies (CombatHost.armed).
+            -- A goes to the game here; the host learns what it readies (CombatHost.armed).
+            local function pointedAt()
                 local host = content and _G.WorldUI and _G.WorldUI.combatHost
                 if host then host.radialPointed(tostring(read(content, "PrototypeID") or ""), plain(read(content, "Name"))) end
+            end
+            if row then
+                snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
+                if isPointed(slot) then
+                    snapshot.focusKey = row.key
+                    pointedAt()
+                end
+                if binding.use then
+                    local run = binding.use
+                    binding.use = function()
+                        pointedAt()
+                        return run()
+                    end
+                end
             end
         end
         if #snapshot.entries == 0 then return nil, "radial empty" end
@@ -324,6 +383,23 @@ function M.new(ui)
             context = "QuickMenu:" .. tostring(root), noGameFocus = true, focusSource = "MenuRadial.SelectedItem",
             stopTitles = { actions = T("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") } }
         local bindings = {}
+        -- The d-pad steps the wheel (the player's wish 2026-12-12: holding the stick on an item
+        -- until A is pressed is hard by ear). The wheel's SelectedIndex is what the stick sets;
+        -- set here, the game keeps it (measured: two seconds unchanged with the stick centred),
+        -- and its own A opens the item as after the stick. Items are in index order.
+        snapshot.padStep = "quick/step"
+        bindings["quick/step"] = { combat = true, passive = true, step = function(direction)
+            local index = read(radial, "SelectedIndex")
+            if type(index) ~= "number" or index < 0 then
+                index = nil
+                for i, item in ipairs(items) do
+                    if pointed ~= nil and tostring(item) == tostring(pointed) then index = i - 1 end
+                end
+            end
+            if index == nil then index = direction > 0 and 0 or #items - 1
+            else index = (index + direction) % #items end
+            return ui.select ~= nil and ui.select(radial, index) == true
+        end }
         for i, item in ipairs(items) do
             local tag = tostring(read(item, "Tag") or i)
             local here = pointed ~= nil and tostring(item) == tostring(pointed)

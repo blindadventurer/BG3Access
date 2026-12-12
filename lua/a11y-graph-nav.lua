@@ -13,6 +13,7 @@ local TWIN_GRACE = 1500
 -- and right as its Home and End; everything else stays the game's.
 local READER_KEY = { LEFT = "HOME", RIGHT = "END" }
 
+local PAD_STEP = { UP = -1, LEFT = -1, DOWN = 1, RIGHT = 1 }
 function M.new(host, K, T, P)
     T = T or _G.Tooltips
     local n = { active = false, states = {}, stateContexts = {}, passiveSpeech = {}, gapsNoted = {}, serial = 0,
@@ -33,7 +34,8 @@ function M.new(host, K, T, P)
     end
     K.hooks.positionText = function(i, count) return host.format("PositionOf", "%s of %s", i, count) end
     K.hooks.expandedStateText = function(expanded) return (expanded and host.translate("Expanded", "expanded") or host.translate("Collapsed", "collapsed")) end
-    local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading", Edit = "text field" }
+    local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading", Edit = "text field",
+        RadioButton = "radio button", Tab = "tab" }
     local function spokenValue(value)
         if type(value) == "boolean" then return (value and host.translate("On", "on") or host.translate("Off", "off")) end
         return value ~= nil and tostring(value) or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
@@ -322,6 +324,8 @@ function M.new(host, K, T, P)
         if snapshot.follow then
             -- The game owns the cursor on a controller screen; the graph sits where its focus is,
             -- unless the pad has walked the graph's own cursor on a screen with none (padBrowse).
+            -- On a wheel the stick moved again takes the cursor back, and A goes to the game.
+            if snapshot.padUse and snapshot.focusKey and snapshot.focusKey ~= n.followKey then n.padBrowsed = nil end
             if snapshot.focusKey and not n.padBrowsed then n.graph:focus(snapshot.focusKey) end
             n.pendingFocus = nil
             if changed or snapshot.focusKey ~= n.followKey then
@@ -580,6 +584,8 @@ function M.new(host, K, T, P)
         end
         -- Ctrl+F1 names the keys; Ctrl+Up/Down is owned only where the current stop has zones to jump between.
         local ctrlKeys = { "F1" }
+        -- Ctrl+Tab goes to the next open mod window (a11y-graph-imgui).
+        if n.snapshot.switchKey and n.reader.depth() == 0 then ctrlKeys[#ctrlKeys + 1] = "TAB" end
         if n.reader.depth() == 0 and entry and entry.region and not nativeEdit then
             ctrlKeys[#ctrlKeys + 1] = "UP"; ctrlKeys[#ctrlKeys + 1] = "DOWN"
         end
@@ -618,6 +624,7 @@ function M.new(host, K, T, P)
             end
             if #n.graph:stopsOf() > 1 then add("KeysTab", "Tab and Shift+Tab, next and previous part of the screen") end
             if n.snapshot.back then add("KeysEscape", "Escape, back") end
+            if n.snapshot.switchKey then add("KeysSwitchWindow", "Ctrl+Tab, next mod window") end
         end
         host.speak(table.concat(lines, ". "), true)
     end
@@ -633,6 +640,15 @@ function M.new(host, K, T, P)
         if not entry then return end
         if key ~= "UP" and key ~= "DOWN" then n.pendingBrowse = nil end
         if entry.nativeEdit and entry.enabled ~= false and key ~= "TAB" and key ~= "ESCAPE" then return false end
+        if ctrl and key == "TAB" and n.snapshot.switchKey then
+            host.release()
+            n.serial = n.serial + 1
+            n.lastScan = -math.huge
+            if not host.perform(n.snapshot.context, n.snapshot.switchKey, "activate") then
+                host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
+            end
+            return true
+        end
         if ctrl then
             if (key == "UP" or key == "DOWN") and entry.region then
                 n.pendingBrowse = nil
@@ -767,7 +783,9 @@ function M.new(host, K, T, P)
         -- A screen whose tooltip the game shows better pinned (the radial, on R3) names that
         -- button, and Back presses it: Back stays the key for a tooltip, as on the game's pages.
         local pin = n.snapshot.padPin and P.padButtons and P.padButtons[n.snapshot.padPin]
-        if chord == pad.open and pin and host.padTap then
+        -- A slot the d-pad reached is not under the stick: the game has nothing to pin, so its
+        -- description opens in the reader, as Space opens it on the keyboard bar.
+        if chord == pad.open and pin and host.padTap and not n.padBrowsed then
             host.padTap(pin)
             return
         end
@@ -776,8 +794,24 @@ function M.new(host, K, T, P)
             n.graph:tooltip()
             return
         end
-        -- A screen with no cursor of its own (the dialogue history): the d-pad walks the graph's.
+        -- A wheel the stick turns (the quick menu): the d-pad steps it, up and left back, down and
+        -- right on; the game's follow says the item it lands on.
         local key, entry = pad.keys[chord], entryFor(n.state.curKey.key)
+        if n.snapshot.padStep and PAD_STEP[key] then
+            host.perform(n.snapshot.context, n.snapshot.padStep, "step", PAD_STEP[key])
+            return
+        end
+        -- A on a wheel's slot the d-pad reached: the game's own A command runs with that slot,
+        -- as with the slot under the stick.
+        if key == "RETURN" and n.snapshot.padUse and n.padBrowsed then
+            if not host.perform(n.snapshot.context, n.state.curKey.key, "use") then
+                host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
+            end
+            return
+        end
+        -- A screen with no cursor of its own (the dialogue history): the d-pad walks the graph's.
+        -- On a wheel left and right step too, as up and down.
+        if n.snapshot.padUse and (key == "LEFT" or key == "RIGHT") then key = key == "LEFT" and "UP" or "DOWN" end
         if (key == "UP" or key == "DOWN") and entry and entry.stop == n.snapshot.padBrowse then
             local before = entry.key
             n.padBrowsed = true
@@ -795,7 +829,9 @@ function M.new(host, K, T, P)
         end
         local chords = { pad.open, pad.gameBack, pad.prompts, pad.keyHelp }
         for chord, key in pairs(pad.keys) do
-            if n.reader.depth() > 0 or (n.snapshot.padBrowse and (key == "UP" or key == "DOWN")) then
+            if n.reader.depth() > 0 or (n.snapshot.padBrowse and (key == "UP" or key == "DOWN"))
+                or (n.snapshot.padStep and PAD_STEP[key]) or (n.snapshot.padUse and PAD_STEP[key])
+                or (n.snapshot.padUse and n.padBrowsed and key == "RETURN") then
                 chords[#chords + 1] = chord
             end
         end
@@ -869,6 +905,9 @@ function M.new(host, K, T, P)
             publish()
             padPublish()
         end)
+        -- The interface was held past the extender's wait (a mod's UI handler waiting on Lua,
+        -- 2026-12-12): nothing is wrong with the screen; this update only skips it.
+        if not ok and tostring(err):find("interface is busy", 1, true) then return end
         if not ok then
             detach("adapter error")
             if n.lastError ~= tostring(err) then host.log(err); n.lastError = tostring(err) end
