@@ -2943,10 +2943,14 @@ function M.readySay(id, key)
     local pad = _G.Pad
     local h = (rd ~= nil and type(rd.msg) == "table") and rd.msg[key] or nil
     local text = nil
+    -- A mod's own question (Trials of Tav) carries a handle or the text itself, not a key of
+    -- the game's table.
+    if h == nil and type(key) == "string" and key:match("^h%x+g%x+") then h = key end
     if h ~= nil and pad ~= nil and pad.loca ~= nil then
         local t = soft(function() return pad.loca(h) end)
         if type(t) == "string" and t ~= "" and t ~= h then text = t end
     end
+    if text == nil and type(key) == "string" and key:find("%s") then text = key end
     if text ~= nil and pad ~= nil and pad.unmarkup ~= nil then
         text = soft(function() return pad.unmarkup(text) end) or text
     end

@@ -597,6 +597,16 @@ function M.readyListen()
     end)
     if r.ok then ok = true
     else _P("[nav-srv] ReadyCheckGlobal listener failed: " .. tostring(r.error)) end
+    -- A mod asks its own questions with the same box (Trials of Tav: "Start playing?", 2026-12-12,
+    -- Osi.ReadyCheckSpecific(id, text, 1, host, "", "", "")): its message is the text itself.
+    local s = try(function()
+        Ext.Osiris.RegisterListener("ReadyCheckSpecific", 7, "after", function(id, message)
+            M.reply({ cmd = "ready", id = tostring(id), msg = tostring(message) })
+            _P("[nav-srv] ready check (specific) " .. tostring(id) .. " -> " .. tostring(message))
+        end)
+    end)
+    if s.ok then ok = true
+    else _P("[nav-srv] ReadyCheckSpecific listener failed: " .. tostring(s.error)) end
 
     -- What became of it. The check can also be answered by another player in multiplayer, or
     -- cancelled by the game itself, and either way the modal simply goes away.

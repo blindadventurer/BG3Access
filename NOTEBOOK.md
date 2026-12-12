@@ -130,6 +130,18 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (0x198/0x210/0x308, Levels 0x98, AiGrid 0x80, CoverManager 0x88), so no change at run time.
   bg3access-test2 = 469c29d0; built (Game Release 19:25) and installed. Plan: one live pass
   (Delete walks, cave entrance, a fight, via the Trials of Tav shortcut), then v0.9.1.
+- 2026-12-12, Trials of Tav adaptation begins (the player's goal: testers can install it and
+  train combat). First try: the set stayed off (0 of 6, modsettings.lsx untouched since 12-01)
+  because the shortcut was run with the game open (mod-set refuses then; my own runs were only
+  `-Set status`). How Trials starts (CombatMod.pak, Server/Intro.lua): a new game on the ship,
+  any character; on waking in the pod (dialog TUT_Start_PAD_Start_ / OriginPod) it asks
+  "Welcome to Trials of Tav! Start playing?", then "Skip to Camp?" (teleports to camp, strips
+  vanilla items, gives gold and supplies), "Play Roguelike mode?", "Regenerate ... tables?".
+  Every question is Osi.ReadyCheckSpecific(id, text, 1, host, "", "", "") - the ready-check box;
+  we listened only to ReadyCheckGlobal, now ReadyCheckSpecific too (a11y-nav-server), and
+  readySay speaks a text or handle message as it is. Fights are picked in its Ext.IMGUI window
+  (mouse only); its console has `TT Start <scenario> <map>`, `TT Stop`, `TT ToMap`, and
+  Mods.ToT Commands.* for driving it. Its own texts stay English (as the mod shows them).
 
 - 2026-12-09, outside PRs to blindadventurer/BG3Access: JeanStiletto #16-#21 (a chain: small
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;
