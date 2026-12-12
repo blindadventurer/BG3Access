@@ -74,7 +74,7 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.5";
+static const wchar_t kSetupVersion[] = L"1.6";
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
@@ -86,6 +86,8 @@ static volatile bool g_cancel = false;  // Cancel pressed in a busy dialog: down
 static std::wstring g_gameArg, g_appDataArg, g_source, g_steamArg, g_desktopArg, g_werArg, g_collectArg, g_repo = kDefaultRepo;
 static bool g_collect = false, g_noSelfUpdate = false, g_handedOver = false;
 static std::wstring g_updatedFrom, g_setupSourceArg, g_fromArg;
+static std::wstring g_modset, g_downloadsArg;  // /modset:on|off (the Trials shortcuts), /downloads:<folder> (tests)
+static bool g_trials = false;                  // /trials: straight to the Trials of Tav set (tests)
 static std::vector<std::wstring> g_log;
 
 static void Log(const std::wstring& s) { g_log.push_back(s); }
@@ -765,6 +767,16 @@ static bool Lz4Block(const unsigned char* src, size_t n, std::string& out, size_
 // uint32 compressed size, then the LZ4-compressed list of 272-byte entries (name[256],
 // uint32 offset low, uint16 offset high, uint8 part, uint8 flags, uint32 size on disk,
 // uint32 size). Flags & 15: 0 stored, 2 LZ4. Checked on Engine.pak 2026-12-03.
+// An entry name in a pak against the one asked for; "Mods/*/meta.lsx" matches the meta.lsx
+// of any one module folder (a mod's pak names its folder only there).
+static bool PakNameMatch(const char* entry, const std::string& name) {
+    const std::string any = "Mods/*/meta.lsx";
+    if (name != any) return strncmp(entry, name.c_str(), 256) == 0;
+    std::string e(entry, strnlen(entry, 256));
+    if (e.size() <= 14 || e.compare(0, 5, "Mods/") != 0 || e.compare(e.size() - 9, 9, "/meta.lsx") != 0) return false;
+    return e.find('/', 5) == e.size() - 9;
+}
+
 static bool PakFile(const std::wstring& pak, const std::string& name, std::string& out, std::wstring& err) {
     HANDLE h = CreateFileW(pak.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) { err = ErrText(GetLastError()); return false; }
@@ -776,7 +788,7 @@ static bool PakFile(const std::wstring& pak, const std::string& name, std::strin
     };
     bool ok = false;
     unsigned char head[16];
-    err = L"Engine.pak: unknown format";
+    err = FileName(pak) + L": unknown format";
     if (readAt(0, head, 16) && memcmp(head, "LSPK", 4) == 0 && *(DWORD*)(head + 4) == 18) {
         unsigned long long listAt = *(unsigned long long*)(head + 8);
         DWORD counts[2];
@@ -784,27 +796,27 @@ static bool PakFile(const std::wstring& pak, const std::string& name, std::strin
             std::string packed(counts[1], '\0'), list;
             if (readAt(listAt + 8, &packed[0], counts[1]) &&
                 Lz4Block((const unsigned char*)packed.data(), packed.size(), list, (size_t)counts[0] * 272)) {
-                err = L"Engine.pak: no " + Widen(name);
+                err = FileName(pak) + L": no " + Widen(name);
                 for (DWORD k = 0; k < counts[0]; ++k) {
                     const char* e = list.data() + (size_t)k * 272;
-                    if (strncmp(e, name.c_str(), 256) != 0) continue;
+                    if (!PakNameMatch(e, name)) continue;
                     unsigned long long at = *(DWORD*)(e + 256) | ((unsigned long long)*(WORD*)(e + 260) << 32);
                     unsigned char part = (unsigned char)e[262], flags = (unsigned char)e[263];
                     DWORD disk = *(DWORD*)(e + 264), size = *(DWORD*)(e + 268);
-                    if (part != 0 || disk > 0x1000000 || size > 0x1000000) { err = L"Engine.pak: entry not understood"; break; }
+                    if (part != 0 || disk > 0x1000000 || size > 0x1000000) { err = FileName(pak) + L": entry not understood"; break; }
                     std::string raw(disk, '\0');
                     if (!readAt(at, &raw[0], disk)) { err = ErrText(GetLastError()); break; }
                     if ((flags & 15) == 0) { out = raw; ok = true; }
                     else if ((flags & 15) == 2) ok = Lz4Block((const unsigned char*)raw.data(), raw.size(), out, size);
-                    else err = L"Engine.pak: compression " + std::to_wstring(flags & 15) + L" not supported";
-                    if (!ok && (flags & 15) == 2) err = L"Engine.pak: LZ4 data not understood";
+                    else err = FileName(pak) + L": compression " + std::to_wstring(flags & 15) + L" not supported";
+                    if (!ok && (flags & 15) == 2) err = FileName(pak) + L": LZ4 data not understood";
                     break;
                 }
             }
         }
     }
     CloseHandle(h);
-    Log(L"Engine.pak " + Widen(name) + (ok ? L": " + std::to_wstring(out.size()) + L" bytes" : L": FAILED " + err));
+    Log(FileName(pak) + L" " + Widen(name) + (ok ? L": " + std::to_wstring(out.size()) + L" bytes" : L": FAILED " + err));
     return ok;
 }
 
@@ -880,12 +892,12 @@ static std::string LsxAttr(const std::string& s, const std::string& id) {
 
 // modsettings.lsx: the <node id="ModuleShortDesc"> ... </node> of the module with this
 // Folder, from the start of its line to the end of the line of its </node>.
-static bool ModEntry(const std::string& s, const std::string& folder, size_t& from, size_t& to) {
+static bool ModEntryWith(const std::string& s, const char* attr, const std::string& value, size_t& from, size_t& to) {
     const std::string open = "<node id=\"ModuleShortDesc\">";
     for (size_t pos = 0; (pos = s.find(open, pos)) != std::string::npos; pos += open.size()) {
         size_t end = s.find("</node>", pos);
         if (end == std::string::npos) return false;
-        if (LsxAttr(s.substr(pos, end - pos), "Folder") != folder) continue;
+        if (LsxAttr(s.substr(pos, end - pos), attr) != value) continue;
         from = s.rfind('\n', pos);
         from = from == std::string::npos ? pos : from + 1;
         to = s.find('\n', end);
@@ -893,6 +905,9 @@ static bool ModEntry(const std::string& s, const std::string& folder, size_t& fr
         return true;
     }
     return false;
+}
+static bool ModEntry(const std::string& s, const std::string& folder, size_t& from, size_t& to) {
+    return ModEntryWith(s, "Folder", folder, from, to);
 }
 
 // Adds the module as the last entry of Mods (attributes and types as the game writes them).
@@ -1137,13 +1152,20 @@ static std::vector<std::wstring> FindGame() {
     return list;
 }
 
-static bool PickFolder(std::wstring& out) {
+static bool PickFolder(std::wstring& out, std::wstring title = L"", const std::wstring& start = L"") {
     IFileOpenDialog* dlg = nullptr;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return false;
     DWORD opt = 0;
     dlg->GetOptions(&opt);
     dlg->SetOptions(opt | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-    std::wstring title = T(L"Выберите папку игры Baldur's Gate 3", L"Choose the Baldur's Gate 3 game folder");
+    if (!start.empty()) {  // opens there, that folder already chosen
+        IShellItem* at = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(start.c_str(), nullptr, IID_PPV_ARGS(&at)))) {
+            dlg->SetFolder(at);
+            at->Release();
+        }
+    }
+    if (title.empty()) title = T(L"Выберите папку игры Baldur's Gate 3", L"Choose the Baldur's Gate 3 game folder");
     dlg->SetTitle(title.c_str());
     bool ok = false;
     if (dlg->Show(nullptr) == S_OK) {
@@ -1637,7 +1659,8 @@ static std::wstring DesktopFolder() {
 }
 
 static bool MakeShortcut(const std::wstring& link, const std::wstring& target, const std::wstring& args,
-                         const std::wstring& dir, const std::wstring& icon, std::wstring& err) {
+                         const std::wstring& dir, const std::wstring& icon, std::wstring& err,
+                         const std::wstring& description = L"Baldur's Gate 3 without Larian's launcher (BG3 Access)") {
     IShellLinkW* sl = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&sl);
     if (FAILED(hr)) { err = L"ShellLink " + std::to_wstring((unsigned)hr); return false; }
@@ -1645,7 +1668,7 @@ static bool MakeShortcut(const std::wstring& link, const std::wstring& target, c
     sl->SetArguments(args.c_str());
     sl->SetWorkingDirectory(dir.c_str());
     if (!icon.empty()) sl->SetIconLocation(icon.c_str(), 0);
-    sl->SetDescription(L"Baldur's Gate 3 without Larian's launcher (BG3 Access)");
+    sl->SetDescription(description.c_str());
     IPersistFile* pf = nullptr;
     hr = sl->QueryInterface(IID_IPersistFile, (void**)&pf);
     if (SUCCEEDED(hr)) {
@@ -1702,6 +1725,408 @@ static void LauncherShortcut(const Paths& p, const Record& old, std::string& rec
         report += T(L"\n- не удалось создать ярлык без лаунчера: ", L"\n- could not make the shortcut without the launcher: ") + err;
     }
     finish();
+}
+
+// ---------------------------------------------------------------- the Trials of Tav set
+
+// Trials of Tav - Reloaded (arenas of combat waves, a roguelike) and the mods it goes with
+// come from Nexus Mods, which hands files only to a signed-in person. So the player
+// downloads the archives; this installer finds them (in Downloads, or a folder the player
+// picks), puts their .pak files in Mods, and makes two desktop shortcuts that switch the set
+// on and off in modsettings.lsx while the game is closed. BG3Access and every other mod stay.
+// The shortcuts run BG3Access-ModSet.exe: this source built with MODSET_ONLY and without the
+// administrator request (build-setup.ps1 carries it as resource 102), copied to the mod's
+// folder. Load order (the paks' meta.lsx, 2026-11-29, and the Trials page): MCM is a library,
+// first; both spell mods merge into Expansion's level-20 lists, so Expansion before them;
+// Spells of Exandria and Trials depend on Advanced Tabletop Spells; Trials last. A new mod of
+// the set is one more line here, in its place in the order.
+struct SetMod { int nexus; const char* uuid; const wchar_t* name; bool required; };
+static const SetMod kTrialsSet[] = {
+    {9162, "755a8a72-407f-4f0d-9a33-274ac0f0b53d", L"Mod Configuration Menu", false},
+    {279, "a2c4b0fc-e745-41df-81b7-fa53950d86a0", L"Expansion", false},
+    {24088, "2c92a4e4-a565-a60d-df27-120fbe28dce4", L"Level 9 Hotbar Slots", false},
+    {14429, "fa49db03-caa7-49c8-7c76-e6c38b60267a", L"Advanced Tabletop Spells", true},
+    {18441, "a27fdbe3-4d1a-641d-d05f-1ba4ee529da8", L"Spells of Exandria", false},
+    {14430, "e6f0c417-36f9-42d6-9617-fd7fe2efd626", L"Trials of Tav - Reloaded", true},
+};
+static const size_t kSetCount = sizeof kTrialsSet / sizeof kTrialsSet[0];
+static const wchar_t kModSetExe[] = L"BG3Access-ModSet.exe";
+static const wchar_t kAsideSuffixPak[] = L".old";  // an older pak of a set mod, kept out of the game's sight
+
+static std::wstring ModSetExePath(const Paths& p) { return p.loose + L"\\" + kModSetExe; }
+static std::wstring ModsDir(const Paths& p) { return p.appData + L"\\Mods"; }
+// The folder the player last chose for the Trials archives.
+static std::wstring TrialsFolderFile(const Paths& p) { return p.loose + L"\\trials-folder.txt"; }
+
+static std::wstring NexusPage(int id) {
+    return L"https://www.nexusmods.com/baldursgate3/mods/" + std::to_wstring(id) + L"?tab=files";
+}
+
+// The switch the shortcuts run, written out of this exe.
+static bool WriteModSetExe(const Paths& p, std::wstring& err) {
+    HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(102), MAKEINTRESOURCEW(10));  // 10: RT_RCDATA
+    HGLOBAL g = r ? LoadResource(nullptr, r) : nullptr;
+    const char* data = g ? (const char*)LockResource(g) : nullptr;
+    if (!data) { err = L"the switch is not built into this installer"; return false; }
+    MakeDirs(p.loose);
+    return WriteAll(ModSetExePath(p), data, SizeofResource(nullptr, r), err);
+}
+
+// A mod's own entry in its meta.lsx: the ModuleInfo node. The Dependencies node before it
+// names other modules with the same attributes (Trials names Advanced Tabletop Spells).
+static std::string ModuleInfo(const std::string& meta) {
+    size_t at = meta.find("<node id=\"ModuleInfo\"");
+    return at == std::string::npos ? "" : meta.substr(at);
+}
+
+struct PakMod { std::wstring path; std::string info; long long version = 0; };
+
+static bool ReadPakMod(const std::wstring& pak, PakMod& out) {
+    std::string meta;
+    std::wstring err;
+    if (!PakFile(pak, "Mods/*/meta.lsx", meta, err)) return false;
+    out.path = pak;
+    out.info = ModuleInfo(meta);
+    out.version = _atoi64(LsxAttr(out.info, "Version64").c_str());
+    return !LsxAttr(out.info, "UUID").empty() && !LsxAttr(out.info, "Folder").empty();
+}
+
+static int SetIndex(const std::string& uuid) {
+    for (size_t i = 0; i < kSetCount; ++i)
+        if (_stricmp(uuid.c_str(), kTrialsSet[i].uuid) == 0) return (int)i;
+    return -1;
+}
+
+// "2.3.5.1" from Version64 (major << 55 | minor << 47 | revision << 31 | build).
+static std::wstring ModVersion(long long v) {
+    unsigned long long u = (unsigned long long)v;
+    return std::to_wstring(u >> 55) + L"." + std::to_wstring((u >> 47) & 0xFF) + L"." + std::to_wstring((u >> 31) & 0xFFFF) +
+           L"." + std::to_wstring(u & 0x7FFFFFFF);
+}
+
+static std::vector<std::wstring> FilesMatching(const std::wstring& dir, const wchar_t* pattern) {
+    std::vector<std::wstring> out;
+    if (!SafeDir(dir)) return out;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\" + pattern).c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) out.push_back(dir + L"\\" + fd.cFileName);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return out;
+}
+
+// The set's paks in Mods, by place in kTrialsSet (the newest when one is there twice).
+static void InstalledSet(const Paths& p, std::vector<PakMod>& have) {
+    have.assign(kSetCount, PakMod());
+    for (const std::wstring& pak : FilesMatching(ModsDir(p), L"*.pak")) {
+        PakMod m;
+        if (!ReadPakMod(pak, m)) continue;
+        int i = SetIndex(LsxAttr(m.info, "UUID"));
+        if (i >= 0 && (have[i].path.empty() || m.version > have[i].version)) have[i] = m;
+    }
+}
+
+// The Nexus id in a downloaded file's name, standing alone: Nexus names a manual download
+// "<file name> <mod id> <version> <date> <hash>.zip" (2026) or "<name>-<mod id>-<version>-<time>.zip".
+static bool HasNexusId(const std::wstring& name, int id) {
+    std::wstring n = std::to_wstring(id);
+    for (size_t at = name.find(n); at != std::wstring::npos; at = name.find(n, at + 1)) {
+        bool before = at == 0 || name[at - 1] < L'0' || name[at - 1] > L'9';
+        bool after = at + n.size() >= name.size() || name[at + n.size()] < L'0' || name[at + n.size()] > L'9';
+        if (before && after) return true;
+    }
+    return false;
+}
+
+struct TrialsJob {
+    Paths p;
+    std::vector<std::wstring> folders;
+    std::vector<PakMod> have;
+    std::vector<std::wstring> added, failed;
+};
+
+// Unpacks every archive in the folders whose name holds a Nexus id of the set, and copies
+// each pak of the set that is newer than the one in Mods (an older copy under another name
+// is set aside as .old, or the game would load the mod twice). Archives are told by the paks
+// inside them (their UUID), never by name alone.
+static bool SetScanWork(void* arg) {
+    auto* j = (TrialsJob*)arg;
+    InstalledSet(j->p, j->have);
+    std::wstring work = WorkDir() + L"\\trials";
+    int n = 0;
+    for (const std::wstring& folder : j->folders) {
+        // The folder with its subfolders: a player may keep each mod in a folder of its own.
+        std::vector<std::wstring> all, archives;
+        ListFiles(folder, L"", all);
+        for (const std::wstring& rel : all) {
+            std::wstring l = Lower(rel);
+            for (const wchar_t* ext : {L".zip", L".7z", L".rar"}) {
+                size_t n = wcslen(ext);
+                if (l.size() > n && l.compare(l.size() - n, n, ext) == 0) archives.push_back(folder + L"\\" + rel);
+            }
+        }
+        for (const std::wstring& archive : archives) {
+            bool wanted = false;
+            for (const SetMod& m : kTrialsSet) wanted = wanted || HasNexusId(FileName(archive), m.nexus);
+            if (!wanted) continue;
+            if (g_cancel) return false;
+            std::wstring dir = work + L"\\" + std::to_wstring(n++), err;
+            if (!Unzip(archive, dir, err)) {
+                Log(L"trials: could not unpack " + archive + L": " + err);
+                j->failed.push_back(FileName(archive));
+                continue;
+            }
+            std::vector<std::wstring> files;
+            ListFiles(dir, L"", files);
+            for (const std::wstring& f : files) {
+                if (f.size() < 4 || Lower(f.substr(f.size() - 4)) != L".pak") continue;
+                PakMod m;
+                if (!ReadPakMod(dir + L"\\" + f, m)) continue;
+                int i = SetIndex(LsxAttr(m.info, "UUID"));
+                if (i < 0) continue;
+                PakMod& had = j->have[i];
+                if (!had.path.empty() && had.version >= m.version) {
+                    Log(L"trials: " + std::wstring(kTrialsSet[i].name) + L" " + ModVersion(m.version) + L" from " + FileName(archive) +
+                        L": Mods has " + ModVersion(had.version));
+                    continue;
+                }
+                std::wstring dest = ModsDir(j->p) + L"\\" + FileName(f);
+                MakeDirs(ModsDir(j->p));
+                if (!had.path.empty() && Lower(had.path) != Lower(dest))
+                    Log((MoveFileExW(had.path.c_str(), (had.path + kAsideSuffixPak).c_str(), MOVEFILE_REPLACE_EXISTING) ? L"trials: set aside "
+                                                                                                                     : L"trials: set aside FAILED ") +
+                        had.path);
+                if (!CopyFileW(m.path.c_str(), dest.c_str(), FALSE)) {
+                    Log(L"trials: copy FAILED " + dest + L": " + ErrText(GetLastError()));
+                    j->failed.push_back(FileName(archive));
+                    continue;
+                }
+                Log(L"trials: copied " + dest + L" (" + ModVersion(m.version) + L")");
+                m.path = dest;
+                had = m;
+                j->added.push_back(std::wstring(kTrialsSet[i].name) + L" " + ModVersion(m.version));
+            }
+        }
+    }
+    DeleteTree(work);
+    return true;
+}
+
+// modsettings.lsx with the set's entries taken out and, when on, put back after every other
+// mod in kTrialsSet's order: only the mods whose pak is in Mods. The list as it was before
+// each switch stays beside it as modsettings.lsx.before-modset.
+static bool ApplySet(const Paths& p, bool on, const std::vector<PakMod>& have, std::wstring& err) {
+    std::string s;
+    if (!ReadAll(p.settings, s)) {
+        err = T(L"не удалось прочитать список модов игры: ", L"could not read the game's mod list: ") + ErrText(GetLastError());
+        return false;
+    }
+    size_t from = 0, to = 0;
+    for (const SetMod& m : kTrialsSet)
+        while (ModEntryWith(s, "UUID", m.uuid, from, to)) s.erase(from, to - from);
+    if (on)
+        for (size_t i = 0; i < kSetCount; ++i)
+            if (!have[i].path.empty() && !AddModEntry(s, have[i].info)) {
+                err = T(L"список модов игры не распознан", L"the game's mod list was not understood");
+                return false;
+            }
+    CopyFileW(p.settings.c_str(), (p.settings + L".before-modset").c_str(), FALSE);
+    if (!WriteText(p.settings, s, err)) return false;
+    Log(std::wstring(L"modsettings: Trials set ") + (on ? L"on" : L"off"));
+    return true;
+}
+
+static std::wstring SetShortcutName(bool on) {
+    return on ? T(L"BG3 испытания", L"BG3 Trials") : T(L"BG3 без испытаний", L"BG3 without Trials");
+}
+
+// What a Trials shortcut does: the set on or off, said in one message box.
+static std::wstring ModSetSwitch(const Paths& p, bool on, bool& ok) {
+    ok = false;
+    if (!FileExists(p.settings)) return T(L"Не найден список модов игры: ", L"The game's mod list was not found: ") + p.settings;
+    std::wstring running = GameRunning();
+    if (!running.empty())
+        return T(L"Игра запущена. Закройте Baldur's Gate 3 и откройте ярлык ещё раз: игра читает список модов только при запуске.",
+                 L"The game is running. Close Baldur's Gate 3 and open the shortcut again: the game reads its mod list only when it starts.");
+    std::vector<PakMod> have;
+    InstalledSet(p, have);
+    std::wstring missing, names;
+    int count = 0;
+    for (size_t i = 0; i < kSetCount; ++i) {
+        if (have[i].path.empty()) {
+            if (kTrialsSet[i].required) missing += (missing.empty() ? L"" : L", ") + std::wstring(kTrialsSet[i].name);
+            continue;
+        }
+        ++count;
+        names += (names.empty() ? L"" : L", ") + std::wstring(kTrialsSet[i].name);
+    }
+    if (on && !missing.empty())
+        return T(L"В папке модов нет: ", L"The mods folder lacks: ") + missing +
+               T(L". Запустите установщик BG3 Access и выберите «Испытания Trials of Tav».",
+                 L". Run the BG3 Access installer and choose \"Trials of Tav\".");
+    std::wstring err;
+    if (!ApplySet(p, on, have, err)) return T(L"Набор испытаний не переключён: ", L"The Trials set was not switched: ") + err;
+    ok = true;
+    if (on)
+        return T(L"Готово: набор испытаний включён, модов: ", L"Done: the Trials set is on, mods: ") + std::to_wstring(count) + L" (" + names + L").\n\n" +
+               T(L"Запускайте игру. В новой игре Trials of Tav спросит «Start playing?»: ответьте Yes. В сюжетном сохранении отвечайте No, и сюжет останется прежним. Вернуться к игре без испытаний: ярлык «",
+                 L"Start the game. In a new game Trials of Tav asks \"Start playing?\": answer Yes. In a story save answer No, and the story stays as it was. Back to the game without Trials: the shortcut \"") +
+               SetShortcutName(false) + T(L"».", L"\".");
+    return T(L"Готово: набор испытаний выключен. BG3 Access и другие моды остались включены, можно играть в сюжет. Сохранения, сделанные с испытаниями, могут требовать их моды.",
+             L"Done: the Trials set is off. BG3 Access and the other mods stay on, ready for the story. Saves made with the Trials set may need its mods.");
+}
+
+static std::wstring DownloadsFolder() {
+    if (!g_downloadsArg.empty()) return g_downloadsArg;
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &path))) out = path;
+    CoTaskMemFree(path);
+    return out;
+}
+
+// The two desktop shortcuts, written into install.txt so removing the mod takes them away.
+static void SetShortcuts(const Paths& p, std::wstring& report) {
+    std::wstring err, desktop = DesktopFolder();
+    if (!WriteModSetExe(p, err)) {
+        Log(L"mod set switch FAILED: " + err);
+        report += T(L"\n- не удалось создать ярлыки переключения: ", L"\n- could not make the switch shortcuts: ") + err;
+        return;
+    }
+    if (desktop.empty()) {
+        report += T(L"\n- не найден рабочий стол, ярлыки не созданы", L"\n- no desktop folder, no shortcuts made");
+        return;
+    }
+    std::string rec;
+    ReadAll(p.record, rec);
+    std::wstring icon = FileExists(p.bin + L"\\bg3.exe") ? p.bin + L"\\bg3.exe" : p.bin + L"\\bg3_dx11.exe";
+    std::wstring extra = g_appDataArg.empty() ? L"" : L" \"/appdata:" + g_appDataArg + L"\"";
+    bool made = true;
+    for (bool on : {true, false}) {
+        std::wstring link = desktop + L"\\" + SetShortcutName(on) + L".lnk";
+        std::wstring what = on ? L"Switch the Trials of Tav set on (BG3 Access)" : L"Switch the Trials of Tav set off (BG3 Access)";
+        if (!MakeShortcut(link, ModSetExePath(p), std::wstring(L"/modset:") + (on ? L"on" : L"off") + extra, p.loose,
+                          FileExists(icon) ? icon : L"", err, what)) {
+            Log(L"set shortcut FAILED " + link + L": " + err);
+            made = false;
+            continue;
+        }
+        Log(L"set shortcut made: " + link);
+        std::string line = "shortcut=" + Narrow(link) + "\r\n";
+        if (Lower(Widen(rec)).find(Lower(Widen(line))) == std::wstring::npos) rec += line;
+    }
+    if (FileExists(p.record)) WriteText(p.record, rec, err);
+    report += made ? T(L"\n- на рабочем столе ярлыки «", L"\n- desktop shortcuts \"") + SetShortcutName(true) + T(L"» и «", L"\" and \"") +
+                         SetShortcutName(false) + T(L"»: они включают и выключают набор, когда игра закрыта",
+                                                    L"\": they switch the set on and off while the game is closed")
+                   : T(L"\n- не удалось создать ярлыки: ", L"\n- could not make the shortcuts: ") + err;
+}
+
+// The installer's "Trials of Tav" choice.
+static std::wstring TrialsSetup(const Paths& p) {
+    std::wstring head = T(L"Испытания Trials of Tav:", L"Trials of Tav:");
+    // The folder the player keeps the downloaded archives in, asked first (subfolders
+    // included) and remembered for the next run; Downloads the first time.
+    std::string last;
+    ReadAll(TrialsFolderFile(p), last);
+    while (!last.empty() && (last.back() == '\r' || last.back() == '\n' || last.back() == ' ')) last.pop_back();
+    std::wstring folder = !last.empty() && DirExists(Widen(last)) ? Widen(last) : DownloadsFolder();
+    if (!g_auto) {
+        std::wstring picked;
+        if (!PickFolder(picked, T(L"Выберите папку, в которой лежат скачанные архивы модов испытаний. Вложенные папки тоже просматриваются",
+                                  L"Choose the folder that holds the downloaded archives of the Trials mods. Its subfolders are searched too"),
+                        folder))
+            return head + T(L" отменено. Ничего не изменено.", L" cancelled. Nothing changed.");
+        folder = picked;
+    }
+    std::wstring ferr;
+    if (!folder.empty()) WriteText(TrialsFolderFile(p), Narrow(folder), ferr);
+    std::vector<std::wstring> folders;
+    if (!folder.empty()) folders.push_back(folder);
+    std::vector<std::wstring> added, failed;
+    std::vector<PakMod> have;
+    enum { kGo = 301, kOpen = 302, kAgain = 303, kFolder = 304 };
+    for (bool scan = true;;) {
+        if (scan) {
+            TrialsJob job;
+            job.p = p;
+            job.folders = folders;
+            if (!RunBusy(T(L"Поиск и установка модов испытаний. Большие архивы распаковываются до минуты.",
+                           L"Finding and installing the Trials mods. Big archives take up to a minute to unpack."),
+                         SetScanWork, &job))
+                return head + T(L" отменено.", L" cancelled.") +
+                       (added.empty() ? L"" : T(L" Уже скопированы в папку Mods: ", L" Already copied into Mods: ") + added[0] + L"...");
+            for (const std::wstring& a : job.added) added.push_back(a);
+            for (const std::wstring& f : job.failed) failed.push_back(f);
+            have = job.have;
+            scan = false;
+        }
+        std::wstring needed, optional;
+        for (size_t i = 0; i < kSetCount; ++i) {
+            if (!have[i].path.empty()) continue;
+            std::wstring& to = kTrialsSet[i].required ? needed : optional;
+            to += L"\n- " + std::wstring(kTrialsSet[i].name);
+        }
+        if (needed.empty() && optional.empty()) break;
+        std::wstring text = (needed.empty() ? L"" : T(L"Обязательные, не найдены:", L"Required, not found:") + needed + L"\n") +
+                            (optional.empty() ? L"" : T(L"Необязательные, не найдены:", L"Optional, not found:") + optional + L"\n") +
+                            T(L"\nСкачайте их с Nexus Mods: на странице мода откройте вкладку Files и нажмите Manual download (нужна учётная запись Nexus). Положите архивы в папку ",
+                              L"\nDownload them from Nexus Mods: on the mod's page open the Files tab and press Manual download (a Nexus account is needed). Put the archives in the folder ") +
+                            (folders.empty() ? L"" : folders.back()) + T(L" или в любую её вложенную папку, распаковывать их не нужно.", L" or any folder inside it, no need to unpack them.") +
+                            (failed.empty() ? L"" : T(L"\n\nНе удалось распаковать: ", L"\n\nCould not unpack: ") + failed.back());
+        std::vector<Choice> choices;
+        if (needed.empty())
+            choices.push_back({kGo, T(L"Продолжить без необязательных модов", L"Go on without the optional mods")});
+        choices.push_back({kOpen, T(L"Открыть страницы этих модов на Nexus Mods\nОни откроются в браузере", L"Open these mods' pages on Nexus Mods\nThey open in the browser")});
+        choices.push_back({kAgain, T(L"Искать снова\nКогда архивы скачаны", L"Search again\nOnce the archives are downloaded")});
+        choices.push_back({kFolder, T(L"Архивы лежат в другой папке\nВыбрать другую папку", L"The archives are in another folder\nChoose another folder")});
+        int r = Choose(needed.empty() ? T(L"Не все моды набора найдены", L"Not every mod of the set was found")
+                                      : T(L"Для испытаний нужны моды с Nexus Mods", L"The Trials need mods from Nexus Mods"),
+                       text, choices, needed.empty() ? kGo : IDCANCEL);
+        if (r == kGo) break;
+        if (r == kOpen) {
+            for (size_t i = 0; i < kSetCount; ++i)
+                if (have[i].path.empty() && !g_auto && !ShellRunUnelevated(NexusPage(kTrialsSet[i].nexus), L""))
+                    ShellExecuteW(nullptr, L"open", NexusPage(kTrialsSet[i].nexus).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            continue;
+        }
+        if (r == kAgain) { scan = true; continue; }
+        if (r == kFolder) {
+            std::wstring f;
+            if (PickFolder(f, T(L"Выберите папку со скачанными архивами модов. Вложенные папки тоже просматриваются",
+                                L"Choose the folder with the downloaded mod archives. Its subfolders are searched too"),
+                           folders.empty() ? L"" : folders.back())) {
+                folders.push_back(f);
+                WriteText(TrialsFolderFile(p), Narrow(f), ferr);
+                scan = true;
+            }
+            continue;
+        }
+        return head + T(L" отменено.", L" cancelled.") +
+               (added.empty() ? T(L" Ничего не изменено.", L" Nothing changed.") : T(L" Моды, найденные до этого, уже скопированы в папку Mods.", L" The mods found so far are already in Mods."));
+    }
+
+    std::wstring report = head;
+    for (size_t i = 0; i < kSetCount; ++i)
+        if (!have[i].path.empty())
+            report += L"\n- " + std::wstring(kTrialsSet[i].name) + L" " + ModVersion(have[i].version) + T(L" в папке Mods", L" in Mods");
+    if (!added.empty()) report += T(L"\n- скопировано из архивов: ", L"\n- copied from the archives: ") + std::to_wstring(added.size());
+    SetShortcuts(p, report);
+    int r = Ask(T(L"Включить набор испытаний сейчас?\n\nПотом его включает ярлык «", L"Switch the Trials set on now?\n\nLater the shortcut \"") + SetShortcutName(true) +
+                    T(L"», а выключает ярлык «", L"\" switches it on and \"") + SetShortcutName(false) +
+                    T(L"». BG3 Access и другие моды остаются включены.", L"\" switches it off. BG3 Access and the other mods stay on."),
+                MB_YESNO | MB_ICONQUESTION, IDYES);
+    std::wstring err;
+    if (r == IDYES) {
+        report += ApplySet(p, true, have, err) ? T(L"\n- набор включён", L"\n- the set is on") : T(L"\n- набор не включён: ", L"\n- the set is not on: ") + err;
+        report += T(L"\nЗапустите игру и начните новую игру. Trials of Tav спросит «Start playing?»: ответьте Yes. В сюжетном сохранении отвечайте No.",
+                    L"\nStart the game and begin a new game. Trials of Tav asks \"Start playing?\": answer Yes. In a story save answer No.");
+    } else {
+        report += T(L"\n- набор пока выключен", L"\n- the set stays off for now");
+    }
+    return report;
 }
 
 // ---------------------------------------------------------------- what the old installer left
@@ -2333,6 +2758,10 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
 
     SteamLaunchOption(p, old, record, report);
     LauncherShortcut(p, old, record, report);
+    if (FileExists(ModSetExePath(p))) {  // the Trials shortcuts run the switch of this version
+        std::wstring setErr;
+        if (!WriteModSetExe(p, setErr)) Log(L"mod set switch not refreshed: " + setErr);
+    }
     CrashDumps(old, record, report);
     MakeDirs(p.loose);
     WriteText(p.record, record, err);
@@ -2432,8 +2861,12 @@ static std::wstring Uninstall(const Paths& p) {
     for (const std::wstring& l : rec.shortcuts) {
         if (!FileExists(l)) continue;
         Log((DeleteFileW(l.c_str()) ? L"deleted " : L"delete FAILED ") + l);
-        report += T(L"\n- ярлык «Baldur's Gate 3 (BG3 Access)» убран с рабочего стола", L"\n- the shortcut \"Baldur's Gate 3 (BG3 Access)\" was removed from the desktop");
+        std::wstring name = FileName(l);
+        if (name.size() > 4 && Lower(name.substr(name.size() - 4)) == L".lnk") name.resize(name.size() - 4);
+        report += T(L"\n- ярлык «", L"\n- the shortcut \"") + name + T(L"» убран с рабочего стола", L"\" was removed from the desktop");
     }
+    DeleteFileW(ModSetExePath(p).c_str());  // what those shortcuts ran; the Trials mods stay in Mods
+    DeleteFileW(TrialsFolderFile(p).c_str());
     std::wstring steam = SteamFolder();
     std::vector<std::pair<std::wstring, std::string>> steamBack;
     for (const std::wstring& l : rec.steamLaunch) {
@@ -3315,6 +3748,7 @@ static std::wstring Run(std::wstring root) {
     bool installed = rec.ok || (FileExists(p.bin + L"\\BG3ScriptExtender.dll") && FileExists(p.appData + L"\\Mods\\BG3Access.pak"));
     std::wstring have = rec.ok ? rec.version : L"";
     if (installed && g_uninstall) return Uninstall(p);
+    if (installed && g_trials) return TrialsSetup(p);
     if (!installed && g_uninstall) return T(L"Мод не установлен, удалять нечего.", L"The mod is not installed.");
     // The player profile: the game makes it at its first start, and the mod is switched on there.
     if (!FileExists(p.settings)) {
@@ -3333,7 +3767,7 @@ static std::wstring Run(std::wstring root) {
                              (have.empty() ? L"" : T(L", версия ", L", version ") + have) + L".";
         std::wstring text;
         std::vector<Choice> choices;
-        enum { kUpdate = 201, kRemove = 202, kCollect = 203 };
+        enum { kUpdate = 201, kRemove = 202, kCollect = 203, kTrials = 204 };
         if (got) {
             int cmp = have.empty() ? -1 : CompareVersions(have, pkg.version);
             if (cmp < 0) {
@@ -3346,6 +3780,8 @@ static std::wstring Run(std::wstring root) {
         } else {
             text = T(L"Не удалось проверить обновления: ", L"Could not check for updates: ") + err;
         }
+        choices.push_back({kTrials, T(L"Испытания Trials of Tav\nУстановить скачанные с Nexus Mods моды испытаний и создать ярлыки, которые включают и выключают их",
+                                      L"Trials of Tav\nInstall the Trials mods downloaded from Nexus Mods and make shortcuts that switch them on and off")});
         choices.push_back({kRemove, T(L"Удалить мод\nУбрать мод из игры и вернуть её настройки",
                                       L"Remove the mod\nTake the mod out of the game and put its settings back")});
         choices.push_back({kCollect, T(L"Собрать журналы для сообщения об ошибке\nЖурналы игры, Script Extender и мода и дампы при вылете в один zip-файл в папке «Загрузки»",
@@ -3353,6 +3789,7 @@ static std::wstring Run(std::wstring root) {
         int r = Choose(title, text, choices, got ? kUpdate : IDCANCEL);
         if (r == kRemove) return Uninstall(p);
         if (r == kCollect) return Collect(p);
+        if (r == kTrials) return TrialsSetup(p);
         if (r != kUpdate) return T(L"Без изменений.", L"Nothing changed.");
     } else if (!got) {
         return T(L"Не удалось скачать мод: ", L"Could not download the mod: ") + err +
@@ -3400,9 +3837,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         else if (_wcsnicmp(a.c_str(), L"/setupsource:", 13) == 0) g_setupSourceArg = a.substr(13);
         else if (_wcsnicmp(a.c_str(), L"/from:", 6) == 0) g_fromArg = a.substr(6);
         else if (_wcsnicmp(a.c_str(), L"/collectto:", 11) == 0) g_collect = true, g_collectArg = a.substr(11);
+        else if (_wcsnicmp(a.c_str(), L"/modset:", 8) == 0) g_modset = Lower(a.substr(8));
+        else if (_wcsnicmp(a.c_str(), L"/downloads:", 11) == 0) g_downloadsArg = a.substr(11);
+        else if (_wcsicmp(a.c_str(), L"/trials") == 0) g_trials = true;
     }
     LocalFree(argv);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+#ifdef MODSET_ONLY
+    // BG3Access-ModSet.exe, run by the Trials shortcuts: it only switches the set, with the
+    // player's own rights (the mod list lives in their profile).
+    if (g_modset != L"on" && g_modset != L"off") {
+        Tell(T(L"Эта программа включает и выключает набор испытаний Trials of Tav. Открывайте её ярлыками «",
+               L"This program switches the Trials of Tav set on and off. Open it with the shortcuts \"") +
+             SetShortcutName(true) + T(L"» и «", L"\" and \"") + SetShortcutName(false) + T(L"» на рабочем столе.", L"\" on the desktop."));
+        CoUninitialize();
+        return 1;
+    }
+    {
+        Log(L"BG3 Access mod set switch " + std::wstring(kSetupVersion) + L": " + g_modset);
+        bool ok = false;
+        std::wstring text = ModSetSwitch(MakePaths(L""), g_modset == L"on", ok);
+        Tell(text, ok ? MB_ICONINFORMATION : MB_ICONWARNING);
+        WriteLog();
+        CoUninitialize();
+        return ok ? 0 : 2;
+    }
+#endif
     SYSTEMTIME st;
     GetLocalTime(&st);
     wchar_t stamp[64];
@@ -3443,8 +3903,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         CoUninitialize();
         return 0;
     }
-    Tell(SelfUpdateNotice() + summary + T(L"\n\nЗапустите установщик ещё раз в любой момент, чтобы обновить или удалить мод.",
-                     L"\n\nRun this installer again any time to update or remove the mod."));
+    Tell(SelfUpdateNotice() + summary + T(L"\n\nЗапустите установщик ещё раз в любой момент, чтобы обновить или удалить мод или установить испытания Trials of Tav.",
+                     L"\n\nRun this installer again any time to update or remove the mod, or to install the Trials of Tav set."));
     WriteLog();
     CoUninitialize();
     return 0;

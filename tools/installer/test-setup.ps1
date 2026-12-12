@@ -195,6 +195,69 @@ if ($bundleZip) {
 }
 Remove-Item -LiteralPath "$G\bin\CrashDump - crash.dmp", $seLogs -Recurse -Force
 
+Write-Host 'Trials of Tav set:'
+# Small paks made with LSLib, each holding only a meta.lsx with the set's UUIDs, packed as
+# Nexus names its downloads. Trials names Advanced Tabletop Spells in its Dependencies first,
+# so the module's own Folder must come from ModuleInfo. Missing: Expansion, Level 9 Hotbar
+# Slots and Spells of Exandria (optional). An older Advanced Tabletop Spells is already in Mods
+# under another name; a decoy archive with a set id in its name holds a pak of another mod.
+function Fake-Pak([string]$folder, [string]$name, [string]$uuid, [string]$version, [string]$pak, [string]$dep = '') {
+    $src = Join-Path $base "pak-src\$folder-$version"
+    if (Test-Path -LiteralPath $src) { Remove-Item -LiteralPath $src -Recurse -Force }
+    New-Item -ItemType Directory -Force "$src\Mods\$folder" | Out-Null
+    $deps = if ($dep) { "<node id=`"Dependencies`"><children><node id=`"ModuleShortDesc`"><attribute id=`"Folder`" type=`"LSString`" value=`"$dep`"/><attribute id=`"UUID`" type=`"FixedString`" value=`"fa49db03-caa7-49c8-7c76-e6c38b60267a`"/></node></children></node>" } else { '' }
+    $meta = "<?xml version=`"1.0`" encoding=`"UTF-8`"?><save><version major=`"4`" minor=`"0`" revision=`"9`" build=`"331`"/><region id=`"Config`"><node id=`"root`"><children>$deps" +
+            "<node id=`"ModuleInfo`"><attribute id=`"Folder`" type=`"LSString`" value=`"$folder`"/><attribute id=`"MD5`" type=`"LSString`" value=`"`"/><attribute id=`"Name`" type=`"LSString`" value=`"$name`"/>" +
+            "<attribute id=`"PublishHandle`" type=`"uint64`" value=`"0`"/><attribute id=`"UUID`" type=`"FixedString`" value=`"$uuid`"/><attribute id=`"Version64`" type=`"int64`" value=`"$version`"/>" +
+            "<children><node id=`"PublishVersion`"><attribute id=`"Version64`" type=`"int64`" value=`"1`"/></node></children></node></children></node></region></save>"
+    [IO.File]::WriteAllText("$src\Mods\$folder\meta.lsx", $meta)
+    New-Item -ItemType Directory -Force (Split-Path $pak) | Out-Null
+    & $divine -g bg3 -a create-package -c lz4 -s $src -d $pak | Out-Null
+    if (-not (Test-Path -LiteralPath $pak)) { throw "Divine made no $pak" }
+}
+$dl = Join-Path $T 'downloads'; $desk = Join-Path $T 'trials-desktop'; $packs = Join-Path $base 'packs'
+New-Item -ItemType Directory -Force $dl, $desk, $packs | Out-Null
+$attsFolder = 'AdvancedTTSpells_fa49db03-caa7-49c8-7c76-e6c38b60267a'
+Fake-Pak $attsFolder 'AdvancedTTSpells' 'fa49db03-caa7-49c8-7c76-e6c38b60267a' '36169553834672130' "$packs\atts\$attsFolder.pak"
+Fake-Pak $attsFolder 'AdvancedTTSpells' 'fa49db03-caa7-49c8-7c76-e6c38b60267a' '36169553834672000' "$app\Mods\ATTS-old.pak"
+Fake-Pak 'CombatMod' 'Trials of Tav - Reloaded' 'e6f0c417-36f9-42d6-9617-fd7fe2efd626' '72479817240412161' "$packs\trials\CombatMod.pak" $attsFolder
+Fake-Pak 'BG3MCM' 'Mod Configuration Menu' '755a8a72-407f-4f0d-9a33-274ac0f0b53d' '42080509018243072' "$packs\mcm\Mod Configuration Menu.pak"
+Fake-Pak 'SomethingElse' 'Something Else' '11111111-2222-3333-4444-555555555555' '1' "$packs\decoy\SomethingElse.pak"
+$tar = "$env:SystemRoot\System32\tar.exe"
+& $tar -a -c -f "$dl\TrialsOfTavReloaded.zip 14430 2.3.5.1 2026-11-20T21-17Z D2O3Y0r56.zip" -C "$packs\trials" CombatMod.pak
+& $tar --format 7zip -c -f "$dl\AdvancedTTSpells.7z 14429 1.1.9.2 2026-08-08T18-35Z 8VjzXu9bt.7z" -C "$packs\atts" "$attsFolder.pak"
+New-Item -ItemType Directory -Force "$dl\BG3\Menus" | Out-Null  # a mod in a subfolder of its own
+& $tar -a -c -f "$dl\BG3\Menus\Mod Configuration Menu-9162-1-43-0-1732100000.zip" -C "$packs\mcm" "Mod Configuration Menu.pak"
+& $tar -a -c -f "$dl\Decoy 14430 extras.zip" -C "$packs\decoy" SomethingElse.pak
+$trialsArgs = @('/auto', '/trials', "/downloads:$dl", "/desktop:$desk") + $common
+$log = Invoke-Setup $trialsArgs
+$mods = @(Get-ChildItem -LiteralPath "$app\Mods" -File | ForEach-Object Name)
+Check ($mods -contains 'CombatMod.pak' -and $mods -contains "$attsFolder.pak" -and $mods -contains 'Mod Configuration Menu.pak' -and $mods -notcontains 'SomethingElse.pak') 'the set paks copied into Mods (zip and 7z), the decoy left out'
+Check ($mods -contains 'ATTS-old.pak.old' -and $mods -notcontains 'ATTS-old.pak') 'the older Advanced Tabletop Spells set aside'
+Check ((Read-Text "$app\Script Extender\A11y\trials-folder.txt").Trim() -eq $dl) 'the archives folder remembered for the next run'
+function Mod-Order { @(([xml](Read-Text "$profile\modsettings.lsx")).SelectNodes("//node[@id='Mods']/children/node[@id='ModuleShortDesc']/attribute[@id='Folder']") | ForEach-Object { $_.value }) }
+$order = Mod-Order
+Check (($order -join ',') -eq "GustavX,BG3Access,BG3MCM,$attsFolder,CombatMod") 'switched on in load order after BG3Access, own folders from ModuleInfo'
+Check ((Read-Text "$profile\modsettings.lsx") -match 'value="72479817240412161"') "Trials' own Version64, not its PublishVersion"
+$links = @(Get-ChildItem -LiteralPath $desk -Filter '*.lnk')
+$setExe = "$app\Script Extender\A11y\BG3Access-ModSet.exe"
+Check ($links.Count -eq 2 -and (Test-Path -LiteralPath $setExe)) 'two shortcuts and the switch they run'
+$shell = New-Object -ComObject WScript.Shell
+$targets = @($links | ForEach-Object { $s = $shell.CreateShortcut($_.FullName); "$($s.TargetPath)|$($s.Arguments)" })
+Check (@($targets | Where-Object { $_ -like "$setExe|/modset:on*" }).Count -eq 1 -and @($targets | Where-Object { $_ -like "$setExe|/modset:off*" }).Count -eq 1) 'one shortcut on, one off'
+$record = Read-Text "$app\Script Extender\A11y\install.txt"
+Check (@($links | Where-Object { $record.Contains("shortcut=$($_.FullName)") }).Count -eq 2) 'the record holds both shortcuts'
+Check (($log -join "`n") -match '(?s)choose: [^\[]*\[301\]') 'optional mods missing: offered to go on without them'
+$sw = Start-Process -FilePath $setExe -ArgumentList '/auto', '/modset:off', "`"/appdata:$app`"" -Wait -PassThru
+Check ($sw.ExitCode -eq 0 -and ((Mod-Order) -join ',') -eq 'GustavX,BG3Access') 'the off switch leaves BG3Access and the rest'
+$sw = Start-Process -FilePath $setExe -ArgumentList '/auto', '/modset:on', "`"/appdata:$app`"" -Wait -PassThru
+Check ($sw.ExitCode -eq 0 -and ((Mod-Order) -join ',') -eq "GustavX,BG3Access,BG3MCM,$attsFolder,CombatMod") 'the on switch puts the set back in order'
+Move-Item -LiteralPath "$app\Mods\CombatMod.pak" "$T\CombatMod.pak"
+$sw = Start-Process -FilePath $setExe -ArgumentList '/auto', '/modset:on', "`"/appdata:$app`"" -Wait -PassThru
+Check ($sw.ExitCode -eq 2 -and ((Mod-Order) -join ',') -eq "GustavX,BG3Access,BG3MCM,$attsFolder,CombatMod") 'without Trials in Mods the on switch refuses and changes nothing'
+Move-Item -LiteralPath "$T\CombatMod.pak" "$app\Mods\CombatMod.pak"
+Check ([bool]([xml](Read-Text "$profile\modsettings.lsx"))) 'modsettings.lsx still parses'
+
 Write-Host 'update (reinstall):'
 # A key file an earlier installer made from the keyboard defaults alone: the update gives it the pad back.
 [IO.File]::WriteAllText("$profile\inputconfig_p1.json", ($keys -replace ',? "c:[^"]*"', ''))
@@ -207,6 +270,9 @@ Check ((Select-String -LiteralPath "$profile\modsettings.lsx" -Pattern 'value="B
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'DebugLoadSE\|false') 'remembers the original value'
 Check ((Read-Text "$app\Script Extender\A11y\install.txt") -match 'wer=bg3_dx11.exe') 'the crash dumps stay recorded as ours'
 Check ((Read-Text "$G\bin\DWrite.dll.before-bg3access").Trim() -eq 'foreign loader') 'backup not overwritten'
+$record = Read-Text "$app\Script Extender\A11y\install.txt"
+Check (@($links | Where-Object { $record.Contains("shortcut=$($_.FullName)") }).Count -eq 2 -and (Test-Path -LiteralPath $setExe)) 'the Trials shortcuts stay recorded, the switch stays'
+Check (((Mod-Order) -join ',') -eq "GustavX,BG3Access,BG3MCM,$attsFolder,CombatMod") 'the update leaves the set as it was'
 Check (($log | Select-String '^mod policy: already accepted').Count -eq 1 -and (Read-Text "$app\Script Extender\A11y\install.txt") -match 'modpolicy=accepted') 'the accepted policy is not asked again and stays recorded'
 
 Write-Host 'remove:'
@@ -216,6 +282,8 @@ Check (-not (Test-Path "$G\bin\BG3ScriptExtender.dll") -and -not (Test-Path "$G\
 $cfg = Read-Text "$G\bin\ScriptExtenderUpdaterConfig.json" | ConvertFrom-Json
 Check ($cfg.DebugLoadSE -eq $false -and $null -eq $cfg.DisableUpdates -and $cfg.TargetVersion -eq '1.2.3') 'options as before'
 Check (-not (Test-Path "$G\bin\ScriptExtenderSettings.json")) 'settings file we made is gone'
+Check (@(Get-ChildItem -LiteralPath $desk -Filter '*.lnk').Count -eq 0 -and -not (Test-Path -LiteralPath $setExe) -and -not (Test-Path "$app\Script Extender\A11y\trials-folder.txt")) 'the Trials shortcuts, their switch and the remembered folder are gone'
+Check ((Test-Path "$app\Mods\CombatMod.pak") -and ((Mod-Order) -join ',') -eq "GustavX,BG3MCM,$attsFolder,CombatMod") "the Trials mods stay: they are the player's"
 Check (-not (Test-Path "HKCU:\$werKey\bg3.exe") -and -not (Test-Path "HKCU:\$werKey\bg3_dx11.exe")) 'crash dumps off again'
 
 Write-Host "crash dumps the player set up are left alone:"
