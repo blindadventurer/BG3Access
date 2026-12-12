@@ -613,6 +613,41 @@ do
     Host.snapshot()
 end
 
+-- Alchemy_c: the pad's alchemy. Groups are Expanders RecipesExpander (ExpanderButton, the group's name
+-- and count) over EntryRoot rows, DataContext the recipe; the recipe in focus is SelectedRecipe and its
+-- crafting side (ExtractAndCrafting) is said with it.
+do
+    local healing = node("ls.VMRecipe", { CanBeCrafted = false, IsNew = true })
+    local healingRow = node("ContentControl", { Name = "EntryRoot", DataContext = healing }, { text("Potion of Healing", "Name") })
+    local header = node("ls.LSToggleButton", { Name = "ExpanderButton" }, { text("Potions", "GroupName"), text(" (0/1)") })
+    local alchemy = node("ls.UIWidget", { Name = "Alchemy_c", ContextName = "Alchemy",
+        DataContext = node("ls.DCAlchemy", { SelectedRecipe = healing }) }, {
+        node("ListBox", { Name = "Navigation" }, {
+            node("ListBoxItem", { Name = "SolutionsTab", IsSelected = true }, { text("Solutions") }),
+            node("ListBoxItem", { Name = "ExtractsTab", IsSelected = false }, { text("Extracts") }) }),
+        node("ScrollViewer", { Name = "RecipesScrollViewer" }, {
+            node("Expander", { Name = "RecipesExpander", IsExpanded = true }, { header, node("ItemsControl", { Name = "RecipesList" }, { healingRow }) }) }),
+        node("Grid", { Name = "ExtractAndCrafting" }, { text("Salt:"), text("Thieves' Parasol"), text("0/1"), text("Missing ingredients") }),
+        node("StackPanel", { Name = "Hints" }, { prompt("CloseWidgetButton", "Close", "UICancel") }) })
+    alchemy.props.FocusedElement = healingRow
+    canvas.children = { hotbar, alchemy }
+    keyboardMode = false
+    local s = assert(Host.snapshot())
+    local function labelled(label) for _, row in ipairs(s.entries) do if row.label == label then return row end end end
+    local recipe = labelled("Potion of Healing, new, missing ingredients") or labelled("Potion of Healing, tr:AlchemyNew, tr:AlchemyMissing")
+    check(s.follow and s.key == "Alchemy" and recipe and s.focusKey == recipe.key, "the pad's alchemy is followed onto the recipe in focus")
+    check(has(s.title, "Solutions"), "its title names the tab: " .. s.title)
+    check(labelled("Potions (0/1)") and labelled("Potions (0/1)").expandable and recipe.parent == labelled("Potions (0/1)").key,
+        "a group is a header with its count, its recipes under it")
+    check(recipe.reason == "Salt: Thieves' Parasol, 0/1. Missing ingredients", "the recipe in focus says what it takes: " .. tostring(recipe.reason))
+    alchemy.props.FocusedElement = header
+    s = assert(Host.snapshot())
+    check(s.focusKey == labelled("Potions (0/1)").key, "a group's header takes the cursor")
+    canvas.children = { hotbar }
+    keyboardMode = true
+    Host.snapshot()
+end
+
 -- The keyboard path is unchanged: the keyboard twins still wait for a keyboard key, and an
 -- unadapted keyboard screen with a shared ContextName is not taken for its twin.
 keyboardMode = false

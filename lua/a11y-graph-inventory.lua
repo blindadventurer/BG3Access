@@ -77,7 +77,7 @@ M.WIDGETS = { Alchemy = true }
 M.NAME = "CharacterPanel"
 -- A number ranks the screen above the one it opens over (the split box over a bag).
 -- WorldContextMenu is followed only while its menu is open; the host ranks it then.
-M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true, SpellBook_c = true,
+M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true, SpellBook_c = true, Alchemy_c = true,
     WorldContextMenu = true }
 -- Parts of the panel that hold nothing the graph reads, and no element the game's focus lands on:
 -- their subtrees are never walked. The keyboard's info panel and paperdoll; on the pad the 3D
@@ -619,6 +619,129 @@ function M.new(host)
         return snapshot, bindings
     end
 
+    -- Pieces of one drawn line said as one ("Salt:" "Thieves' Parasol" "0/1" -> "Salt: Thieves' Parasol, 0/1").
+    local function joinParts(parts)
+        local out = {}
+        for _, part in ipairs(parts) do
+            local last = out[#out]
+            if last and last:match(":$") then out[#out] = last .. " " .. part
+            elseif last and part:match("^%d+%s*/%s*%d+$") then out[#out] = last .. ", " .. part
+            else out[#out + 1] = part end
+        end
+        return out
+    end
+
+    -- Alchemy_c (AlchemyPanel_c.xaml, Game.pak 2026-12-12): the pad's alchemy, a screen of its own.
+    -- Navigation (the bumpers): SolutionsTab, ExtractsTab. Each group is an Expander RecipesExpander
+    -- whose header is the LSToggleButton ExpanderButton (GroupName "(craftable/known)"), over
+    -- EntryRoot rows, DataContext the recipe (Result.Item.NameAlchemy, CanBeCrafted, IsNew); the
+    -- recipe the focus is on is SelectedRecipe, drawn in ExtractAndCrafting. ExtractAll on the
+    -- extracts tab; IngredientsListBox when an ingredient is picked; Filters (UISort) the filter
+    -- and sort switches; the prompts in Hints.
+    local function alchemyPad(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        local selected = model and read(model, "SelectedRecipe")
+        local selectedId = selected and id(selected)
+        local rows, prompts, groups, picks, switches = {}, {}, {}, {}, {}
+        local tab, craft, extractAll
+        walk(root, function(object, _, parent)
+            local name, kind = read(object, "Name"), class(object)
+            local up = parent and id(parent)
+            local group = up and groups[up]
+            if group then groups[id(object)] = group end
+            if name == "Navigation" and kind:find("ListBox", 1, true) then
+                local chosen = find(object, function(o)
+                    return class(o):find("ListBoxItem", 1, true) ~= nil and read(o, "IsSelected") == true end, 60)
+                tab = chosen and table.concat(words(chosen, 40), " ")
+                return true
+            end
+            if name == "ExtractAndCrafting" then craft = object; return true end
+            if name == "ExtractAll" then extractAll = object; return true end
+            if name == "RecipesExpander" then groups[id(object)] = { expander = object }; return end
+            if name == "ExpanderButton" and group then rows[#rows + 1] = { object = object, header = group }; return true end
+            if name == "EntryRoot" and kind:find("ContentControl", 1, true) then
+                rows[#rows + 1] = { object = object, group = group }
+                return true
+            end
+            if name == "AvailableRecipesButton" or name == "SortByNameButton" or name == "SortByRecentlyAddedButton" then
+                switches[#switches + 1] = object
+                return true
+            end
+            if kind:find("ListBoxItem", 1, true) and name ~= "SolutionsTab" and name ~= "ExtractsTab" then
+                picks[#picks + 1] = object
+                return true
+            end
+            local row = prompt(object, name)
+            if row then prompts[#prompts + 1] = row; return true end
+        end, 30000, 128)
+        local title = text(PAGES[3].handle) or "Alchemy"
+        if tab and tab ~= "" then title = host.format("InventoryPanelTitle", "%s, %s", title, tab) end
+        local context = table.concat({ widget.name, id(root), id(model), tostring(tab) }, ":")
+        local snapshot, bindings, add, addPrompts = followSnapshot("Alchemy", title, context)
+        snapshot.stopTitles.recipes = host.translate("AlchemyRecipes", "Recipes")
+        snapshot.stopTitles.craft = host.translate("AlchemyCrafting", "Crafting")
+        local crafting = craft and joinParts(words(craft, 600)) or {}
+        if extractAll then
+            local found = words(extractAll, 60)
+            if #found > 0 then
+                add({ key = "alchemy/extractAll", label = table.concat(found, " "), stop = "recipes" }, { control = extractAll })
+            end
+        end
+        for i, row in ipairs(rows) do
+            if row.header then
+                local found = words(row.object, 60)
+                if #found > 0 then
+                    row.header.key = add({ key = "group/" .. i, label = table.concat(found, ""), stop = "recipes",
+                        expandable = true, expanded = read(row.header.expander, "IsExpanded") == true },
+                        { control = row.object })
+                end
+            else
+                local dc = read(row.object, "DataContext")
+                local found = words(row.object, 60)
+                if #found > 0 then
+                    local parts = { found[1] }
+                    if dc and read(dc, "IsNew") == true then parts[#parts + 1] = host.translate("AlchemyNew", "new") end
+                    if dc and read(dc, "CanBeCrafted") == false then
+                        parts[#parts + 1] = host.translate("AlchemyMissing", "missing ingredients")
+                    end
+                    local chosen = selectedId ~= nil and dc ~= nil and id(dc) == selectedId
+                    -- The recipe the focus is on is drawn on the right: said with it, so the player
+                    -- hears what it takes without leaving the list.
+                    add({ key = "recipe/" .. tostring(dc and id(dc) or i), label = table.concat(parts, ", "), stop = "recipes",
+                        parent = row.group and row.group.key or nil,
+                        reason = chosen and #crafting > 0 and table.concat(crafting, ". ") or nil },
+                        { control = row.object, model = dc and read(dc, "Result") or nil })
+                end
+            end
+        end
+        for i, line in ipairs(crafting) do
+            add({ key = "craft/" .. i, label = line, stop = "craft", role = "Text" }, { control = craft })
+        end
+        for i, cell in ipairs(picks) do
+            local slot = read(cell, "DataContext")
+            local item = slot and (read(slot, "Object") or read(slot, "Item") or slot)
+            local found = words(cell, 60)
+            local label = item and itemLabel(item) or table.concat(found, ", ")
+            if label and label ~= "" then
+                add({ key = "pick/" .. i, label = label, stop = "picks", selected = read(cell, "IsSelected") == true or nil },
+                    { container = cell, model = item })
+            end
+        end
+        for _, switch in ipairs(switches) do
+            local found = words(switch, 60)
+            if #found > 0 then
+                local checked = read(switch, "IsChecked")
+                add({ key = "switch/" .. tostring(read(switch, "Name")), label = table.concat(found, ", "), stop = "filters",
+                    role = checked ~= nil and "TickBox" or "Button", speechRole = checked ~= nil, value = checked },
+                    { control = switch })
+            end
+        end
+        addPrompts(prompts)
+        if #snapshot.entries == 0 then return nil, "alchemy opening" end
+        return snapshot, bindings
+    end
+
     -- ActiveSearch: what is in reach, in the game's order.
     local function search(widget)
         local root = widget.object
@@ -727,6 +850,7 @@ function M.new(host)
             local name = read(widget.object, "Name")
             if name == "ActiveSearch" then return search(widget) end
             if name == "SpellBook_c" then return spellbook(widget) end
+            if name == "Alchemy_c" then return alchemyPad(widget) end
             return panel(widget)
         end
         local root = widget.object
@@ -738,7 +862,7 @@ function M.new(host)
         local tabs, page, buttons, texts = {}, nil, {}, {}
         local inventory, popup = { containers = {} }, { containers = {} }
         local slots = {}
-        local spellbook
+        local spellbook, alchemy
         local owner = {} -- id(object) -> "inventory" / "popup" / "xp"
         walk(root, function(object, _, parent)
             local name, kind = read(object, "Name"), class(object)
@@ -747,6 +871,7 @@ function M.new(host)
             if PANEL[name] then
                 page = page or PANEL[name]
                 if name == "SpellBookPanel" then spellbook = object end
+                if name == "AlchemyPanel" then alchemy = object end
                 if name ~= "CharacterSheetPage" then return true end
             end
             if UNREAD[name] then return true end
@@ -1034,6 +1159,101 @@ function M.new(host)
                 add({ key = "spellbook/empty", label = text(EMPTY) or "Empty", stop = "spellbook", role = "Text" },
                     { passive = true, control = spellbook })
             end
+        elseif page == 3 and alchemy then
+            -- CharacterSheetTemplates_k AlchemyPanelTemplate (Game.pak 2026-12-12), ls:DCAlchemy.
+            -- Left: groups (PotionsList ... ExtractWaterList), each an ExpandToggle with its name
+            -- and "(craftable/known)", its recipes listed while open; a recipe row is a Button
+            -- running ChangeSelectedRecipe, the click that shows it on the right. Over them the
+            -- filter AvailableRecipesButton and SortToggleButton. Right, once a recipe is chosen:
+            -- its result, ingredients and the craft buttons, read as the panel draws them.
+            snapshot.stopTitles.recipes = host.translate("AlchemyRecipes", "Recipes")
+            snapshot.stopTitles.craft = host.translate("AlchemyCrafting", "Crafting")
+            local selected = read(model, "SelectedRecipe")
+            local selectedId = selected and id(selected)
+            local function lines(root)
+                local out = {}
+                pcall(walk, root, function(o)
+                    if class(o):find("TextBlock", 1, true) then
+                        local line = host.renderedText(o)
+                        if line and line ~= "" and not line:match("^[%s%p]+$") then out[#out + 1] = line end
+                        return true
+                    end
+                end, 300, 24)
+                return out
+            end
+            local group, groups, lastText = nil, 0, nil
+            local function button(object, stop, fallback)
+                local label = host.label(object) or table.concat(lines(object), ", ")
+                if label == "" then label = fallback end
+                if not label then return end
+                local checked = read(object, "IsChecked")
+                add({ key = "alchemy/" .. stop .. "/" .. tostring(read(object, "Name") or label), label = label, stop = stop,
+                    role = checked ~= nil and "TickBox" or "Button", speechRole = checked ~= nil, value = checked,
+                    activate = true, enabled = read(object, "IsEnabled") ~= false }, { control = object })
+            end
+            walk(alchemy, function(object)
+                local name, kind = read(object, "Name"), class(object)
+                if name == "AvailableRecipesButton" then button(object, "recipes"); return true end
+                if name == "SortToggleButton" then
+                    button(object, "recipes", host.translate("AlchemySort", "Sort")); return true
+                end
+                if name == "ExpandToggle" and kind:find("ToggleButton", 1, true) then
+                    groups = groups + 1
+                    local title = table.concat(lines(object), "")
+                    group = add({ key = "alchemy/group/" .. groups, label = title ~= "" and title or "?", stop = "recipes",
+                        expandable = true, expanded = read(object, "IsChecked") == true, activate = true },
+                        { control = object, toggle = true })
+                    return true
+                end
+                if name == "EntryRoot" and kind:find("ContentControl", 1, true) then
+                    local dc = read(object, "DataContext")
+                    local press = find(object, function(o) return class(o):match("%.Button$") ~= nil or class(o) == "Button" end, 200)
+                    local recipe = table.concat(lines(object), ", ")
+                    if recipe == "" or not press then return true end
+                    local parts = { recipe }
+                    if dc and read(dc, "IsNew") == true then parts[#parts + 1] = host.translate("AlchemyNew", "new") end
+                    if dc and read(dc, "CanBeCrafted") == false then
+                        parts[#parts + 1] = host.translate("AlchemyMissing", "missing ingredients")
+                    end
+                    add({ key = "alchemy/recipe/" .. tostring(dc and id(dc) or recipe), label = table.concat(parts, ", "),
+                        stop = "recipes", parent = group, selected = (selectedId ~= nil and dc ~= nil and id(dc) == selectedId) or nil,
+                        activate = true }, { control = press, command = press })
+                    return true
+                end
+                if name == "RecipesList" or name == "RecipesScrollList" then return end
+                if kind:find("ListBoxItem", 1, true) then
+                    local label = table.concat(lines(object), ", ")
+                    if label ~= "" then
+                        add({ key = "alchemy/pick/" .. label, label = label, stop = "craft",
+                            selected = read(object, "IsSelected") == true or nil, activate = true,
+                            enabled = read(object, "IsEnabled") ~= false }, { select = object })
+                    end
+                    return true
+                end
+                if kind:find("Button", 1, true) or kind:find("CheckBox", 1, true) then button(object, "craft"); return true end
+                if kind:find("TextBlock", 1, true) then
+                    local line = host.renderedText(object)
+                    if line and line ~= "" and not line:match("^[%s%p]+$") then
+                        -- An ingredient is drawn in parts: its kind ("Salt:"), its name, its count
+                        -- ("0/1"). They are one line, as a sighted player reads it.
+                        local last = lastText and entriesByKey[lastText]
+                        if last and last.label:match(":$") then
+                            last.label = last.label .. " " .. line
+                        elseif last and line:match("^%d+%s*/%s*%d+$") then
+                            last.label = last.label .. ", " .. line
+                        else
+                            lastText = add({ key = "alchemy/text/" .. line, label = line, stop = "craft", role = "Text" },
+                                { passive = true, control = object })
+                        end
+                    end
+                    return true
+                end
+                if kind:find("Button", 1, true) then lastText = nil end
+            end, 20000, 96)
+            if groups == 0 then
+                add({ key = "alchemy/empty", label = text(EMPTY) or "Empty", stop = "recipes", role = "Text" },
+                    { passive = true, control = alchemy })
+            end
         elseif page then
             add({ key = "page/unsupported", label = host.translate("InventoryPageUnsupported",
                 "This page cannot be used from the keyboard yet"), stop = "page", role = "Text" },
@@ -1112,7 +1332,23 @@ function M.new(host)
             menuRequest = { key = key, deadline = now() + MENU_WAIT }
             return true
         end
+        -- An alchemy group opens and closes with its ExpandToggle, whose IsChecked shows its list:
+        -- its click first, then the value itself. Live 2026-12-12 each worked once and failed
+        -- another time (the click left it shut; SetControlValue refused the Nullable<Bool>).
+        if binding.toggle and (action == "expand" or action == "collapse" or action == "activate") then
+            local open = read(binding.control, "IsChecked") == true
+            local want = action == "expand" or (action == "activate" and not open)
+            if open == want then return true end
+            api.Activate(binding.control)
+            if (read(binding.control, "IsChecked") == true) == want then return true end
+            return api.SetControlValue(binding.control, "IsChecked", want)
+        end
         if action ~= "activate" then return false end
+        -- A recipe row's Button runs ChangeSelectedRecipe with its recipe natively (Ext.Graph.RunCommand):
+        -- a raised click on it chose nothing, live 2026-12-12.
+        if binding.command and api.RunCommand and read(binding.command, "Command") ~= nil then
+            return api.RunCommand(binding.command)
+        end
         if binding.select then
             if read(binding.select, "IsEnabled") == false then return false end
             return api.SetControlValue(binding.select, "IsSelected", true)

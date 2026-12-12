@@ -41,7 +41,8 @@ local useCommand = { CanExecute = function(_, target) return target ~= dagger en
     Execute = function(_, target) used[#used + 1] = target end }
 local character = node("ls.Character", { Name = "Tav" })
 local player = node("ls.LocalPlayer", { SelectedCharacter = character, PartyGold = 1234 })
-local model = node("ls.DCAlchemy", { CurrentPlayer = player, UseGameObject = useCommand })
+local alchemyRecipe = node("ls.VMRecipe", { CanBeCrafted = true })
+local model = node("ls.DCAlchemy", { CurrentPlayer = player, UseGameObject = useCommand, SelectedRecipe = alchemyRecipe })
 
 -- Context menus: a ContextMenu on each cell, filled and opened when ContextMenuOpening reaches it.
 local function contextMenu(entries)
@@ -125,7 +126,23 @@ local widget = node("ls.UIWidget", { Name = "CharacterPanel", ContextName = "Alc
                 DataContext = node("ls.VMInterrupt", { Name = "Shield", Id = "Shield", Enabled = true, Ask = false }) }),
             node("ls.LSToggleButton", { Name = "ToggleManagementButton", IsEnabled = true,
                 DataContext = node("ls.VMInterrupt", { Name = "Shield", Id = "Shield", Enabled = true, Ask = false }) }) }) }),
-    node("Grid", { Name = "AlchemyPanel", Visibility = "Collapsed" }, { text("Ingredients") }),
+    node("Grid", { Name = "AlchemyPanel", Visibility = "Collapsed" }, { node("Control", { Name = "AlchemyHolder" }, {
+        node("Grid", { Name = "AlchemyRoot" }, {
+            node("Grid", { Name = "RecipesList" }, {
+                node("ls.LSToggleButton", { Name = "SortToggleButton", IsChecked = false }),
+                node("ls.LSCheckBox", { Name = "AvailableRecipesButton", IsChecked = false }, { text("Filter by craftable") }),
+                node("ScrollViewer", { Name = "RecipesScrollList" }, {
+                    node("ContentPresenter", { Name = "PotionsList" }, {
+                        node("ls.LSToggleButton", { Name = "ExpandToggle", IsChecked = true }, { text("Potions (1/2)", "GroupName") }),
+                        node("ItemsControl", { Name = "RecipesList" }, {
+                            node("ContentControl", { Name = "EntryRoot", DataContext = alchemyRecipe }, {
+                                text("Potion of Healing", "Name"), node("Button") }),
+                            node("ContentControl", { Name = "EntryRoot", DataContext = node("ls.VMRecipe", { CanBeCrafted = false, IsNew = true }) }, {
+                                text("Potion of Speed", "Name"), node("Button") }) }) }),
+                    node("ContentPresenter", { Name = "ElixirsList" }, {
+                        node("ls.LSToggleButton", { Name = "ExpandToggle", IsChecked = false }, { text("Elixirs (0/1)", "GroupName") }) }) }) }),
+            text("Potion of Healing", "ExtractResultName"),
+            node("ls.LSButton", { Name = "CraftAllItemsButton" }, { text("Combine") }) }) }) }),
     node("Control", { Name = "PopoutFilters" }, { popup }) })
 local hud = node("ls.UIWidget", { Name = "HotBar" }, { node("ls.LSButton", { Name = "EndTurn" }) })
 canvas.children = { hud, widget }
@@ -386,7 +403,29 @@ check(Host.perform(snapshot.context, "reaction/on/Shield", "activate") and #acti
 widget.children[6].props.Visibility = "Collapsed"
 widget.children[7].props.Visibility = "Visible"
 snapshot = assert(Host.snapshot())
-check(entry(snapshot, "page/unsupported") and not entry(snapshot, "item/potion") and snapshot.back == "button/close",
-    "an unadapted page says so and keeps Close")
+check(not entry(snapshot, "item/potion") and snapshot.back == "button/close", "the alchemy page keeps Close")
+local function byLabel(label) for _, row in ipairs(snapshot.entries) do if row.label == label then return row end end end
+local potions = byLabel("Potions (1/2)")
+check(potions and potions.expandable and potions.expanded and potions.stop == "recipes", "an alchemy group is an open group")
+local healing, speed = byLabel("Potion of Healing"), byLabel("Potion of Speed, new, missing ingredients")
+check(healing and healing.parent == potions.key and healing.selected, "a recipe sits under its group, the chosen one selected")
+local all = {}; for _, row in ipairs(snapshot.entries) do all[#all + 1] = row.label end
+check(speed and not speed.selected, table.concat(all, " | ") .. " -- a recipe says it is new and lacks ingredients: " .. tostring(speed and speed.label))
+local elixirs = byLabel("Elixirs (0/1)")
+check(elixirs and elixirs.expandable and not elixirs.expanded, "a closed group")
+local filter = byLabel("Filter by craftable")
+check(filter and filter.role == "TickBox" and filter.value == false, "the filter is a checkbox with its state")
+local combine = byLabel("Combine")
+check(combine and combine.stop == "craft" and byLabel("Potion of Healing") and snapshot.stopTitles.craft,
+    "the crafting side lists the result and its button")
+before = #activated
+check(Host.perform(snapshot.context, healing.key, "activate") and #activated == before + 1, "Enter on a recipe clicks its row")
+before = #activated
+local set = #values
+check(Host.perform(snapshot.context, elixirs.key, "expand") and values[#values].name == "IsChecked" and values[#values].value == true,
+    "Right opens a group through its toggle's IsChecked")
+set = #values
+check(Host.perform(snapshot.context, potions.key, "expand") and #values == set, "an open group is not touched by Right")
+check(Host.perform(snapshot.context, potions.key, "activate") and values[#values].value == false, "Enter closes an open group")
 nav.stop()
 print("graph-inventory: " .. checks .. " checks passed")
