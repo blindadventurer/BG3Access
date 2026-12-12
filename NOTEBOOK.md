@@ -329,6 +329,12 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   changes nothing). Warns when bg3.exe / bg3_dx11.exe differ from proven.txt (PE timestamp and
   size, taken from this PC by `just release`: their version resource is always 1.0.0.0).
   Everything it did is in `Script Extender\A11y\install.txt`; removal undoes exactly that.
+- Release notes (player's decision 2026-12-12): English first and in full (what's new, install
+  steps, removal, bug reports, thanks), because the release page opens on them for testers of
+  every language. Under the English text one line "По-русски — в конце страницы, в блоке
+  «Русский»." and at the end the whole Russian text inside `<details><summary>Русский</summary>`
+  (a blank line after `<summary>` so GitHub renders the Markdown inside). The English is not a
+  shortened summary of the Russian: both say the same.
 
 - No spoilers (player's rule 2026-11-29): the quest helper names only what the party has
   seen; see `docs/world-navigation.md`, "Quest helper without spoilers".
