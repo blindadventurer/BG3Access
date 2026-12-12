@@ -1849,8 +1849,12 @@ function H.perform(context, key, action, direction, large)
             local step = read(control, large and "LargeChange" or "SmallChange")
             if type(value) ~= "number" or type(minimum) ~= "number" or type(maximum) ~= "number" then return false end
             -- CCLib_k's CCSliderStyle rounds Maximum/40 and /10 for its steps: on a slider from 0 to 1
-            -- both come out 0 and the arrows did nothing. Then a fortieth or a tenth of the range.
-            if type(step) ~= "number" or step <= 0 then step = (maximum - minimum) / (large and 10 or 40) end
+            -- both come out 0 and the arrows did nothing. Such a slider is said in whole percent, so
+            -- it steps by one percent of its range, or a tenth; a wider slider keeps its own steps.
+            if (type(step) ~= "number" or step <= 0) and maximum - minimum <= 1 then
+                step = (maximum - minimum) / (large and 10 or 100)
+            end
+            if type(step) ~= "number" then return false end
             if step <= 0 then return false end
             local nextValue = math.max(minimum, math.min(maximum, value + direction * step))
             return nextValue ~= value and api().SetControlValue(control, "Value", nextValue)

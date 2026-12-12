@@ -726,8 +726,8 @@ check(snapshot.regionTitles[piercing.region] == "Piercing" and snapshot.regionTi
     and age.speechPosition == false, "appearance rows are grouped under the headers the game draws")
 check(piercing.role == "ComboBox" and age.role == "Slider", "a left/right carousel says it is a list, a slider a slider")
 check(age.value == "20 percent", "a slider says its place in percent, not a fraction: " .. tostring(age.value))
-check(Host.perform(snapshot.context, "slider/Freckles", "adjust", 1) and math.abs(looks.frecklesModel.props.Value - 0.025) < 0.0001,
-    "a slider whose game step rounds to 0 still moves by a fortieth of its range")
+check(Host.perform(snapshot.context, "slider/Freckles", "adjust", 1) and math.abs(looks.frecklesModel.props.Value - 0.01) < 0.0001,
+    "a slider whose game step rounds to 0 still moves, by one percent of its range")
 check(entry(snapshot, "choice/swatch/grey1") and entry(snapshot, "choice/swatch/grey1").label == "Grey 1",
     "a greying colour button is a choice named by its colour, and the page stays readable")
 local identity = entry(snapshot, "field/identity")
