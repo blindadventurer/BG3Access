@@ -753,6 +753,8 @@ function M.new(host,keys,audio,combat,field)
                 underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
             -- Part of the way: at its end the walk is asked again from there, toward the same
             -- target (live 2026-12-12: one hop of 30 m, then silence with 267 m to go).
+            -- Getting to a place's point counts it as stood in (host.placeVisited).
+            if item and item.placeRow and not item.entrance and not hopLeft then n.walkWatch.place=item.id end
             if hopLeft and (chain and chain.count or 0)<HOP_CHAIN then
                 n.walkWatch.hop={item=item or {name=what.target,position=copy(fresh and fresh.position or ground)},
                     guide=guide or item==nil,left=hopLeft,count=(chain and chain.count or 0)+1}
@@ -806,6 +808,7 @@ function M.new(host,keys,audio,combat,field)
         elseif result=="arrived" and w.guide then speak(T("GuideArrived", "Arrived; the target is near")) end
         if result then
             n.walkWatch=nil
+            if result=="arrived" and w.place and host.placeVisited then host.placeVisited(w.place); n.lastScan=-math.huge end
             journal("arrive",{target=w.target,quest=w.quest,result=result,left=math.floor(left+0.5),legs=w.legs})
         end
     end

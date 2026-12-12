@@ -1648,6 +1648,15 @@ do
     for _,g in ipairs(ph.placeGroupsOf("TST_B")) do g.target,g.targetRegion=nil,nil end
     out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
     check(out[1] and out[1].position[2]==-3,"with no floor on the party's island, the floor there is")
+    -- A floor above the place's heights is another place: the plain ground at its probe instead.
+    ph.heights=function() return {40} end
+    for _,g in ipairs(ph.placeGroupsOf("TST_B")) do g.target,g.targetRegion=nil,nil end
+    out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
+    check(out[1] and out[1].position[2]==0,"a floor outside the place's heights is never its point: "..tostring(out[1] and out[1].position[2]))
+    -- Getting there counts it as stood in.
+    check(ph.placeVisited(out[1].id),"a place walked to is marked")
+    out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
+    check(#out==0,"and is no longer listed")
     _G.PlaceData,_G.Nav=places,nav
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

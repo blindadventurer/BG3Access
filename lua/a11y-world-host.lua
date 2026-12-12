@@ -2945,6 +2945,15 @@ function M.new()
         end
         return g.fog.share>=PLACE_SHARE
     end
+    -- A place the party was walked to and got to counts as stood in: its point lies inside it,
+    -- but within PLACE_NEAR of it the party can still stand just past its edge.
+    function h.placeVisited(id)
+        local level,gid=tostring(id or ""):match("^place/(.+)/([^/]+)$")
+        if not level then return false end
+        local s=seenEver()
+        if not s.places[level.."/"..gid] then s.places[level.."/"..gid]=true; s.dirty=true; flush(s) end
+        return true
+    end
     function h.unexploredPlaces(out,actor,options)
         local here=actor and actor.position
         if not here then return end
@@ -2988,23 +2997,30 @@ function M.new()
                     local probes={}
                     for _,q in ipairs(g.probes) do probes[#probes+1]=q end
                     table.sort(probes,function(a,b) return distance(a,g.center)<distance(b,g.center) end)
-                    local first
+                    -- Only ground inside the place, its outline and its heights: a floor above
+                    -- or below it is another place (live 2026-12-12, the owlbear's nest: a point
+                    -- outside its band was "arrived at" again and again, never counted).
+                    local function inside(p)
+                        for _,row in ipairs(g.rows) do if inRing(row,p) then return true end end
+                        return false
+                    end
+                    local first,plain
                     for i=1,math.min(#probes,8) do
                         local q=probes[i]
+                        plain=plain or h.surface(q)
                         local floors={}
                         for _,y in ipairs(soft(function() return h.heights(q[1],q[3]) end) or {}) do floors[#floors+1]=y end
                         table.sort(floors,function(a,b) return math.abs(a-q[2])<math.abs(b-q[2]) end)
-                        if #floors==0 then floors[1]=q[2] end
                         for _,y in ipairs(floors) do
                             local ground=h.surface({q[1],y,q[3]})
-                            if ground then
+                            if ground and inside(ground) then
                                 first=first or ground
                                 if region==nil or placeRegion(ground)==region then g.target=copy(ground); break end
                             end
                         end
                         if g.target then break end
                     end
-                    if not g.target and first then g.target=copy(first) end
+                    if not g.target and (first or plain) then g.target=copy(first or plain) end
                 end
                 local target=g.target or g.center
                 local name=options and options.placeNames and loca(g.handle) or nil

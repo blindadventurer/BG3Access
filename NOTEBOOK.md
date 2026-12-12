@@ -108,6 +108,13 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (walking to it first), Enter acts at the cursor, Backspace walks to the cursor, Shift+Delete
   stops. Offline tests and `just install` only; not heard yet. The door search froze one tick
   1.4 s (interactReview) - open.
+  - Heard the same evening (log-021): W stopped walks (stoppedByPlayer x2). The owlbear's nest
+    was "arrived at" four times, the target flipping between two points 1.4 m apart, the place
+    never counted: its point stood just past its edge. Now a place's point is only ground
+    inside its outline and heights (else the plain ground at its probe), and arriving at it
+    marks it stood in (host.placeVisited). Open: an I walk to the cave exit got "native task
+    installed" and never moved (stopped after 4 s, 46 m left), Backspace to the same spot
+    walked at once; a 44 m walk to unexplored space took 76 s and stopped 27 m short.
 
 - 2026-12-09, outside PRs to blindadventurer/BG3Access: JeanStiletto #16-#21 (a chain: small
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;
