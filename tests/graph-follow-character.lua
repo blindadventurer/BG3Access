@@ -412,7 +412,15 @@ randomList.props.SelectedItem = node("ls.VMVoice", { Name = "Voice 2" })
 strayRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
 check(strayRow and strayRow.label == "Voice" and strayRow.value == "Voice 2",
     "a carousel that draws only its caption is named by it: " .. tostring(strayRow and strayRow.label))
-randomList.props.SelectedItem = nil
+-- The body type's items are declared in the XAML: shown by their number, never their x:Name.
+randomList.props.Name, model.props.BodyTypeAndShape = "bodyTypeCarousel", "FemaleStrong"
+randomList.props.SelectedItem = node("ListBoxItem", { Name = "femaleStrong", Content = "3" })
+randomTexts.children = { text("Body type") }
+strayRow = entry(assert(Host.snapshot()), "carousel/bodyTypeCarousel")
+check(strayRow and tostring(strayRow.label):find("hc4f5c05bgc2feg4333ga08fg229b33c42437", 1, true)
+    and tostring(strayRow.value):find("^3, feminine figure, strong"),
+    "a body type is said by its number and figure, not its x:Name: " .. tostring(strayRow and strayRow.label) .. " | " .. tostring(strayRow and strayRow.value))
+randomList.props.Name, randomList.props.SelectedItem, model.props.BodyTypeAndShape = "randomAppearancesCarousel", nil, nil
 randomTexts.children = drawn
 cc.props.FocusedElement = clothesBase
 tick()

@@ -47,6 +47,11 @@ local BUTTON_CAROUSELS = {
         index = "RandomAppearanceIndex", count = "RandomAppearanceCount" },
 }
 
+-- A body type's figure in the player's language (Female, MaleStrong...), as the buttons are said.
+function M.bodyLook(host, shape)
+    return BODY_LOOKS[shape] and host.translate("Body" .. shape, BODY_LOOKS[shape]) or shape
+end
+
 function M.new(host)
     local read, walk, class, text = host.read, host.walk, host.class, host.text
     local function display(v)
@@ -73,7 +78,7 @@ function M.new(host)
         local label = words(o)[1] or text(ACTION_LABELS[id])
         if not BODY[id] then return label end
         local typeLabel = text("hc4f5c05bgc2feg4333ga08fg229b33c42437") or host.translate("hc4f5c05bgc2feg4333ga08fg229b33c42437", "Body type")
-        local looks = host.translate("Body" .. BODY[id], BODY_LOOKS[BODY[id]])
+        local looks = M.bodyLook(host, BODY[id])
         if host.format then return host.format("BodyTypeDescribed", "%s %s: %s", typeLabel, label or "", looks) end
         return typeLabel .. " " .. (label or "") .. ": " .. looks
     end

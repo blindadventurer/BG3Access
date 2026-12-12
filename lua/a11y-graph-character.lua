@@ -328,6 +328,15 @@ function M.new(host)
             for name, line in pairs(named) do
                 if not value and name:match("ValueText$") then value = line end
             end
+            -- An item declared in the XAML is shown by its Content; its x:Name ("femaleStrong")
+            -- is never drawn. The body type's items show only a number over a silhouette, so the
+            -- figure is said as the keyboard says it.
+            if selected and class(selected):find("ListBoxItem", 1, true) then
+                value = value or display(read(selected, "Content"))
+                if listId == "bodyTypeCarousel" and value and _G.GuardianGraph then
+                    value = value .. ", " .. _G.GuardianGraph.bodyLook(host, tostring(read(ctx.model, "BodyTypeAndShape")))
+                end
+            end
             value = value or modelName(selected) or display(read(selected, "Content"))
             -- Else the caption the carousel draws itself: every appearance carousel in CCLib_c draws
             -- its title first, most titles unnamed (the random look's "Random appearance" over
