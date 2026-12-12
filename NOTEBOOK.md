@@ -297,6 +297,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (external/bg3se Ai.inl, not pushed), and out of a fight every route asks for it
   (docs/world-navigation.md "Routes off dangerous surfaces"). To hear: walk past a burning
   patch in calm; the log's lastPath shows weighted=true and the search time.
+- 2026-12-12, built (not yet heard): jumps across gaps in the walk (GO Mods' idea, our code,
+  lua/a11y-world-jumps.lua): with no route and no shut door, I walks to the edge of a gap the
+  Jump can cross, puts the landing under the cursor, the player readies Ctrl+Z and Enter jumps
+  (docs/world-navigation.md "Jumps across gaps"). To hear: the gap north of the Blighted Village
+  windmill toward the Risen Road; read `route-jump` in the log (time and candidates).
 
 ## Decisions
 

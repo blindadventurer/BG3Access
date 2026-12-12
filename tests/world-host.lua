@@ -556,6 +556,30 @@ do
     h.path,Ext.Entity.GetAllEntitiesWithComponent=realPath,all
     h.doorCells=nil; h.doorRoutes={}
 end
+-- A jump across a gap (GO Mods' idea): a route can start from another point (the landing), and
+-- the search takes the game's Jump stats and keeps its answer while the party stands.
+do
+    path.SourceAdjusted=nil
+    h.path({0,0,0},{0,0,2},player,nil,1,nil,nil,{5,0,5})
+    check(path.SourceAdjusted and path.SourceAdjusted[1]==5 and path.SourceOriginal[3]==5,"a route asked from the landing starts there")
+    local realPath,stats=h.path,Ext.Stats
+    Ext.Stats={Get=function(id) return id=="Projectile_Jump" and {TargetRadius=6.5,TargetCeiling=1.2} or nil end}
+    local seen
+    _G.WorldJumps={find=function(grid,nav,from,goal,o)
+        seen={o=o,heights=grid.heights(0,0),blocked=grid.blocked(0,0,0)}
+        nav.from({0,0,9},goal); nav.to({0,0,3})
+        return {takeoff={0,0,3},landing={0,0,9},gap=6,tried=1},4
+    end}
+    local froms={}
+    h.path=function(from,to,_,_,_,horizon,_,source) froms[#froms+1]={source=source,horizon=horizon}; return {reached=false,errorCause=1} end
+    local jump=h.jumpToward({0,0,0},{0,0,30},player,3)
+    check(jump and jump.gap==6 and seen.o.gapMax==8 and seen.o.up==1.2,"the reach and ceiling are the game's Jump's: "..tostring(seen.o.gapMax))
+    check(froms[1].source and froms[1].source[3]==9 and froms[2].horizon==256000 and not froms[3].source,
+        "the landing is asked from itself, with the larger horizon when the default runs out")
+    local before=#froms
+    check(h.jumpToward({0,0,0},{0,0,30},player,3)==jump and #froms==before,"the jump answer is kept while the party stands")
+    h.path,Ext.Stats,_G.WorldJumps=realPath,stats,nil; h.jumpRoutes={}
+end
 -- A spoken route is kept while the party stands (2026-12-07: a quest target with no way
 -- there searched 470 to 700 ms on every switch back to it); one with no way there stays so
 -- within 10 m; the game's events and the layer acting drop them, and a kept answer the next

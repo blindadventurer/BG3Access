@@ -684,6 +684,35 @@ function M.new(host,keys,audio,combat,field)
                 release(); return
             end
         end
+        -- No way but a jump across a gap (host.jumpToward, GO Mods' idea): walk to the edge, and
+        -- there the landing goes under the cursor; the jump is the player's (Ctrl+Z, Enter), and
+        -- the game's own preview says whether it can be made.
+        if (not route or not route.reached) and host.jumpToward and not n.actor.combat then
+            local goal=fresh and fresh.position or ground
+            local jump=goal and host.jumpToward(n.actor.position,goal,n.actor.entity,near)
+            if jump then
+                what.route="jump"; what.gap=jump.gap
+                local function atEdge()
+                    n.cursor=copy(jump.landing); n.audio.lastHeight=nil; n.lastScan=-math.huge
+                    speak(F("JumpAtEdge","At the edge; the landing is under the cursor, %s ahead. Ctrl+Z readies the jump, Enter jumps",
+                        length(distance(n.actor.position,jump.landing))))
+                end
+                if distance(n.actor.position,jump.takeoff)<=1.5 then journal("walk",what); atEdge(); release(); return end
+                local walkRoute=jump.walk
+                local ok,stop,reason,leg=order(walkRoute,walkRoute.destination or jump.takeoff)
+                what.metres=walkRoute.cost and math.floor(walkRoute.cost+0.5) or nil; what.leg=leg
+                if not ok then what.route="refused" end
+                journal("walk",what)
+                if ok then
+                    if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                    n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
+                        still=host.time(),last=copy(n.actor.position),final=leg and copy(walkRoute.destination or jump.takeoff) or nil,
+                        legs=leg and 1 or nil,jump=atEdge}
+                    speak(F("JumpOnWay","The way needs a jump of %s; walking to the edge, %s",length(jump.gap),length(walkRoute.cost or 0)))
+                else speak(reason or T("MovementUnavailable", "Movement unavailable")) end
+                release(); return
+            end
+        end
         if not route or not route.reached then
             local goal=fresh and fresh.position or ground
             local hop,left=hopToward(goal)
@@ -751,6 +780,7 @@ function M.new(host,keys,audio,combat,field)
             end
             result=n.actor.combat and "combat" or "legRefused"; left=distance(here,w.final)
             if not n.actor.combat then speak(T("GuideNoRoute", "No route toward the target")) end
+        elseif result=="arrived" and w.jump then w.jump()
         elseif result=="arrived" and w.door then speak(T("AtShutDoor", "At the shut door; M selects it, I acts on it"))
         elseif result=="arrived" and w.guide then speak(T("GuideArrived", "Arrived; the target is near")) end
         if result then

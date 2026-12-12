@@ -935,6 +935,8 @@
   <content contentuid="BG3AccessRouteDoorLocked" version="1">Weg durch eine verschlossene Tür, [1], [2] bis dorthin</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Gehe zur geschlossenen Tür auf dem Weg, [1]</content>
   <content contentuid="BG3AccessAtShutDoor" version="1">An der geschlossenen Tür; M wählt sie, I handelt mit ihr</content>
+  <content contentuid="BG3AccessJumpOnWay" version="1">Der Weg braucht einen Sprung von [1]; gehe zur Kante, [2]</content>
+  <content contentuid="BG3AccessJumpAtEdge" version="1">An der Kante; die Landestelle ist unter dem Cursor, [1] voraus. Strg+Z bereitet den Sprung vor, Enter springt</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] Leiter</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] Leitern</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] Leitern</content>

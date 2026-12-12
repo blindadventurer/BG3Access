@@ -768,6 +768,34 @@ behind the cursor's sun, the cone the one behind the game's IsInSightPyramid con
 of sight the check the attack of opportunity preview makes. Creatures the scanner leaves out (hidden or invisible ones, the no-spoilers rule) are
 not asked, as a sighted player sees no cone for them either.
 
+## Jumps across gaps (2026-12-12)
+
+The game's routes take ladders and portals, never a free jump. GO Mods found a 5 m gap north of
+the Blighted Village windmill that was the only way from the village to the Risen Road, and a
+way to look for such gaps (their Game/Jumps.lua). Ours (`a11y-world-jumps.lua`, our own code)
+is part of the walk: when I or Backspace finds no route and no shut door, `h.jumpToward` floods
+the walkable ground round the character in 1 m cells out to 20 m (1 m of climb between cells,
+WalkBlock, SlopeBlock and WalkBlockItem bar), and from each edge cell looks 2 m to the Jump's
+reach out in 16 directions for ground at most the Jump's `TargetCeiling` higher (0.8 m) or 4 m
+lower, outside the flooded ground, with a real hole on the way (no ground at all, blocked or not,
+within 1.5 m of the takeoff's height, so a wall is no gap). The reach is `Projectile_Jump`'s
+`TargetRadius` plus 1.5 m (6 m by default; Strength lengthens it, and the game's preview at the
+edge has the last word). Only landings nearer the target than their takeoff are kept, grouped
+3 m apart, and tried cheapest first (walk to the takeoff, the gap, the line on to the target),
+at most eight and 0.6 s: a jump is offered when the game routes from its landing to the target
+(a route from the landing: `SourceAdjusted`, the long horizon when the default runs out) and to
+its takeoff from the character.
+
+It is said and walked: "The way needs a jump of 5 m; walking to the edge, 12 m". At the edge the
+landing goes under the exploration cursor: "At the edge; the landing is under the cursor, 5 m
+ahead. Ctrl+Z readies the jump, Enter jumps". The game's own Jump (Ctrl+Z) is followed by the
+combat layer ("Aiming Jump") and its answer for the point said; Enter uses it at the cursor. The
+mod never jumps by itself. Not in a fight. Logged as `route-jump` (candidates, tried, time).
+One jump per walk: a second gap beyond the first is found from the landing on the next press.
+
+Not yet heard in play. Not done yet from the ideas: Enhanced Leap and Misty Step, jumps in the
+scanner and the exits list (V), and saying who of the party stayed behind after a jump.
+
 ## Routes off dangerous surfaces (2026-12-12)
 
 GO Mods found the extender's routes go straight through fire and `UsePlayerWeighting()`

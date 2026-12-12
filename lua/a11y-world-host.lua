@@ -839,7 +839,9 @@ function M.new()
     -- doors: search through doors the character cannot open on its way (CheckLockedDoors off;
     -- GO Mods' finding, verified there 2026-09-24: the grove's portcullis fails the search
     -- otherwise), to tell which door shuts the way (h.doorOnWay). Never walked as it stands.
-    function h.path(from,to,entity,target,near,horizon,doors)
+    -- source: plan from that point instead of where the character stands (SourceAdjusted, which
+    -- the game's search starts from; see the radar's nav.path).
+    function h.path(from,to,entity,target,near,horizon,doors,source)
         local began=h.time()
         local path=Ext.Level.BeginPathfindingImmediate(entity,to)
         local weighted
@@ -851,6 +853,7 @@ function M.new()
             path.CanUseLadders=true
             if horizon then path.SearchHorizon=horizon end
             if doors then path.CheckLockedDoors=false end
+            if source then path.SourceOriginal=source; path.SourceAdjusted=source end
             -- Out of a fight, the player's weighting: dangerous surfaces by the character's own
             -- influences (fire, acid; immunities count), traps, obstacles and characters in the
             -- way cost more, so the route keeps off them where it can, as a sighted player's
@@ -1094,6 +1097,66 @@ function M.new()
             ms=h.lastPath and h.lastPath.durationMs})
         h.doorRoutes[key]={door=door or false,from=copy(from),due=now+ROUTE_FOR}
         return door
+    end
+    -- A jump across a gap the game's routes cannot cross, toward a target it finds no way to
+    -- (a11y-world-jumps; GO Mods' idea): the flood and the gap test on the AI grid, the landing
+    -- checked with the game's route from it, the takeoff with its route from the character. The
+    -- reach is the game's Jump (Projectile_Jump: TargetRadius 4.5 m, more with Strength; its
+    -- preview decides at the edge), its ceiling TargetCeiling. Kept as routes are.
+    local JUMP_BLOCK={WalkBlock=true,SlopeBlock=true,WalkBlockItem=true}
+    local jumpStats
+    function h.jumpToward(from,goal,entity,near)
+        local J=_G.WorldJumps
+        if not J or not from or not goal then return nil end
+        local now=h.time()
+        local key=routeKey("jump",goal,nil,near)
+        h.jumpRoutes=h.jumpRoutes or {}
+        local kept=h.jumpRoutes[key]
+        if kept and now<kept.due and distance(kept.from,from)<=ROUTE_MOVE and not (h.routesFreshUntil and now<h.routesFreshUntil) then
+            return kept.jump or nil
+        end
+        if jumpStats==nil then
+            local stat=soft(function() return Ext.Stats.Get("Projectile_Jump") end)
+            jumpStats={radius=tonumber(stat and soft(function() return stat.TargetRadius end)) or 4.5,
+                ceiling=tonumber(stat and soft(function() return stat.TargetCeiling end)) or 0.8}
+        end
+        local heights,flags={},{}
+        local grid={}
+        function grid.heights(x,z)
+            local k=string.format("%.1f,%.1f",x,z)
+            if heights[k]==nil then heights[k]=soft(function() return h.heights(x,z) end) or false end
+            return heights[k] or nil
+        end
+        function grid.blocked(x,y,z)
+            local k=string.format("%.1f,%.1f,%.1f",x,y,z)
+            if flags[k]==nil then
+                local info=soft(function()
+                    if api.SampleTile then return api.SampleTile({x,y,z}) end
+                    return Ext.Level.GetTileDebugInfo({x,y,z})
+                end)
+                local blocked=false
+                for _,f in ipairs(info and soft(function() return info.Flags end) or {}) do
+                    if JUMP_BLOCK[tostring(f)] then blocked=true; break end
+                end
+                flags[k]=blocked
+            end
+            return flags[k]
+        end
+        local began=now
+        local nav={}
+        function nav.exhausted() return h.time()-began>0.6 end
+        function nav.from(point,to)
+            local r=h.path(point,to,entity,nil,near or 1,nil,nil,point)
+            if r and not r.reached and r.errorCause==1 then r=h.path(point,to,entity,nil,near or 1,LONG_HORIZON,nil,point) end
+            return r
+        end
+        function nav.to(point) return h.path(from,point,entity,nil,1) end
+        local jump,candidates,tried=J.find(grid,nav,from,goal,
+            {gapMax=math.max(4,math.min(8,math.floor(jumpStats.radius+1.5))),up=jumpStats.ceiling})
+        h.diagnostic("route-jump",{to=copy(goal),candidates=candidates,tried=tried or (jump and jump.tried),
+            gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.time()-began)*1000})
+        h.jumpRoutes[key]={jump=jump or false,from=copy(from),due=now+ROUTE_FOR}
+        return jump
     end
     -- An entity's components, name and furniture mark are read once and kept: all its
     -- component names with a match on each, for every item every 0.4 s, were most of a scan

@@ -935,6 +935,8 @@
   <content contentuid="BG3AccessRouteDoorLocked" version="1">route through a locked door, [1], [2] to it</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Moving to the shut door on the way, [1]</content>
   <content contentuid="BG3AccessAtShutDoor" version="1">At the shut door; M selects it, I acts on it</content>
+  <content contentuid="BG3AccessJumpOnWay" version="1">The way needs a jump of [1]; walking to the edge, [2]</content>
+  <content contentuid="BG3AccessJumpAtEdge" version="1">At the edge; the landing is under the cursor, [1] ahead. Ctrl+Z readies the jump, Enter jumps</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] ladder</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] ladders</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] ladders</content>

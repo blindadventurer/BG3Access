@@ -901,6 +901,8 @@
   <content contentuid="BG3AccessRouteDoorLocked" version="1">droga przez drzwi na klucz, [1], [2] do nich</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Idę do zamkniętych drzwi na drodze, [1]</content>
   <content contentuid="BG3AccessAtShutDoor" version="1">Przy zamkniętych drzwiach; M je wybiera, I działa na nie</content>
+  <content contentuid="BG3AccessJumpOnWay" version="1">Droga wymaga skoku na [1]; idę do krawędzi, [2]</content>
+  <content contentuid="BG3AccessJumpAtEdge" version="1">Przy krawędzi; miejsce lądowania jest pod kursorem, [1] przed tobą. Ctrl+Z przygotowuje skok, Enter skacze</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] drabina</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] drabiny</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] drabin</content>

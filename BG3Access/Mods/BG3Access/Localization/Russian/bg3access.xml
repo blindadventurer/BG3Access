@@ -935,6 +935,8 @@
   <content contentuid="BG3AccessRouteDoorLocked" version="1">путь через запертую дверь, [1], до неё [2]</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Иду к закрытой двери на пути, [1]</content>
   <content contentuid="BG3AccessAtShutDoor" version="1">У закрытой двери; M выбирает её, I — действие с ней</content>
+  <content contentuid="BG3AccessJumpOnWay" version="1">Дальше нужен прыжок на [1]; иду к краю, [2]</content>
+  <content contentuid="BG3AccessJumpAtEdge" version="1">У края; место приземления под курсором, [1] впереди. Ctrl+Z — приготовить прыжок, Enter — прыгнуть</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] лестница</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] лестницы</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] лестниц</content>

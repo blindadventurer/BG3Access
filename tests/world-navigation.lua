@@ -740,6 +740,31 @@ do
     g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
     check((g.spoken[#g.spoken] or ""):find("At the shut door",1,true),"arriving at the door says so and how to open it")
 end
+-- No way but a jump across a gap (GO Mods' idea): I walks to the edge, and there the landing
+-- goes under the cursor; the jump itself is the player's.
+do
+    local g=fixture()
+    local far={id="trigger/across",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={0,0,40},visible=true}
+    g.items[#g.items+1]={id="questrow/across",questRow=true,questId="JUMP",name="Jump Quest",objective="Cross",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,40},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    g.host.path=function() return {reached=false} end
+    local asked
+    g.host.jumpToward=function(from,goal,entity,near) asked={goal=goal,near=near}
+        return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}}
+    end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
+    check(asked and asked.goal[3]==40 and walked and walked.move and walked.position[3]==12 and said:find("needs a jump of 5",1,true),
+        "with no route but a jump, I walks to the edge and says the jump: "..said)
+    g.actor({context="A/player",position={0,0,12},entity="player",name="Player",combat=false}); g.tick(0.1)
+    said=table.concat(g.spoken," | ")
+    local cursor=g.nav.status().cursor
+    check(said:find("At the edge; the landing is under the cursor",1,true) and cursor and math.abs(cursor[3]-17)<0.01,
+        "at the edge the landing is under the cursor: "..said)
+end
 -- Delete, the quest guide (2026-11-30): toward a target out of sight, to the nearest ground the
 -- game routes to; I keeps its standard meaning and refuses a target it cannot see.
 do

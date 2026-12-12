@@ -40,7 +40,7 @@ project's own.
 `assets/world-navigation/audio/radar/edge.wav` is this project's own, rendered by
 `tools/render-edge-sound.py`.
 
-# Long routes, shut doors and fire, after GO Mods' BG3 Access
+# Long routes, shut doors, fire and jumps, after GO Mods' BG3 Access
 
 Asking a failed route again with a larger search horizon (`h.reach` in
 `lua/a11y-world-host.lua`) follows a measurement in
@@ -49,7 +49,8 @@ game's default horizon is too small for long winding routes in the Blighted Vill
 the shut door on the only way (`h.doorOnWay`) follows their finding that a search with
 `CheckLockedDoors` off goes through a door the character cannot open, and the fix to the
 extender's surface weighting follows their report that `UsePlayerWeighting()` left routes in
-fire. The code is
+fire. The jump across a gap (`lua/a11y-world-jumps.lua`) follows their gap search (edge cells, a
+landing within the Jump's reach, a real hole between). The code is
 this project's own; the idea is theirs. Their repository carries no licence file; they claim the
 design ideas, not the code, and we credit them for each idea we take
 (`docs/ideas-from-go-mods.md`).

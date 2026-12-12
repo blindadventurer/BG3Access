@@ -196,7 +196,9 @@ the next one; add Shift for the previous one.
 - I: act on the selected object (talk, open, take, attack), as clicking on it.
 - Shift+I: open the game's own menu for the selected object, as a right click.
 - Enter: act at the exploration cursor.
-- Backspace: walk to the exploration cursor.
+- Backspace: walk to the exploration cursor. When the only way is a jump across a gap, the mod
+  walks to the edge, puts the cursor on the landing and says what to do: Ctrl+Z readies the
+  game's Jump, Enter jumps. When a shut door closes the way, it walks to the door.
 - Y: examine the selected object (the game's Examine).
 - Apostrophe: examine what is under the cursor.
 
