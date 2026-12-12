@@ -115,6 +115,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
     marks it stood in (host.placeVisited). Open: an I walk to the cave exit got "native task
     installed" and never moved (stopped after 4 s, 46 m left), Backspace to the same spot
     walked at once; a 44 m walk to unexplored space took 76 s and stopped 27 m short.
+  - The player then found why: the nest is inside a cave (another island), entered by a "cave
+    entrance" object beside where the walk stopped. The party's-island preference had taken
+    the ground outside, so the row never led to the entrance. Reverted: the floor nearest the
+    place's own height (inside it) is its point again, and a place on another island is led to
+    its entrance as before. The goblin camp case is therefore open again (hops go on now).
+    The player finds Home + Backspace walks more exactly than I: I on a marker (unexplored
+    space, exit, place) is walk(item) with the marker's near, Backspace goes to the cursor's
+    exact ground.
 
 - 2026-12-09, outside PRs to blindadventurer/BG3Access: JeanStiletto #16-#21 (a chain: small
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;

@@ -2984,12 +2984,12 @@ function M.new()
             local p=g.parent
             while p do if open[p] then inside=true; break end; p=p.parent end
             if open[g] and not inside then
-                -- The point to walk to: walkable ground inside the place, nearest its middle, on
-                -- the island the party stands on when the place has a floor there. A place over
-                -- an underground one took the floor below (live 2026-12-12: the goblin camp's
-                -- point stood 41 m under the party, off every route, while its ground was open
-                -- to walk); every floor at a probe is tried (GetHeightsAt), the party's first.
-                -- Chosen again when the party is on another island.
+                -- The point to walk to: walkable ground inside the place, nearest its middle, at
+                -- the floor nearest the place's own height (every floor at a probe is tried,
+                -- GetHeightsAt). Not the party's island first: a place inside a cave stands on
+                -- another island and is led to through its entrance below (live 2026-12-12, the
+                -- owlbear's nest: taken on the ground outside, the walk "arrived" beside the cave
+                -- entrance and never named it). Chosen again when the party is on another island.
                 local regionKey=tostring(region)
                 if g.targetRegion~=regionKey then g.target,g.targetTried=nil,nil end
                 if not g.target and (not g.targetTried or h.time()-g.targetTried>=10) then
@@ -3004,7 +3004,7 @@ function M.new()
                         for _,row in ipairs(g.rows) do if inRing(row,p) then return true end end
                         return false
                     end
-                    local first,plain
+                    local plain
                     for i=1,math.min(#probes,8) do
                         local q=probes[i]
                         plain=plain or h.surface(q)
@@ -3013,14 +3013,11 @@ function M.new()
                         table.sort(floors,function(a,b) return math.abs(a-q[2])<math.abs(b-q[2]) end)
                         for _,y in ipairs(floors) do
                             local ground=h.surface({q[1],y,q[3]})
-                            if ground and inside(ground) then
-                                first=first or ground
-                                if region==nil or placeRegion(ground)==region then g.target=copy(ground); break end
-                            end
+                            if ground and inside(ground) then g.target=copy(ground); break end
                         end
                         if g.target then break end
                     end
-                    if not g.target and (first or plain) then g.target=copy(first or plain) end
+                    if not g.target and plain then g.target=copy(plain) end
                 end
                 local target=g.target or g.center
                 local name=options and options.placeNames and loca(g.handle) or nil

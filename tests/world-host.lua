@@ -1630,24 +1630,25 @@ do
     check(not by.BIG and not by.POND and by.CAVE,"a place explored on the map is not listed, unless it lies on an island never stood on")
     _G.PlaceData,_G.Nav=places,nav
 end
--- A place over an underground one (live 2026-12-12, the goblin camp): its point is the floor on
--- the party's island, not the nearer floor below on another, and is chosen again elsewhere.
+-- A place's point is the floor nearest the place's own height, inside it; a place in a cave
+-- (another island, live 2026-12-12: the owlbear's nest) is then led to through its entrance,
+-- not "arrived at" on the ground outside.
 do
     local places,nav=_G.PlaceData,_G.Nav
     _G.PlaceData={sub={TST_B={{"CAMP","hcamp",50,0,50,-5,20,{0,0,100,0,100,100,0,100}}}}}
-    _G.Nav=setmetatable({regionOf=function(p) return p[2]<-1 and 2 or 1 end},{__index=nav})
+    _G.Nav=setmetatable({regionOf=function(p) return p[2]<-1 and 2 or 1 end,
+        portalTables=function() return {{30,0,30,50,-3,50,1,2}} end,
+        routeTo=function() return {first={30,0,30,50,-3,50,1,2},firstIndex=1} end,
+        levelIndex=function() return {} end},{__index=nav})
     local ph=module("a11y-world-host").new()
     ph.scene="TST_B/hero"; ph.markers={}; ph.fogAt=function() return nil end
     ph.heights=function() return {-3,6} end
     ph.surface=function(p) return {p[1],p[2],p[3]} end
     local out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
-    check(out[1] and out[1].position[2]==6,"a place's point is its floor on the party's island: "..tostring(out[1] and out[1].position[2]))
+    check(out[1] and out[1].entrance and out[1].position[1]==30 and out[1].leads=="entrance",
+        "a place whose own floor is on another island is led to its entrance: "..tostring(out[1] and out[1].leads))
     out={}; ph.unexploredPlaces(out,{position={-50,-10,-50}},{})
-    check(out[1] and out[1].position[2]==-3,"from the island below, the floor there: "..tostring(out[1] and out[1].position[2]))
-    ph.heights=function() return {-3} end
-    for _,g in ipairs(ph.placeGroupsOf("TST_B")) do g.target,g.targetRegion=nil,nil end
-    out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
-    check(out[1] and out[1].position[2]==-3,"with no floor on the party's island, the floor there is")
+    check(out[1] and not out[1].entrance and out[1].position[2]==-3,"from inside, its own floor: "..tostring(out[1] and out[1].position[2]))
     -- A floor above the place's heights is another place: the plain ground at its probe instead.
     ph.heights=function() return {40} end
     for _,g in ipairs(ph.placeGroupsOf("TST_B")) do g.target,g.targetRegion=nil,nil end
