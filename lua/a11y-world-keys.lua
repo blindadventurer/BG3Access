@@ -130,6 +130,11 @@ M.pad={
     pad("interactReview","B","A"), pad("describe","B","Y"),
     pad("menuReview","B","X"), pad("exits","B","RIGHTSTICK"), pad("objects","B","BACK"), pad("reviewToCursor","B","LEFTSTICK"),
     pad("settings","B","START"), pad("combatThreat","B","LEFTTRIGGER"),
+    -- Backspace: walk to the cursor, after B + L3 (Home) put it on the scanner's object
+    -- (2026-12-13, the player's choice). The left stick stops a walk (a11y-pad), so no stop chord.
+    pad("move","B","RIGHTTRIGGER"),
+    -- Delete, the quest guide: bound only while the quest helper is set to the guide ("lead").
+    {id="guide",chord=M.padChord("RIGHTTRIGGER","BACK"),lead=true},
     pad("where","BACK","A"), pad("position","BACK","B"),
     pad("combatStatus","BACK","Y","aimDetails"), pad("combatOrder","BACK","X"),
     pad("combatSummary","BACK","START"),

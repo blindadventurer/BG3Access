@@ -1004,14 +1004,14 @@ do
                 layers[modifier]=(layers[modifier] or 0)+1
             end
         end
-        check(layers[Keys.padButtons.BACK]==9,layout..": nine information chords (markers among them)")
+        check(layers[Keys.padButtons.BACK]==10,layout..": ten information chords (markers and the quest guide among them)")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==23,"chords only: fifteen navigation chords (the threat on the left trigger, the list on both), eight flicks and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==24,"chords only: sixteen navigation chords (walk to the cursor on the right trigger) (the threat on the left trigger, the list on both), eight flicks and no bare button")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==23,"scanner on d-pad: fifteen B chords, Jump, Sneak, the threat on the left trigger and the list on both among them, and eight flicks")
+            check(layers[b.B]==24,"scanner on d-pad: sixteen B chords, walk to the cursor, Jump, Sneak, the threat on the left trigger and the list on both among them, and eight flicks")
             check(Keys.padChord("LEFTTRIGGER","B")==22+(1+1)*32,"the left trigger is the extender's virtual button 22")
         end
     end
@@ -1054,6 +1054,14 @@ do
     d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour",radials=true}); d.tick()
     check(not published(d,"DPAD_UP") and not published(d,"DPAD_DOWN"),"on the radial the bare d-pad is the game's")
     check(published(d,"TRIGGERS") and published(d,"TRIGGERS","B"),"both triggers name the keys even on the radial")
+    -- Walk to the cursor on B + the right trigger always; the quest guide on Back + the right
+    -- trigger only while the quest helper is the guide, else that chord is left free.
+    d.actor(plainHud); d.tick()
+    check(published(d,"RIGHTTRIGGER","B"),"B + right trigger walks to the cursor")
+    check(d.nav.config.questHelp~="lead" and not published(d,"RIGHTTRIGGER","BACK"),"with the guide off its chord is free")
+    d.nav.config.questHelp="lead"; d.tick()
+    check(published(d,"RIGHTTRIGGER","BACK"),"with the guide on, Back + right trigger is the guide")
+    d.nav.config.questHelp="hints"; d.tick()
     -- The key lists: Ctrl+F1 on the keyboard, both triggers on the pad, B and both triggers for every chord.
     do
         local h=fixture()
@@ -1092,7 +1100,7 @@ do
     padded.nav.config.padLayout="chords"; padded.tick()
     keyed.key("PAGEDOWN"); padded.button("DPAD_DOWN","B")
     check(padded.spoken[#padded.spoken]==keyed.spoken[#keyed.spoken],"B + d-pad down is Page Down: "..tostring(padded.spoken[#padded.spoken]))
-    check(#padded.pad.chords==#Keys.padFor("chords") and padded.pad.context:find("^pad/world/"),"the world publishes its pad chords beside its keys")
+    check(#padded.pad.chords==#Keys.padFor("chords")-1 and padded.pad.context:find("^pad/world/"),"the world publishes its pad chords beside its keys, the quest guide's only with the guide on")
     padded.button("DPAD_RIGHT","B")
     check((padded.spoken[#padded.spoken] or ""):find("^Characters, Upper"),"B + d-pad right is the next category")
     local count=#padded.spoken

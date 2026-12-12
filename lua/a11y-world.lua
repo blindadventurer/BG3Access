@@ -1134,7 +1134,14 @@ function M.new(host,keys,audio,combat,field)
         end
         speak(table.concat(lines,". "))
     end
-    local function padEntries() return keys.padFor(n.config.padLayout) end
+    -- A chord bound to a helper only while that helper is on (the quest guide's, lead), else
+    -- left free: under a held B or Back it reaches the game neither way.
+    local function padWanted(entry) return not entry.lead or n.config.questHelp=="lead" end
+    local function padEntries()
+        local out={}
+        for _,entry in ipairs(keys.padFor(n.config.padLayout)) do if padWanted(entry) then out[#out+1]=entry end end
+        return out
+    end
     -- An action and every pad chord that runs it (Describe: bare R3 and B + Y).
     local function padLine(entry,chords)
         local names={}; for _,chord in ipairs(chords or {entry.chord}) do names[#names+1]=padChordName(chord) end
@@ -1148,7 +1155,9 @@ function M.new(host,keys,audio,combat,field)
         local lines={fight and T("KeysPadStickFight", "Left stick, the game's cursor, A goes or acts there")
             or T("KeysPadStick", "Left stick, walk"), T("KeysPadA", "A, the game's interact on what it selects"),
             T("KeysPadX", "X, the game's menu for it")}
-        for _,id in ipairs(helpIds(fight)) do
+        -- The guide only where the pad has it (padEntries leaves it out with the helper off).
+        local ids=helpIds(fight); ids[#ids+1]="guide"
+        for _,id in ipairs(ids) do
             local first,chords=nil,{}
             for _,entry in ipairs(padEntries()) do
                 if entry.id==id then first=first or entry; chords[#chords+1]=entry.chord end
@@ -1504,7 +1513,7 @@ function M.new(host,keys,audio,combat,field)
             -- target cycle. Up and down stay ours while an action is readied (not on the radial).
             local aiming=n.actor.armed and not n.actor.radials
             for chord,entry in pairs(n.padmap) do
-                if not entry.plain or n.actor.plain or (entry.aiming and aiming) then pads[#pads+1]=chord end
+                if padWanted(entry) and (not entry.plain or n.actor.plain or (entry.aiming and aiming)) then pads[#pads+1]=chord end
             end
         end
         n.padContext="pad/"..n.context
@@ -1521,6 +1530,7 @@ function M.new(host,keys,audio,combat,field)
                     local key=n.padMenu[chord]; if key then menuKey(key,false) end
                 else
                     local entry=n.padmap and n.padmap[chord]
+                    if entry and not padWanted(entry) then entry=nil end
                     local id=entry and (entry.armed and combat and combat.armed and entry.armed or entry.id)
                     if entry and entry.step then padStep(entry.step[1],entry.step[2])
                     elseif entry and entry.tap then
