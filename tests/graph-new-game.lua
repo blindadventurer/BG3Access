@@ -909,6 +909,13 @@ check(empties[1].region == "spells/chosen" and empties[2].position.index == 2 an
     and offered.region == "spells/available" and offered.position.index == 1 and offered.position.count == 1
     and snapshot.regionTitles["spells/chosen"] == "Selected" and snapshot.regionTitles["spells/available"] == "Available",
     "chosen and offered spells are two named lists, each counting its own places")
+check(empties[1].key == "selection/DeselectAddedSpell/empty/1" and empties[2].key == "selection/DeselectAddedSpell/empty/2",
+    "an empty slot is keyed by its place among the empty ones, not by the page's running number")
+local unloaded = button("SelectAvailableSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) })
+subPanel.children = { emptySlots[1], emptySlots[2], unloaded, selectSpell, passiveOwner, equipmentOwner }
+check(Host.snapshot() == nil, "an offered spell the game has not loaded yet waits a scan instead of being said empty")
+subPanel.children = { emptySlots[1], emptySlots[2], selectSpell, passiveOwner, equipmentOwner }
+snapshot = assert(Host.snapshot())
 check(Host.perform(snapshot.context, "selection/SelectAvailableSpell/Fire Bolt", "activate")
     and selectableSpell.props.Selected, "spell selection invokes native button")
 check(Host.perform(snapshot.context, "selection/ls.VMCharacterCreationPassive/Defense", "activate")

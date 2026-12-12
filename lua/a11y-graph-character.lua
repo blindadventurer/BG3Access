@@ -654,7 +654,7 @@ function M.new(host)
         local selectedChoice, unsupported
         local detailRoots, detailSeen, selectedSubtab = {}, {}, nil
         local abilityPanel, abilityResult, selectionModel
-        local selectionControls, selectionNumber = {}, 0
+        local selectionControls, selectionNumber, emptyNumber = {}, 0, 0
         -- Spells chosen and spells on offer, each its own list: the game keeps a chosen spell in
         -- the offer too, marked, so one run of both said it twice with nothing to tell them apart.
         local spellLists = {}
@@ -876,11 +876,18 @@ function M.new(host)
                 title = title or modelName(dc)
                 -- The chosen list holds one slot per pick still to make, with no spell in it
                 -- (selectedSpellTemplate draws it empty): say so, as the controller twin does.
-                local empty = not enhancement and not title and dc ~= nil and spell == nil
+                -- An offered spell without one is not loaded yet, and waits a scan.
+                local empty = SPELL_BUTTONS[id] == true and not title and dc ~= nil and spell == nil
                 if empty then title = host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
                 if not title then unsupported = "character selection label not ready"; return true end
                 local identity = read(dc, "Id") or read(spell, "Id") or read(spell, "SpellId")
                 if type(identity) ~= "string" or identity == "" then identity = title end
+                -- An empty slot is known by its place among the empty ones: a running number over
+                -- the whole page moved whenever a row before it came or went, and focus with it.
+                if empty then
+                    emptyNumber = emptyNumber + 1
+                    identity = "empty/" .. emptyNumber
+                end
                 local key = "selection/" .. (enhancement and dcKind or id) .. "/" .. identity
                 if bindings[key] then key = key .. "/" .. selectionNumber end
                 local enabled = read(object, "IsEnabled") ~= false and read(dc, "Enabled") ~= false
