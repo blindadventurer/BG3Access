@@ -87,6 +87,26 @@ for _,keyName in ipairs({"BACKSPACE","I"}) do
     check(a and a.move and not a.target and a.position[1]==9,
         keyName.." walks to an unexplored opening beyond sight: "..tostring(fog.spoken[#fog.spoken]))
 end
+-- Delete goes onto a marker's very ground, as Home and Backspace do; I stops within its
+-- nearness (the player's wish, 2026-12-12).
+for _,keyName in ipairs({"DELETE","I"}) do
+    local g=fixture()
+    g.items[#g.items+1]={id="frontier/2:2",name="Unexplored boundary",kind="unexplored",marker=true,near=3,position={9,0,0},visible=true}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id,actor)
+        if id=="frontier/2:2" then return {id=id,position={9,0,0},near=3,visible=true} end
+        return resolve(id,actor)
+    end
+    local asked
+    g.host.reach=function(_,to,_,_,near) asked={to=to,near=near}
+        return {reached=true,cost=9,destination={to[1],to[2],to[3]}} end
+    g.key("PAGEUP",2); g.key(keyName)
+    if keyName=="DELETE" then
+        check(asked and asked.near==nil and asked.to[1]==9,"Delete walks onto the marker's own ground: near "..tostring(asked and asked.near))
+    else
+        check(asked and asked.near==3,"I keeps the marker's nearness: "..tostring(asked and asked.near))
+    end
+end
 -- A quest target is the game's own map marker: the second category, spoken with its quest and
 -- the game's route (length and ladders); I walks to the walkable ground near it.
 local quest=fixture(); local questNear

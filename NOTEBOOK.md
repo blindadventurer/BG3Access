@@ -122,7 +122,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
     its entrance as before. The goblin camp case is therefore open again (hops go on now).
     The player finds Home + Backspace walks more exactly than I: I on a marker (unexplored
     space, exit, place) is walk(item) with the marker's near, Backspace goes to the cursor's
-    exact ground.
+    exact ground. The player chose: Delete on a marker (not a quest marker) now walks onto its
+    own ground (groundNear, no near), as Backspace does; I is left as it was, so its
+    interactions stay untouched. Offline only.
 
 - 2026-12-09, outside PRs to blindadventurer/BG3Access: JeanStiletto #16-#21 (a chain: small
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;

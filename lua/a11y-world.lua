@@ -662,7 +662,13 @@ function M.new(host,keys,audio,combat,field)
             what.route="blocked"; journal("walk",what)
             speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return
         end
-        local near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil
+        -- Delete on a marker (unexplored space, an exit, a place) goes onto its very ground, as
+        -- Home and Backspace do: within the marker's nearness it stopped a few metres aside (the
+        -- player's wish, 2026-12-12). I keeps that nearness, and a person stays approached.
+        local exact=guide and opening and not item.questMarker
+        if exact then ground=groundNear(ground) or ground end
+        local near
+        if not exact then near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil end
         local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
         local hopLeft
         -- No way but through a door the character cannot open: go to that door, as a sighted
