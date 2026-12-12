@@ -189,7 +189,8 @@ function M.new(host)
             end
             if field then
                 add({ key = "field", label = host.translate("TextField", "text field"), value = field.value,
-                    role = "Edit", nativeEdit = not controller, stop = "field", speechPosition = false,
+                    -- Labelled "text field" already: the role would say it twice.
+                    role = "Edit", speechRole = false, nativeEdit = not controller, stop = "field", speechPosition = false,
                     enabled = read(field.control, "IsEnabled") ~= false }, { control = field.control, passive = controller })
                 if not controller then snapshot.initialKey = "field" end
             end

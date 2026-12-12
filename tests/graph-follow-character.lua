@@ -110,6 +110,8 @@ local presets = { astarion, karlach }
 local originCarousel, originBase, originText = carousel("originCarousel", presets, 1, "Astarion")
 local originPanel = node("DockPanel", {}, { customCarousel, node("Control", { Name = "originControls" }, { originCarousel }),
     node("ContentControl", { Name = "PlayIntroduction" }, { prompt(nil, "Play Introduction", "UIAccept") }) })
+-- The prompt draws its caption itself, as the game's do.
+originPanel.children[3].children[1].children = { text("Play Introduction") }
 
 -- Ability tab: a bonus carousel, the six score rows, "Use Recommended".
 local bonusModel = node("ls.VMAbilityBonusSelection", { BonusAbilities = { "Strength", "Dexterity" }, SelectedIndex = 0 })
@@ -171,8 +173,20 @@ local genitalsValue = text("Off", "displayGenitalsValueText")
 local clothesBase = node("ContentControl", { Name = "base", DataContext = model }, {
     node("Grid", { Name = "displayGenitalsToggle", Tag = false }, { text("Hide clothes", "text"), genitalsValue }) })
 local clothesList = node("ListBox", { Name = "hideClothes" }, { clothesBase })
+-- The random appearance row: an unnamed caption over the game's own "index/count" (CCLib_c).
+local randomBase = node("ContentControl", { Name = "base", DataContext = model }, { node("Grid", {}, {
+    node("ls.LSRepeatButton", { Name = "leftBtn", BoundEvent = "UILeft" }), node("ls.LSRepeatButton", { Name = "rightBtn", BoundEvent = "UIRight" }),
+    node("StackPanel", {}, { text("Random appearance"), text("1/0", "cTxt") }) }) })
+local randomList = node("ListBox", { Name = "randomAppearancesCarousel" }, { randomBase })
+-- "Randomise" is a plain item of the appearance list, here met as the game hands it once scrolled
+-- away: straight from the list's items, no list item between. The list, scrolled down, holds more
+-- elements than a carousel's dot search may walk (each slider draws a dash per step).
+local randomize = node("ls.LSButton", { Name = "newRandomAppearance" }, { text("Randomise", "text") })
+local filler = {}
+for i = 1, 2100 do filler[i] = node("Rectangle", { Name = "dashLine" }) end
 local appearanceListBox = node("ListBox", { Name = "appearanceListBox" }, {
-    text("Body"), frecklesList, clothesList, text("Hair"), hairList })
+    randomize, randomList, text("Body"), frecklesList, clothesList, text("Hair"), hairList,
+    node("ListBoxItem", {}, filler) })
 local gridItems = { node("ListBoxItem", { DataContext = hair3, IsSelected = true }), node("ListBoxItem", { DataContext = hair4 }) }
 local subTitle = text("Hairstyle", "subTitleText")
 local grid = node("Control", { Name = "appearanceSelectedContents", Visibility = "Collapsed" },
@@ -293,6 +307,27 @@ check(last():find("Karlach, 2 of 2", 1, true) and last():find("unavailable", 1, 
 snapshot = assert(Host.snapshot())
 check(entry(snapshot, "tab/originTab").reason == "a choice is needed", "the origin tab needs a choice while the origin is locked")
 check(entry(snapshot, "prompt/PlayIntroduction").value == "A", "the origin story prompt beside the content is listed")
+local introSaid = 0
+for _, row in ipairs(snapshot.entries) do if row.label == "Play Introduction" then introSaid = introSaid + 1 end end
+check(introSaid == 1, "a prompt inside a panel is one action, its caption not said again as description")
+-- A carousel press turns the value and leaves the focus: said once, never again as an end of a list.
+local padSerial = 0
+Host.padNavPress = function() return padSerial, "DPadLeft" end
+tick(); tick(); tick()
+local heardBefore = #spoken
+padSerial = 1
+model.props.SelectedOrigin, originCarousel.props.SelectedItem, originCarousel.props.SelectedIndex = astarion, astarion, 0
+originText.props.Text = "Astarion"
+tick(); tick(); tick()
+check(#spoken == heardBefore + 1 and last():find("^Astarion"), "a carousel press is said once, as its new value: " .. last())
+padSerial = 2; tick()
+model.props.SelectedOrigin, originCarousel.props.SelectedItem, originCarousel.props.SelectedIndex = karlach, karlach, 1
+originText.props.Text = "Karlach"
+tick(); tick(); tick()
+check(#spoken == heardBefore + 2 and last():find("^Karlach"), "a value the game turns a frame after the press is said once: " .. last())
+padSerial = 3; tick(); tick()
+check(#spoken == heardBefore + 3 and last():find("Karlach", 1, true), "a press at the end of the carousel still says the row again")
+Host.padNavPress = nil
 cc.props.FocusedElement = customBase
 tick()
 check(last():find("Origin, 2 of 2", 1, true), "Custom or Origin is a two-item carousel")
@@ -358,6 +393,35 @@ check(last():find("Appearance, 6 of 6", 1, true) and last():find("Freckles, 40 p
 freckles.props.Value = 41
 tick()
 check(last() == "41 percent", "moving the slider says only the new percent")
+local appearanceSnapshot = Host.snapshot()
+check(appearanceSnapshot and entry(appearanceSnapshot, "row/Randomise")
+    and not entry(appearanceSnapshot, "carousel/appearanceListBox"),
+    "an item of the appearance list is a row of its own, not a carousel made of the whole list")
+local randomRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
+check(randomRow and randomRow.label == "Random appearance" and randomRow.value == "1/0",
+    "a carousel with an unnamed caption is named by it, not by its section")
+local randomTexts = randomBase.children[1].children[3]
+local drawn = randomTexts.children
+randomTexts.children = { text("1/0", "cTxt"), text("2/5") }
+local strayRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
+check(strayRow and strayRow.label ~= "2/5" and strayRow.label ~= "1/0",
+    "a line drawn after a carousel's value never names it: " .. tostring(strayRow and strayRow.label))
+-- The voice draws its caption over dots; its value is only in the model.
+randomTexts.children = { text("Voice") }
+randomList.props.SelectedItem = node("ls.VMVoice", { Name = "Voice 2" })
+strayRow = entry(assert(Host.snapshot()), "carousel/randomAppearancesCarousel")
+check(strayRow and strayRow.label == "Voice" and strayRow.value == "Voice 2",
+    "a carousel that draws only its caption is named by it: " .. tostring(strayRow and strayRow.label))
+-- The body type's items are declared in the XAML: shown by their number, never their x:Name.
+randomList.props.Name, model.props.BodyTypeAndShape = "bodyTypeCarousel", "FemaleStrong"
+randomList.props.SelectedItem = node("ListBoxItem", { Name = "femaleStrong", Content = "3" })
+randomTexts.children = { text("Body type") }
+strayRow = entry(assert(Host.snapshot()), "carousel/bodyTypeCarousel")
+check(strayRow and tostring(strayRow.label):find("hc4f5c05bgc2feg4333ga08fg229b33c42437", 1, true)
+    and tostring(strayRow.value):find("^3, feminine figure, strong"),
+    "a body type is said by its number and figure, not its x:Name: " .. tostring(strayRow and strayRow.label) .. " | " .. tostring(strayRow and strayRow.value))
+randomList.props.Name, randomList.props.SelectedItem, model.props.BodyTypeAndShape = "randomAppearancesCarousel", nil, nil
+randomTexts.children = drawn
 cc.props.FocusedElement = clothesBase
 tick()
 check(last():find("Hide clothes, Off", 1, true), "a toggle row is a carousel of two words")

@@ -52,6 +52,11 @@ function Ext.Graph.Read(o, p)
     return o.props[p] ~= nil, o.props[p]
 end
 function Ext.Graph.Children(o) return o.children end
+-- An attached property as its owner stamps it on a child (DockPanel.Dock).
+function Ext.Graph.ReadAttached(o, owner, name)
+    local value = o.props[owner.Type:match("[^.]+$") .. "." .. name]
+    return value ~= nil, value
+end
 function Ext.Graph.IsAvailable() return true end
 function Ext.Graph.IsKeyboardMode() return true end
 function Ext.Graph.CanOwnInput() return true end
@@ -432,8 +437,17 @@ check(Host.tooltip(snapshot.context, spellEntry.key).lines[1].text == "Deal fire
 local hiddenTip = node("Control", { IsVisible = false, ToolTip = "Secret", DataContext = node("ls.VMSpell", { Name = "Hidden spell" }) })
 abilityPanel.children[#abilityPanel.children + 1] = hiddenTip
 check(not entryLabel(Host.snapshot(), "Hidden spell"), "hidden tooltip owners are excluded")
-local featureIcon = node("Grid", { DataContext = node("ls.VMFeatureBoost", { Name = "Darkvision" }), ToolTip = "See in the dark." })
-local details = node("ContentPresenter", { Name = "DetailsSection" }, { featureIcon })
+-- The game names a feature only by NameCTS, a translated string object with its words on Text.
+local featureIcon = node("Grid", { DataContext = node("ls.VMFeatureBoost", {
+    NameCTS = node("ls.TranslatedString", { Text = "Darkvision" }) }), ToolTip = "See in the dark." })
+-- Anything else that carries a NameCTS too keeps the name the game shows for it.
+local details = node("ContentPresenter", { Name = "DetailsSection" }, { featureIcon,
+    node("Grid", { DataContext = node("ls.VMSpell", { DisplayName = "Shield",
+        NameCTS = node("ls.TranslatedString", { Text = "Shield of the context" }) }), ToolTip = "Raise a ward." }),
+    -- A context string with a gap the game fills from its parameters as it draws it.
+    node("Grid", { DataContext = node("ls.VMFeatureBoost", { NameCTS = node("ls.VMContextTransString", {
+        Text = "Level [2] spell slots unlocked", Params = { node("ls.VMContextTransStringParam", { Text = "x" }),
+            node("ls.VMContextTransStringParam", { Text = "1" }) } }) }), ToolTip = "Two slots." }) })
 local summary = node("Control", { Name = "Summary" }, { node("StackPanel", { ToolTip = "Your initiative bonus." }, {
     node("TextBlock", { Text = "Initiative" }) }) })
 gameplay.children[#gameplay.children + 1] = details
@@ -442,12 +456,42 @@ local detailsSnapshot = Host.snapshot()
 local featureEntry = assert(entryLabel(detailsSnapshot, "Darkvision"))
 check(Host.tooltip(detailsSnapshot.context, featureEntry.key).lines[1].text == "See in the dark.",
     "class details include icon-only feature tooltips")
+check(entryLabel(detailsSnapshot, "Shield") and not entryLabel(detailsSnapshot, "Shield of the context"),
+    "only a feature boost is named by NameCTS first; a spell keeps the name the game shows")
+check(entryLabel(detailsSnapshot, "Level 1 spell slots unlocked"), "a context string's gap is filled from its parameter")
 local summaryEntry = assert(entryLabel(detailsSnapshot, "Initiative"))
 check(Host.tooltip(detailsSnapshot.context, summaryEntry.key).lines[1].text == "Your initiative bonus.",
     "visible character summary tooltips remain reachable")
+check(summaryEntry.stop == "sheet" and featureEntry.stop == "description"
+    and detailsSnapshot.stopTitles.sheet == "Character sheet",
+    "the character sheet is a stop of its own, apart from the description of the choice")
+do
+    local sheetAt, descriptionAt
+    for i, e in ipairs(detailsSnapshot.entries) do
+        if e.stop == "sheet" and not sheetAt then sheetAt = i end
+        if e.stop == "description" then descriptionAt = i end
+    end
+    check(sheetAt and descriptionAt and descriptionAt < sheetAt, "the character sheet comes after the description")
+end
 local countWisdom = 0
 for _, e in ipairs(detailsSnapshot.entries) do if e.label == "Wisdom" then countWisdom = countWisdom + 1 end end
 check(countWisdom == 1, "tooltip owner and its caption do not become duplicate description entries")
+do -- The class's icon-only "Details" button opens its proficiencies pop-out.
+    local loca = Ext.Loca.GetTranslatedString
+    Ext.Loca.GetTranslatedString = function(s)
+        if s == "hed33453fg7adfg4057g98c8g7ed6447c7475" then return "Details" end
+        return loca(s)
+    end
+    local opened = false
+    local detailsButton = node("ls.LSButton", { Name = "ClassDetailsButton" }); detailsButton.click = function() opened = true end
+    gameplay.children[#gameplay.children + 1] = detailsButton
+    local s = Host.snapshot()
+    check(entry(s, "button/ClassDetailsButton") and entry(s, "button/ClassDetailsButton").label == "Details"
+        and Host.perform(s.context, "button/ClassDetailsButton", "activate") and opened,
+        "the class Details button is an action that opens the pop-out")
+    table.remove(gameplay.children)
+    Ext.Loca.GetTranslatedString = loca
+end
 richText.props.Inlines = { node("ls.LSSpan", { Text = "Saving Throws", TagTooltip = "SavingThrow", ToolTip = managedTip }) }
 check(not Host.tooltip(snapshot.context, richEntry.key, termTarget), "rebuilt description rejects the old inline reference")
 
@@ -587,8 +631,11 @@ local body2 = node("ls.LSRadioButton", { Name = "maleBtn" }, { node("TextBlock",
 body2.click = function() ccModel.props.BodyTypeAndShape = "Male" end
 local guardianPage = node("Control", { Name = "appearancePage" }, {
     node("Grid", { Name = "companionHeader" }, { node("TextBlock", { Text = "Choose your guardian." }) }),
-    guardianPanel, guardianTabs, body1, body2, button("randomNew", "Random appearance") })
+    guardianPanel, guardianTabs, body1, body2, button("randomNew", "Random appearance"),
+    node("Grid", {}, { button("randomCarouselPrev", nil, nil, { DataContext = ccModel }), button("randomCarouselNext", nil),
+        node("TextBlock", { Name = "randomCarouselText", Text = "Random 3" }) }) })
 gameplay.props.IsVisible = false
+ccModel.props.RandomAppearanceIndex, ccModel.props.RandomAppearanceCount = 2, 5
 cc.children = { gameplay, guardianPage, guardianBack, guardianFinish }
 snapshot = assert(Host.snapshot())
 check(snapshot.key == "Guardian/raceTab" and snapshot.title == "Choose your guardian.", "guardian uses its own live stage and title")
@@ -600,6 +647,13 @@ check(Host.tooltip(snapshot.context, "choice/list1/elf").lines[1].text == "Elven
 check(Host.perform(snapshot.context, "choice/list1/human", "activate") and ccModel.props.SelectedRace == guardianHuman,
     "guardian race selection invokes the real ListBoxItem selection")
 check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "race change invalidates previously queued completion")
+-- A race the game has not built a row for yet waits for its row instead of stopping the screen.
+local guardianDwarf = node("ls.VMRace", { Name = "Dwarf", Guid = "dwarf" })
+ccModel.props.SelectableRaces = { guardianElf, guardianHuman, guardianDwarf }
+snapshot = Host.snapshot()
+check(snapshot and entry(snapshot, "choice/list1/dwarf") and entry(snapshot, "choice/list1/dwarf").ready == false
+    and entry(snapshot, "choice/list1/human").ready ~= false, "a guardian choice without its row waits, and the screen still reads")
+ccModel.props.SelectableRaces = { guardianElf, guardianHuman }
 snapshot = Host.snapshot()
 check(entry(snapshot, "button/femaleBtn").selected
     and entry(snapshot, "button/femaleBtn").label == "Body type 1: feminine figure, slender and of average height"
@@ -611,19 +665,46 @@ local generalHeader = node("ContentControl", {}, { node("TextBlock", { Text = "P
 local carouselText = node("TextBlock", { Name = "cTxt", Text = "None" })
 local carouselPrevious = button("leftBtn", nil, function() carouselText.props.Text = "None" end)
 local carouselNext = button("rightBtn", nil, function() carouselText.props.Text = "Ring" end)
-local guardianCarousel = node("ListBox", { Name = "SelectablePiercingsListBox" }, { carouselPrevious, carouselNext, carouselText })
+-- Its items are a Noesis collection: a Count, no length.
+local guardianCarousel = node("ListBox", { Name = "SelectablePiercingsListBox", SelectedIndex = 0,
+    ItemsSource = node("Collection", { Count = 4 }) }, { carouselPrevious, carouselNext, carouselText })
 local ageModel = node("ls.VMScalar", { Value = 0.2 })
 local ageSlider = node("Slider", { DataContext = ageModel, Value = 0.2, Minimum = 0, Maximum = 1, SmallChange = 0.025, LargeChange = 0.1 })
 local swatch = node("ls.LSToggleButton", { Name = "swatchSkinColourButton" }, { node("TextBlock", { Text = "Warm 1" }) })
+-- CCSliderStyle rounds Maximum/40 for its step: a slider from 0 to 1 gets a step of 0.
+local looks = { frecklesModel = node("ls.VMScalar", { Value = 0 }) }
+looks.frecklesSlider = node("Slider", { DataContext = looks.frecklesModel, Value = 0, Minimum = 0, Maximum = 1, SmallChange = 0, LargeChange = 0 })
+-- The beard greying picker's colours (ColorSwatchStyle): buttons named btn, the colour only in the model.
+looks.greyButton = node("ls.LSButton", { Name = "btn", DataContext = node("ls.VMColour", { Name = "Grey 1", Id = "grey1" }) })
 local generalBase = node("StackPanel", { Name = "basePanel" }, { generalHeader, guardianCarousel,
     node("StackPanel", { Name = "Age" }, { node("ContentControl", {}, { node("TextBlock", { Text = "Maturity" }) }), ageSlider }),
+    node("StackPanel", { Name = "Freckles" }, { node("ContentControl", {}, { node("TextBlock", { Text = "Freckle Quantity" }) }), looks.frecklesSlider }),
+    node("ContentControl", {}, { node("TextBlock", { Text = "Greying" }) }), node("ItemsControl", {}, { looks.greyButton }),
     node("ContentControl", {}, { node("TextBlock", { Text = "Skin colour" }) }), swatch })
 local head1, head2 = node("ls.VMHead", { Guid = "", Id = "", Name = "" }), node("ls.VMHead", { Guid = "", Id = "", Name = "" })
 ccModel.props.SelectableHeads = { head1, head2 }
-local heads = node("ListBox", { Name = "SelectableHeadsListBox" }, {
+local heads = node("ListBox", { Name = "SelectableHeadsListBox", SelectedIndex = 0, SelectedItem = head1 }, {
     node("ListBoxItem", { DataContext = head1 }, { node("TextBlock", { Name = "label", Text = "Head 1" }) }),
     node("ListBoxItem", { DataContext = head2 }, { node("TextBlock", { Name = "label", Text = "Head 2" }) }) })
 generalBase.children[#generalBase.children + 1] = heads
+-- The identity: two buttons around its value (CarouselButtonTemplate), under its header.
+looks.identityText = node("TextBlock", { Name = "IdentityTxt", Text = "Male" })
+looks.identityNext = button("NextIdentity", nil, function() looks.identityText.props.Text = "Female" end)
+generalBase.children[#generalBase.children + 1] = node("ContentControl", {}, { node("TextBlock", { Text = "Identity" }) })
+generalBase.children[#generalBase.children + 1] = node("Grid", { Name = "IdentityContainer" }, {
+    button("PrevIdentity", nil, nil, { DataContext = ccModel }), looks.identityNext, looks.identityText })
+ccModel.props.SelectedIdentity = "Male"
+-- The hair tab's layout: the colour buttons docked below the style grid, listed before it.
+looks.hairA = node("ls.VMHair", { Name = "Braids", Id = "braids" })
+ccModel.props.SelectableHair = { looks.hairA }
+generalBase.children[#generalBase.children + 1] = node("DockPanel", {}, {
+    node("StackPanel", { ["DockPanel.Dock"] = "Top" }, { node("TextBlock", { Text = "Hair" }) }),
+    node("StackPanel", { Name = "colorSwatches", ["DockPanel.Dock"] = "Bottom" }, {
+        node("ContentControl", {}, { node("TextBlock", { Text = "Hair colour" }) }),
+        node("ls.LSToggleButton", { Name = "swatchHairButton" }, { node("TextBlock", { Text = "Ash" }) }) }),
+    node("DockPanel", {}, { node("ContentControl", {}, { node("TextBlock", { Text = "Hairstyle" }) }),
+        node("ListBox", { Name = "SelectableHairListBox", SelectedIndex = 0, SelectedItem = looks.hairA }, {
+            node("ListBoxItem", { DataContext = looks.hairA }, { node("TextBlock", { Name = "label", Text = "Braids" }) }) }) }) })
 guardianGeneral.onSelected = function()
     guardianRace.props.IsSelected = false; guardianPanel.children = { generalBase }
 end
@@ -632,9 +713,17 @@ check(Host.perform(snapshot.context, "tab/generalTab", "focus") and not guardian
     "guardian section browsing does not switch tabs")
 check(Host.perform(snapshot.context, "tab/generalTab", "activate"), "guardian tabs open through native selection")
 snapshot = assert(Host.snapshot())
-check(entry(snapshot, "field/SelectablePiercingsListBox").value == "None", "carousel speaks its rendered current value")
-check(entry(snapshot, "choice/SelectableHeadsListBox/1").label == "Head 1"
-    and entry(snapshot, "choice/SelectableHeadsListBox/2").label == "Head 2", "empty native IDs do not merge numbered appearance choices")
+check(entry(snapshot, "field/SelectablePiercingsListBox").value == "None, 1 of 4",
+    "a list the game steps with its own buttons speaks its rendered value and its place")
+-- A style list is one row the arrows step, saying the chosen style and its place.
+check(entry(snapshot, "field/SelectableHeadsListBox").value == "Head 1, 1 of 2" and entry(snapshot, "field/SelectableHeadsListBox").role == "ComboBox"
+    and not entry(snapshot, "choice/SelectableHeadsListBox/1"), "a style list is one list row, named by its rendered style even without native IDs")
+check(Host.perform(snapshot.context, "field/SelectableHeadsListBox", "adjust", 1) and heads.props.SelectedIndex == 1
+    and entry(assert(Host.snapshot()), "field/SelectableHeadsListBox").value == "Head 2, 2 of 2", "the arrows step the game's own selection")
+check(not Host.perform(snapshot.context, "field/SelectableHeadsListBox", "adjust", 1) and heads.props.SelectedIndex == 1,
+    "the last style does not step past the end")
+heads.props.SelectedIndex, heads.props.SelectedItem = 0, head1
+snapshot = assert(Host.snapshot())
 local oldGuardianClicks = clicks
 check(Host.perform(snapshot.context, "field/SelectablePiercingsListBox", "adjust", 1)
     and clicks == oldGuardianClicks + 1 and carouselText.props.Text == "Ring", "carousel uses real arrow button with game sound and handler")
@@ -642,19 +731,66 @@ check(Host.perform(snapshot.context, "slider/Age", "adjust", 1) and math.abs(age
     "guardian slider retains native step and value binding")
 check(entry(snapshot, "field/swatchSkinColourButton").label == "Skin colour"
     and entry(snapshot, "field/swatchSkinColourButton").value == "Warm 1", "colour picker opener speaks heading and selected colour")
+-- Each header the game draws is a group of its own, its rows counted in it alone.
+do
+local piercing, age, skin = entry(snapshot, "field/SelectablePiercingsListBox"), entry(snapshot, "slider/Age"),
+    entry(snapshot, "field/swatchSkinColourButton")
+local head = entry(snapshot, "field/SelectableHeadsListBox")
+check(snapshot.regionTitles[piercing.region] == "Piercing" and snapshot.regionTitles[age.region] == "Maturity"
+    and piercing.region ~= age.region and head.region == skin.region and head.position.count == 2
+    and age.speechPosition == false, "appearance rows are grouped under the headers the game draws")
+check(piercing.role == "ComboBox" and age.role == "Slider", "a left/right carousel says it is a list, a slider a slider")
+check(age.value == "20 percent", "a slider says its place in percent, not a fraction: " .. tostring(age.value))
+check(Host.perform(snapshot.context, "slider/Freckles", "adjust", 1) and math.abs(looks.frecklesModel.props.Value - 0.01) < 0.0001,
+    "a slider whose game step rounds to 0 still moves, by one percent of its range")
+check(entry(snapshot, "choice/swatch/grey1") and entry(snapshot, "choice/swatch/grey1").label == "Grey 1",
+    "a greying colour button is a choice named by its colour, and the page stays readable")
+local identity = entry(snapshot, "field/identity")
+check(identity and identity.label == "Identity" and identity.value == "Male, 1 of 3" and identity.role == "ComboBox"
+    and Host.perform(snapshot.context, "field/identity", "adjust", 1) and looks.identityText.props.Text == "Female",
+    "the identity is one list under its header, stepped by the game's own buttons")
+local random = entry(snapshot, "field/randomCarousel")
+check(random and random.label == "Random appearance" and random.value == "Random 3, 3 of 5" and random.stop == "actions"
+    and not entry(snapshot, "button/randomCarouselPrev"), "the random look is one list saying which look it shows")
+ccModel.props.RandomAppearanceCount = 0
+check(entry(assert(Host.snapshot()), "field/randomCarousel").value == "empty",
+    "with no random look made yet the random look is empty, not the game's dash")
+ccModel.props.RandomAppearanceCount = 5
+local place = {}
+for i, row in ipairs(snapshot.entries) do place[row.key] = i end
+check(place["field/SelectableHairListBox"] and place["field/swatchHairButton"]
+    and place["field/SelectableHairListBox"] < place["field/swatchHairButton"],
+    "colour buttons docked below the style grid are read after it, as drawn")
+end
 localized.h5ec59419gbcbag4572gbf24g259ad7f261f2 = "Confirm"
 local skin1, skin2 = node("ls.VMColour", { Name = "Warm 1" }), node("ls.VMColour", { Name = "Warm 2" })
 ccModel.props.SelectableSkinColours = { skin1, skin2 }
 local pickerConfirm = node("ls.LSToggleButton", {}, { node("TextBlock", { Text = "Confirm" }) })
+-- The picker's header, its colours, then an intensity slider whose caption comes last in the walk.
+looks.intensity = node("Slider", { DataContext = node("ls.VMSliderSetting", { Text = "Intensity" }), Value = 0.5, Minimum = 0, Maximum = 1 })
 local picker = node("Grid", { IsVisible = false }, {
-    node("TextBlock", { Text = "Skin colour" }), node("ListBox", {}, { ccChoice(skin1, true), ccChoice(skin2, false) }), pickerConfirm })
+    node("ContentControl", {}, { node("TextBlock", { Text = "Skin colour" }) }),
+    node("ListBox", {}, { ccChoice(skin1, true), ccChoice(skin2, false) }),
+    node("StackPanel", {}, { node("TextBlock", { Text = "Intensity" }), looks.intensity }), pickerConfirm })
 guardianPanel.children[#guardianPanel.children + 1] = picker
+-- Closed, the picker's colour list still holds the button's colour: the arrows step it.
+swatch.props.DataContext = skin1
+picker.children[2].props.SelectedIndex, picker.children[2].props.SelectedItem = 0, skin1
+-- The game's collection has a Count and no length: "#" on it stopped every scan of the page (2026-12-11).
+picker.children[2].props.ItemsSource = setmetatable(node("ls.Collection", { Count = 2 }),
+    { __len = function() error("attempt to get length of a userdata value") end })
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "field/swatchSkinColourButton").value == "Warm 1, 1 of 2" and entry(snapshot, "field/swatchSkinColourButton").role == "ComboBox"
+    and Host.perform(snapshot.context, "field/swatchSkinColourButton", "adjust", 1) and picker.children[2].props.SelectedIndex == 1
+    and not picker.props.IsVisible, "a colour button steps its colour in the closed picker's list")
+picker.children[2].props.SelectedIndex = 0
 swatch.click = function() picker.props.IsVisible = true; generalBase.props.IsEnabled = false end
 pickerConfirm.click = function() picker.props.IsVisible = false; generalBase.props.IsEnabled = true end
 check(Host.perform(snapshot.context, "field/swatchSkinColourButton", "activate"), "colour opener invokes the native toggle")
 local pickerSnapshot = assert(Host.snapshot())
-check(pickerSnapshot.modal and pickerSnapshot.back == "button/confirm" and #pickerSnapshot.entries == 3,
-    "colour picker confines navigation to colours and its own confirm control")
+check(pickerSnapshot.modal and pickerSnapshot.back == "button/confirm" and #pickerSnapshot.entries == 4,
+    "colour picker confines navigation to colours, its slider and its own confirm control")
+check(pickerSnapshot.title == "Skin colour", "a picker is titled by its own header, not its last slider: " .. tostring(pickerSnapshot.title))
 check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "open palette rejects stale completion action")
 check(Host.perform(pickerSnapshot.context, pickerSnapshot.back, "activate") and not picker.props.IsVisible,
     "palette Escape can close through native Confirm toggle")
@@ -773,8 +909,31 @@ local equipmentModel = node("ls.VMCharacterCreationEquipment", { Name = "Instrum
 local equipmentOwner = node("ContentControl", { DataContext = equipmentModel }, {
     node("TextBlock", { Name = "text", Text = "Instrument", ToolTip = "Choose an instrument." }) })
 equipmentOwner.mouseClick = function() equipmentModel.props.Value = 1 end
+-- The chosen list keeps one empty slot per pick still to make (a reference with no spell).
+local emptySlots = { button("DeselectAddedSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) }),
+    button("DeselectAddedSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) }) }
 subPanel.props.DataContext = node("ls.VMSpellSelector", { Id = "spells" })
-subPanel.children = { selectSpell, passiveOwner, equipmentOwner }; gameplay.children = { abilityTab, subPanel }
+subPanel.children = { emptySlots[1], emptySlots[2], selectSpell, passiveOwner, equipmentOwner }
+gameplay.children = { abilityTab, subPanel }
+snapshot = assert(Host.snapshot())
+local empties = {}
+for _, e in ipairs(snapshot.entries) do
+    if e.key:find("selection/DeselectAddedSpell/", 1, true) == 1 then empties[#empties + 1] = e end
+end
+check(#empties == 2 and empties[1].label == "empty" and empties[2].label == "empty"
+    and not empties[1].selected and empties[1].key ~= empties[2].key,
+    "empty chosen-spell slots are read as empty, not chosen, and keep the page readable")
+local offered = entry(snapshot, "selection/SelectAvailableSpell/Fire Bolt")
+check(empties[1].region == "spells/chosen" and empties[2].position.index == 2 and empties[2].position.count == 2
+    and offered.region == "spells/available" and offered.position.index == 1 and offered.position.count == 1
+    and snapshot.regionTitles["spells/chosen"] == "Selected" and snapshot.regionTitles["spells/available"] == "Available",
+    "chosen and offered spells are two named lists, each counting its own places")
+check(empties[1].key == "selection/DeselectAddedSpell/empty/1" and empties[2].key == "selection/DeselectAddedSpell/empty/2",
+    "an empty slot is keyed by its place among the empty ones, not by the page's running number")
+local unloaded = button("SelectAvailableSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) })
+subPanel.children = { emptySlots[1], emptySlots[2], unloaded, selectSpell, passiveOwner, equipmentOwner }
+check(Host.snapshot() == nil, "an offered spell the game has not loaded yet waits a scan instead of being said empty")
+subPanel.children = { emptySlots[1], emptySlots[2], selectSpell, passiveOwner, equipmentOwner }
 snapshot = assert(Host.snapshot())
 check(Host.perform(snapshot.context, "selection/SelectAvailableSpell/Fire Bolt", "activate")
     and selectableSpell.props.Selected, "spell selection invokes native button")

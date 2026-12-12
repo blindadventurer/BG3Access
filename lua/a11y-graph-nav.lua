@@ -33,7 +33,7 @@ function M.new(host, K, T, P)
     end
     K.hooks.positionText = function(i, count) return host.format("PositionOf", "%s of %s", i, count) end
     K.hooks.expandedStateText = function(expanded) return (expanded and host.translate("Expanded", "expanded") or host.translate("Collapsed", "collapsed")) end
-    local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading" }
+    local roles = { TickBox = "checkbox", Slider = "slider", ComboBox = "list", String = "heading", Edit = "text field" }
     local function spokenValue(value)
         if type(value) == "boolean" then return (value and host.translate("On", "on") or host.translate("Off", "off")) end
         return value ~= nil and tostring(value) or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
@@ -496,6 +496,10 @@ function M.new(host, K, T, P)
             if #parts > 0 then host.speak(table.concat(parts, ", "), true) end
             traceValue(current)
             n.lastKey, n.lastText = key, currentText
+            -- The game answered the press on this row (a carousel turns, its focus stays): no end
+            -- of a list to say again. Weighed as one, it read the whole row a scan after its new
+            -- value and cut it off, on every class and race (heard 2026-12-11).
+            if snapshot.follow and host.padNavPress then n.padPressSeen, n.padPressFrom = host.padNavPress(), nil end
         elseif snapshot.follow and not snapshot.focusKey and oldKey ~= key and oldEntry and not entryFor(oldKey) then
             -- The entry under the game's cursor is gone (an item taken) and the game's focus is on
             -- nothing listed: the graph's fallback is a guess (an action prompt, the other side),

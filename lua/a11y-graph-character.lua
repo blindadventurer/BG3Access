@@ -23,6 +23,8 @@ local PANELS = { originPanel = true, racePanel = true, subracePanel = true,
     abilityPanel = true, gameplayPanel = true, gameplaySubPanel = true, Summary = true, DetailsSection = true,
     -- Level-up: the character sheet on the right and the feat panel's heading.
     summaryControls = true, featListPanel = true }
+-- The character sheet: the creation page's summary column, and the level-up's sheet.
+local SHEET_PANELS = { Summary = true, summaryControls = true }
 local SUBTABS = { subTabsSpellsList = true, subTabsPassivesList = true, subTabsEquipmentList = true }
 local ACTIONS = { MakeRandom = true, PrevRandom = true, NextRandom = true, StartOriginStory = true,
     EditAppearanceButton = true, GameplayProceedButton = true, GameplayToCompanionButton = true,
@@ -30,7 +32,9 @@ local ACTIONS = { MakeRandom = true, PrevRandom = true, NextRandom = true, Start
     -- Level-up: Accept, Close, the class carousel, Add class (multiclass) and the two
     -- Change buttons of spell replacement (each opens its over-panel of spells).
     finishLevelUpButton = true, CloseLevelUpButton = true, leftBtn = true, rightBtn = true,
-    AddClassButton = true, editOutSpellButton = true, editInSpellButton = true }
+    AddClassButton = true, editOutSpellButton = true, editInSpellButton = true,
+    -- The class's "Details" pop-out (weapon, armour and skill proficiencies) and its close button.
+    ClassDetailsButton = true, OpenClassDetailsButton = true }
 local ACTION_LABELS = { -- authored tooltips for icon-only buttons
     ExitCC = "hb8f17a12gded0g4ed7g8897gfa821f15093c",
     PrevRandom = "heff4d9a7g56e6g4000g84c1g6f9ab6e49467",
@@ -38,6 +42,9 @@ local ACTION_LABELS = { -- authored tooltips for icon-only buttons
     -- "Close" and "Add class" (live 2026-11-28: Закрыть, Добавить класс).
     CloseLevelUpButton = "h6fefa28bg2149g4cacga071gd95b236b2d0b",
     AddClassButton = "hcbc3c9a8g9e80g4139g952bga971015c1f41",
+    -- The caption beside the pop-out button ("Details"), and "Close" on the pop-out itself.
+    ClassDetailsButton = "hed33453fg7adfg4057g98c8g7ed6447c7475",
+    OpenClassDetailsButton = "h6fefa28bg2149g4cacga071gd95b236b2d0b",
 }
 -- The class carousel's arrows carry no text or tooltip of their own.
 local MOD_LABELS = { leftBtn = { "LevelUpPreviousClass", "Previous class" },
@@ -120,7 +127,11 @@ local PAD_CAROUSEL_LABELS = { bodyTypeCarousel = "hc4f5c05bgc2feg4333ga08fg229b3
 -- Lists whose items are what a level gives, not choices (CharacterLevelUp_c animatedLevelUpItems:
 -- the hit points, the class's new features): each item is a read-only row with its own text,
 -- never the heading above the list (2026-12-03: three items in a row said "You gain the following:").
-local PAD_FEATURE_LISTS = { animatedLevelUpItems = true }
+-- The appearance list (CCLib_c appearanceListBox) is one too: its items are the rows. It builds
+-- only the rows near the screen, and a row scrolled away is met through the list's own items,
+-- with no list item between: taken as that row's carousel, the whole list was walked for dots
+-- and stopped the page (2026-12-11, after a few sliders).
+local PAD_FEATURE_LISTS = { animatedLevelUpItems = true, appearanceListBox = true }
 local PAD_FIXED_COUNTS = { customCarousel = 2, bodyTypeCarousel = 4, identityCarousel = 3 }
 -- A hold prompt's event comes from its unreadable Content; selectButton has no BoundEvent at all.
 -- The appearance page's confirmButton is held; respec's, of the same name, is pressed.
@@ -136,12 +147,29 @@ local PAD_REPLACE = { outSpell = "OutSpellReplacement", inSpell = "InSpellReplac
 function M.new(host)
     local guardian, abilities, completion
     local read, text, walk, class = host.read, host.text, host.walk, host.class
+    -- A context string (ls.VMContextTransString, a feature's NameCTS) keeps its words on Text
+    -- with gaps the game fills as it draws them: "Zauberplätze der Stufe [4] freigeschaltet",
+    -- drawn "Stufe 1". The binary names the gaps "[%i]" and the values Params, a collection of
+    -- ls.VMContextTransStringParam; gap n is the nth, its words on Text (logged in game
+    -- 2026-12-12: four parameters, the fourth "1"). A gap it cannot fill stays as it is.
+    local function fillGaps(value, words)
+        if not words:find("%[%d+%]") then return words end
+        local params = read(value, "Params")
+        return (words:gsub("%[(%d+)%]", function(n)
+            local okItem, param = pcall(function() return params[tonumber(n)] end)
+            return okItem and param and text(read(param, "Text")) or nil
+        end))
+    end
     local function display(value)
         local s = text(value)
         if s then return s end
         if type(value) == "userdata" or type(value) == "table" then
             local ok, str = pcall(read, value, "Str")
-            if ok then return text(str) end
+            if ok and text(str) then return text(str) end
+            -- A translated string object (a feature's NameCTS) keeps its words on Text.
+            local okText, words = pcall(read, value, "Text")
+            words = okText and text(words)
+            if words then return fillGaps(value, words) end
         end
     end
     local function words(object, wanted)
@@ -161,8 +189,14 @@ function M.new(host)
     end
     local function modelName(model)
         if not model then return nil end
+        -- A race, subrace or class feature (VMFeatureBoost) is named only by NameCTS; without it
+        -- every trait icon in the features boxes (Darkvision, Fey Ancestry) was dropped unsaid.
+        -- The game draws NameCTS as the name of a feature boost only (the character sheet's
+        -- VMPassiveFeatureBoost); anything else keeps the name it shows, NameCTS last.
+        local cts = display(read(model, "NameCTS"))
+        if cts and class(model):find("FeatureBoost", 1, true) then return cts end
         return display(read(model, "DisplayName")) or display(read(model, "Name"))
-            or display(read(model, "Title")) or display(read(model, "ShortName"))
+            or display(read(model, "Title")) or display(read(model, "ShortName")) or cts
     end
     local function tooltipLabel(object)
         local dc = read(object, "DataContext")
@@ -174,7 +208,7 @@ function M.new(host)
     -- CCLib_c carousel, list button or toggle, or a spell icon. The game commits every press,
     -- so a row says the value it holds now; staying on it, the navigator says only what changed.
     local function padRowList()
-        local rows = { entries = {}, descriptions = {}, bindings = {}, regionTitles = {} }
+        local rows = { entries = {}, descriptions = {}, bindings = {}, regionTitles = {}, scanned = {}, prompted = {} }
         function rows.add(stop, key, entry, binding)
             local unique, n = key, 1
             while rows.bindings[unique] do n = n + 1; unique = key .. "/" .. n end
@@ -242,7 +276,15 @@ function M.new(host)
             if row then return row end
         end
         local named, all = padTexts(base)
-        local list = ctx.ancestor(base, function(o) return class(o):match("ListBox$") ~= nil end)
+        -- The row's own carousel is the list whose template holds it. A list item on the way up
+        -- means the row is an item of an outer list (the appearance list's "Randomise"): taken
+        -- as its carousel, that whole list was walked for its dots and, once scrolled far enough
+        -- to hold 2048 elements, stopped the page (heard 2026-12-11: only the first slider read).
+        local list = ctx.ancestor(base, function(o)
+            local kind = class(o)
+            return kind:match("ListBox$") ~= nil or kind:find("ListBoxItem", 1, true) ~= nil
+        end)
+        if list and class(list):find("ListBoxItem", 1, true) then list = nil end
         if PAD_REPLACE[id] then
             local spell = read(read(read(ctx.model, "ClassProgressionDetails"), PAD_REPLACE[id]), "Spell")
             return { key = "replace/" .. id, label = ctx.heading or id,
@@ -280,13 +322,29 @@ function M.new(host)
             end
             local spec = PAD_CAROUSELS[listId]
             local label = named.title or named.text
-                or (spec and text(PAD_TAB_LABELS[spec[1]])) or text(PAD_CAROUSEL_LABELS[listId]) or ctx.heading
+                or (spec and text(PAD_TAB_LABELS[spec[1]])) or text(PAD_CAROUSEL_LABELS[listId])
             local selected = read(list, "SelectedItem")
             local value = named.cTxt or named.selectionName
             for name, line in pairs(named) do
                 if not value and name:match("ValueText$") then value = line end
             end
+            -- An item declared in the XAML is shown by its Content; its x:Name ("femaleStrong")
+            -- is never drawn. The body type's items show only a number over a silhouette, so the
+            -- figure is said as the keyboard says it.
+            if selected and class(selected):find("ListBoxItem", 1, true) then
+                value = value or display(read(selected, "Content"))
+                if listId == "bodyTypeCarousel" and value and _G.GuardianGraph then
+                    value = value .. ", " .. _G.GuardianGraph.bodyLook(host, tostring(read(ctx.model, "BodyTypeAndShape")))
+                end
+            end
             value = value or modelName(selected) or display(read(selected, "Content"))
+            -- Else the caption the carousel draws itself: every appearance carousel in CCLib_c draws
+            -- its title first, most titles unnamed (the random look's "Random appearance" over
+            -- "1/0", the voice's "Voice" over its dots). A carousel whose first line is its value
+            -- (the origin tab's, under a sub-header) draws no caption and keeps the section's name;
+            -- a line after the first, a counter or a colour, never names it.
+            if not label and all[1] and all[1] ~= value then label = all[1] end
+            label = label or ctx.heading
             for _, line in ipairs(all) do -- a colour's name beside its swatch (" ~ Ash")
                 if line:match("^%s*~") then value = (value or "") .. " " .. line:gsub("^%s*~%s*", "") end
             end
@@ -309,9 +367,29 @@ function M.new(host)
             group = tooltipModel and ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end),
             model = tooltipModel }
     end
+    -- A captioned button the pad presses (the prompt bar, or one placed beside content) as an
+    -- action, once. True when the object is a button, so a walk does not descend into it.
+    local function padPrompt(o, parent, rows, screen)
+        if not class(o):find("Button", 1, true) then return false end
+        local caption = text(read(o, "Tag"))
+        if not caption and PAD_WORDED[read(o, "Name")] then caption = words(o, "text")[1] end
+        caption = caption and caption:match("^%s*(.-)%s*$")
+        if caption and caption ~= "" and not rows.prompted[tostring(o)] then
+            rows.prompted[tostring(o)] = true
+            local id = read(o, "Name") or read(parent, "Name") or caption
+            local hold = PAD_HOLD[tostring(screen) .. "/" .. id] or PAD_HOLD[id]
+            local pad = host.promptValue(o, hold, PAD_EVENTS[id])
+            rows.add("actions", "prompt/" .. id, { label = caption, value = pad,
+                enabled = read(o, "IsEnabled") ~= false, speechPosition = false }, { passive = true, control = o })
+        end
+        return caption ~= nil and caption ~= ""
+    end
     -- Walk a panel for its focus targets. Loose text between them is description; with
-    -- groups, it also names the rows below it (the appearance list's sub-headers).
+    -- groups, it also names the rows below it (the appearance list's sub-headers). A prompt
+    -- met on the way is taken here, so the page's prompt walk need not enter the panel again,
+    -- and its caption is not said a second time as description.
     local function padScan(panel, rows, ctx, groups)
+        rows.scanned[tostring(panel)] = true
         local parents, region, regions = {}, nil, 0
         ctx.panel, ctx.rows, ctx.heading = panel, rows, ctx.tabLabel
         function ctx.ancestor(object, test)
@@ -348,6 +426,7 @@ function M.new(host)
                 end
                 return true
             end
+            if padPrompt(o, parent, rows, ctx.screen) then return true end
             if kind == "TextBlock" then
                 local line = host.renderedText(o)
                 if line and not line:match("^[%s%p]+$") then
@@ -370,21 +449,13 @@ function M.new(host)
             end
         end
     end
-    -- The prompt bar and the prompts placed beside content: captioned buttons the pad presses.
+    -- The prompt bar and the prompts placed beside content, outside the panels already scanned
+    -- (the old pad reader's lesson: stop at the landmarks instead of walking them again) and
+    -- outside the tab strip, which holds none.
     local function padPrompts(page, rows, screen)
         walk(page, function(o, _, parent)
-            if not class(o):find("Button", 1, true) then return end
-            local caption = text(read(o, "Tag"))
-            if not caption and PAD_WORDED[read(o, "Name")] then caption = words(o, "text")[1] end
-            caption = caption and caption:match("^%s*(.-)%s*$")
-            if caption and caption ~= "" then
-                local id = read(o, "Name") or read(parent, "Name") or caption
-                local hold = PAD_HOLD[tostring(screen) .. "/" .. id] or PAD_HOLD[id]
-                local pad = host.promptValue(o, hold, PAD_EVENTS[id])
-                rows.add("actions", "prompt/" .. id, { label = caption, value = pad,
-                    enabled = read(o, "IsEnabled") ~= false, speechPosition = false }, { passive = true, control = o })
-            end
-            return true
+            if rows.scanned[tostring(o)] or read(o, "Name") == "gameplayTabs" then return true end
+            if class(o):find("Button", 1, true) then padPrompt(o, parent, rows, screen); return true end
         end, 12000, 64)
     end
     local function padTodo(tag, model, dc)
@@ -510,15 +581,15 @@ function M.new(host)
             return completion.pad(root, model, page, pageName, kit)
         end
         local rows = padRowList()
-        local ctx = { model = model, readers = { abilities.padRow }, texts = padTexts, abilityName = function(ability)
-            return text(ABILITY_NAMES[tostring(ability)]) end }
+        local ctx = { model = model, screen = rootName, readers = { abilities.padRow }, texts = padTexts,
+            abilityName = function(ability) return text(ABILITY_NAMES[tostring(ability)]) end }
         if pageName == "Guardian" or pageName == "Appearance" then
-            local title
+            local title, panel
             walk(page, function(o)
-                if read(o, "Name") == "pageTitle" then title = host.renderedText(o); return true end
+                local id = read(o, "Name")
+                if id == "pageTitle" then title = host.renderedText(o); return true end
+                if id == "appearancePanel" then panel = o; return true end
             end, 4000, 40)
-            local panel
-            walk(page, function(o) if read(o, "Name") == "appearancePanel" then panel = o; return true end end, 4000, 40)
             local picker = panel and guardian.pad(panel, rows, ctx, kit)
             padPrompts(page, rows, rootName)
             if pageName == "Appearance" then
@@ -528,10 +599,8 @@ function M.new(host)
             return padSnapshot(root, model, "Guardian/appearance" .. (picker and "/picker" or ""),
                 picker and picker.title or title or host.translate("Guardian", "Guardian"), rows)
         end
-        local active, count = padTabs(page, model, rows)
-        if not active then return nil, "character section opening" end
-        ctx.tabLabel = active.label
-        local subPanel, subpage = nil, ""
+        -- The landmarks the game names, found in one walk that stops at each of them.
+        local strip, subPanel, subpage = nil, nil, ""
         local panels = {}
         walk(page, function(o)
             local id = read(o, "Name")
@@ -542,8 +611,11 @@ function M.new(host)
                 if read(o, "IsEnabled") == true then panels[#panels + 1] = o end
                 return true
             end
-            if id == "gameplayTabs" then return true end
+            if id == "gameplayTabs" then strip = o; return true end
         end, 12000, 64)
+        local active, count = padTabs(strip or page, model, rows)
+        if not active then return nil, "character section opening" end
+        ctx.tabLabel = active.label
         local picker
         for _, panel in ipairs(panels) do
             if read(panel, "Name") == "appearancePanel" then picker = guardian.pad(panel, rows, ctx, kit) or picker
@@ -599,18 +671,26 @@ function M.new(host)
             end
             return completion.inspect(widget, step == "Finish" and "Finish" or "Naming")
         end
-        local tabs, choices, info, actions, bindings = {}, {}, {}, {}, {}
+        local tabs, choices, info, sheet, actions, bindings = {}, {}, {}, {}, {}, {}
         local activeTab, gameplayPage, subpage = "originTab", false, ""
         local selectedChoice, unsupported
         local detailRoots, detailSeen, selectedSubtab = {}, {}, nil
         local abilityPanel, abilityResult, selectionModel
-        local selectionControls, selectionNumber = {}, 0
+        local selectionControls, selectionNumber, emptyNumber = {}, 0, 0
+        -- Spells chosen and spells on offer, each its own list: the game keeps a chosen spell in
+        -- the offer too, marked, so one run of both said it twice with nothing to tell them apart.
+        local spellLists = {}
         local function bind(entry, binding, destination)
             if bindings[entry.key] then error("Duplicate character creation identity: " .. entry.key) end
             bindings[entry.key] = binding; destination[#destination + 1] = entry
         end
         local function scanDetails(panel, panelId)
             local index, covered = 0, {}
+            -- The character sheet beside every tab (level, abilities, hit points, proficiencies) is
+            -- its own stop, after the description of what the tab offers: in one stop, the sheet
+            -- came first and said more than the race or class being chosen.
+            local stop, destination = "description", info
+            if SHEET_PANELS[panelId] then stop, destination = "sheet", sheet end
             local function detailWords(root)
                 local result = {}
                 walk(root, function(child)
@@ -631,6 +711,13 @@ function M.new(host)
                 local kind, id = class(object), read(object, "Name")
                 if LISTS[id] or id == "gameplayTabs" or SUBTABS[id] or ACTIONS[id] then return true end
                 if id == "separator" then return true end
+                -- classDetailsButtonTemplate: the "Details" caption beside the pop-out button, which
+                -- is an action of its own; the caption alone would be a line that opens nothing.
+                if kind == "StackPanel" then
+                    for _, child in ipairs(host.children(object)) do
+                        if read(child, "Name") == "ClassDetailsButton" then return true end
+                    end
+                end
                 -- boostList is one visible proficiency list, with a label on
                 -- its first item. Keep all its tooltip links in one document.
                 if id == "itemsControl" and kind == "ItemsControl" then
@@ -647,8 +734,8 @@ function M.new(host)
                         index = index + 1
                         local heading = table.remove(labels, 1):gsub("%s*%-%s*$", ""):gsub("%s+$", "")
                         bind({ key = "text/" .. panelId .. "/" .. index,
-                            label = heading .. ": " .. table.concat(labels, ", "), stop = "description" },
-                            { passive = true, control = object, document = true, tooltipLabel = tooltipLabel }, info)
+                            label = heading .. ": " .. table.concat(labels, ", "), stop = stop },
+                            { passive = true, control = object, document = true, tooltipLabel = tooltipLabel }, destination)
                         return true
                     end
                 end
@@ -686,9 +773,9 @@ function M.new(host)
                 if title then
                     index = index + 1
                     local key = "text/" .. panelId .. "/" .. index
-                    bind({ key = key, label = title, value = value, stop = "description" },
+                    bind({ key = key, label = title, value = value, stop = stop },
                         { passive = true, control = object, document = not tip,
-                            tooltipControl = tip and object or nil, tooltipLabel = tooltipLabel }, info)
+                            tooltipControl = tip and object or nil, tooltipLabel = tooltipLabel }, destination)
                     if tip then covered[tostring(object)] = true end
                     -- Keep inline links in the document. Nested icon owners
                     -- are collected separately instead of flattened into text.
@@ -809,9 +896,20 @@ function M.new(host)
                 local spell = not enhancement and read(dc, "Spell")
                 local title = enhancement and words(object, "text")[1] or modelName(spell)
                 title = title or modelName(dc)
+                -- The chosen list holds one slot per pick still to make, with no spell in it
+                -- (selectedSpellTemplate draws it empty): say so, as the controller twin does.
+                -- An offered spell without one is not loaded yet, and waits a scan.
+                local empty = SPELL_BUTTONS[id] == true and not title and dc ~= nil and spell == nil
+                if empty then title = host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
                 if not title then unsupported = "character selection label not ready"; return true end
                 local identity = read(dc, "Id") or read(spell, "Id") or read(spell, "SpellId")
                 if type(identity) ~= "string" or identity == "" then identity = title end
+                -- An empty slot is known by its place among the empty ones: a running number over
+                -- the whole page moved whenever a row before it came or went, and focus with it.
+                if empty then
+                    emptyNumber = emptyNumber + 1
+                    identity = "empty/" .. emptyNumber
+                end
                 local key = "selection/" .. (enhancement and dcKind or id) .. "/" .. identity
                 if bindings[key] then key = key .. "/" .. selectionNumber end
                 local enabled = read(object, "IsEnabled") ~= false and read(dc, "Enabled") ~= false
@@ -827,9 +925,17 @@ function M.new(host)
                     end, 512, 24)
                 end
                 bind({ key = key, label = title, stop = "choices", activate = true, enabled = enabled,
-                    selected = enhancement and read(dc, "Value") == 1 or read(dc, "Selected") == true or SPELL_BUTTONS[id] == true },
+                    selected = enhancement and read(dc, "Value") == 1 or read(dc, "Selected") == true
+                        or (SPELL_BUTTONS[id] == true and not empty) },
                     { control = object, mouseClick = enhancement, enabled = enabled, tooltipControl = tooltip,
                         tooltipLabel = tooltipLabel }, choices)
+                if not enhancement then
+                    local list = SPELL_BUTTONS[id] and "spells/chosen" or "spells/available"
+                    spellLists[list] = spellLists[list] or {}
+                    local added = choices[#choices]
+                    added.region = list
+                    table.insert(spellLists[list], added)
+                end
                 selectionControls[tostring(object)] = true
                 return true
             end
@@ -893,13 +999,24 @@ function M.new(host)
             context = screen .. ":" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page .. ":" .. tostring(selectionModel),
             title = abilityResult and abilityResult.popup and abilityResult.title or screenTitle, entries = {},
             stopTitles = { tabs = host.translate("Sections", "Sections"), choices = host.translate("Choices", "Choices"),
-                description = host.translate("Description", "Description"), actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
+                description = host.translate("Description", "Description"),
+                sheet = host.translate("CharacterSheet", "Character sheet"),
+                actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
             initialKey = selectedChoice or (choices[1] and choices[1].key) or (tabs[1] and tabs[1].key),
             modal = abilityResult and abilityResult.popup or false,
             back = back }
-        for _, group in ipairs({ tabs, choices, info, actions }) do
+        -- Each spell list under the game's own header, its rows counted in that list alone.
+        if next(spellLists) then
+            snapshot.regionTitles = {
+                ["spells/chosen"] = host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "Selected"),
+                ["spells/available"] = host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "Available") }
+            for _, list in pairs(spellLists) do
+                for i, entry in ipairs(list) do entry.position = { index = i, count = #list } end
+            end
+        end
+        for _, group in ipairs({ tabs, choices, info, sheet, actions }) do
             for _, entry in ipairs(group) do
-                if entry.stop == "description" then entry.speechPosition = false end
+                if entry.stop == "description" or entry.stop == "sheet" then entry.speechPosition = false end
                 snapshot.entries[#snapshot.entries + 1] = entry
             end
         end

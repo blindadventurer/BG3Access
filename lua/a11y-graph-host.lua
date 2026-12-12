@@ -310,6 +310,36 @@ end
 inventoryWidget = function(widget)
     return _G.InventoryGraph ~= nil and (_G.InventoryGraph.keyboard(widget, read) or followedBy(widget) == "InventoryGraph")
 end
+-- A DockPanel draws its children where they are docked, not in the order it lists them: the
+-- ones docked to the top or left in order, then the last child filling the rest, then the ones
+-- docked to the bottom or right, the first of them outermost. Listed order put the appearance
+-- tabs' colour buttons, docked below the style grid, before it (2026-12-11). The dock is read
+-- through the panel as the grid's row and column are (Ext.Graph.ReadAttached); a value the
+-- layer does not know is recorded once and leaves the listed order.
+local DOCK_AFTER = { Left = false, Top = false, Right = true, Bottom = true, [0] = false, [1] = false, [2] = true, [3] = true }
+local dockGapNoted
+local function readingOrder(panel, list)
+    if #list < 2 or not class(panel):match("DockPanel$") then return list end
+    local attached = api().ReadAttached
+    if not attached then return list end
+    local fill = read(panel, "LastChildFill") ~= false and list[#list] or nil
+    local before, after = {}, {}
+    for _, child in ipairs(list) do
+        if child ~= fill then
+            local ok, found, dock = pcall(attached, child, panel, "Dock")
+            local later = ok and found and DOCK_AFTER[dock]
+            if ok and found and later == nil and not dockGapNoted and H.recordGap then
+                dockGapNoted = true
+                H.recordGap("dock unread: " .. class(child) .. " in " .. class(panel), tostring(dock))
+            end
+            if later then table.insert(after, 1, child) else before[#before + 1] = child end
+        end
+    end
+    if #after == 0 then return list end
+    before[#before + 1] = fill
+    for _, child in ipairs(after) do before[#before + 1] = child end
+    return before
+end
 local function children(object)
     if inspectionCache and inspectionCache.children[object] then return inspectionCache.children[object] end
     local out, seen = {}, {}
@@ -324,6 +354,7 @@ local function children(object)
             out[#out + 1] = child
         end
     end
+    out = readingOrder(object, out)
     if inspectionCache then inspectionCache.children[object] = out end
     return out
 end
@@ -392,15 +423,27 @@ end
 -- Elements visited by every walk since the last followed scan began, for its slow-scan line.
 local walked = 0
 local function walk(root, visit, cap, maxDepth)
-    local seen, count = {}, 0
+    local seen, count, path = {}, 0, {}
     local function rec(object, depth, parent)
         if not object or seen[tostring(object)] then return end
-        if depth > maxDepth or count >= cap then error("Graph UI scan limit exceeded") end
+        if depth > maxDepth or count >= cap then
+            -- Say which limit, where, and the named elements above it: a bare "limit exceeded"
+            -- left a silent screen with nothing to tell which walk or which element (2026-12-11).
+            local names = {}
+            for i = 0, depth - 1 do
+                local name = path[i] and read(path[i], "Name")
+                if type(name) == "string" and name ~= "" then names[#names + 1] = name end
+            end
+            error(string.format("Graph UI scan limit exceeded: %s at %s %s, walk from %s %s, path %s",
+                depth > maxDepth and ("depth " .. maxDepth) or ("count " .. cap), class(object),
+                tostring(read(object, "Name")), class(root), tostring(read(root, "Name")), table.concat(names, "/")))
+        end
         seen[tostring(object)] = true
         count = count + 1
         walked = walked + 1
         if not visible(object) then return end
         if visit(object, depth, parent) then return end
+        path[depth] = object
         for _, child in ipairs(children(object)) do rec(child, depth + 1, object) end
     end
     rec(root, 0)
@@ -633,7 +676,7 @@ local function characterAdapterFor()
     if not characterAdapter then
         if not _G.CharacterGraph then return nil end
         characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, renderedText = renderedText, walk = walk,
-            class = class, translate = function(key, fallback) return H.translate(key, fallback) end,
+            class = class, children = children, translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
     return characterAdapter
@@ -1796,21 +1839,38 @@ function H.perform(context, key, action, direction, large)
         local button = binding.adjustButtons[direction < 0 and 1 or 2]
         return button and read(button, "IsEnabled") ~= false and api().Activate(button) or false
     end
-    if action == "adjust" and (binding.model or binding.slider) then
-        local kind = binding.slider and "Slider" or tostring(read(binding.model, "ListItemType"))
+    if action == "adjust" and (binding.model or binding.slider or binding.choiceCount) then
+        -- A list stepped by its selection: an option's ComboItems, or a game list a reader hands
+        -- over with its size (the appearance styles; a colour button, with its picker's list).
+        local kind = binding.slider and "Slider" or binding.choiceCount and "ComboBox"
+            or tostring(read(binding.model, "ListItemType"))
         if kind == "Slider" then
             local value, minimum, maximum = read(control, "Value"), read(control, "Minimum"), read(control, "Maximum")
             local step = read(control, large and "LargeChange" or "SmallChange")
-            if type(value) ~= "number" or type(minimum) ~= "number" or type(maximum) ~= "number"
-                or type(step) ~= "number" or step <= 0 then return false end
+            if type(value) ~= "number" or type(minimum) ~= "number" or type(maximum) ~= "number" then return false end
+            -- CCLib_k's CCSliderStyle rounds Maximum/40 and /10 for its steps: on a slider from 0 to 1
+            -- both come out 0 and the arrows did nothing. Such a slider is said in whole percent, so
+            -- it steps by one percent of its range, or a tenth; a wider slider keeps its own steps.
+            if (type(step) ~= "number" or step <= 0) and maximum - minimum <= 1 then
+                step = (maximum - minimum) / (large and 10 or 100)
+            end
+            if type(step) ~= "number" then return false end
+            if step <= 0 then return false end
             local nextValue = math.max(minimum, math.min(maximum, value + direction * step))
             return nextValue ~= value and api().SetControlValue(control, "Value", nextValue)
         elseif kind == "ComboBox" then
-            local index, items = read(control, "SelectedIndex"), binding.choiceItems or read(binding.model, "ComboItems")
-            if type(index) ~= "number" or not items then return false end
+            local list = binding.choiceList or control
+            -- A Noesis collection has no length, only its Count: the reader that knows the list
+            -- says its size (choiceCount); an option's items are the extender's arrays.
+            local index, count = read(list, "SelectedIndex"), binding.choiceCount
+            if not count then
+                local items = binding.choiceItems or read(binding.model, "ComboItems")
+                count = items and #items
+            end
+            if type(index) ~= "number" or not count then return false end
             local nextIndex = index + direction
-            if nextIndex < 0 or nextIndex >= #items then return false end
-            return api().SetControlValue(control, "SelectedIndex", nextIndex)
+            if nextIndex < 0 or nextIndex >= count then return false end
+            return api().SetControlValue(list, "SelectedIndex", nextIndex)
         end
     end
     return false

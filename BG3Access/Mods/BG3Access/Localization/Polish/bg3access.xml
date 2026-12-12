@@ -56,6 +56,7 @@
   <content contentuid="BG3AccessChannelDivinity" version="1">akt wiary</content>
   <content contentuid="BG3AccessChannelOath" version="1">moc przysięgi</content>
   <content contentuid="BG3AccessCharacterNotFound" version="1">Nie znaleziono postaci</content>
+  <content contentuid="BG3AccessCharacterSheet" version="1">Karta postaci</content>
   <content contentuid="BG3AccessCharismaSavingThrow" version="1">rzut obronny na Charyzmę</content>
   <content contentuid="BG3AccessCheckbox" version="1">pole wyboru</content>
   <content contentuid="BG3AccessChest" version="1">odzienie</content>
@@ -210,6 +211,7 @@
   <content contentuid="BG3AccessGold" version="1">złoto </content>
   <content contentuid="BG3AccessGoneTheListHasBeenRefreshed" version="1">Zniknęło, lista została odświeżona</content>
   <content contentuid="BG3AccessGraphRoleComboBox" version="1">lista</content>
+  <content contentuid="BG3AccessGraphRoleEdit" version="1">pole tekstowe</content>
   <content contentuid="BG3AccessGraphRoleSlider" version="1">suwak</content>
   <content contentuid="BG3AccessGraphRoleString" version="1">nagłówek</content>
   <content contentuid="BG3AccessGraphRoleTickBox" version="1">pole wyboru</content>
