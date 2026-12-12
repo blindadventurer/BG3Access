@@ -244,7 +244,11 @@ local function onAxis(e)
     -- and the moment a stop is sent - so on a long walk the stick went dead exactly when the
     -- player most wanted it. `stopArmed` answers the question actually being asked, which is
     -- whether the layer ever ordered a walk that has not been seen to end.
-    if nav == nil or nav.stopArmed == nil or not nav.stopArmed() then return end
+    -- The world navigator's walks (Delete, I, Enter, Backspace) are its own, not Nav's: the
+    -- stick stops them too (the player's wish, 2026-12-12).
+    local world = _G.WorldUI and _G.WorldUI.nav
+    local worldWalk = world ~= nil and world.walking ~= nil and soft(world.walking) == true
+    if not worldWalk and (nav == nil or nav.stopArmed == nil or not nav.stopArmed()) then return end
     local t = now()
     if M.stopSent ~= nil and (t - M.stopSent) < M.AXIS_QUIET_MS then return end
     M.stopSent = t
@@ -1040,6 +1044,8 @@ local function perform(cmd)
         -- player has just said they want it to stop.
         local n = _G.Nav
         if n ~= nil and n.walking ~= nil then n.stop() end
+        local world = _G.WorldUI and _G.WorldUI.nav
+        if world ~= nil and world.stopWalk ~= nil then soft(world.stopWalk) end
     elseif cmd == "catPrev" or cmd == "catNext" then
         local delta = (cmd == "catNext") and 1 or -1
         if nav ~= nil then nav.categoryStep(delta) else refreshLines() sayLine(delta * 10) end

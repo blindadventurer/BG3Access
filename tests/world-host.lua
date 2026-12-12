@@ -1630,4 +1630,24 @@ do
     check(not by.BIG and not by.POND and by.CAVE,"a place explored on the map is not listed, unless it lies on an island never stood on")
     _G.PlaceData,_G.Nav=places,nav
 end
+-- A place over an underground one (live 2026-12-12, the goblin camp): its point is the floor on
+-- the party's island, not the nearer floor below on another, and is chosen again elsewhere.
+do
+    local places,nav=_G.PlaceData,_G.Nav
+    _G.PlaceData={sub={TST_B={{"CAMP","hcamp",50,0,50,-5,20,{0,0,100,0,100,100,0,100}}}}}
+    _G.Nav=setmetatable({regionOf=function(p) return p[2]<-1 and 2 or 1 end},{__index=nav})
+    local ph=module("a11y-world-host").new()
+    ph.scene="TST_B/hero"; ph.markers={}; ph.fogAt=function() return nil end
+    ph.heights=function() return {-3,6} end
+    ph.surface=function(p) return {p[1],p[2],p[3]} end
+    local out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
+    check(out[1] and out[1].position[2]==6,"a place's point is its floor on the party's island: "..tostring(out[1] and out[1].position[2]))
+    out={}; ph.unexploredPlaces(out,{position={-50,-10,-50}},{})
+    check(out[1] and out[1].position[2]==-3,"from the island below, the floor there: "..tostring(out[1] and out[1].position[2]))
+    ph.heights=function() return {-3} end
+    for _,g in ipairs(ph.placeGroupsOf("TST_B")) do g.target,g.targetRegion=nil,nil end
+    out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
+    check(out[1] and out[1].position[2]==-3,"with no floor on the party's island, the floor there is")
+    _G.PlaceData,_G.Nav=places,nav
+end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

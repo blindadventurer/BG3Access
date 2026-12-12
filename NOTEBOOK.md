@@ -90,6 +90,24 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   - Other testers' report: after installing, they took the licence by OCR to the main menu,
     quit, started again, and the mod spoke. Fits a first start that never finished, not a
     policy at 0; still unexplained why their first start was silent.
+- 2026-12-12, PR 40 (JeanStiletto, character creation) merged with bg3se#7: glos-access/bg3se
+  bg3access-test2 = 6680aca (our surface weighting fix 4e6b5d9 had never been pushed; it is
+  now, under the merge). main e64f0d7 pushed to both repos.
+- 2026-12-12, the player's walks to unexplored places (log-019, Blighted Village area): grove
+  arrived through a door; goblin camp: one 30 m hop, then silence with 267 m left; Zhentarim
+  hideout: no route; hidden vault: walked toward a shut gate (gate winch beside it), stopped
+  19 m short (not explained yet). Causes found: (1) a place's point took the first floor at a
+  probe, the camp's was 41 m under the party, off every route (route-horizon ErrorCause 3,
+  door search ErrorCause 1). Now every floor at a probe is tried (GetHeightsAt) and the one on
+  the party's island (Nav.regionOf) wins, chosen again on another island. (2) a hop's end
+  just ended the walk. Now the walk is asked again from there (route, door, jump or the next
+  hop), HOP_CHAIN 20 hops while each gains HOP_GAIN 5 m, else "No route toward the target".
+  Also: a cursor key (W A S D, arrows, Shift too) stops a walk the mod started, once per press,
+  not in a fight; the pad's left stick now stops the world navigator's walks too (it only knew
+  the old Nav's). Keys: Delete goes to the selected scanner item (quest guide), I acts on it
+  (walking to it first), Enter acts at the cursor, Backspace walks to the cursor, Shift+Delete
+  stops. Offline tests and `just install` only; not heard yet. The door search froze one tick
+  1.4 s (interactReview) - open.
 
 - 2026-12-09, outside PRs to blindadventurer/BG3Access: JeanStiletto #16-#21 (a chain: small
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;

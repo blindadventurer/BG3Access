@@ -584,6 +584,8 @@ function M.new(host,keys,audio,combat,field)
     -- would: to the farthest of 40, 30, 20 or 12 m along the line toward it that the game can
     -- route to. Pressing again goes on from there.
     local HOPS={40,30,20,12}
+    -- A walk in hops goes on hop after hop while each gets it HOP_GAIN m closer, HOP_CHAIN at most.
+    local HOP_GAIN,HOP_CHAIN=5,20
     local function hopToward(goal)
         local from=n.actor.position
         local dx,dy,dz=goal[1]-from[1],goal[2]-from[2],goal[3]-from[3]
@@ -713,12 +715,16 @@ function M.new(host,keys,audio,combat,field)
                 release(); return
             end
         end
+        -- A walk going on from the end of a hop (watchWalk): how far was left before it.
+        local chain=n.hopChain; n.hopChain=nil
         if not route or not route.reached then
             local goal=fresh and fresh.position or ground
             local hop,left=hopToward(goal)
+            -- A hop that gets no closer ends the walk: round and round a wall is no way.
+            if hop and chain and left>chain.left-HOP_GAIN then hop=nil end
             if not hop then
-                what.route="noRoute"; journal("walk",what)
-                speak(guide and T("GuideNoRoute", "No route toward the target") or T("NoPathToCursor", "No path to cursor")); return
+                what.route="noRoute"; what.hops=chain and chain.count or nil; journal("walk",what)
+                speak((guide or target~=nil) and T("GuideNoRoute", "No route toward the target") or T("NoPathToCursor", "No path to cursor")); return
             end
             route,hopLeft=hop,left
             ground=hop.destination
@@ -745,6 +751,12 @@ function M.new(host,keys,audio,combat,field)
             n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
                 still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide,
                 underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
+            -- Part of the way: at its end the walk is asked again from there, toward the same
+            -- target (live 2026-12-12: one hop of 30 m, then silence with 267 m to go).
+            if hopLeft and (chain and chain.count or 0)<HOP_CHAIN then
+                n.walkWatch.hop={item=item or {name=what.target,position=copy(fresh and fresh.position or ground)},
+                    guide=guide or item==nil,left=hopLeft,count=(chain and chain.count or 0)+1}
+            end
         end
         if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft))..onWay)
         elseif ok and route.approach then
@@ -780,6 +792,15 @@ function M.new(host,keys,audio,combat,field)
             end
             result=n.actor.combat and "combat" or "legRefused"; left=distance(here,w.final)
             if not n.actor.combat then speak(T("GuideNoRoute", "No route toward the target")) end
+        elseif result=="arrived" and w.hop and not n.actor.combat then
+            -- The end of a hop: the same walk again from here (a route now, a door, a jump or
+            -- the next hop), which says what it does.
+            n.walkWatch=nil
+            journal("arrive",{target=w.target,quest=w.quest,result="hop",left=math.floor(left+0.5),legs=w.legs,hops=w.hop.count})
+            n.hopChain={left=w.hop.left,count=w.hop.count}
+            walk(w.hop.item,w.hop.guide)
+            n.hopChain=nil
+            return
         elseif result=="arrived" and w.jump then w.jump()
         elseif result=="arrived" and w.door then speak(T("AtShutDoor", "At the shut door; M selects it, I acts on it"))
         elseif result=="arrived" and w.guide then speak(T("GuideArrived", "Arrived; the target is near")) end
@@ -1680,6 +1701,14 @@ function M.new(host,keys,audio,combat,field)
                 if binding and not n.held[binding.id] then n.held[binding.id]=true; tapped=true end
             end
         end
+        -- A walk the mod started stops at the first press of a cursor key, as the player's
+        -- autowalks in other games stop at a movement key (the player's wish, 2026-12-12): there
+        -- was no way to call the party back but Shift+Delete. The cursor still moves as ever.
+        local cursorKeys=n.held.forward or n.held.backward or n.held.left or n.held.right
+            or n.held.stepForward or n.held.stepBackward or n.held.stepLeft or n.held.stepRight
+        if cursorKeys and not n.cursorKeysHeld and n.walkWatch and n.actor and not n.actor.combat
+            and n.context==context and not n.menu then stopWalk() end
+        n.cursorKeysHeld=cursorKeys
         if n.enabled and not n.menu then
             -- The pad's cursor is the camera's, read every 0.2 s: it counts as moving until it
             -- has stood still a little longer, so what settling says comes once, when the stick
@@ -1813,6 +1842,9 @@ function M.new(host,keys,audio,combat,field)
             lap("audio")
         else n.audio.stop() end
     end
+    -- For the pad's left stick (a11y-pad onAxis): a walk the mod watches, and stopping it.
+    function n.walking() return n.walkWatch~=nil and n.actor~=nil and not n.actor.combat end
+    function n.stopWalk() if n.walking() then stopWalk() end end
     function n.stop()
         release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil
         if host.keepNorth then host.keepNorth(false) end

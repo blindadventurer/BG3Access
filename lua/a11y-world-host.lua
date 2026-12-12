@@ -2975,16 +2975,36 @@ function M.new()
             local p=g.parent
             while p do if open[p] then inside=true; break end; p=p.parent end
             if open[g] and not inside then
-                -- The point to walk to: walkable ground inside the place, nearest its middle.
+                -- The point to walk to: walkable ground inside the place, nearest its middle, on
+                -- the island the party stands on when the place has a floor there. A place over
+                -- an underground one took the floor below (live 2026-12-12: the goblin camp's
+                -- point stood 41 m under the party, off every route, while its ground was open
+                -- to walk); every floor at a probe is tried (GetHeightsAt), the party's first.
+                -- Chosen again when the party is on another island.
+                local regionKey=tostring(region)
+                if g.targetRegion~=regionKey then g.target,g.targetTried=nil,nil end
                 if not g.target and (not g.targetTried or h.time()-g.targetTried>=10) then
-                    g.targetTried=h.time()
+                    g.targetTried=h.time(); g.targetRegion=regionKey
                     local probes={}
                     for _,q in ipairs(g.probes) do probes[#probes+1]=q end
                     table.sort(probes,function(a,b) return distance(a,g.center)<distance(b,g.center) end)
+                    local first
                     for i=1,math.min(#probes,8) do
-                        local ground=h.surface(probes[i])
-                        if ground then g.target=copy(ground); break end
+                        local q=probes[i]
+                        local floors={}
+                        for _,y in ipairs(soft(function() return h.heights(q[1],q[3]) end) or {}) do floors[#floors+1]=y end
+                        table.sort(floors,function(a,b) return math.abs(a-q[2])<math.abs(b-q[2]) end)
+                        if #floors==0 then floors[1]=q[2] end
+                        for _,y in ipairs(floors) do
+                            local ground=h.surface({q[1],y,q[3]})
+                            if ground then
+                                first=first or ground
+                                if region==nil or placeRegion(ground)==region then g.target=copy(ground); break end
+                            end
+                        end
+                        if g.target then break end
                     end
+                    if not g.target and first then g.target=copy(first) end
                 end
                 local target=g.target or g.center
                 local name=options and options.placeNames and loca(g.handle) or nil

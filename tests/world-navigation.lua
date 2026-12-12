@@ -710,6 +710,53 @@ do
     local walked=hop.acted[#hop.acted]
     check(walked and walked.move and walked.position[3]>25 and walked.position[3]<35 and said:find("Moving toward it",1,true)
         and said:find("70",1,true), "with no route to a far target the party walks the farthest routable stretch toward it: "..said)
+    -- At the hop's end the walk goes on by itself (live 2026-12-12: one hop, then silence).
+    local hops=1
+    for _=1,6 do
+        local last=hop.acted[#hop.acted]
+        hop.actor({context="A/player",position={last.position[1],last.position[2],last.position[3]},entity="player",name="Player",combat=false})
+        hop.tick(0.1)
+        if hop.acted[#hop.acted]~=last then hops=hops+1 end
+        if hop.acted[#hop.acted].position[3]>=97 then break end
+    end
+    local final=hop.acted[#hop.acted]
+    check(hops>=3 and final.position[3]>=97,"hop after hop until a route reaches the target: "..hops.." orders, last at "..final.position[3])
+    -- A hop that gets no closer ends the walk and says so, instead of circling.
+    local stuck=fixture()
+    stuck.items[#stuck.items+1]=hop.items[#hop.items]
+    stuck.host.resolve=hop.host.resolve
+    local first=true
+    stuck.host.path=function(from,to)
+        local d=math.sqrt((to[1]-from[1])^2+(to[3]-from[3])^2)
+        if d>35 then return {reached=false} end
+        -- Every hop from the first's end leads sideways, no nearer.
+        if not first then return {reached=true,cost=d,destination={from[1]+30,from[2],from[3]}} end
+        return {reached=true,cost=d,destination={to[1],to[2],to[3]}}
+    end
+    stuck.tick(1); stuck.key("PAGEDOWN",2); stuck.key("I")
+    first=false
+    local at=stuck.acted[#stuck.acted]; local orders=#stuck.acted
+    stuck.actor({context="A/player",position={at.position[1],at.position[2],at.position[3]},entity="player",name="Player",combat=false})
+    stuck.tick(0.1)
+    check(#stuck.acted==orders and (stuck.spoken[#stuck.spoken] or ""):find("No route toward the target",1,true),
+        "a hop that gets no closer ends the walk: "..(stuck.spoken[#stuck.spoken] or ""))
+end
+-- A cursor key stops a walk the mod started (the player's wish, 2026-12-12), once per press;
+-- with no walk it only moves the cursor.
+do
+    local g=fixture()
+    g.host.path=function() return {reached=true,cost=30,destination={0,0,30}} end
+    g.tick(1); g.key("PAGEDOWN"); g.key("HOME"); g.key("BACKSPACE")
+    local before=#g.acted
+    g.hold("W"); g.unhold()
+    check(#g.acted==before+1 and g.acted[#g.acted].position[3]==0 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),
+        "W stops the walk with an order at the character's feet: "..(g.spoken[#g.spoken] or ""))
+    g.actor({context="A/player",position={0,0,30},entity="player",name="Player",combat=false}); g.tick(0.1)
+    local spoken=#g.spoken
+    g.hold("UP"); g.unhold()
+    local stopped=false
+    for i=spoken+1,#g.spoken do if g.spoken[i]:find("Stopped",1,true) then stopped=true end end
+    check(#g.acted==before+1 and not stopped,"with no walk an arrow key only moves the cursor")
 end
 -- No way but through a door the character cannot open (GO Mods' idea): the route is said
 -- through it, and I walks up to the door instead of part of the way.
