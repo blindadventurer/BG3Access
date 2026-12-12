@@ -443,7 +443,11 @@ local featureIcon = node("Grid", { DataContext = node("ls.VMFeatureBoost", {
 -- Anything else that carries a NameCTS too keeps the name the game shows for it.
 local details = node("ContentPresenter", { Name = "DetailsSection" }, { featureIcon,
     node("Grid", { DataContext = node("ls.VMSpell", { DisplayName = "Shield",
-        NameCTS = node("ls.TranslatedString", { Text = "Shield of the context" }) }), ToolTip = "Raise a ward." }) })
+        NameCTS = node("ls.TranslatedString", { Text = "Shield of the context" }) }), ToolTip = "Raise a ward." }),
+    -- A context string with a gap the game fills from its parameters as it draws it.
+    node("Grid", { DataContext = node("ls.VMFeatureBoost", { NameCTS = node("ls.VMContextTransString", {
+        Text = "Level [2] spell slots unlocked", Params = { node("ls.VMContextTransStringParam", { Text = "x" }),
+            node("ls.VMContextTransStringParam", { Text = "1" }) } }) }), ToolTip = "Two slots." }) })
 local summary = node("Control", { Name = "Summary" }, { node("StackPanel", { ToolTip = "Your initiative bonus." }, {
     node("TextBlock", { Text = "Initiative" }) }) })
 gameplay.children[#gameplay.children + 1] = details
@@ -454,6 +458,7 @@ check(Host.tooltip(detailsSnapshot.context, featureEntry.key).lines[1].text == "
     "class details include icon-only feature tooltips")
 check(entryLabel(detailsSnapshot, "Shield") and not entryLabel(detailsSnapshot, "Shield of the context"),
     "only a feature boost is named by NameCTS first; a spell keeps the name the game shows")
+check(entryLabel(detailsSnapshot, "Level 1 spell slots unlocked"), "a context string's gap is filled from its parameter")
 local summaryEntry = assert(entryLabel(detailsSnapshot, "Initiative"))
 check(Host.tooltip(detailsSnapshot.context, summaryEntry.key).lines[1].text == "Your initiative bonus.",
     "visible character summary tooltips remain reachable")
