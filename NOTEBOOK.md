@@ -612,3 +612,19 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   wheel slot opens the mod's reader (no pin: nothing is under the stick). Added 2026-12-13: walk to cursor (Backspace) on B+RT always;
   quest guide (Delete) on Back+RT only while the quest helper is "lead" (else unbound, entry.lead). No stop chord:
   the left stick stops every walk (a11y-pad onAxis, the player's choice). Still free: Back+LT, Back+d-pad.
+  Both chords heard working 2026-12-13 (log-021: guide x5, log-022: B+RT walk through a door); a far route
+  freezes ~1.6 s while route-door searches (keyboard too).
+- Installer 1.6 (2026-12-13, sandbox-tested; real profile run by the asInvoker test build with /auto /trials):
+  menu choice "Испытания Trials of Tav" finds Nexus archives (zip/7z/rar, by mod id in the name, then by the
+  pak's UUID) in Downloads or a picked folder, copies newer paks to Mods (an older copy -> .old), and makes
+  desktop shortcuts "BG3 испытания" / "BG3 без испытаний" running Script Extender\A11y\BG3Access-ModSet.exe
+  (/modset:on|off; setup.cpp built with MODSET_ONLY, asInvoker, embedded as resource 102). Off keeps BG3Access
+  and every non-set mod (player's choice). Set table kTrialsSet in setup.cpp: one line per mod, in load order.
+  Not yet heard: the switch's message boxes through NVDA. The old mod-set.ps1 shortcut "BG3 сюжет" is still on
+  the player's desktop. Compatible-mod research (2026-12-13, Nexus GraphQL API + celerev/bg3-mods source):
+  Trials loot takes every item mod; add-on hooks for enemies/maps; candidates Valkrana's Undead Encounters 9024,
+  Camp Vendors 26650, More Unlocks 19407, ATTS crit-bypass 27261, Occultist 17746, Absolute Wrath 5552;
+  never with Trials Ascension 25177 (a fork).
+  Since: the Trials choice asks for the archives folder first (folder dialog opens in the last one, else Downloads),
+  searches its subfolders, remembers it in Script Extender\A11y\trials-folder.txt (removed with the mod). Popularity
+  2026-12-13: Trials Reloaded 129069 downloads / 1069 endorsements, Trials Ascension 359 / 12 (needs ImprovedUI, ULC).
