@@ -35,11 +35,16 @@ local ACTION_LABELS = {
 -- (CCLib_k CarouselButtonTemplate), by the name of the previous button: one field the arrows
 -- step. The identity takes the header above it; the random look, which has none, the caption
 -- the controller layout gives the same carousel (CCLib_c). Read as two buttons, the random
--- look's "Random 3" was never said.
+-- look's "Random 3" was never said. Each says its place as the lists do, from the model the
+-- game draws it by: the identity's SelectedIdentity among the three the pad lists in this order
+-- (CCLib_c IdentityChoice), the random look's RandomAppearanceIndex of RandomAppearanceCount;
+-- with no random look made yet the game draws "-" (hb3046cd8), said as empty.
 local BUTTON_CAROUSELS = {
-    PrevIdentity = { key = "field/identity", next = "NextIdentity", value = "IdentityTxt" },
+    PrevIdentity = { key = "field/identity", next = "NextIdentity", value = "IdentityTxt",
+        choices = { "Male", "Female", "Neutral" }, selected = "SelectedIdentity" },
     randomCarouselPrev = { key = "field/randomCarousel", next = "randomCarouselNext", value = "randomCarouselText",
-        label = { "h8b63fa05g09d3g445fgb24agcd8718089484", "Random appearance" } },
+        label = { "h8b63fa05g09d3g445fgb24agcd8718089484", "Random appearance" },
+        index = "RandomAppearanceIndex", count = "RandomAppearanceCount" },
 }
 
 function M.new(host)
@@ -125,6 +130,14 @@ function M.new(host)
             if not name then return host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") end
             return name .. ", " .. host.format("PositionOf", "%s of %s", index, count)
         end
+        -- A list the game steps with its own buttons (the voice, the piercing style): its place,
+        -- counted by the collection's Count as the colour lists are.
+        local function stepValue(list, name)
+            local index = tonumber(read(list, "SelectedIndex"))
+            local count = tonumber(read(read(list, "ItemsSource"), "Count"))
+            if name and index and index >= 0 and count and count > 0 then return choiceValue(name, index + 1, count) end
+            return name
+        end
         -- A BUTTON_CAROUSELS choice, met at its previous button: its next button and value are
         -- claimed, so the walk does not meet them again as a button and a header.
         local claimed = {}
@@ -140,9 +153,21 @@ function M.new(host)
             claimed[tostring(nextButton)] = true
             if value then claimed[tostring(value)] = true end
             if spec.label then label = text(spec.label[1]) or host.translate(spec.label[1], spec.label[2]) end
+            local shown, dc = value and host.renderedText(value), read(previous, "DataContext")
+            local index, count
+            if spec.choices then
+                local selected = tostring(read(dc, spec.selected))
+                for i, choice in ipairs(spec.choices) do if choice == selected then index = i end end
+                count = #spec.choices
+            else
+                index, count = tonumber(read(dc, spec.index)), tonumber(read(dc, spec.count))
+                index = index and index + 1
+            end
+            if count == 0 then shown = choiceValue(nil)
+            elseif shown and index and count then shown = choiceValue(shown, index, count) end
             -- The game disables the buttons, not the container (an origin's identity is fixed).
             add(destination, spec.key, label, { control = container, adjustButtons = { previous, nextButton } },
-                { value = value and host.renderedText(value), adjust = true, role = "ComboBox",
+                { value = shown, adjust = true, role = "ComboBox",
                     enabled = read(previous, "IsEnabled") ~= false or read(nextButton, "IsEnabled") ~= false })
         end
         -- A colour button steps its colour with the arrows, as the pad's colour rows do; Enter still
@@ -229,7 +254,8 @@ function M.new(host)
             if previous and nextButton then
                 add(controls, "field/" .. id, heading, { control = list,
                     adjustButtons = { previous, nextButton } },
-                    { value = words(list, "cTxt")[1] or modelName(read(list, "SelectedItem")), adjust = true, role = "ComboBox",
+                    { value = stepValue(list, words(list, "cTxt")[1] or modelName(read(list, "SelectedItem"))),
+                        adjust = true, role = "ComboBox",
                         enabled = read(list, "IsEnabled") ~= false and (read(previous, "IsEnabled") ~= false or read(nextButton, "IsEnabled") ~= false) })
                 return true
             end

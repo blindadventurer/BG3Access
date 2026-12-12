@@ -627,9 +627,10 @@ body2.click = function() ccModel.props.BodyTypeAndShape = "Male" end
 local guardianPage = node("Control", { Name = "appearancePage" }, {
     node("Grid", { Name = "companionHeader" }, { node("TextBlock", { Text = "Choose your guardian." }) }),
     guardianPanel, guardianTabs, body1, body2, button("randomNew", "Random appearance"),
-    node("Grid", {}, { button("randomCarouselPrev", nil), button("randomCarouselNext", nil),
+    node("Grid", {}, { button("randomCarouselPrev", nil, nil, { DataContext = ccModel }), button("randomCarouselNext", nil),
         node("TextBlock", { Name = "randomCarouselText", Text = "Random 3" }) }) })
 gameplay.props.IsVisible = false
+ccModel.props.RandomAppearanceIndex, ccModel.props.RandomAppearanceCount = 2, 5
 cc.children = { gameplay, guardianPage, guardianBack, guardianFinish }
 snapshot = assert(Host.snapshot())
 check(snapshot.key == "Guardian/raceTab" and snapshot.title == "Choose your guardian.", "guardian uses its own live stage and title")
@@ -659,7 +660,9 @@ local generalHeader = node("ContentControl", {}, { node("TextBlock", { Text = "P
 local carouselText = node("TextBlock", { Name = "cTxt", Text = "None" })
 local carouselPrevious = button("leftBtn", nil, function() carouselText.props.Text = "None" end)
 local carouselNext = button("rightBtn", nil, function() carouselText.props.Text = "Ring" end)
-local guardianCarousel = node("ListBox", { Name = "SelectablePiercingsListBox" }, { carouselPrevious, carouselNext, carouselText })
+-- Its items are a Noesis collection: a Count, no length.
+local guardianCarousel = node("ListBox", { Name = "SelectablePiercingsListBox", SelectedIndex = 0,
+    ItemsSource = node("Collection", { Count = 4 }) }, { carouselPrevious, carouselNext, carouselText })
 local ageModel = node("ls.VMScalar", { Value = 0.2 })
 local ageSlider = node("Slider", { DataContext = ageModel, Value = 0.2, Minimum = 0, Maximum = 1, SmallChange = 0.025, LargeChange = 0.1 })
 local swatch = node("ls.LSToggleButton", { Name = "swatchSkinColourButton" }, { node("TextBlock", { Text = "Warm 1" }) })
@@ -684,7 +687,8 @@ looks.identityText = node("TextBlock", { Name = "IdentityTxt", Text = "Male" })
 looks.identityNext = button("NextIdentity", nil, function() looks.identityText.props.Text = "Female" end)
 generalBase.children[#generalBase.children + 1] = node("ContentControl", {}, { node("TextBlock", { Text = "Identity" }) })
 generalBase.children[#generalBase.children + 1] = node("Grid", { Name = "IdentityContainer" }, {
-    button("PrevIdentity", nil), looks.identityNext, looks.identityText })
+    button("PrevIdentity", nil, nil, { DataContext = ccModel }), looks.identityNext, looks.identityText })
+ccModel.props.SelectedIdentity = "Male"
 -- The hair tab's layout: the colour buttons docked below the style grid, listed before it.
 looks.hairA = node("ls.VMHair", { Name = "Braids", Id = "braids" })
 ccModel.props.SelectableHair = { looks.hairA }
@@ -704,7 +708,8 @@ check(Host.perform(snapshot.context, "tab/generalTab", "focus") and not guardian
     "guardian section browsing does not switch tabs")
 check(Host.perform(snapshot.context, "tab/generalTab", "activate"), "guardian tabs open through native selection")
 snapshot = assert(Host.snapshot())
-check(entry(snapshot, "field/SelectablePiercingsListBox").value == "None", "carousel speaks its rendered current value")
+check(entry(snapshot, "field/SelectablePiercingsListBox").value == "None, 1 of 4",
+    "a list the game steps with its own buttons speaks its rendered value and its place")
 -- A style list is one row the arrows step, saying the chosen style and its place.
 check(entry(snapshot, "field/SelectableHeadsListBox").value == "Head 1, 1 of 2" and entry(snapshot, "field/SelectableHeadsListBox").role == "ComboBox"
     and not entry(snapshot, "choice/SelectableHeadsListBox/1"), "a style list is one list row, named by its rendered style even without native IDs")
@@ -736,12 +741,16 @@ check(Host.perform(snapshot.context, "slider/Freckles", "adjust", 1) and math.ab
 check(entry(snapshot, "choice/swatch/grey1") and entry(snapshot, "choice/swatch/grey1").label == "Grey 1",
     "a greying colour button is a choice named by its colour, and the page stays readable")
 local identity = entry(snapshot, "field/identity")
-check(identity and identity.label == "Identity" and identity.value == "Male" and identity.role == "ComboBox"
+check(identity and identity.label == "Identity" and identity.value == "Male, 1 of 3" and identity.role == "ComboBox"
     and Host.perform(snapshot.context, "field/identity", "adjust", 1) and looks.identityText.props.Text == "Female",
     "the identity is one list under its header, stepped by the game's own buttons")
 local random = entry(snapshot, "field/randomCarousel")
-check(random and random.label == "Random appearance" and random.value == "Random 3" and random.stop == "actions"
+check(random and random.label == "Random appearance" and random.value == "Random 3, 3 of 5" and random.stop == "actions"
     and not entry(snapshot, "button/randomCarouselPrev"), "the random look is one list saying which look it shows")
+ccModel.props.RandomAppearanceCount = 0
+check(entry(assert(Host.snapshot()), "field/randomCarousel").value == "empty",
+    "with no random look made yet the random look is empty, not the game's dash")
+ccModel.props.RandomAppearanceCount = 5
 local place = {}
 for i, row in ipairs(snapshot.entries) do place[row.key] = i end
 check(place["field/SelectableHairListBox"] and place["field/swatchHairButton"]
