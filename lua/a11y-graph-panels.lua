@@ -15,8 +15,9 @@ M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = tr
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true, PartyLineActive_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel",
-    -- The first start: Eula_c keeps the keyboard page's x:Name, and only it names its Title.
-    Eula = "Title", GammaCalibration_c = true, HDRCalibration_c = true }
+    -- The first start: Eula_c keeps the keyboard page's x:Name, and only it names CurrentUser
+    -- (the keyboard Eula names a Title too, seen live 2026-12-12).
+    Eula = "CurrentUser", GammaCalibration_c = true, HDRCalibration_c = true }
 -- The followed screens that change only when the player acts (a11y-graph-host settledScreen).
 M.SETTLED = { Trade_c = true, Combine_c = true }
 

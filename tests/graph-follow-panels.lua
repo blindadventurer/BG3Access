@@ -391,7 +391,7 @@ Pad.HUD_WIDGETS.PartyLine_c = nil
 _G.Nav, Ext.Entity = savedNav, nil
 
 -- The first start on the pad (Mods/MainUI/GUI/Pages, Game.pak): no HUD is up yet. Eula_c keeps
--- the keyboard page's x:Name and alone names its Title; its buttons are prompts.
+-- the keyboard page's x:Name and alone names CurrentUser; its buttons are prompts.
 loca.hf21c0f1egd4a5g440fgb099gb721c5997f5a = "EULA"
 loca.h9cf496a5gae80g41f4g9e8ag47703135a6a0 = "Gamma correction"
 local eulaPad = node("ls.UIWidget", { Name = "Eula" }, {
@@ -416,8 +416,8 @@ check(last() == "EULA. End User License Agreement. By accepting, you agree to th
     "opening says the title and the lines, once each: " .. last())
 check(quiet(), "the pad licence takes no key and presses nothing")
 Nav.stop()
--- The keyboard page has no Title: it stays the keyboard's.
-canvas.children = { node("ls.UIWidget", { Name = "Eula" }, { text("EULA"), node("ls.LSButton", { Name = "AcceptBtn" }, { text("Accept") }) }) }
+-- The keyboard page names a Title too (seen live 2026-12-12) but no CurrentUser: it stays the keyboard's.
+canvas.children = { node("ls.UIWidget", { Name = "Eula" }, { text("EULA", "Title"), node("ls.LSButton", { Name = "AcceptBtn" }, { text("Accept") }) }) }
 snapshot = assert(Host.snapshot())
 check(snapshot.key == "Eula" and not snapshot.follow, "the keyboard licence is not followed")
 
