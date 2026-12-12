@@ -125,6 +125,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
     exact ground. The player chose: Delete on a marker (not a quest marker) now walks onto its
     own ground (groundNear, no near), as Backspace does; I is left as it was, so its
     interactions stay untouched. Offline only.
+- 2026-12-12, bg3se#8 (JeanStiletto) merged on the player's word: the spell checks' world view,
+  level table and level members read by name, with static_asserts pinning the old offsets
+  (0x198/0x210/0x308, Levels 0x98, AiGrid 0x80, CoverManager 0x88), so no change at run time.
+  bg3access-test2 = 469c29d0; built (Game Release 19:25) and installed. Plan: one live pass
+  (Delete walks, cave entrance, a fight, via the Trials of Tav shortcut), then v0.9.1.
 
 - 2026-12-09, outside PRs to blindadventurer/BG3Access: JeanStiletto #16-#21 (a chain: small
   fixes, German, then the pad on every screen, in the world, in a fight, Shift+I object menu;
