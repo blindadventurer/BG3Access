@@ -764,5 +764,6 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Notes EN first, RU folded. docs/keys.ru.md mentions the BG3Access tab since 42786de; docs/keys.pl.md does not yet in the Options.
 - 2026-12-13 GO Mods' passages checked live (docs/ideas-from-go-mods.md, "Checked live"): the game
   routes through a passage with `CanUsePortals` for 1-2 of 11 near Tav, our PortalData knows all
-  11; the move order never goes through a passage, it must be used. Candidate feature: the walk
-  uses the passage of its door chain itself and goes on.
+  11; the move order goes through a passage the game routes through (proven once after a cutscene
+  spoiled the first two tries). Candidate feature: portals in h.path, and using the passage item
+  for the rest.

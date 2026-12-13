@@ -185,20 +185,18 @@ New to us:
     eleven links. In a found route the passage is a node whose `Portal` is the passage item
     (no `Ladder` component), the node before it on the near side, the next one on the far side.
   - The game's own move order (`Ext.Navigation.ActAt`, move only) to the far side of the hatch
-    that had a route: MoveTo walked straight toward the hatch for 25 s (about 95 m of 140) and
-    ended by itself 37 m before it; the same order again from there installed and never moved.
-    So the move order does not go through a passage, as GO Mods found with their clicks: the
-    passage has to be used (the item as target, its use task walks there and goes through).
-  - So `CanUsePortals` adds little to our routes: `PortalData` already gives the way and the
-    passage for all eleven. What would help is a walk that, at the passage of its door chain,
-    uses it by itself and goes on from the far side (today the walk ends at the door end and the
-    player presses I). The first walk also shows that a long move order ends short of a far
-    point it cannot reach; our walk sends legs, so this does not touch it.
-- **Who stayed behind after a walk.** Four seconds after arriving they say the party members
-  still more than 20 m away ("Far from the group: Gale, 40 metres"), as a sighted player sees
-  them lag. Ours says the party's spread only in the field list.
-- Their walk ends "arrived near it" when it stalls within a few metres of a point that is not
-  itself reachable (a mark on a roof); ours does the same with the 6 m ground request.
+    that had a route goes through it by itself. The first order walked toward the hatch for 25 s
+    and stopped 37 m before it, and a second one from there never moved: a goblin cutscene had
+    started (the player's word), so neither counts. A third order after the scene walked the last
+    37 m in 14 s, went through the hatch (one sample to the next: from 2 m before it to the
+    point on the far side, 1045 m away in level coordinates) and ended there. About 30 s later the
+    character came back through the hatch and walked to where the third order started; not yet
+    known who sent that walk (the player was asked).
+  - So for a passage the game routes through, our walk could take the route as it is: allow
+    portals in `h.path` and send the legs as now; the leg that crosses the passage is the game's
+    own. For the nine the game does not route through, `PortalData` still gives the way, and the
+    passage has to be used (the item as target). Today the walk ends at the door end and the
+    player presses I.
 
 Not for us: everything about aiming clicks (the camera turned with Q/E, the tactical camera for
 ladders below an edge, a step back when the character's body hides a ladder or a body), since our
