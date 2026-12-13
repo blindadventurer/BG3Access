@@ -783,10 +783,15 @@ function M.new(host)
                     else title = text(read(tip, "Content")) end
                 end
                 -- The primary ability's icon (CCLib summaryPanelContents, Image "primary") is a mark
-                -- on the ability before it, not a line of its own: "Strength, 17, Primary Ability".
+                -- on the ability before it, not a line of its own: "Strength, 17, primary ability".
+                -- Said in the mod's words, as the character sheet says it (a11y-graph-inventory
+                -- SheetPrimaryAbility): the game's Russian tooltip renders "Primary Ability" as
+                -- "Основная способность", where its rules texts call the six abilities
+                -- "характеристики" (the player's choice, 2026-12-13). Space still opens the
+                -- game's tooltip on the ability.
                 local last = destination[#destination]
                 if title and tip and id == "primary" and kind == "Image" and last and last.stop == stop and last.value then
-                    last.value = last.value .. ", " .. title
+                    last.value = last.value .. ", " .. host.translate("SheetPrimaryAbility", "primary ability")
                     covered[tostring(object)] = true
                     return true
                 end

@@ -555,7 +555,7 @@ local weaponList = node("ItemsControl", { Name = "itemsControl" }, {
 summary.children = { abilityStat, initiative, health, movement, weaponList }
 propertyReads = {}
 local summarySnapshot = assert(Host.snapshot())
-check(entryLabel(summarySnapshot, "Wisdom").value == "16, Primary ability",
+check(entryLabel(summarySnapshot, "Wisdom").value == "16, primary ability",
     "summary reads full localized ability name and rendered score, the primary mark joined: " .. tostring(entryLabel(summarySnapshot, "Wisdom").value))
 -- The primary ability's icon is a mark on its ability, not a row of its own (heard 2026-12-13).
 check(not entryLabel(summarySnapshot, "Primary ability"), "the primary ability mark is no separate row")
@@ -578,7 +578,7 @@ propertyReads = {}; Host.snapshot()
 check(propertyReads[score].Text == 1 and propertyReads[score].Visibility == 1,
     "overlapping inspection walks read each native property only once")
 score.props.Text = "18"
-check(entryLabel(Host.snapshot(), "Wisdom").value == "18, Primary ability", "the next snapshot never reuses cached property values")
+check(entryLabel(Host.snapshot(), "Wisdom").value == "18, primary ability", "the next snapshot never reuses cached property values")
 
 -- Quit confirmation is the same game-owned MessageBox, even without CC or
 -- difficulty underneath it. Closing any modal must not announce a dying parent.

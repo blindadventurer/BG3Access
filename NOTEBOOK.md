@@ -695,3 +695,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   OVERHEAD_ELSEWHERE), and "<name> может повысить уровень" once per member when AvailableLevel >
   EocLevel (combat-host h.levels, polled each second; said at the first look after a load). Tests and
   check-lang pass; pushed live, XP not yet heard. The party there: all four at level 1 with 2 available.
+- 2026-12-13, "Основная способность": the game's English is "Primary Ability" (h6836c376), and its
+  Russian translation is inconsistent - rules texts say "характеристика" (Ability Check, Score,
+  Modifier, Improvement), UI captions "способность" (Primary Ability, Spellcasting Ability, the
+  Abilities caption). The player chose: only the level-up's primary mark, which the mod joins to its
+  ability, is said in the mod's words (SheetPrimaryAbility, "основная характеристика", as the #41
+  sheet says it); every other game text stays as the game shows it. Seen live in a probe.
