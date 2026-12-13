@@ -779,3 +779,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   move order to an edge once wandered 90 s where the route was 24 m: a walk gone over twice its
   route now goes on in 15 m legs of the mod's own route (not yet heard). h.path starts at the
   entity's position, not at `from`.
+- 2026-12-14, released v0.12.0 on the player's word, no posts (passages and jumps on the way,
+  hop fixes, the detour guard, the level index kept). 2286271 "Release 0.12.0", tag on origin and
+  upstream; release on blindadventurer/BG3Access (latest): zip 20906472 B, Setup.exe 1.6 rebuilt
+  (912384 B, sha256 a74b23fb..., the one setup.txt names), BG3Access-diagnostic.bat. Checks: 48
+  tests, check-lang OK, test-setup all pass, the zip's 51 Lua files match the repo. Game build
+  27290467 (bg3.exe 6aff07e4), the one played today.
