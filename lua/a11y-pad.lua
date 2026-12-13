@@ -2795,6 +2795,8 @@ local DAMAGE_LABELS = {
     Lightning = T("h647de1eege687g4fe6g83dbg732e1c6e117b", "lightning"), Necrotic = T("h09c7f407gd08fg4e4fgb21ag0863096d70eb", "necrotic"), Poison = T("h3023a555g9355g4982gb857g036adcc93e96", "poison"),
     Psychic = T("hc3cd9b4eg4ea4g4438gbfbbg493c0abb6dd7_10", "psychic"), Radiant = T("h97e5a269gf0ecg4481g9ccbge4a60aadfcaa", "radiant"), Thunder = T("h24650d5cgd8afg46e7ga817g87a20ae8da3d", "thunder"),
 }
+-- Shared with the character sheet page (a11y-graph-inventory), which names resistances by them.
+M.DAMAGE_LABELS = DAMAGE_LABELS
 
 local ATTACK_LABELS = {
     MeleeSpellAttack = T("MeleeSpellAttack", "melee spell attack"),

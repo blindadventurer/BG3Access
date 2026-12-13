@@ -772,6 +772,13 @@
   <content contentuid="BG3AccessInventoryWeight" version="1">Waga: [1] z [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">Ta strona nie jest jeszcze dostępna z klawiatury</content>
+  <content contentuid="BG3AccessSheetProficient" version="1">biegłość</content>
+  <content contentuid="BG3AccessSheetExpertise" version="1">ekspertyza</content>
+  <content contentuid="BG3AccessSheetSavingThrowProficient" version="1">biegłość w rzutach obronnych</content>
+  <content contentuid="BG3AccessSheetPrimaryAbility" version="1">główna cecha</content>
+  <content contentuid="BG3AccessSheetImmune" version="1">odporność całkowita</content>
+  <content contentuid="BG3AccessSheetResistant" version="1">odporność</content>
+  <content contentuid="BG3AccessSheetVulnerable" version="1">podatność</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Kategoria</content>

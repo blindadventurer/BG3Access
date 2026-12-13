@@ -55,14 +55,17 @@ local POINT = { Teleportation = true, Throw = true, Projectile_Point = true }
 -- Game strings (HotBar.xaml): section tabs and the tooltips of icon-only buttons.
 local TAB = { CommonHotBar = "haf48b625gb2f0g449egb3aegfddfa1be81c2", ItemHotBar = "h9dc5cd87g62b9g452ag8b97gdb226aa037d8",
     PassivesHotBar = "hccb74959ga789g46f6g8cc2g73edf1536b6a", CustomHotBar = "he8bcb230g4306g4c9cg9e7eg60623c783f61" }
-local TIP = { ClassIcon = "h6f500b99gdd92g46fbg8266gdd794dfdf08e", LightSourceToggle = "h2e31637bgc0b9g498cg86fbg63290f36759d",
+-- The class icon's own tooltip is the ToggleInventory input event (caption and key); the
+-- portrait beside it carries h6f500b99 ("Double-click to centre the camera"), which the icon
+-- once said by mistake (heard 2026-12-13). The level-up button's text is its own TextBlock.
+local TIP = { HotBarLevelUpButton = "he3ccedd0gceaeg4b1fg8e74g9dfc6da58cd2", LightSourceToggle = "h2e31637bgc0b9g498cg86fbg63290f36759d",
     ShortRestItem = "h199b711fg12f1g49c1ga68dg576a864a1fc2", LongRestItem = "h54a9edbag9cf2g4f2egb188g1431d56c3159",
     GoToCampItem = "hc7281314gd545g490fgbfc8g1be95db0df3b", LockHotbarButton = "h6fed2e67g5cc1g4834gaf05ga5c1af5ede0c",
     IncreaseHotbarRowsButton = "ha8ff798ag50e4g49f7g9d0bg4a22f0e6ed13", DecreaseHotbarRowsButton = "h51c66f89g3ffcg460egb9c2gb93afd73558e",
     Cantrips = "h7d02199dg44ecg4a1egbcacg9cc1cec197b3" }
 -- Named controls whose visibility and IsEnabled the screen follows (the game hides what does
 -- not apply, e.g. End turn out of combat).
-local NAMED = { ClassIcon = true, MeleeWeapon = true, RangedWeapon = true, MeleeToggle = true, RangedToggle = true,
+local NAMED = { ClassIcon = true, HotBarLevelUpButton = true, MeleeWeapon = true, RangedWeapon = true, MeleeToggle = true, RangedToggle = true,
     DualWieldToggle = true, LightSourceToggle = true, CantripResourceButton = true,
     EndTurnButton = true, CancelEndTurnButton = true, FleeButton = true, EnterFTBButton = true, ExitFTBButton = true,
     ShortRestItem = true, LongRestItem = true, GoToCampItem = true, LockHotbarButton = true,
@@ -636,15 +639,22 @@ function M.new(ui)
             return c
         end
 
-        -- Character: portrait name and health, the class icon (character sheet), movement left.
+        -- Character: portrait name and health, the class icon (character sheet), the level-up
+        -- button while the game shows it (a level to take, out of combat), movement left.
         local actor = state and state.actor
         if actor then
             local line = actor.name
             if actor.health and actor.health.hp then line = line .. ", " .. actor.health.hp .. "/" .. tostring(actor.health.max) end
             add({ key = "character/portrait", label = line, stop = "character", role = "Text" }, { passive = true })
         end
-        if named.ClassIcon and plain(TIP.ClassIcon) then
-            add({ key = "character/sheet", label = plain(TIP.ClassIcon), stop = "character" }, clickBinding(named.ClassIcon, command("CustomEvent", "ToggleCharacterPanel")))
+        local sheetLabel = caption("ToggleInventory") or plain(QUICK_MENU.CharacterSheet)
+        if named.ClassIcon and sheetLabel then
+            add({ key = "character/sheet", label = sheetLabel, stop = "character" }, clickBinding(named.ClassIcon, command("CustomEvent", "ToggleCharacterPanel")))
+        end
+        local levelUpLabel = plain(TIP.HotBarLevelUpButton)
+        if named.HotBarLevelUpButton and levelUpLabel then
+            add({ key = "character/levelup", label = levelUpLabel, stop = "character", enabled = enabled("HotBarLevelUpButton") },
+                clickBinding(named.HotBarLevelUpButton, command("StartLevelUp", character)))
         end
         local move = read(uiData, "MovementResourceCostPreview")
         local moveValue = tonumber(read(move, "Value") or read(read(move, "ActionResource"), "Value"))

@@ -24,7 +24,7 @@ the native task path already used by world navigation.
 
 The screen mirrors the game's bar left to right (agreed with the player 2026-11-20; layout in
 "The game's action bar" below). Stops, Tab / Shift+Tab: Character (portrait, character sheet,
-movement), Weapons (equipped weapons, weapon set, dual wield, light source), Actions, Resources
+level up while the game offers it, movement), Weapons (equipped weapons, weapon set, dual wield, light source), Actions, Resources
 ("1 of 2 left", in words: a German voice read "1/1" as a date; click = the game's filter,
 and the filtering row adds "filter on", said again under the cursor when Enter switches it),
 Reactions (on/off), Sections (the tabs; Custom is where 1–0 work),
@@ -646,8 +646,13 @@ navigation hands it each announced creature and first refusal of each key.
 Mapped read-only with `probes/probe-hotbar.lua` (`PH.run()` tree, `PH.tips()` tooltips), out of
 combat, keyboard layout (`DCHotBar.Layout = Common`, `NumberOfRows = 2`). Left to right:
 
-- **LeftPart**: `ClassIcon` button (opens the character panel, arg `ToggleCharacterPanel`),
-  `Portrait` with `HealthLabel` ("10/10").
+- **LeftPart**: `ClassIcon` button (opens the character panel, arg `ToggleCharacterPanel`; its
+  tooltip is the `ToggleInventory` input event's caption and key), `Portrait` with `HealthLabel`
+  ("10/10") and the tooltip "Double-click to centre the camera" (`h6f500b99`), which the class
+  icon said by mistake until 2026-12-13.
+- **LevelUpHolder**: `HotBarLevelUpButton` (`StartLevelUp`, parameter the selected character),
+  text `he3ccedd0` ("Level Up"). Collapsed unless `Stats.Level.LevelUpAvailable`, and in combat,
+  downed or dead; disabled while `UIData.AllowInteraction` is false. The game has no key for it.
 - **WeaponSlots**: `MeleeWeapon` / `RangedWeapon` buttons (ls.VMItem; `UseMeleeWeaponCommand`,
   `UseRangedWeaponCommand`), `WeaponSetSwitcher`: `MeleeToggle` / `RangedToggle` radio buttons,
   `DualWieldToggle`, `LightSourceToggle` (tooltip "Вкл./выкл. источник света").

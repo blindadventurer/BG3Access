@@ -15,6 +15,7 @@ A controller page and its keyboard page share the ContextName (`Trade` and `Trad
 | ReactionDecisionPopup | a11y-graph-reaction | the event's sentence, each character's reactions with cost and why one cannot be used, Confirm, Do not react |
 | Trade | a11y-graph-panels `trade` | gold, price modifier, trader's goods, each party member's goods, offers in barter mode; Enter runs the double click's command (TradeItemCommand, MoveTradeItem, UseGameObject for a bag); mode switch, Balance, Barter, Add wares, Close |
 | MakeCamp | `camp` | supplies chosen of needed, each supply toggled through the list's selection, Auto-select, Long rest / Partial rest, Cancel |
+| CharacterPanel, Character Sheet page | a11y-graph-inventory | the layer's own page after Inventory: the stats column beside the bag (CharacterInfoPanel), its Summary, Skills and Detailed View tabs, each element with a tooltip as a row (Space opens it), headings as stops; proficiency, expertise, saving throw proficiency, primary ability and resistances, drawn as icons, said in words |
 | CharacterPanel, spellbook page | a11y-graph-inventory | spells by level heading, prepared mark, the prepared list's removal, the panel's counters; Enter presses the spell's own button (ToggleCharacterAction) |
 | JournalMap | `map` | journal tabs, region, waypoints by region, fast travel through the waypoint's button, why travel is refused |
 | RewardPanel | `reward` | quest, receiver, given items, optional items (ToggleOptionalItemCommand), take the reward |

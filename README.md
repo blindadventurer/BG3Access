@@ -19,7 +19,7 @@ Act 1 has been played the most. Please tell us what does not work.
 
 - **Menus and screens.** The main menu, the settings (key bindings included), the Escape menu,
   save and load, the journal, the map with fast travel, the inventory and equipment, the
-  spellbook, loot, pickpocketing, trade, camp and rest, rewards, level-up and respec,
+  character sheet, the spellbook, loot, pickpocketing, trade, camp and rest, rewards, level-up and respec,
   tutorials and notifications, and the game's first-start pages (licence, gamma) are read and
   can be used with arrows, Tab and Enter.
 - **Character creation**: from the difficulty to the final confirmation, the guardian

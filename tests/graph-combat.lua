@@ -16,6 +16,7 @@ end
 local events = {
     { EventName = "UIEndTurn", Caption = "End turn", Shortcut = "Space" },
     { EventName = "ToggleWeaponSet", Caption = "Switch weapon set", Shortcut = "F" },
+    { EventName = "ToggleInventory", Caption = "Character Sheet", Shortcut = "I" },
 }
 local pcp = {
     KeyboardHotBars = {
@@ -45,12 +46,12 @@ local model = {
 }
 -- The visible named controls; FleeButton is absent (hidden), EndTurnButton is shown.
 local controls = {}
-for _, name in ipairs({ "ClassIcon", "MeleeWeapon", "MeleeToggle", "RangedToggle", "EndTurnButton", "LockHotbarButton",
+for _, name in ipairs({ "ClassIcon", "HotBarLevelUpButton", "MeleeWeapon", "MeleeToggle", "RangedToggle", "EndTurnButton", "LockHotbarButton",
     "HotbarDeckButton_Common", "HotbarDeckButton_Class", "HotbarDeckButton_Custom", "HotbarDeckButton_Passives" }) do
     local control = { Name = name, IsEnabled = true }
     -- A section tab is a ListBoxItem holding the LSButton whose Click triggers run its command.
     if name:find("^HotbarDeckButton") then control.controls = { { Type = "ls.LSButton", Name = name .. "/button" } } end
-    if name == "ClassIcon" then control.Type = "ls.LSButton" end
+    if name == "ClassIcon" or name == "HotBarLevelUpButton" then control.Type = "ls.LSButton" end
     controls[#controls + 1] = control
 end
 -- The reactions line and the resource buttons (an LSButton per ActionResourcesCostPreview entry).
@@ -81,6 +82,13 @@ for _, e in ipairs(snapshot.entries) do
 end
 check(table.concat(order, ",") == "character,weapons,actions,resources,reactions,sections,turn,options",
     "stops follow the bar left to right: " .. table.concat(order, ","))
+-- The class icon says the game's own tooltip, the ToggleInventory caption and key, not the
+-- portrait's "Double-click to centre the camera" (heard 2026-12-13).
+check(byKey["character/sheet"].label == "Character Sheet, I", "the sheet button: " .. byKey["character/sheet"].label)
+-- The level-up button is listed while the game shows it, after the sheet, with the game's text.
+check(byKey["character/levelup"] and byKey["character/levelup"].label == "tr:he3ccedd0"
+    and snapshot.entries[1].key == "character/sheet" and snapshot.entries[2].key == "character/levelup",
+    "the level-up button follows the sheet")
 check(byKey["character/movement"].label == "9.0 m movement", "movement left: " .. byKey["character/movement"].label)
 check(byKey["weapons/MeleeWeapon"].label == "Mace" and byKey["weapons/RangedWeapon"] == nil, "only the shown weapon buttons")
 check(byKey["weapons/set"].label == "Switch weapon set, F" and byKey["weapons/set"].value == false,
@@ -135,6 +143,8 @@ check(ran[#ran][1] == "click" and ran[#ran][2] == "resource/button",
 -- The class icon and the reactions line are the game's buttons too (CustomEvent with a Lua
 -- string opened nothing, 2026-11-30).
 check(G.perform(bindings["character/sheet"], "activate") and ran[#ran][2] == "ClassIcon", "the class icon opens the sheet by its click")
+check(G.perform(bindings["character/levelup"], "activate") and ran[#ran][2] == "HotBarLevelUpButton",
+    "the level-up button starts the level-up by its click")
 check(G.perform(bindings["reactions/1/Opportunity Attack"], "activate") and ran[#ran][2] == "ReactionsLineBtn"
     and byKey["reactions/1/Opportunity Attack"].role == "Button",
     "a reaction row opens the reactions page through the bar's reactions line")
