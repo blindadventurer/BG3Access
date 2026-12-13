@@ -701,3 +701,12 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Abilities caption). The player chose: only the level-up's primary mark, which the mod joins to its
   ability, is said in the mod's words (SheetPrimaryAbility, "основная характеристика", as the #41
   sheet says it); every other game text stays as the game shows it. Seen live in a probe.
+- 2026-12-13, Gale's wizard level 2 (tabs: New level, Subclass, Spells 0/2, Prepare 5/5): the
+  chosen-spell slots were heard as bare "Пусто" under "Выбор", the lists' headers "Выбрано" and
+  "Доступно" stood as loose description rows, and the selector's caption "Заклинания" four times
+  (sub-tab, sub-panel, over each list, some with a tooltip). Now the headers are only the zones'
+  names, a caption with no value said before in the same stop is dropped (plainSeen), and Tab into a
+  stop names the zone the cursor lands in when the snapshot sets zoneOnEntry (only the character
+  screen's spell lists; the action bar is unchanged): "Выбор. Выбрано. Пусто, 1 из 2". Seen live in
+  a probe; the Tab line itself not heard yet. "Gift of Alacrity" and "Magnify Gravity" come from the
+  player's Spells of Exandria mod, which has no Russian text.

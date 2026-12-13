@@ -307,6 +307,36 @@ check(Host.isPadButton("A") and Host.isPadButton("hold B") and Host.isPadButton(
     and Host.isPadButton("Right stick press") and Host.isPadButton("Y"), "every button a prompt can carry is one")
 check(not Host.isPadButton("Balanced") and not Host.isPadButton(true) and not Host.isPadButton(nil),
     "other values are not prompts")
+-- Into a stop by Tab, a screen that asks for it (zoneOnEntry, the level-up's spell lists) names
+-- the zone the cursor lands in; a screen that does not (the action bar) keeps its plain line.
+do
+    local performed, polled, publish = host.perform, host.poll, host.publish
+    local keys, context = {}, nil
+    host.perform = function() return true end
+    host.publish = function(c) context = c; return true end
+    host.poll = function() local k = table.remove(keys, 1); if k then return context, k end end
+    local function page(zoneOnEntry)
+        return { key = "Spells", context = "Spells:1", title = "Level up", initialKey = "tab",
+            stopTitles = { tabs = "Sections", choices = "Choices" },
+            regionTitles = { ["spells/chosen"] = "Selected" }, zoneOnEntry = zoneOnEntry,
+            entries = { { key = "tab", label = "Spells", stop = "tabs" },
+                { key = "empty/1", label = "Empty", stop = "choices", region = "spells/chosen" } } }
+    end
+    for _, zoneOnEntry in ipairs({ true, false }) do
+        local spells = Nav.new(host, K, T)
+        current = page(zoneOnEntry)
+        spells.tick()
+        keys[#keys + 1] = "TAB"
+        now = now + 200; spells.tick()
+        local line = spoken[#spoken]
+        if zoneOnEntry then
+            check(line:find("Choices. Selected. Empty", 1, true) == 1, "Tab into the chosen spells names their list: " .. line)
+        else
+            check(line:find("Choices. Empty", 1, true) == 1, "without zoneOnEntry the stop alone is named: " .. line)
+        end
+    end
+    host.perform, host.poll, host.publish = performed, polled, publish
+end
 check(not Host.padAvailable(), "an extender without pad chords offers none")
 Ext.Graph.SetPadContext, Ext.Graph.IsPadEnabled = function() return true end, function() return false end
 check(not Host.padAvailable(), "chords switched off: none")

@@ -136,8 +136,14 @@ function M.new(host, K, T, P)
             return line == name or line:sub(1, #name + 1) == name .. "," or line:sub(1, #name + 1) == name .. "."
         end
         if not title and entry and previousStop and entry.stop ~= previousStop then
+            -- Into a stop by Tab, a screen that asks for it (snapshot.zoneOnEntry) names the zone the
+            -- cursor lands in after the stop: the level-up's chosen spells said only "Empty, 1 of 2"
+            -- under "Choices", with no word that these are the slots for what is picked (2026-12-13).
+            local zone = n.snapshot.zoneOnEntry and entry.region and n.snapshot.regionTitles
+                and n.snapshot.regionTitles[entry.region]
+            if zone and line and zone ~= entry.label and not opens(zone) then line = zone .. ". " .. line end
             local group = n.snapshot.stopTitles and n.snapshot.stopTitles[entry.stop]
-            if group and line and group ~= entry.label and not opens(group) then line = group .. ". " .. line end
+            if group and line and group ~= entry.label and group ~= zone and not opens(group) then line = group .. ". " .. line end
         elseif not title and entry and previous and entry.region and entry.region ~= previous.region then
             local zone = n.snapshot.regionTitles and n.snapshot.regionTitles[entry.region]
             if zone and line and zone ~= entry.label and not opens(zone) then line = zone .. ". " .. line end

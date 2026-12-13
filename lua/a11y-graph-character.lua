@@ -687,6 +687,9 @@ function M.new(host)
         -- Spells chosen and spells on offer, each its own list: the game keeps a chosen spell in
         -- the offer too, marked, so one run of both said it twice with nothing to tell them apart.
         local spellLists = {}
+        -- Plain lines already read in each stop: the spell selector's caption is drawn in the
+        -- tab, the sub-panel and over each list, and was heard four times in a row (2026-12-13).
+        local plainSeen = {}
         local function bind(entry, binding, destination)
             if bindings[entry.key] then error("Duplicate character creation identity: " .. entry.key) end
             bindings[entry.key] = binding; destination[#destination + 1] = entry
@@ -800,6 +803,20 @@ function M.new(host)
                 if tip and title and parts and #parts == 3 and title == parts[1] and title == text(HP_GAIN)
                     and tonumber(parts[2]) and tonumber(parts[3]) then
                     value = host.format("HealthFromTo", "from %s to %s", parts[2], parts[3])
+                end
+                -- The spell lists' own headers ("Selected", "Available") are said as their zones'
+                -- names. A caption said before in this stop, with nothing of its own to add, is not a
+                -- new line: the spell selector's "Spells" is drawn in the sub-tab, the sub-panel and
+                -- over each list, some with the same tooltip (live 2026-12-13, four in a row).
+                if title and not value then
+                    plainSeen[destination] = plainSeen[destination] or {}
+                    local zoneHeader = not tip and next(spellLists) and (title == host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "Selected")
+                        or title == host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "Available"))
+                    if zoneHeader or plainSeen[destination][title] then
+                        covered[tostring(object)] = true
+                        return true
+                    end
+                    plainSeen[destination][title] = true
                 end
                 if title then
                     index = index + 1
@@ -1044,6 +1061,7 @@ function M.new(host)
             back = back }
         -- Each spell list under the game's own header, its rows counted in that list alone.
         if next(spellLists) then
+            snapshot.zoneOnEntry = true
             snapshot.regionTitles = {
                 ["spells/chosen"] = host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "Selected"),
                 ["spells/available"] = host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "Available") }

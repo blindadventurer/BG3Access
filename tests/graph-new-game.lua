@@ -915,9 +915,21 @@ equipmentOwner.mouseClick = function() equipmentModel.props.Value = 1 end
 local emptySlots = { button("DeselectAddedSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) }),
     button("DeselectAddedSpell", nil, nil, { DataContext = node("ls.VMSpellReference", {}) }) }
 subPanel.props.DataContext = node("ls.VMSpellSelector", { Id = "spells" })
-subPanel.children = { emptySlots[1], emptySlots[2], selectSpell, passiveOwner, equipmentOwner }
+-- The selector's caption is drawn again over each list, once with the game's tooltip, and
+-- each list has its own header (live 2026-12-13: "Spells" four times, then "Selected").
+subPanel.children = { node("TextBlock", { Text = "Spells" }), node("TextBlock", { Text = "Spells" }),
+    node("TextBlock", { Text = "Spells", ToolTip = "Spells you know." }), node("TextBlock", { Text = "Selected" }),
+    emptySlots[1], emptySlots[2], node("TextBlock", { Text = "Available" }), selectSpell, passiveOwner, equipmentOwner }
 gameplay.children = { abilityTab, subPanel }
 snapshot = assert(Host.snapshot())
+local captions = {}
+for _, e in ipairs(snapshot.entries) do
+    if e.stop == "description" and (e.label == "Spells" or e.label == "Selected" or e.label == "Available") then
+        captions[#captions + 1] = e.label
+    end
+end
+check(#captions == 1 and captions[1] == "Spells",
+    "the selector's caption is said once, and the lists' headers are left to the zones they name")
 local empties = {}
 for _, e in ipairs(snapshot.entries) do
     if e.key:find("selection/DeselectAddedSpell/", 1, true) == 1 then empties[#empties + 1] = e end
