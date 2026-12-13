@@ -1356,8 +1356,10 @@ do
     local mine=fogHost.frontierCache
     local companion={id="gale",entity=player,position={1,0,1}}
     local _,meanwhile=search(companion)
-    check(#meanwhile==0 and fogHost.frontierCache~=mine and fogHost.frontierCache.actor=="gale",
-        "a companion's openings are searched for it, not taken from another character")
+    check(#meanwhile>0 and #meanwhile==#fogHost.frontier({1,0,1},math.huge,walker) and fogHost.frontierBy.gale and fogHost.frontierBy.gale.actor=="gale",
+        "a companion's openings are searched for it, the first character's shown meanwhile")
+    fogHost.frontier({1,0,1},math.huge,companion)
+    check(fogHost.frontierCache.actor=="gale" and not fogHost.frontierBorrowed,"and once its own are found, they are what is shown")
     check(fogHost.frontier({1,0,1},math.huge,walker) and fogHost.frontierCache==mine,"and the first character's come back")
     -- A clear while the search runs ends it: the route asked before the clear is not written
     -- after it, and the search's result is dropped (a route here spends the frame's budget).

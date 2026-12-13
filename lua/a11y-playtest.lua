@@ -99,7 +99,14 @@ end
 function M.record(kind, detail)
     local ok = pcall(function()
         local port = io()
-        if not state then state = open(port); ensureTick(port) end
+        if not state then
+            -- The module before a hot reload still holds up to FLUSH_SECONDS of lines: saved
+            -- first, so the file read back here has them.
+            local previous = _G.A11Y_PLAYTEST_FLUSH
+            if previous and previous ~= M.flush then pcall(previous, true) end
+            _G.A11Y_PLAYTEST_FLUSH = M.flush
+            state = open(port); ensureTick(port)
+        end
         if not state then return end
         local entry = { kind = tostring(kind) }
         -- The game's Lua has no os.date (live 2026-11-30: the file came out playtest-session with no

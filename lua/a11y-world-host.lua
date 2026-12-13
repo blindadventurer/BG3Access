@@ -1218,7 +1218,7 @@ function M.new()
     function h.forgetFacts(id,keepReach)
         if id then h.facts[id]=nil; return end
         h.facts={}; h.routes={}
-        if not keepReach then h.reachable={}; h.reachableBy={}; h.frontierBy={} end
+        if not keepReach then h.reachable={}; h.reachableBy={}; h.frontierBy={}; h.frontierBorrowed=nil end
     end
     -- The components record reads. Only a change in one of these, or in the name, is a miss
     -- worth logging: the first session logged 711, nearly all sound, outline, culling and
@@ -1801,13 +1801,19 @@ function M.new()
             local who=actor and actor.id or ""
             h.frontierWho=who
             local cache=h.frontierCache
-            if cache and cache.scene~=h.level then cache=nil; h.frontierCache=nil; h.frontierBy={} end
+            if cache and cache.scene~=h.level then cache=nil; h.frontierCache=nil; h.frontierBy={}; h.frontierBorrowed=nil end
             if cache and cache.actor~=who then
                 h.frontierBy=h.frontierBy or {}; h.frontierBy[cache.actor or ""]=cache
+                -- Until the new character's own search ends, the one before it is shown: a party
+                -- stands together, and an empty list for seconds would read as places gone.
+                h.frontierBorrowed=cache
                 cache=h.frontierBy[who]
                 if cache and cache.scene~=h.level then cache=nil end
                 h.frontierCache=cache
             end
+            if cache then h.frontierBorrowed=nil end
+            local borrowed=h.frontierBorrowed
+            if borrowed and borrowed.scene~=h.level then borrowed=nil; h.frontierBorrowed=nil end
             local running=h.jobRunning("openings")
             if running and (running.scene~=h.level or running.actor~=who) then running=nil end
             -- The search runs as background work (h.startJob), within the frame budget it shares
@@ -1881,7 +1887,8 @@ function M.new()
                 end)
                 local job=h.jobRunning("openings"); job.scene=scene; job.actor=who
             end
-            if cache then openings=_G.WorldFrontier.place(cache.openings,center,range) end
+            local shown=cache or borrowed
+            if shown then openings=_G.WorldFrontier.place(shown.openings,center,range) end
         end
         -- Where the party stands on the shroud grid, for checking its coordinates live.
         local probe={reason=reason,openings=#openings,found=h.frontierCache and h.frontierCache.found,searchMs=h.frontierCache and h.frontierCache.ms,

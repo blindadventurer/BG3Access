@@ -78,10 +78,17 @@ P.MAX_BYTES = cap
 
 -- A hot reload loads a new module: it ends the old one's flush before starting its own.
 do
+    P.reset(); P.MAX_BYTES = 1000000
+    P.record("screen", { state = "attach", screen = "Before" })
+    P.record("screen", { state = "attach", screen = "Unsaved" })
     local again = assert(loadfile(root .. "/lua/a11y-playtest.lua"))()
     again.io = P.io
-    again.record("screen", { state = "attach", screen = "HotBar" })
+    again.record("screen", { state = "attach", screen = "After" })
     check(unsubscribed == 1 and _G.A11Y_PLAYTEST_TICK == 1, "a reload ends the old flush and keeps one running")
+    again.flush(true)
+    local text = files[FILE] or ""
+    check(text:find('"Unsaved"', 1, true) and text:find('"After"', 1, true) and text:find('"Unsaved"', 1, true) < text:find('"After"', 1, true),
+        "the lines the old module had not saved are kept, before the new ones")
 end
 
 print("Playtest journal: " .. checks .. " checks passed")

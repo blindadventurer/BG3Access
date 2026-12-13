@@ -734,3 +734,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   _G.A11Y_PLAYTEST_TICK (two old copies from earlier reloads stay until the game restarts); the
   startup reader looks once a second at a screen already said. Probe after push: levels lists the
   four, all level 2.
+- 2026-12-13, second review (high, 4 findings) fixed: "can level up" takes its members from the
+  party's own view, me.PartyMember.Party.PartyView.Characters (live: the four portraits, in their
+  order; one View for user 1; PartyComposition absent), the 40 m test only when that view is
+  missing; whether a camp companion is left out of PartyView is still to see live with one in
+  camp. A hot reload first saves the old journal's unsaved lines (_G.A11Y_PLAYTEST_FLUSH). After
+  F1-F4 the previous character's unexplored openings are shown until the new one's search ends
+  (h.frontierBorrowed). New combat test of h.levels.

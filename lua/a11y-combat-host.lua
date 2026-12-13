@@ -1604,17 +1604,32 @@ function M.new()
     -- The party members with the selected character, with whether a level is waiting to be taken:
     -- the game's AvailableLevel above its EocLevel, the pair the level-up button follows
     -- (LevelUpAvailable, HotBar.xaml) and Trials of Tav restores when it locks experience
-    -- (StoryBypass.lua). Within 40 m, as h.party: a camp companion holds PartyMember too and
-    -- cannot be chosen with F1-F4 or levelled from the bar; one that strayed is named once back.
+    -- (StoryBypass.lua). The members are the party's own view (PartyView.Characters on the
+    -- selected character's PartyMember.Party, the four the portraits show, live 2026-12-13): a
+    -- camp companion holds PartyMember too, and in camp stands as near as the party. Without that
+    -- view, the members within 40 m, as h.party.
     function h.levels()
         local me = _G.Nav.me()
         local from = me and _G.Nav.positionOf(me)
         if not from then return nil end
+        local members = soft(function()
+            local chars = me.PartyMember.Party.PartyView.Characters
+            local out = {}
+            for _, e in ipairs(chars) do out[#out + 1] = e end
+            return #out > 0 and out or nil
+        end)
+        if not members then
+            members = {}
+            for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
+                local p = _G.Nav.positionOf(e)
+                if p and math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2) <= 40 then
+                    members[#members + 1] = e
+                end
+            end
+        end
         local out = {}
-        for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
-            local p = _G.Nav.positionOf(e)
-            local near = p and math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2) <= 40
-            local id = near and uuidOf(e)
+        for _, e in ipairs(members) do
+            local id = uuidOf(e)
             local level = soft(function() return e.EocLevel.Level end)
             local available = soft(function() return e.AvailableLevel.Level end)
             if id and type(level) == "number" and type(available) == "number" then

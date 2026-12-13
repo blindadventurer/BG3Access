@@ -1278,6 +1278,37 @@ do
     local said = table.concat(g.queued, " | ", n + 1)
     check(not said:find("cancelled", 1, true), "switching characters is not called a cancel: " .. said)
 end
+-- Who may level up: the party's own view (PartyView.Characters), so a companion waiting in camp
+-- is not named however near; without the view, the members within 40 m.
+do
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    local function member(id, x, level, available)
+        return { Uuid = { EntityUuid = id }, PartyMember = {}, Position = { x, 0, 0 },
+            EocLevel = level and { Level = level } or nil, AvailableLevel = available and { Level = available } or nil }
+    end
+    local tav, gale, karlach, far = member("tav", 0, 2, 3), member("gale", 5, 2, 2), member("karlach", 8, 2, 3), member("wyll", 60, 2, 3)
+    local loose = member("loose", 3)
+    local view = { Characters = { tav, gale } }
+    tav.PartyMember.Party = { PartyView = view }
+    local all = { tav, gale, karlach, far, loose }
+    _G.Ext = { Entity = { GetAllEntitiesWithComponent = function() return all end },
+        Utils = { MonotonicTime = function() return 0 end }, Loca = { GetTranslatedString = function() return "" end } }
+    _G.Nav = { me = function() return tav end, nameOf = function(e) return e.Uuid.EntityUuid end,
+        positionOf = function(e) return e.Position end }
+    local h = module("a11y-combat-host").new()
+    local function names(list)
+        local out = {}
+        for _, m in ipairs(list or {}) do out[#out + 1] = m.id .. (m.ready and "+" or "") end
+        return table.concat(out, " ")
+    end
+    check(names(h.levels()) == "tav+ gale", "the party's view is who may level up, not a camp companion near by: " .. names(h.levels()))
+    tav.PartyMember.Party = nil
+    check(names(h.levels()) == "tav+ gale karlach+", "without the view, the members within 40 m with a level: " .. names(h.levels()))
+    _G.Nav.me = function() return nil end
+    check(h.levels() == nil, "no selected character, no list")
+    _G.Ext, _G.Nav = saved.Ext, saved.Nav
+end
+
 for _, name in ipairs({ "a11y-combat-host", "a11y-graph-combat" }) do
     check(loadfile(root .. "/lua/" .. name .. ".lua") ~= nil, "parse " .. name)
 end
