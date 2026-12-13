@@ -190,8 +190,8 @@ New to us:
     started (the player's word), so neither counts. A third order after the scene walked the last
     37 m in 14 s, went through the hatch (one sample to the next: from 2 m before it to the
     point on the far side, 1045 m away in level coordinates) and ended there. About 30 s later the
-    character came back through the hatch and walked to where the third order started; not yet
-    known who sent that walk (the player was asked).
+    character came back through the hatch and walked to where the third order started: the
+    player had pressed the interaction key to leave the dungeon, so that walk was ours too.
   - So for a passage the game routes through, our walk could take the route as it is: allow
     portals in `h.path` and send the legs as now; the leg that crosses the passage is the game's
     own. For the nine the game does not route through, `PortalData` still gives the way, and the
