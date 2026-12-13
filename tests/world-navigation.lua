@@ -843,6 +843,156 @@ do
     check(said:find("At the edge; the landing is under the cursor",1,true) and cursor and math.abs(cursor[3]-17)<0.01,
         "at the edge the landing is under the cursor: "..said)
 end
+-- A target on another island of the level, behind a passage the game does not route through
+-- (live 2026-12-13: nine of eleven near Tav): the walk goes to the passage, uses it ("Go through
+-- passages on the way", on by default), and walks on to the target from the far side. Off, it
+-- stops at the passage and says how to go through.
+for _,use in ipairs({true,false}) do
+    local g=fixture()
+    g.nav.config.usePassages=use
+    local far={id="trigger/below",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={500,0,520},visible=true}
+    g.items[#g.items+1]={id="questrow/below",questRow=true,questId="DOWN",name="Down Quest",objective="Go down",
+        rank=1,kind="quests",marker=true,visible=true,position={500,0,520},targets={far}}
+    local hatch={id="hatch",entity="hatch entity",name="Wooden hatch",kind="exits",position={0,0,10},visible=true}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far elseif id=="hatch" then return hatch end return resolve(id) end
+    local asked
+    g.host.passageOnWay=function(from,goal) asked=goal; if from[1]<100 then return {id="hatch",name="wooden hatch",position={0,0,10}} end end
+    g.host.passageName=function() return "wooden hatch" end
+    g.host.path=function(from,to,entity,target)
+        if target=="hatch entity" then return {reached=true,cost=9,nodes={{0,0,5},{0,0,9}},destination={0,0,9}} end
+        if from[1]>=100 then return {reached=true,cost=20,nodes={{500,0,510},{500,0,518}},destination={500,0,518}} end
+        return {reached=false}
+    end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
+    check(asked and asked[3]==520 and walked and walked.move and walked.position[3]==9
+        and said:find("Moving to wooden hatch on the way, 9",1,true),
+        "with no route but through a passage, the walk goes to the passage: "..said)
+    local orders=#g.acted
+    g.actor({context="A/player",position={0,0,9},entity="player",name="Player",combat=false}); g.tick(0.1)
+    said=g.spoken[#g.spoken] or ""
+    if use then
+        local used=g.acted[#g.acted]
+        check(#g.acted==orders+1 and used.target=="hatch entity" and not used.move and said:find("Going through wooden hatch",1,true),
+            "at the passage the walk uses it: "..said)
+        g.actor({context="A/player",position={500,0,500},entity="player",name="Player",combat=false})
+        g.tick(0.1); g.tick(2); g.tick(0.1)
+        local on=g.acted[#g.acted]; said=g.spoken[#g.spoken] or ""
+        check(on and on.move and on.position[3]==518 and said:find("Moving",1,true),
+            "out on the far side the walk goes on to the target: "..said)
+    else
+        check(#g.acted==orders and said:find("At wooden hatch on the way; V lists it, I goes through",1,true),
+            "with the setting off the walk stops at the passage and says how to go through: "..said)
+    end
+end
+-- A passage the game keeps from plain use (live 2026-12-13, the stony crevice: InteractionDisabled,
+-- I did nothing) is said and not walked to; a walk to a passage that stops a few metres short
+-- (the game's approach to the item) uses it from there.
+do
+    local g=fixture()
+    local far={id="trigger/crevice",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={500,0,520},visible=true}
+    g.items[#g.items+1]={id="questrow/crevice",questRow=true,questId="CREVICE",name="Crevice Quest",objective="Go in",
+        rank=1,kind="quests",marker=true,visible=true,position={500,0,520},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    g.host.passageOnWay=function() return {id="crevice",name="stony crevice",position={0,0,10},disabled=true,fits="small"} end
+    g.host.path=function() return {reached=false} end
+    g.tick(1); g.key("PAGEDOWN",2)
+    local orders=#g.acted
+    g.key("I")
+    local said=g.spoken[#g.spoken] or ""
+    check(#g.acted==orders and said:find("the way on is through stony crevice, which cannot be used plainly, only a small character fits through",1,true),
+        "a passage the game disables is said and not walked to: "..said)
+end
+do
+    local g=fixture()
+    local far={id="trigger/short",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={500,0,520},visible=true}
+    g.items[#g.items+1]={id="questrow/short",questRow=true,questId="SHORT",name="Short Quest",objective="Go in",
+        rank=1,kind="quests",marker=true,visible=true,position={500,0,520},targets={far}}
+    local hatch={id="hatch",entity="hatch entity",name="Wooden hatch",kind="exits",position={0,0,10},visible=true}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far elseif id=="hatch" then return hatch end return resolve(id) end
+    g.host.passageOnWay=function() return {id="hatch",position={0,0,10}} end
+    g.host.path=function(_,_,_,target)
+        if target=="hatch entity" then return {reached=true,cost=9,nodes={{0,0,5},{0,0,9}},destination={0,0,9}} end
+        return {reached=false}
+    end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.actor({context="A/player",position={0,0,6},entity="player",name="Player",combat=false})
+    for _=1,6 do g.tick(1) end
+    local used=g.acted[#g.acted]
+    check(used and used.target=="hatch entity" and (table.concat(g.spoken," | ")):find("Going through the passage",1,true),
+        "a walk that stops 4 m short of the passage uses it from there")
+end
+-- A locked passage (live 2026-12-13, the old wooden doors): said at once, not tried; one found
+-- locked only on trying it is said so when nothing came of it.
+for _,known in ipairs({true,false}) do
+    local g=fixture()
+    local far={id="trigger/locked",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={500,0,520},visible=true}
+    g.items[#g.items+1]={id="questrow/locked",questRow=true,questId="LOCKED",name="Locked Quest",objective="Go in",
+        rank=1,kind="quests",marker=true,visible=true,position={500,0,520},targets={far}}
+    local doors={id="doors",entity="doors entity",name="Old doors",kind="exits",position={0,0,1},visible=true}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far elseif id=="doors" then return doors end return resolve(id) end
+    g.host.passageOnWay=function() return {id="doors",name="old doors",position={0,0,1}} end
+    g.host.path=function() return {reached=false} end
+    local locked=known
+    g.host.passageLocked=function() return locked end
+    g.tick(1); g.key("PAGEDOWN",2)
+    local orders=#g.acted
+    g.key("I")
+    if known then
+        check(#g.acted==orders and (g.spoken[#g.spoken] or ""):find("At old doors on the way; it is locked",1,true),
+            "a locked passage is said and not tried: "..(g.spoken[#g.spoken] or ""))
+    else
+        locked=true
+        for _=1,20 do g.tick(1) end
+        check((g.spoken[#g.spoken] or ""):find("it is locked: a key or picking the lock opens it",1,true),
+            "a passage found locked on trying says so: "..(g.spoken[#g.spoken] or ""))
+    end
+end
+-- A passage not yet in the scan when the walk gets there is asked again a moment later.
+do
+    local g=fixture()
+    local far={id="trigger/late",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={500,0,520},visible=true}
+    g.items[#g.items+1]={id="questrow/late",questRow=true,questId="LATE",name="Late Quest",objective="Go in",
+        rank=1,kind="quests",marker=true,visible=true,position={500,0,520},targets={far}}
+    local hatch={id="hatch",entity="hatch entity",name="Wooden hatch",kind="exits",position={0,0,1},visible=true}
+    local known=false
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far elseif id=="hatch" then return known and hatch or nil end return resolve(id) end
+    g.host.passageOnWay=function() return {id="hatch",position={0,0,1}} end
+    g.host.path=function() return {reached=false} end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    known=true; g.tick(1); g.tick(1)
+    local used=g.acted[#g.acted]
+    check(used and used.target=="hatch entity" and (g.spoken[#g.spoken] or ""):find("Going through the passage",1,true),
+        "a passage resolved a moment late is still used: "..(g.spoken[#g.spoken] or ""))
+end
+-- A passage that does not take the party: said after a while, and the walk ends.
+do
+    local g=fixture()
+    local far={id="trigger/stuck",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={500,0,520},visible=true}
+    g.items[#g.items+1]={id="questrow/stuck",questRow=true,questId="STUCK",name="Stuck Quest",objective="Go down",
+        rank=1,kind="quests",marker=true,visible=true,position={500,0,520},targets={far}}
+    local hatch={id="hatch",entity="hatch entity",name="Wooden hatch",kind="exits",position={0,0,1},visible=true}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far elseif id=="hatch" then return hatch end return resolve(id) end
+    g.host.passageOnWay=function() return {id="hatch",position={0,0,1}} end
+    g.host.path=function() return {reached=false} end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    check((g.spoken[#g.spoken] or ""):find("Going through the passage",1,true),"a passage within reach is used at once: "..(g.spoken[#g.spoken] or ""))
+    for _=1,20 do g.tick(1) end
+    check((g.spoken[#g.spoken] or ""):find("The passage did not take the party",1,true),
+        "a passage that moves nobody is said: "..(g.spoken[#g.spoken] or ""))
+end
 -- Delete, the quest guide (2026-11-30): toward a target out of sight, to the nearest ground the
 -- game routes to; I keeps its standard meaning and refuses a target it cannot see.
 do

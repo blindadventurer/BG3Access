@@ -976,6 +976,59 @@ passage toward the target) keeps its row, and so do Other story items. Rows hidd
 only kept out of the list: the journal and the quest helper's level are untouched, and a quest
 comes back the moment the game marks something for it.
 
+## Passages on the way (2026-12-13)
+
+A passage is an item with `ItemPortal` that moves the party when used: a hatch, a stone door, a
+burrow, a well, a cave entrance. Its far side is often another island of the level, placed
+hundreds of metres off in the level's coordinates.
+
+**Routes.** `h.path` sets `CanUsePortals` out of a fight (GO Mods' requests do; set both ways,
+as a pooled request keeps its last user's settings). The game then routes through a passage when
+it can: a route's node carrying the passage item (no `Ladder` component) stands at the item, and
+the next node is already on the far side. `nodes` holds the route up to the first passage (the
+part legs are cut from), `destination` is the real end, `cost` leaves out the step through, and
+`passages` lists each one (`id`, `position`, `landing`). Ladders are counted apart. The route is
+said "through a hatch" with what the level index calls the thing once the party has seen it,
+else "through a passage" (a hidden hatch is not given away). Live (WLD_Main_A near the blighted
+village, eleven passages within 140 m of Tav): the client routed through one, the server through
+two; the other nine answer ErrorCause 1 with portals on or off, and with `CheckLockedDoors` off.
+
+**The move order goes through.** The game's move order (`Ext.Navigation.ActAt`, move only) to
+the far side of the hatch that had a route walked to it and through it by itself (14 s for the
+last 37 m, then one sample later on the far side). Two earlier tries stopped short while a
+goblin cutscene was running. So a route through a passage is walked as any other.
+
+**Passages the game does not route through.** When a walk of the mod (Backspace, Delete, the
+quest guide, an unexplored place's entrance row) finds no route and the goal is on another
+island, `h.passageOnWay` takes the first passage of the chain (`Nav.routeTo`, uncapped, as the
+entrance rows) and the thing at its near end (`h.portalThingAt`). The walk goes to it and on
+arrival (`usePassage`), with the setting "Go through passages on the way" on (the default, the
+player's choice), uses it as I does (`host.actChecked`: the game's reason when it refuses). A step
+of more than 8 m between two ticks is the passage having moved the party; 1.5 s later, once a scan
+has run, the same walk is started again toward the same target, found afresh in the list (a
+place's row moves from its entrance to the place). At most four passages a walk; no jump within
+15 s says "The passage did not take the party". With the setting off the walk stops at the
+passage and says it is in the exits (V) and I goes through. I on an object, and moves in a
+fight, are the game's own click and do not change: the game routes them itself.
+
+**What keeps a passage from a plain walk.** `h.passageUsable` reads the passage's own Teleport
+use: its `Conditions` made of `Tagged(<tag>, context.Source)` joined by "or" are checked against
+the walker's tags (`Tag.Tags`, named through `Ext.StaticData`); anything else, and
+`InteractionDisabled`, keeps it out. Live 2026-12-13 near the blighted village: the stony crevice
+c18fb5f5 asks WEIGHT_SMALL or WEIGHT_TINY (the four in the party are WEIGHT_MEDIUM; I on it did
+nothing three times), a burrow only WEIGHT_TINY. Such a passage is not walked to: "No route; the
+way on is through …, which cannot be used plainly, only a small character fits through". A
+locked passage (`h.passageLocked`, the server's object states, as for doors on the way) is not
+tried: the walk says it is locked and that a key or picking the lock opens it (the old wooden
+doors c899d16c: the walk got there, used them, and the game showed that a key or lockpicking was
+needed). A passage not yet resolved when the walk gets there (the first tick after a reload) is
+asked again 1.5 s later; a walk stopped within 6 m of the passage has got there (the game's
+approach to the crevice stopped 3.9 m off its portal end).
+
+Heard in play 2026-12-13: the walk to the old wooden doors and their use ("Иду к проходу на
+пути: Ветхие деревянные двери, 71 м", "Прохожу: …"), and the locked answer at them. Not yet
+heard: a passage actually crossed by the walk and the walk on from the far side.
+
 ## The way to a target on another level (2026-11-30, goal 4)
 
 Which level a target stands on:

@@ -177,7 +177,8 @@ waits there; names are a navigation setting (Ctrl+Shift+M, "Names of unexplored 
 place inside another unexplored place is not listed on its own until you have been to the
 larger one. A place behind a door, hatch or ladder in another part of the level is led to
 through that entrance ("entrance", or "entrance: hatch" once you have seen what stands there);
-with no entrance known it is still listed, "no known way in". I or Backspace walks there.
+with no entrance known it is still listed, "no known way in". I or Backspace walks there, and
+goes through the entrance and on to the place (see "Go through passages on the way" below).
 
 ## The world: quick lists
 
@@ -199,6 +200,14 @@ the next one; add Shift for the previous one.
 - Backspace: walk to the exploration cursor. When the only way is a jump across a gap, the mod
   walks to the edge, puts the cursor on the landing and says what to do: Ctrl+Z readies the
   game's Jump, Enter jumps. When a shut door closes the way, it walks to the door.
+- Passages on the way (a hatch, a stone door, a burrow into another part of the level): when
+  the game routes through one, the walk goes through it like a click there, and the route says
+  "through a hatch" once you have seen it ("through a passage" before). When the game has no
+  route through it but the mod knows the passage leads on, Backspace, Delete and the quest guide
+  walk to it, use it and walk on from the far side, up to four passages a walk. With the
+  setting "Go through passages on the way" off, the walk stops there and says so: the passage is
+  in the exits (V), I goes through. A passage only a small character fits through (a narrow
+  crevice) or a locked one is said, with what it needs, and not used.
 - Y: examine the selected object (the game's Examine).
 - Apostrophe: examine what is under the cursor.
 
@@ -307,6 +316,7 @@ Navigation:
 - Cursor speed, Cursor step size, Primary cursor mode (smooth or step), Distance units
   (metres or feet).
 - Scanner range, Hide searched empty containers and bodies, Remember seen objects, Own marks.
+- Go through passages on the way (on by default; see Backspace above).
 - Quest helper: off (only what the map shows), hints (story items in bodies and chests in
   sight; the default), help, guide (leads even into unexplored places).
 - Wall tones, Wall tone range, Slope tone, Slide along walls, Sonar, Sonar range, Navigation

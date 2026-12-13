@@ -875,6 +875,15 @@ function M.new()
             -- Without this the Nautiloid's upper deck (helm, Shadowheart's pod) had no route
             -- from the lower deck (2026-11-27: 63 m and 101 m with ladders, none without).
             path.CanUseLadders=true
+            -- Passages too (items with ItemPortal: hatches, stone doors, burrows), out of a fight,
+            -- as GO Mods' requests do. The game's own move order walks a route through one by
+            -- itself (live 2026-12-13, WLD_Main_A: Tav went down the wooden hatch 0b0b8659 on a
+            -- plain move order to its far side), so our answer is the click's answer. In a fight
+            -- the turn's movement is counted on the plain route, and the game keeps passages
+            -- out of it (CanUseCombatPortals), so they stay off there: set both ways, as a
+            -- request from the game's pool keeps its last user's settings (below).
+            local fighting=soft(function() return entity.CombatParticipant.CombatHandle end)~=nil
+            path.CanUsePortals=not fighting
             -- A request comes from the game's pool with the last user's settings (live
             -- 2026-12-13: IsBidirectionalSearch true on one request, false on the next, and a
             -- SearchHorizon2 of 5971 left over), so the search is set as a fresh one and the
@@ -889,7 +898,6 @@ function M.new()
             -- click-walk does. Our extender adds the surface cost the upstream port dropped and
             -- fills the influences from the character (external/bg3se, Ai.inl). In a fight the
             -- route stays the game's plain one, as its movement costs are counted on it.
-            local fighting=soft(function() return entity.CombatParticipant.CombatHandle end)~=nil
             if not fighting and path.UsePlayerWeighting then
                 weighted=soft(function() path:UsePlayerWeighting(); return true end) or false
             end
@@ -899,16 +907,31 @@ function M.new()
             elseif near then path.CloseEnoughMin=0; path.CloseEnoughMax=near
             else path.CloseEnoughMin=0; path.CloseEnoughMax=0.25 end
             local found=Ext.Level.FindPath(path)
-            -- A node carrying a portal entity is a ladder climb (the only portals allowed).
-            local nodes,ladders,seenPortal={},0,{}
-            for _,node in ipairs(path.Nodes) do
-                nodes[#nodes+1]=copy(node.Position)
+            -- A node carrying a portal entity is a ladder climb (the entity has the Ladder
+            -- component) or a passage. A passage's node stands at the item on this side and the
+            -- next node is already on the far side, which may be hundreds of metres off in the
+            -- level's coordinates (an interior): that step is no walk. So nodes holds the route up
+            -- to the first passage, the part the legs are cut from; the rest is walked after it
+            -- by the game. passages lists each one: its item, where it stands, where it lands.
+            local nodes,all,ladders,seenPortal,passages={},{},0,{},{}
+            local crossings={}
+            for i,node in ipairs(path.Nodes) do
+                all[i]=copy(node.Position)
                 local portal=node.Portal and tostring(node.Portal)
                 if portal and portal~="" and not portal:find("0000000000000000",1,true) and not seenPortal[portal] then
-                    seenPortal[portal]=true; ladders=ladders+1
+                    seenPortal[portal]=true
+                    local ladder=soft(function() return node.Portal.Ladder~=nil end)
+                    if ladder==false and i<#path.Nodes then
+                        crossings[i]=true
+                        passages[#passages+1]={id=uuid(node.Portal),position=copy(node.Position),
+                            landing=copy(path.Nodes[i+1].Position)}
+                    else ladders=ladders+1 end
                 end
             end
-            local endpoint=nodes[#nodes]
+            local cut=#all
+            for i=1,#all do if crossings[i] then cut=i; break end end
+            for i=1,cut do nodes[i]=all[i] end
+            local endpoint=all[#all]
             local gap=endpoint and distance(endpoint,to)
             -- An object approach ends within the game's interaction range in full 3D:
             -- Shadowheart's pod hangs 2.3 m above the floor the game approaches it from.
@@ -923,11 +946,14 @@ function M.new()
                 closeEnoughMin=path.CloseEnoughMin,closeEnoughMax=path.CloseEnoughMax,reached=reached==true,
                 horizon=horizon,doors=doors or nil,weighted=weighted}
             local cost=0; local last=from
-            for _,p in ipairs(nodes) do cost=cost+distance(last,p); last=p end
+            for i,p in ipairs(all) do
+                if not crossings[i-1] then cost=cost+distance(last,p) end
+                last=p
+            end
             -- Keep geometric distance separate from authoritative movement cost;
             -- the game controller owns difficult-terrain, jump and action costs.
-            return {reached=reached==true,cost=cost,nodes=nodes,destination=endpoint,straight=#nodes<=2 and reached==true,
-                ladders=ladders,errorCause=tonumber(tostring(path.ErrorCause))}
+            return {reached=reached==true,cost=cost,nodes=nodes,destination=endpoint,straight=#all<=2 and reached==true,
+                ladders=ladders,passages=#passages>0 and passages or nil,errorCause=tonumber(tostring(path.ErrorCause))}
         end)
         Ext.Level.ReleasePath(path)
         if not ok then h.lastPath={from=copy(from),to=copy(to),reason=tostring(result)} end
@@ -2801,6 +2827,95 @@ function M.new()
         end
         return h.portalThing[key]
     end
+    -- A passage's name as the party sees it: the game's own name for the thing ("Деревянный
+    -- люк"), else what the level index calls it (its kinds are coarse: a hatch on a door's
+    -- template was "door"), once the party has seen it; nil before (a hidden hatch is not
+    -- given away by a walk).
+    function h.passageName(id)
+        if not (id and h.seen(id)) then return nil end
+        local entity=soft(function() return Ext.Entity.Get(id) end)
+        local name=entity and h.entityName(entity)
+        if name then return name end
+        local nav=_G.Nav
+        local index=nav and nav.levelIndex and nav.levelIndex()
+        return index and index[id] and index[id].kind or nil
+    end
+    -- The first passage of the way to a goal on another island of this level, through the
+    -- game's navigation portals (Nav.routeTo, as the place rows' entrances): where its near
+    -- end stands and the thing there (h.portalThingAt). nil on the same island or with no
+    -- chain known. For a walk the game finds no route for (live 2026-12-13: nine of eleven
+    -- passages within 140 m of Tav had no route through them, PortalData knew all eleven).
+    -- Whether the walker can use a passage: the game's own conditions on its Teleport use
+    -- (live 2026-12-13: the stony crevice c18fb5f5 by the blighted village asks
+    -- "Tagged('WEIGHT_SMALL', context.Source) or Tagged('WEIGHT_TINY', context.Source)", the
+    -- burrow fcf824fd only WEIGHT_TINY, and I on the crevice did nothing for Tav, WEIGHT_MEDIUM).
+    -- Only conditions made of Tagged(<tag>, context.Source) joined by "or" are read; anything
+    -- else, or InteractionDisabled, counts as not for a plain walk. Returns usable, and when the
+    -- tags are sizes only, the smallest size that fits ("small" or "tiny").
+    local SIZE_TAGS={WEIGHT_SMALL="small",WEIGHT_TINY="tiny"}
+    function h.passageUsable(id,walker)
+        local e=soft(function() return Ext.Entity.Get(id) end)
+        if not e then return true end
+        if soft(function() return e.InteractionDisabled~=nil end) then return false end
+        local teleports=0
+        for _,use in ipairs(soft(function() return e.UseAction.UseActions end) or {}) do
+            if tostring(use.Type)=="Teleport" then
+                teleports=teleports+1
+                local condition=tostring(use.Conditions or "")
+                if condition:match("^%s*$") then return true end
+                local wanted={}
+                local rest=condition:gsub("Tagged%(%s*'([%w_]+)'%s*,%s*context%.Source%s*%)",function(tag) wanted[#wanted+1]=tag; return "" end)
+                if #wanted>0 and rest:gsub("%s+or%s+",""):match("^%s*$") then
+                    local has={}
+                    for _,guid in ipairs(soft(function() return walker.Tag.Tags end) or {}) do
+                        local name=soft(function() return Ext.StaticData.Get(guid,"Tag").Name end)
+                        if name then has[tostring(name)]=true end
+                    end
+                    local sizes,fits=true,nil
+                    for _,tag in ipairs(wanted) do
+                        if has[tag] then return true end
+                        if not SIZE_TAGS[tag] then sizes=false
+                        elseif SIZE_TAGS[tag]=="small" or not fits then fits=SIZE_TAGS[tag] end
+                    end
+                    return false,sizes and fits or nil
+                end
+                return false
+            end
+        end
+        return true
+    end
+    -- A passage the server says is locked (the object states of what is in sight, as for doors
+    -- on the way): live 2026-12-13 the old wooden doors c899d16c, used by the walk, made the
+    -- game show that a key or picking the lock is needed, and the walk only heard nothing happen.
+    function h.passageLocked(id)
+        local state=id and h.states and h.states[id]
+        return type(state)=="table" and state.locked==true
+    end
+    function h.passageOnWay(from,goal,walker)
+        local nav=_G.Nav
+        if not (nav and nav.routeTo and nav.portalTables and from and goal) then return nil end
+        local route=soft(function() return nav.routeTo(goal,from,{uncapped=true}) end)
+        if not (route and route.first and route.firstIndex) then return nil end
+        local rows=nav.portalTables()
+        local row=rows and rows[route.firstIndex]
+        local thing=row and h.portalThingAt(roomLevel(),route.firstIndex,row) or nil
+        -- The level index knows things by template, and may not be loaded: else the passage
+        -- or ladder item itself nearest the portal's near end, within 5 m.
+        if not thing and row then
+            local src,bd={row[1],row[2],row[3]},nil
+            for _,component in ipairs({"ItemPortal","Ladder"}) do
+                for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent(component) end) or {}) do
+                    local p=soft(function() return e.Transform.Transform.Translate end)
+                    local d=p and distance(src,{p[1],p[2],p[3]})
+                    if d and d<=5 and (not bd or d<bd) then thing,bd=uuid(e),d end
+                end
+            end
+        end
+        local usable,fits=true,nil
+        if thing then usable,fits=h.passageUsable(thing,walker) end
+        return {id=thing or nil,position={route.first[1],route.first[2],route.first[3]},hops=route.hops,
+            name=thing and h.passageName(thing) or nil,disabled=not usable or nil,fits=fits}
+    end
     function h.portalExits(out,center,range,actor)
         local nav=_G.Nav
         local rows=nav and nav.portalTables and nav.portalTables()
@@ -3144,6 +3259,7 @@ function M.new()
                     if via then
                         item.position=copy(via.position); item.entrance=true
                         local thing=h.portalThingAt(level,via.index,rows[via.index])
+                        item.passage=thing or nil
                         local index=thing and nav.levelIndex and nav.levelIndex()
                         local kind=index and index[thing] and index[thing].kind
                         if thing and kind and h.seen(thing) then item.leads=h.format("PlaceEntranceThing","entrance: %s",kind)

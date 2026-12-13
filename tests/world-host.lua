@@ -454,9 +454,29 @@ check(near.reached and near.destination[3]==2 and path.CloseEnoughMax==3,
     "a quest point above the floor is reached at the walkable ground within its radius")
 check(not h.path({0,0,0},{0,6,4},player,nil,3).reached,"a quest point on another deck is not reached from this one")
 local flatNodes=path.Nodes
-path.Nodes={{Position={0,0,1},Portal="Entity (01c0000100002bfa)"},{Position={0,3,1},Portal="Entity (01c0000100002bfa)"},
+local function portalEntity(text,fields)
+    return setmetatable(fields or {},{__tostring=function() return text end})
+end
+local ladderEntity=portalEntity("Entity (01c0000100002bfa)",{Ladder={}})
+path.Nodes={{Position={0,0,1},Portal=ladderEntity},{Position={0,3,1},Portal=ladderEntity},
     {Position={0,0,2},Portal="Entity (0000000000000000)"}}
 check(h.path({0,0,0},{0,0,2},player).ladders==1,"a route counts each ladder it climbs once and ignores empty portals")
+check(path.CanUsePortals==true,"out of a fight route queries go through passages like the game's move order")
+player.CombatParticipant={CombatHandle={}}
+h.path({0,0,0},{0,0,2},player)
+check(path.CanUsePortals==false,"in a fight route queries keep passages out, even from a pooled request")
+player.CombatParticipant=nil
+-- A passage (live 2026-12-13, the wooden hatch: its node at the hatch, the next one on the far
+-- side 1045 m off in the level's coordinates): no ladder, not walked, and the legs stop at it.
+local hatch=portalEntity("Entity (01c0000100003c01)",{Uuid={EntityUuid="hatch-1"}})
+path.Nodes={{Position={0,0,1}},{Position={0,0,2},Portal=hatch},{Position={500,0,500}},{Position={500,0,501}}}
+local through=h.path({0,0,0},{500,0,501},player)
+check(through.reached and through.ladders==0 and through.passages and through.passages[1].id=="hatch-1",
+    "a route through a passage names the passage and counts no ladder")
+check(math.abs(through.cost-3)<0.01,"the step through a passage is not counted as walked")
+check(#through.nodes==2 and through.nodes[2][3]==2 and through.destination[1]==500,
+    "a route's nodes stop at the passage and its destination is on the far side")
+check(through.passages[1].landing[1]==500,"a passage keeps where the route comes out")
 path.Nodes=flatNodes
 -- A target on a rock above the ground (live 2026-11-30: heights 26.7 and 22.8 under a quest
 -- character, no route to her): the guide goes to the ground under her that the game routes to.
@@ -1760,5 +1780,30 @@ do
     _G.Nav.me,h.noteJump=me,note
     h.requestedAt=-math.huge; h.context()
     entities.far=nil
+end
+-- A passage's own conditions (live 2026-12-13): the stony crevice lets only small or tiny
+-- characters through, the burrow only tiny ones; a hatch has none; InteractionDisabled is no use.
+do
+    local get=Ext.StaticData.Get
+    Ext.StaticData.Get=function(guid) return {Name=guid} end
+    local small="Tagged('WEIGHT_SMALL', context.Source) or Tagged('WEIGHT_TINY', context.Source)"
+    entities.crevice={UseAction={UseActions={{Type="Teleport",Conditions=small},{Type="Unknown35",Conditions=""}}}}
+    entities.burrow={UseAction={UseActions={{Type="Teleport",Conditions="Tagged('WEIGHT_TINY', context.Source)"}}}}
+    entities.plainHatch={UseAction={UseActions={{Type="Teleport",Conditions=""}}}}
+    entities.disabledHatch={InteractionDisabled={},UseAction={UseActions={{Type="Teleport",Conditions=""}}}}
+    entities.oddCrevice={UseAction={UseActions={{Type="Teleport",Conditions="HasStatus('SNEAKING', context.Source)"}}}}
+    local medium={Tag={Tags={"HUMANOID","WEIGHT_MEDIUM"}}}
+    local halfling={Tag={Tags={"HUMANOID","WEIGHT_SMALL"}}}
+    local ok,fits=h.passageUsable("crevice",medium)
+    check(not ok and fits=="small","a passage for small characters is not for a medium one, and says who fits")
+    check(h.passageUsable("crevice",halfling),"a small character may use a passage for small ones")
+    ok,fits=h.passageUsable("burrow",halfling)
+    check(not ok and fits=="tiny","a passage for tiny creatures is not for a small one")
+    check(h.passageUsable("plainHatch",medium),"a passage without conditions is for anyone")
+    check(not h.passageUsable("disabledHatch",medium),"a passage the game disables is not used")
+    ok,fits=h.passageUsable("oddCrevice",medium)
+    check(not ok and fits==nil,"a condition the mod cannot read keeps the passage out of a plain walk")
+    entities.crevice,entities.burrow,entities.plainHatch,entities.disabledHatch,entities.oddCrevice=nil,nil,nil,nil,nil
+    Ext.StaticData.Get=get
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

@@ -945,6 +945,22 @@
   <content contentuid="BG3AccessRouteDoorLocked" version="1">Weg durch eine verschlossene Tür, [1], [2] bis dorthin</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Gehe zur geschlossenen Tür auf dem Weg, [1]</content>
   <content contentuid="BG3AccessAtShutDoor" version="1">An der geschlossenen Tür; M wählt sie, I handelt mit ihr</content>
+  <content contentuid="BG3AccessWorldSettingusePassages" version="1">Durchgänge auf dem Weg selbst benutzen</content>
+  <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">durch den Durchgang: [1]</content>
+  <content contentuid="BG3AccessRouteThroughPassage" version="1">durch einen Durchgang</content>
+  <content contentuid="BG3AccessMovingToPassageNamed" version="1">Gehe zum Durchgang auf dem Weg: [1], [2]</content>
+  <content contentuid="BG3AccessMovingToPassage" version="1">Gehe zum Durchgang auf dem Weg, [1]</content>
+  <content contentuid="BG3AccessAtPassageNamed" version="1">Am Durchgang auf dem Weg: [1]; V listet ihn, I geht hindurch</content>
+  <content contentuid="BG3AccessAtPassage" version="1">Am Durchgang auf dem Weg; V listet ihn, I geht hindurch</content>
+  <content contentuid="BG3AccessGoingThroughPassageNamed" version="1">Gehe durch den Durchgang: [1]</content>
+  <content contentuid="BG3AccessGoingThroughPassage" version="1">Gehe durch den Durchgang</content>
+  <content contentuid="BG3AccessPassageNotTaken" version="1">Der Durchgang hat die Gruppe nicht weitergebracht</content>
+  <content contentuid="BG3AccessPassageLockedNamed" version="1">Am Durchgang auf dem Weg: [1]; verschlossen: ein Schlüssel oder Schlossknacken öffnet ihn, I handelt mit ihm</content>
+  <content contentuid="BG3AccessPassageLocked" version="1">Am Durchgang auf dem Weg; verschlossen: ein Schlüssel oder Schlossknacken öffnet ihn, I handelt mit ihm</content>
+  <content contentuid="BG3AccessPassageClosedNamed" version="1">Kein Weg: weiter nur durch den Durchgang [1], der sich nicht einfach benutzen lässt</content>
+  <content contentuid="BG3AccessPassageClosed" version="1">Kein Weg; weiter geht es nur durch einen Durchgang, der sich nicht einfach benutzen lässt</content>
+  <content contentuid="BG3AccessPassageFitsSmall" version="1">; nur eine kleine Figur passt hindurch</content>
+  <content contentuid="BG3AccessPassageFitsTiny" version="1">; nur ein winziges Wesen passt hindurch</content>
   <content contentuid="BG3AccessJumpOnWay" version="1">Der Weg braucht einen Sprung von [1]; gehe zur Kante, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">An der Kante; die Landestelle ist unter dem Cursor, [1] voraus. Strg+Z bereitet den Sprung vor, Enter springt</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] Leiter</content>

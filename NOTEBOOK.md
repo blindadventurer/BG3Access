@@ -767,3 +767,9 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   11; the move order goes through a passage the game routes through (proven once after a cutscene
   spoiled the first two tries). Candidate feature: portals in h.path, and using the passage item
   for the rest.
+- 2026-12-13 Passages in the mod's walks (docs/world-navigation.md, "Passages on the way"): h.path
+  allows portals out of a fight; the walk uses passages the game does not route through
+  (setting usePassages, on), reads their size conditions and locks. Found on the way: the server
+  never wrote the level index's "#level" line, so the client discarded every index since
+  2026-08-06, and the index kinds were English on the server; both fixed. Not yet heard: a
+  passage crossed by the walk itself and the walk on from the far side.

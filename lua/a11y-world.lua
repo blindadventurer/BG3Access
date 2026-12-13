@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
+    rememberSeen=true,marks=true,usePassages=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -326,6 +326,14 @@ function M.new(host,keys,audio,combat,field)
         if door.name then return F("RouteDoorNamed","route through a shut door, %s, %s to it",door.name,length(door.along)) end
         return F("RouteDoor","route through a shut door, %s to it",length(door.along))
     end
+    -- A route through a passage (a hatch, a stone door: the game walks it on a move order):
+    -- named by what the party has seen there, else "a passage".
+    local function passagePart(route)
+        local first=route and route.passages and route.passages[1]
+        if not first then return "" end
+        local name=host.passageName and host.passageName(first.id)
+        return ", "..(name and F("RouteThroughPassageNamed","through %s",name) or T("RouteThroughPassage","through a passage"))
+    end
     local function routeText(t)
         if not n.actor then return "" end
         -- Said, not walked: a kept answer serves (host.keptRoute).
@@ -334,7 +342,7 @@ function M.new(host,keys,audio,combat,field)
         if route and route.reached then
             local text=", "..F("RouteLength","route %s",length(route.cost))
             if (route.ladders or 0)>0 then text=text..", "..host.plural(route.ladders,"Ladder","ladder") end
-            return text
+            return text..passagePart(route)
         end
         local door=host.doorOnWay and host.doorOnWay(n.actor.position,t.position,n.actor.entity,nil,t.near)
         if door then return ", "..doorText(door) end
@@ -587,6 +595,15 @@ function M.new(host,keys,audio,combat,field)
     -- would: to the farthest of 40, 30, 20 or 12 m along the line toward it that the game can
     -- route to. Pressing again goes on from there.
     local HOPS={40,30,20,12}
+    -- Passages one walk uses (GO Mods allow four); within PASSAGE_AT m of one it is used where
+    -- the character stands; a step of more than PASSAGE_JUMP m between two ticks is the passage
+    -- having moved it; PASSAGE_WAIT s without one is a passage that did not; the walk goes on
+    -- PASSAGE_SETTLE s after the jump, once the far side has been scanned.
+    local MAX_PASSAGES,PASSAGE_AT,PASSAGE_JUMP,PASSAGE_WAIT,PASSAGE_SETTLE=4,2.5,8,15,1.5
+    -- A walk to a passage that stopped within this many metres of it has got there.
+    local PASSAGE_NEAR=6
+    -- A passage not yet in the scan when the walk reaches it is asked again this much later.
+    local PASSAGE_RETRY=1.5
     -- A walk in hops goes on hop after hop while each gets it HOP_GAIN m closer, HOP_CHAIN at most.
     local HOP_GAIN,HOP_CHAIN=5,20
     local function hopToward(goal)
@@ -648,6 +665,8 @@ function M.new(host,keys,audio,combat,field)
     end
     -- guide: Delete (the quest guide) goes toward a target out of sight too, to where it
     -- stands, never through its entity.
+    -- Defined after walk (it is used from walk's passage branch and walks on itself).
+    local usePassage
     local function walk(target,guide)
         local item=target or cursorItem()
         local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil,
@@ -677,6 +696,57 @@ function M.new(host,keys,audio,combat,field)
         if not exact then near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil end
         local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
         local hopLeft
+        -- A walk going on from the far side of a passage (watchPassage): how many it has used.
+        local passageChain=n.passageChain; n.passageChain=nil; n.passageRetry=nil
+        -- A goal on another island of the level (an interior, a cave below) that the game finds
+        -- no route to: the first passage of the way there (host.passageOnWay, the game's
+        -- navigation portals). The walk goes to its near end; there, with "Go through passages
+        -- on the way" on, it uses the passage and goes on toward the same target from the far
+        -- side (usePassage, watchPassage), at most MAX_PASSAGES in one walk; off, it stops and
+        -- says how to go through. A passage the game does route through needs none of this: the
+        -- move order walks through it (host.path).
+        if (not route or not route.reached) and host.passageOnWay and not n.actor.combat
+            and (passageChain or 0)<MAX_PASSAGES then
+            local goal=fresh and fresh.position or ground
+            local pass=goal and host.passageOnWay(n.actor.position,goal,n.actor.entity)
+            if pass and pass.disabled then
+                -- The way on is a passage the game does not let be used plainly: said, and no
+                -- walk to it (a hop toward the goal would only circle the wall).
+                what.route="passageDisabled"; what.passage=pass.id; journal("walk",what)
+                -- The game's own condition, when it is a size: who fits (another party member may).
+                local fits=pass.fits=="small" and T("PassageFitsSmall",", only a small character fits through")
+                    or pass.fits=="tiny" and T("PassageFitsTiny",", only a tiny creature fits through") or ""
+                speak((pass.name and F("PassageClosedNamed","No route; the way on is through %s, which cannot be used plainly",pass.name)
+                    or T("PassageClosed","No route; the way on is through a passage that cannot be used plainly"))..fits)
+                release(); return
+            end
+            if pass then
+                local onward={id=pass.id,name=pass.name,position=copy(pass.position),count=(passageChain or 0)+1,
+                    item=item or {name=what.target,position=copy(goal)},guide=guide or item==nil}
+                what.route="passage"; what.passage=pass.id; what.passages=onward.count
+                if distance(n.actor.position,pass.position)<=PASSAGE_AT then journal("walk",what); usePassage(onward); release(); return end
+                local thing=pass.id and host.resolve(pass.id,n.actor)
+                local entity=thing and thing.entity
+                local toPass=entity and reach(n.actor.position,pass.position,n.actor.entity,entity)
+                if not (toPass and toPass.reached) then toPass=reach(n.actor.position,pass.position,n.actor.entity,nil,1.5) end
+                if toPass and toPass.reached and toPass.destination then
+                    local ok,stop,reason,leg=order(toPass,toPass.destination)
+                    what.metres=toPass.cost and math.floor(toPass.cost+0.5) or nil; what.leg=leg
+                    if not ok then what.route="refused" end
+                    journal("walk",what)
+                    if ok then
+                        if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
+                        n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
+                            still=host.time(),last=copy(n.actor.position),final=leg and copy(toPass.destination) or nil,legs=leg and 1 or nil,
+                            passage=onward}
+                        local metres=length(toPass.cost or 0)
+                        speak(pass.name and F("MovingToPassageNamed","Moving to %s on the way, %s",pass.name,metres)
+                            or F("MovingToPassage","Moving to the passage on the way, %s",metres))
+                    else speak(reason or T("MovementUnavailable", "Movement unavailable")) end
+                    release(); return
+                end
+            end
+        end
         -- No way but through a door the character cannot open: go to that door, as a sighted
         -- player walks up to the gate in the way; opening it is theirs (M, then I).
         if (not route or not route.reached) and host.doorOnWay and not n.actor.combat then
@@ -753,7 +823,7 @@ function M.new(host,keys,audio,combat,field)
         -- A hazard the game's route crosses (fire, acid, a poison cloud on explored ground) is
         -- said with the start, as a sighted player sees the path run through it.
         local hazard=ok and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-        local onWay=hazardPart(hazard)
+        local onWay=hazardPart(hazard)..(ok and passagePart(route) or "")
         if hazard then what.hazard=hazard.name; what.hazardEnds=hazard.ends end
         journal("walk",what)
         -- Watched in tick until the party gets there, stops short, or a minute and a half passes.
@@ -767,6 +837,12 @@ function M.new(host,keys,audio,combat,field)
             -- target (live 2026-12-12: one hop of 30 m, then silence with 267 m to go).
             -- Getting to a place's point counts it as stood in (host.placeVisited).
             if item and item.placeRow and not item.entrance and not hopLeft then n.walkWatch.place=item.id end
+            -- An unexplored place's entrance row (another island): the passage there is used on
+            -- arrival as any other on the way, and the walk goes on to the place.
+            if item and item.entrance and item.passage and not hopLeft and (passageChain or 0)<MAX_PASSAGES then
+                n.walkWatch.passage={id=item.passage,name=host.passageName and host.passageName(item.passage),
+                    position=copy(item.position),count=(passageChain or 0)+1,item=item,guide=guide}
+            end
             if hopLeft and (chain and chain.count or 0)<HOP_CHAIN then
                 n.walkWatch.hop={item=item or {name=what.target,position=copy(fresh and fresh.position or ground)},
                     guide=guide or item==nil,left=hopLeft,count=(chain and chain.count or 0)+1}
@@ -778,6 +854,75 @@ function M.new(host,keys,audio,combat,field)
                 length(distance(ground,fresh and fresh.position or ground)))..onWay)
         else speak(ok and (T("Moving", "Moving")..onWay) or (reason or T("MovementUnavailable", "Movement unavailable"))) end
         release()
+    end
+    -- At a passage on the way (walk above): with the setting on, the game's own use of it, as
+    -- I on it (host.actChecked: the game's reason when it will not), then watchPassage waits
+    -- for the party to come out on the far side and walks on toward the same target. Off, or
+    -- when the passage cannot be found in the world: where it is and how to go through.
+    local function lockedText(p)
+        return p.name and F("PassageLockedNamed","At %s on the way; it is locked: a key or picking the lock opens it, I acts on it",p.name)
+            or T("PassageLocked","At the passage on the way; it is locked: a key or picking the lock opens it, I acts on it")
+    end
+    function usePassage(p)
+        -- Locked: the opening is the player's (a key, picking the lock, I on it), as at a shut door.
+        if host.passageLocked and host.passageLocked(p.id) then speak(lockedText(p)); return end
+        local thing=p.id and host.resolve(p.id,n.actor)
+        -- Right after a reload or an arrival the scan may not have the passage yet, nor its lock
+        -- (live 2026-12-13: at the first tick the doors beside Tav were not resolved, a few
+        -- seconds later resolved and locked): asked again once, PASSAGE_RETRY s later.
+        if n.config.usePassages and not (thing and thing.entity) and not p.retried then
+            p.retried=true; n.passageRetry={passage=p,due=host.time()+PASSAGE_RETRY}; return
+        end
+        if not n.config.usePassages or not (thing and thing.entity) then
+            speak(p.name and F("AtPassageNamed","At %s on the way; V lists it, I goes through",p.name)
+                or T("AtPassage","At the passage on the way; V lists it, I goes through"))
+            return
+        end
+        local function said(ok,reason)
+            if not ok then n.passageWatch=nil; speak(reason or T("InteractionUnavailable", "Interaction unavailable")); return end
+            speak(p.name and F("GoingThroughPassageNamed","Going through %s",p.name) or T("GoingThroughPassage","Going through the passage"))
+        end
+        local now=host.time()
+        n.passageWatch={from=copy(n.actor.position),last=copy(n.actor.position),at=now,item=p.item,guide=p.guide,count=p.count,passage=p}
+        journal("passage",{target=p.item and p.item.name,passage=p.id,count=p.count})
+        if host.actChecked then host.actChecked(n.actor,thing.position,thing.entity,said)
+        else said(host.act(n.actor,thing.position,thing.entity,false)) end
+    end
+    -- The party came out on the far side when the character's position jumps (a passage moves
+    -- it at once, often hundreds of metres in the level's coordinates). Then, once a scan has
+    -- run there, the same walk again toward the same target, found afresh in the list (an
+    -- unexplored place's row moves from its entrance to the place). No jump within
+    -- PASSAGE_WAIT seconds: the passage did not take the party.
+    local function watchPassage(now)
+        local retry=n.passageRetry
+        if retry and now>=retry.due then n.passageRetry=nil; if n.actor and not n.actor.combat then usePassage(retry.passage) end end
+        local pw=n.passageWatch
+        if not pw or not n.actor then return end
+        if n.actor.combat then n.passageWatch=nil; return end
+        local here=n.actor.position
+        if not pw.jumped then
+            if distance(here,pw.last)>PASSAGE_JUMP then pw.jumped=now; n.lastScan=-math.huge
+            elseif now-pw.at>PASSAGE_WAIT then
+                n.passageWatch=nil
+                journal("arrive",{target=pw.item and pw.item.name,result="passageNotTaken"})
+                -- Its state may have come since (a lock found on trying it).
+                speak(host.passageLocked and pw.passage and host.passageLocked(pw.passage.id) and lockedText(pw.passage)
+                    or T("PassageNotTaken","The passage did not take the party"))
+                return
+            end
+            pw.last=copy(here)
+            return
+        end
+        if now-pw.jumped<PASSAGE_SETTLE or not (n.lastScan>pw.jumped) then return end
+        n.passageWatch=nil
+        local item=pw.item
+        if item and item.id then
+            for _,it in ipairs(n.items) do if it.id==item.id then item=it; break end end
+        end
+        journal("arrive",{target=item and item.name,result="passageCrossed",passages=pw.count})
+        n.passageChain=pw.count
+        walk(item,pw.guide)
+        n.passageChain=nil
     end
     -- How a watched walk ended: within 2 m of where it was going (arrived), standing still for
     -- 4 s anywhere else (stopped), or 90 s without either (timeout).
@@ -814,6 +959,15 @@ function M.new(host,keys,audio,combat,field)
             n.hopChain={left=w.hop.left,count=w.hop.count}
             walk(w.hop.item,w.hop.guide)
             n.hopChain=nil
+            return
+        elseif w.passage and result and result~="timeout" then
+            -- The game's approach to the passage item stops a few metres from it (live
+            -- 2026-12-13: 3.9 m from the crevice's portal end, and the walk ended silently), so
+            -- anywhere within PASSAGE_NEAR is there: its use walks the rest itself.
+            n.walkWatch=nil
+            journal("arrive",{target=w.target,quest=w.quest,result="passage",legs=w.legs,left=math.floor(distance(here,w.passage.position)+0.5)})
+            if distance(here,w.passage.position)<=PASSAGE_NEAR then usePassage(w.passage)
+            else speak(T("GuideNoRoute", "No route toward the target")) end
             return
         elseif result=="arrived" and w.jump then w.jump()
         elseif result=="arrived" and w.door then speak(T("AtShutDoor", "At the shut door; M selects it, I acts on it"))
@@ -948,6 +1102,11 @@ function M.new(host,keys,audio,combat,field)
         {key="hideTargetless",label="Hide quests without a target",boolean=true},
         -- Off by default: a place's name can tell what waits there (the no-spoilers rule).
         {key="placeNames",label="Names of unexplored places",boolean=true},
+        -- On by default (the player's choice, 2026-12-13): a walk of the mod (Backspace,
+        -- Delete, the quest guide, an unexplored place) whose way runs through a passage the
+        -- game does not route through uses it at the near end and goes on from the far side.
+        -- Off, the walk stops there, as it did before.
+        {key="usePassages",label="Go through passages on the way",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
@@ -1813,6 +1972,7 @@ function M.new(host,keys,audio,combat,field)
         end
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
         watchWalk(now)
+        watchPassage(now)
         -- Standing in a hazard (fire, acid, a poison cloud): said once on stepping in.
         if host.hazardAt and now-(n.hazardCheckAt or -math.huge)>=0.5 then
             n.hazardCheckAt=now
