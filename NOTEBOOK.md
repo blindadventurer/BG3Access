@@ -628,3 +628,8 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Since: the Trials choice asks for the archives folder first (folder dialog opens in the last one, else Downloads),
   searches its subfolders, remembers it in Script Extender\A11y\trials-folder.txt (removed with the mod). Popularity
   2026-12-13: Trials Reloaded 129069 downloads / 1069 endorsements, Trials Ascension 359 / 12 (needs ImprovedUI, ULC).
+- 2026-12-13, released v0.10.0 on the player's word (number chosen over 0.9.1: many new features). 85d8d46 "Release
+  0.10.0", tag v0.10.0 pushed to origin and upstream; release on blindadventurer/BG3Access (latest): zip 20852936 B,
+  Setup.exe 1.6 (sha256 3bd7a83c..., 912384 B, the one setup.txt names), BG3Access-diagnostic.bat. Checks: 47 tests,
+  check-lang OK (Polish lacks 121), test-setup all pass; the published Setup.exe /check found and unpacked 0.10.0.
+  Notes EN first, RU folded. SE submodule on glos-access/bg3se bg3access-test2 (14f18276).
