@@ -100,8 +100,9 @@ the folder below). The accepted mod terms stay accepted, since other mods need t
 - In the world: Page Down and Page Up go through what is around you, I acts on the selected
   object, Backspace walks to the cursor, Delete walks to the object selected in the scanner,
   Z says where you are.
-- Ctrl+Shift+M opens the navigation settings; Ctrl+Shift+A gives the world keys back to the
-  game and takes them again.
+- Ctrl+Shift+M opens the mod settings (also the BG3Access tab of the game's Options): the
+  navigation settings, the world keys and an audio glossary of the mod's sounds; Ctrl+Shift+A
+  gives the world keys back to the game and takes them again.
 - In a fight: Tab opens the action bar, R says your status, Space ends the turn.
 
 The full list, with the controller: [All keys](docs/keys.md).

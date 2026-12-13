@@ -32,6 +32,57 @@ local WALK_EVERY,WALK_STILL,WALK_SLIDE=0.25,0.15,25
 local SLIDE_STEADY,SLIDE_SAMPLES,SLIDE_BURST,SLIDE_GAIN=10,2,0.12,0.2
 local SLOT_AT={1,3,2,4}
 local SLOT_NAME={"ahead","behind","right","left"}
+-- The audio glossary of the mod settings (a11y-world, settings.play): every sound the layer
+-- plays, with what it means, in the order a player meets them. An entry of several sounds plays
+-- them together, as play layers them; pan and pitch are play's where they are the meaning (a
+-- wall on the right is heard on the right, leaving a hazard lower than entering it).
+M.GLOSSARY={
+    {id="Enemy",label="Enemy",sounds={"units-enemy"}},
+    {id="Ally",label="Ally",sounds={"units-ally"}},
+    {id="Neutral",label="Neutral character",sounds={"units-neutral"}},
+    {id="Corpse",label="Body",sounds={"loot-corpse"}},
+    {id="Container",label="Container",sounds={"loot-chest"}},
+    {id="Item",label="Item",sounds={"loot-single"}},
+    {id="Object",label="Usable object, such as a lever",sounds={"mechanism"}},
+    {id="Door",label="Door",sounds={"door"}},
+    {id="Exit",label="Exit to another area",sounds={"transition"}},
+    {id="Trap",label="Trap",sounds={"trap"}},
+    {id="Hazard",label="Hazard, such as fire or acid, or a drop deep enough to hurt",sounds={"hazard-zone"}},
+    {id="HazardLeft",label="Cursor leaves a hazard",sounds={"hazard-zone"},pitch=0.7},
+    {id="Quest",label="Quest target",sounds={"buff-zone"}},
+    {id="Mark",label="Own mark",sounds={"loot-stash"}},
+    {id="Unexplored",label="Unexplored place or map marker",sounds={"unknown"}},
+    {id="ObjectEnter",label="Cursor moves onto an object",sounds={"object_enter"}},
+    {id="ObjectExit",label="Cursor moves off an object",sounds={"object_exit"}},
+    {id="FogEnter",label="Cursor enters unexplored ground",sounds={"fog_enter"}},
+    {id="FogExit",label="Cursor leaves unexplored ground",sounds={"fog_exit"}},
+    {id="Compass",label="Turning passes a compass direction",sounds={"compass_north"}},
+    {id="Up",label="Height tone: the cursor reaches higher ground",sounds={"up"}},
+    {id="Down",label="Height tone: the cursor reaches lower ground",sounds={"down"}},
+    {id="Straight",label="Target reachable in a straight line",sounds={"review_straight"}},
+    {id="Path",label="Target reachable by a path",sounds={"review_path"}},
+    {id="Unreachable",label="Target unreachable",sounds={"review_unreachable"}},
+    {id="OutOfSight",label="Target out of sight",sounds={"review_los"}},
+    {id="WallAhead",label="Wall tone: wall ahead",sounds={"walltones/1/north"}},
+    {id="WallBehind",label="Wall tone: wall behind",sounds={"walltones/1/south"}},
+    {id="WallRight",label="Wall tone: wall on the right",sounds={"walltones/1/east"},pan=1},
+    {id="WallLeft",label="Wall tone: wall on the left",sounds={"walltones/1/west"},pan=-1},
+    {id="OpenAhead",label="Radar: the way opens ahead",sounds={"radar/open-ahead"}},
+    {id="OpenSide",label="Radar: the way opens to the side",sounds={"radar/open-side"}},
+    {id="OpenBehind",label="Radar: the way opens behind",sounds={"radar/open-behind"}},
+    {id="Edge",label="Radar: an edge, a drop you can walk off",sounds={"radar/edge"}},
+    {id="Melee",label="Planned spot: a melee attack reaches an enemy",sounds={"combat/melee"}},
+    {id="Ranged",label="Planned spot: a ranged attack reaches an enemy",sounds={"combat/ranged"}},
+    {id="Safe",label="Planned spot: no enemy can reach it",sounds={"combat/safe"}},
+    {id="Abjuration",label="Planned spot: the readied abjuration spell reaches an enemy",sounds={"combat/abjuration"}},
+    {id="Conjuration",label="Planned spot: the readied conjuration spell reaches an enemy",sounds={"combat/conjuration"}},
+    {id="Divination",label="Planned spot: the readied divination spell reaches an enemy",sounds={"combat/divination"}},
+    {id="Enchantment",label="Planned spot: the readied enchantment spell reaches an enemy",sounds={"combat/enchantment"}},
+    {id="Evocation",label="Planned spot: the readied evocation spell reaches an enemy",sounds={"combat/evocation"}},
+    {id="Illusion",label="Planned spot: the readied illusion spell reaches an enemy",sounds={"combat/illusion"}},
+    {id="Necromancy",label="Planned spot: the readied necromancy spell reaches an enemy",sounds={"combat/necromancy"}},
+    {id="Transmutation",label="Planned spot: the readied transmutation spell reaches an enemy",sounds={"combat/transmutation"}},
+}
 function M.new(host)
     local a={last={},nextPing=0,index=0,lastHeight=nil,lastWalls=-math.huge,wallGains={0,0,0,0},
         wallDistances={},nextRadar=0,radarQueue={},bursts={},badSound={}}

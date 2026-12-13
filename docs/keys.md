@@ -5,8 +5,8 @@
 Every key the mod uses, grouped by where you are in the game. Each section is a heading, so
 with NVDA you can jump between them with H; each key is one list item.
 
-These are the default keys. World keys can be changed in the navigation settings
-(Ctrl+Shift+M, see [Navigation settings](#navigation-settings)). The mod never uses Insert,
+These are the default keys. World keys can be changed in the mod settings
+(Ctrl+Shift+M, or the BG3Access tab of the game's Options, see [Mod settings](#mod-settings)). The mod never uses Insert,
 CapsLock or the numpad, so your screen reader keys stay yours.
 
 ## Contents
@@ -27,7 +27,7 @@ CapsLock or the numpad, so your screen reader keys stay yours.
 - [The world: sounds](#the-world-sounds)
 - [Combat](#combat)
 - [Game keys you will still use](#game-keys-you-will-still-use)
-- [Navigation settings](#navigation-settings)
+- [Mod settings](#mod-settings)
 - [Controller](#controller)
 
 ## The game's own keys that move to Ctrl
@@ -139,7 +139,7 @@ spellbook lists spells by level with a "prepared" mark; Enter prepares or unprep
 ## The world: turning navigation on and off
 
 - Ctrl+Shift+A: turn the mod's world keys on or off. Off, the world keys go back to the game.
-- Ctrl+Shift+M: navigation settings, including changing every world key.
+- Ctrl+Shift+M: mod settings: navigation settings, every world key, and the audio glossary.
 
 ## The world: exploration cursor
 
@@ -290,11 +290,19 @@ confirm or decline.
 - Ctrl+M: the map; travel to a waypoint from it.
 - The journal key (J by default): quests and objectives.
 
-## Navigation settings
+## Mod settings
 
-Ctrl+Shift+M opens them. Up and Down choose a setting, Left and Right change it, Space reads
-its help, Escape closes. On a key in the list, Enter waits for the new key; press it, or
-Escape to cancel. A key already in use is refused.
+Ctrl+Shift+M opens them in the world. They are also the last tab of the game's Options, called
+BG3Access, in the main menu and in the Escape menu: Tab to the tabs, then Right to it and
+Enter. Both open on three pages: Navigation, Key bindings and Audio glossary. Up and Down
+choose, Enter opens a page, Escape goes back to the pages and, from them, closes.
+
+On a page, Left and Right change a setting, Space reads its help. On a key, Enter waits for the
+new key; press it, or Escape to cancel. A key already in use is refused. In the audio
+glossary, each entry names one of the mod's sounds and what it means; Enter plays it half a
+second later.
+
+Navigation:
 
 - Cursor speed, Cursor step size, Primary cursor mode (smooth or step), Distance units
   (metres or feet).
@@ -305,8 +313,9 @@ Escape to cancel. A key already in use is refused.
   audio volume.
 - Keep the camera facing north (on by default).
 - Pad chords and Pad layout (see [Controller](#controller)).
-- Every world key, one by one.
-- Restore navigation defaults.
+- Restore navigation defaults (the keys stay as they are).
+
+Key bindings: every world key, one by one, then Restore default keys.
 
 ## Controller
 
@@ -335,7 +344,7 @@ Hold B for navigation (tap B alone for the game's B):
 - B + R3: exits (V).
 - B + Back: things to use (M).
 - B + L3: move the cursor to the scanner's object (Home).
-- B + Start: navigation settings.
+- B + Start: mod settings.
 - B and a flick of the left stick: move the cursor one step in that direction.
 
 Hold Back for information (tap Back alone for the game's Back):
@@ -363,4 +372,4 @@ The d-pad, with the default "Pad layout", "scanner on d-pad":
 With the "chords only" layout the d-pad stays the game's, and the scanner moves to B + d-pad. "Pad
 chords" in the settings turns all of the mod's pad buttons off.
 
-In the navigation settings: d-pad to move and change, A to choose, B to close.
+In the mod settings: d-pad to move and change, A to choose, B to go back and close.

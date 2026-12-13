@@ -284,6 +284,13 @@ Otwiera je Ctrl+Shift+M. Strzałki w górę i w dół wybierają ustawienie, w l
 zmieniają, Spacja czyta jego pomoc, Escape zamyka. Na klawiszu z listy Enter czeka na nowy
 klawisz; naciśnij go albo Escape, żeby anulować. Klawisz już zajęty zostanie odrzucony.
 
+To ustawienia moda: otwierają się na trzech stronach (Nawigacja, Przypisanie klawiszy, Słownik
+dźwięków), Enter otwiera stronę, Escape wraca do stron, a z nich zamyka. Te same ustawienia są
+ostatnią kartą BG3Access w opcjach gry, w menu głównym i w menu pod Escape. Słownik dźwięków
+nazywa każdy dźwięk moda i jego znaczenie; Enter odtwarza go po pół sekundy. „Przywróć domyślne
+ustawienia nawigacji” nie zmienia już klawiszy: strona klawiszy ma własne „Przywróć domyślne
+klawisze”.
+
 - Szybkość kursora, Długość kroku kursora, Główny tryb kursora (płynnie albo krokowo), Jednostki
   odległości (metry albo stopy).
 - Zasięg skanera, Ukrywaj przeszukane puste pojemniki i ciała, Zapamiętuj widziane obiekty,
@@ -322,7 +329,7 @@ Przytrzymaj B dla nawigacji (samo stuknięcie B to B z gry):
 - B + R3: wyjścia (V).
 - B + Back: rzeczy do użycia (M).
 - B + L3: przeniesienie kursora na obiekt skanera (Home).
-- B + Start: ustawienia nawigacji.
+- B + Start: ustawienia moda.
 - B i szybkie wychylenie lewej gałki: ruch kursora o jeden krok w tym kierunku.
 
 Przytrzymaj Back dla informacji (samo stuknięcie Back to Back z gry):
