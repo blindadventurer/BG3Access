@@ -755,3 +755,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 - 2026-12-13, fifth review (high, 1 finding) fixed: a level change in h.context drops every
   character's kept search (h.frontierCache, h.frontierBy, h.frontierBorrowed); h.frontier saw the
   old level only through the selected one's search. Reviews today: 10, 4, 2, 1, 1 findings.
+- 2026-12-13, released v0.11.0 on the player's word (number over 0.10.2: keyboard level-up, level-up
+  page read, XP and "can level up", character sheet, mod settings in the Options, F1-F4 speed).
+  547f7de "Release 0.11.0", tag pushed to origin and upstream; release on blindadventurer/BG3Access
+  (latest; /releases/latest redirects to it): zip 20886749 B, Setup.exe 1.6 (912384 B, sha256
+  20f1d99d..., the one setup.txt names), BG3Access-diagnostic.bat (same as 0.10.1's). Checks: 48
+  tests, check-lang OK (Polish lacks 121), test-setup all pass, the zip's 51 Lua files match the repo.
+  Notes EN first, RU folded. docs/keys.ru.md does not yet mention the BG3Access tab in the Options.
