@@ -663,3 +663,19 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   zip 20856735 B, Setup.exe 1.6 (912384 B), BG3Access-diagnostic.bat. Checks: 48 tests, check-lang OK,
   test-setup all pass. Setup.exe /check not run here: it needs elevation (a UAC prompt). SE submodule
   glos-access/bg3se bg3access-test2 (eee5efde). `just install` done with the game closed.
+- 2026-12-13, a tester could not reach the level-up without OCR. Cause: the game has no key for it
+  (HotBarLevelUpButton, StartLevelUp, shown only with a level to take, out of combat, alive); the
+  keyboard's portraits are mouse-only and the Tab bar did not list the button; no notice says a level
+  is ready. The level-up screen itself is read (a11y-graph-character) but was never walked whole on
+  the keyboard (feats, ability editor, spell replacement unheard). Merged on the player's word
+  (main 7fe81bf, pushed to origin and upstream): JeanStiletto's #41 (level-up button after the
+  Character Sheet button in the Tab bar's Character stop; the sheet button says "Character Sheet, I";
+  the keyboard stats column as a layer page "Character Sheet" after Inventory), #42 (the bar's lock and
+  rows stop removed) and #43 (a BG3Access tab in the keyboard Options: navigation, key bindings, audio
+  glossary of 44 sounds; Ctrl+Shift+M opens the same pages; "Restore navigation defaults" no longer
+  resets keys). 48 tests, check-lang OK, every glossary sound file present; `just install` done.
+  To hear: a character with a level ready -> Tab, Character stop, "Level Up", Enter, the whole
+  level-up to Accept. Open on GitHub, unanswered by us: issue 34 (cutscene with an active map layer),
+  issue 37's question (describe everything in character creation), issue 39's (letters by d-pad),
+  gomods1/bg3#1 (they allow use with credit, ask to share progress). Not done: a notice when a level
+  becomes available (keyboard players only learn it from the bar).
