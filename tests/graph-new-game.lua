@@ -555,8 +555,10 @@ local weaponList = node("ItemsControl", { Name = "itemsControl" }, {
 summary.children = { abilityStat, initiative, health, movement, weaponList }
 propertyReads = {}
 local summarySnapshot = assert(Host.snapshot())
-check(entryLabel(summarySnapshot, "Wisdom").value == "16", "summary reads full localized ability name and rendered score")
-check(entryLabel(summarySnapshot, "Primary ability"), "nested primary-ability tooltip stays separately reachable")
+check(entryLabel(summarySnapshot, "Wisdom").value == "16, Primary ability",
+    "summary reads full localized ability name and rendered score, the primary mark joined: " .. tostring(entryLabel(summarySnapshot, "Wisdom").value))
+-- The primary ability's icon is a mark on its ability, not a row of its own (heard 2026-12-13).
+check(not entryLabel(summarySnapshot, "Primary ability"), "the primary ability mark is no separate row")
 check(entryLabel(summarySnapshot, "Initiative").value == "+1", "initiative icon gains game-localized name and signed value")
 check(entryLabel(summarySnapshot, "Hit Points").value == "12", "health icon gains game-localized name and maximum")
 check(entryLabel(summarySnapshot, "Movement Speed").value == "9 m", "movement preserves rendered distance units")
@@ -576,7 +578,7 @@ propertyReads = {}; Host.snapshot()
 check(propertyReads[score].Text == 1 and propertyReads[score].Visibility == 1,
     "overlapping inspection walks read each native property only once")
 score.props.Text = "18"
-check(entryLabel(Host.snapshot(), "Wisdom").value == "18", "the next snapshot never reuses cached property values")
+check(entryLabel(Host.snapshot(), "Wisdom").value == "18, Primary ability", "the next snapshot never reuses cached property values")
 
 -- Quit confirmation is the same game-owned MessageBox, even without CC or
 -- difficulty underneath it. Closing any modal must not announce a dying parent.
@@ -1035,7 +1037,8 @@ checkEscapeMenu()
 -- tab, sub-panel and list shapes as character creation, read by the same adapter.
 local function checkLevelUp()
     local loca = Ext.Loca.GetTranslatedString
-    local handles = { h6fefa28bg2149g4cacga071gd95b236b2d0b = "Close", hcbc3c9a8g9e80g4139g952bga971015c1f41 = "Add class" }
+    local handles = { h6fefa28bg2149g4cacga071gd95b236b2d0b = "Close", hcbc3c9a8g9e80g4139g952bga971015c1f41 = "Add class",
+        h7f2fb117g1f87g4849ga4b8gd864068066b8 = "Health increased", h7ba895aaga020g4cf0g9ec0g6a98f5eaaa3c = "Actions" }
     Ext.Loca.GetTranslatedString = function(s) return handles[s] or loca(s) end
     local tough = node("ls.VMSelectableFeat", { Id = "tough", Name = "Tough" })
     local alert = node("ls.VMSelectableFeat", { Id = "alert", Name = "Alert" })
@@ -1044,7 +1047,15 @@ local function checkLevelUp()
     levelupTab.children[2].props.Text = "Fighter"
     local featTab = ccTab("featTab", "Feat", false)
     local tabs = node("ListBox", { Name = "gameplayTabs" }, { levelupTab, featTab })
-    local summary = node("StackPanel", { Name = "basePanel" }, { node("TextBlock", { Text = "Hit points +7" }) })
+    -- The HP strip (CharacterLevelUp.xaml): its caption, the old and the new maximum; then the
+    -- actions the level gives under their caption.
+    local hpStrip = node("StackPanel", { ToolTip = "HP explanation" }, { node("TextBlock", { Text = "Health increased" }),
+        node("StackPanel", {}, { node("TextBlock", { Text = "28" }), node("TextBlock", { Text = "37" }) }) })
+    local actions = node("StackPanel", { Name = "Actions" }, { node("TextBlock", { Text = "Actions" }),
+        node("TextBlock", { Text = "Reckless Attack", ToolTip = "Reckless Attack explanation" }) })
+    local features = node("ls.LSToggleButton", { Name = "ToggleFeaturesButton", ToolTip = "Character features" },
+        { node("TextBlock", { Text = "Character features" }) })
+    local summary = node("StackPanel", { Name = "basePanel" }, { node("TextBlock", { Text = "Hit points +7" }), hpStrip, actions, features })
     local editSkills = node("ls.LSToggleButton", { Name = "editSkillsButton" }, { node("TextBlock", { Text = "Choose expertise" }) })
     local panel = node("Control", { Name = "gameplayPanel" }, { summary, editSkills })
     local accepted = false
@@ -1068,6 +1079,15 @@ local function checkLevelUp()
     check(all:find("Hit points +7", 1, true) and all:find("Not every choice is made", 1, true),
         "the gains and the game's missing-requirements text are readable")
     check(not all:find("Level!", 1, true), "the intro banner is not a stop")
+    local hp, heading
+    for _, e in ipairs(s.entries) do
+        if e.label == "Health increased" then hp = e end
+        if e.label == "Actions" then heading = e end
+        if e.label == "Character features" then features = e end
+    end
+    check(hp and hp.value == "from 28 to 37", "the new hit points are said from the old to the new: " .. tostring(hp and hp.value))
+    check(heading and heading.role == "String", "a section caption is a heading, not a row to press")
+    check(features and features.role == "String", "the features list's toggle heads the list: " .. tostring(features and features.role))
     check(not entry(s, "pending-section"), "a read-only summary is not reported as unsupported")
     check(entry(s, "button/CloseLevelUpButton").label == "Close" and s.back == "button/CloseLevelUpButton",
         "the icon-only close button uses the game's Close and is Escape")

@@ -1375,4 +1375,38 @@ do
     check(g.last() == "Gale" and #g.spoken == before + 1, "a switch within a shared turn says who is steered: " .. g.last())
 end
 
+-- Experience from the log, out of a fight and in one (2026-12-13: Trials of Tav's reward after a
+-- fight went unsaid), the same amount to several party members said once; a level waiting to be
+-- taken is said once per character, again only after it was taken.
+do
+    local levels = { { id = "tav", name = "Tav", ready = false }, { id = "gale", name = "Gale", ready = false } }
+    local g = fixture({ levels = function() return levels end })
+    g.party = { { id = "tav", name = "Tav", health = { hp = 12, max = 12 } } }
+    g.lines = { "old" }; g.kinds = { "" }
+    g.tick()
+    check(#g.spoken == 0, "nothing is said at the start: " .. tostring(g.spoken[1]))
+    g.lines[2] = "Tav gains 110 experience."; g.kinds[2] = "ls.VMXpGainedEntry"
+    g.tick()
+    check(g.last() == "Tav gains 110 experience.", "experience out of a fight is said: " .. g.last())
+    g.state.inCombat = true; g.tick()
+    local before = #g.spoken
+    g.lines[3] = "Rat dies."; g.kinds[3] = "ls.VMEntityDiedEntry"
+    g.lines[4] = "Tav gains 36 experience."; g.kinds[4] = "ls.VMXpGainedEntry"
+    g.lines[5] = "Gale gains 36 experience."; g.kinds[5] = "ls.VMXpGainedEntry"
+    g.lines[6] = "Gale gains 5 experience."; g.kinds[6] = "ls.VMXpGainedEntry"
+    g.tick()
+    check(g.spoken[before + 1] == "Rat dies." and g.spoken[before + 2] == "Experience: 36 each for 2 party members"
+        and g.spoken[before + 3] == "Gale gains 5 experience." and #g.spoken == before + 3,
+        "a shared amount is said once, another as the game says it: " .. table.concat(g.spoken, " | ", before + 1))
+    levels[2].ready = true
+    g.tick(5)
+    check(g.last() == "Gale can level up", "a level ready is said: " .. g.last())
+    before = #g.spoken
+    g.tick(5); g.tick(5)
+    check(#g.spoken == before, "a level ready is said once")
+    levels[2].ready = false; g.tick(5)
+    levels[2].ready = true; g.tick(5)
+    check(g.last() == "Gale can level up" and #g.spoken == before + 1, "the next level is said again: " .. g.last())
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")

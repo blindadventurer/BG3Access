@@ -1601,6 +1601,21 @@ function M.new()
         end
         return out
     end
+    -- Every party member, near or not, with whether a level is waiting to be taken: the game's
+    -- AvailableLevel above its EocLevel, the pair the level-up button follows (LevelUpAvailable,
+    -- HotBar.xaml) and Trials of Tav restores when it locks experience (StoryBypass.lua).
+    function h.levels()
+        local out = {}
+        for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
+            local id = uuidOf(e)
+            local level = soft(function() return e.EocLevel.Level end)
+            local available = soft(function() return e.AvailableLevel.Level end)
+            if id and type(level) == "number" and type(available) == "number" then
+                out[#out + 1] = { id = id, name = entityName(e), ready = available > level, level = level }
+            end
+        end
+        return out
+    end
     -- The world layer (set by a11y-world-ui): stop its walk, place a named source, and whether
     -- the world HUD has the keys (not a dialogue or a menu).
     function h.danger(now) return h.world and h.world.danger and h.world.danger(now) or false end

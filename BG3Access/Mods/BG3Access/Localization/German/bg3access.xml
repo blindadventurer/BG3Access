@@ -871,6 +871,9 @@
   <content contentuid="BG3AccessCombatEmptySlot" version="1">leer</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Varianten</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Zug beenden abgebrochen</content>
+  <content contentuid="BG3AccessCombatXpEach" version="1">Erfahrung: je [1] für [2] Gruppenmitglieder</content>
+  <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] kann eine Stufe aufsteigen</content>
+  <content contentuid="BG3AccessHealthFromTo" version="1">von [1] auf [2]</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Zug beenden angefordert</content>
   <content contentuid="BG3AccessCombatPadUsesA" version="1">Am Controller setzt A die bereite Aktion ein</content>
   <content contentuid="BG3AccessCombatRadialPage" version="1">Seite [1] von [2]</content>

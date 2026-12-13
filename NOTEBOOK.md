@@ -679,3 +679,19 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   issue 37's question (describe everything in character creation), issue 39's (letters by d-pad),
   gomods1/bg3#1 (they allow use with credit, ask to share progress). Not done: a notice when a level
   becomes available (keyboard players only learn it from the bar).
+- 2026-12-13, the player's first keyboard level-up (Tav, Barbarian 1 -> 2, Trials of Tav save): reached
+  through #41's Tab-bar button; one tab, no choices, "every choice is made" said. Probe of the live
+  screen found: the primary ability as a row of its own, the HP strip as "28, 37", section captions
+  read as rows, and "Character features" (DataTemplates_k ToggleFeaturesButton, h2e7c9702, a toggle
+  that hides the list below) taken for a dead row. Now: the primary mark joins its ability ("Сила 17,
+  Основная способность"), HP "с 28 до 37" (HealthFromTo), captions (h7d02199d cantrips, h2975f9c0
+  spells, h7ba895aa actions, hbdc95889 Умения, h4c3d6eac class features) and the toggle are headings
+  (role String). Pushed live and seen in a probe.
+- Same day, experience: the mod said XP only from the overhead "+N" (on screen only) and from log
+  lines inside a fight; out of a fight VMXpGainedEntry was dropped, so Trials' reward after a fight
+  (AddExplorationExperience 100 + kill score x 10; kill XP is ServerExperienceGaveOut, tiny for weak
+  foes) went unsaid. Now every XpGained log line is said, the same amount to several members said
+  once ("Опыт: по 36 каждому из 4"), the overhead Experience line skipped (a11y-notices
+  OVERHEAD_ELSEWHERE), and "<name> может повысить уровень" once per member when AvailableLevel >
+  EocLevel (combat-host h.levels, polled each second; said at the first look after a load). Tests and
+  check-lang pass; pushed live, XP not yet heard. The party there: all four at level 1 with 2 available.

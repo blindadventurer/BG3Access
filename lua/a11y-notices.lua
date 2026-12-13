@@ -39,6 +39,9 @@ M.WATCHED = { Notifications = true, Overheads = true, Dialogue = true }
 -- the same in every language.
 M.SAID_ELSEWHERE = { CombatTurn = true, CombatStarted = true }
 M.TALK = { Dialogue = true, DialogueNPC = true }
+-- Overhead lines said from the game's log instead (a11y-combat collapseXp): the experience number
+-- is drawn over a character only while it is on screen, the log line always comes (2026-12-13).
+M.OVERHEAD_ELSEWHERE = { Experience = true }
 
 function M.new(host)
     local N = { shown = {}, lastScan = -math.huge, unsaid = {} }
@@ -128,6 +131,7 @@ function M.new(host)
                 return true
             end
             if talk == "subtitle" then textsIn(ui, object, out); return true end
+            if said and M.OVERHEAD_ELSEWHERE[said] then return true end
             if kind:match("ContentPresenter$") then
                 local roll = ui.read(object, "DataContext")
                 local finished = roll and ui.read(roll, "Finished")

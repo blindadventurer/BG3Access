@@ -1100,6 +1100,8 @@ function M.new(host)
                     say(line, false)
                     if host.danger and host.danger(now) then say(T("HarmWalkStopped", "Walk stopped"), false) end
                 end
+            elseif kind:find("XpGained", 1, true) then
+                say(line, false)
             elseif kind:find("StealthSpotted", 1, true) then
                 if mentionsParty(line) then say(line, false) end
             elseif kind:find("AutomaticDialog", 1, true) then
@@ -1124,6 +1126,56 @@ function M.new(host)
         end
     end
 
+    -- Experience from the game's log (ls.VMXpGainedEntry, "Astarion gains 36 experience"), in a
+    -- fight and out of one, wherever the camera is: the number over a character's head is drawn
+    -- only while it is on screen, and Trials of Tav's reward after a fight went unsaid
+    -- (2026-12-13). The game gives a shared kill one line per party member; the same amount to
+    -- several of them in one poll is said once.
+    local function isXp(kinds, i) return kindOf(kinds, i):find("XpGained", 1, true) ~= nil end
+    local function collapseXp(fresh, kinds)
+        local amounts, count = {}, 0
+        for i, line in ipairs(fresh) do
+            if isXp(kinds, i) then
+                count = count + 1
+                local amount = line:match("(%d+)")
+                amounts[amount or "?"] = (amounts[amount or "?"] or 0) + 1
+            end
+        end
+        if count < 2 then return fresh, kinds end
+        local outLines, outKinds, merged = {}, {}, {}
+        for i, line in ipairs(fresh) do
+            local amount = isXp(kinds, i) and line:match("(%d+)")
+            if amount and amounts[amount] > 1 then
+                if not merged[amount] then
+                    merged[amount] = true
+                    outLines[#outLines + 1] = F("CombatXpEach", "Experience: %s each for %s party members", amount, amounts[amount])
+                    outKinds[#outKinds + 1] = kindOf(kinds, i)
+                end
+            else
+                outLines[#outLines + 1] = line
+                outKinds[#outKinds + 1] = kindOf(kinds, i)
+            end
+        end
+        return outLines, outKinds
+    end
+    -- A level waiting to be taken: said once when it comes, for each party member, and once at the
+    -- first look after a load; again only after that level was taken. The game's own sign is the
+    -- level-up button on the action bar, which shows only out of a fight.
+    local LEVEL_EVERY = 1
+    local function watchLevels(now)
+        if not host.levels or now - (c.levelsAt or -math.huge) < LEVEL_EVERY then return end
+        c.levelsAt = now
+        local all = host.levels()
+        if not all then return end
+        c.levelReady = c.levelReady or {}
+        for _, m in ipairs(all) do
+            if m.ready and not c.levelReady[m.id] then
+                say(F("CombatLevelUpReady", "%s can level up", m.name), false)
+            end
+            c.levelReady[m.id] = m.ready or nil
+        end
+    end
+
     -- Outside a fight the log is only followed, so a fight starts with nothing old to read.
     local function readLog(speaking, now)
         local count, fresh, kinds = host.logSince(c.logSeen)
@@ -1136,6 +1188,7 @@ function M.new(host)
         -- All of them are said, however many: the host leaves out only the game's refill of
         -- the whole log after a load.
         if #fresh == 0 then return end
+        fresh, kinds = collapseXp(fresh, kinds)
         if speaking then
             for _, line in ipairs(fresh) do say(line, false) end
         else quietLog(now, fresh, kinds) end
@@ -1178,6 +1231,7 @@ function M.new(host)
                 watchCharacter(s, now)
             end
             watchHealth(now)
+            watchLevels(now)
             -- The planned spot goes once the character has moved, the turn has passed or the fight
             -- is over.
             if c.spot then

@@ -25,6 +25,13 @@ local PANELS = { originPanel = true, racePanel = true, subracePanel = true,
     summaryControls = true, featListPanel = true }
 -- The character sheet: the creation page's summary column, and the level-up's sheet.
 local SHEET_PANELS = { Summary = true, summaryControls = true }
+-- The captions over the sections of the sheet and the new level's list (CCLib.xaml
+-- summaryPanelContents, CharacterLevelUp.xaml): cantrips, spells, actions, proficiencies and the
+-- class features. They head rows and are read as headings.
+local SECTION_HEADINGS = { "h7d02199dg44ecg4a1egbcacg9cc1cec197b3", "h2975f9c0gc2aag47d9ga3b3g3dd5171b9bf4",
+    "h7ba895aaga020g4cf0g9ec0g6a98f5eaaa3c", "hbdc95889g6f3fg46efg9993g036cf077a0e7", "h4c3d6eacgf0adg4c31gb11ag3d4736a7fac3" }
+-- The new level's hit points caption (CharacterLevelUp.xaml, the HP strip).
+local HP_GAIN = "h7f2fb117g1f87g4849ga4b8gd864068066b8"
 local SUBTABS = { subTabsSpellsList = true, subTabsPassivesList = true, subTabsEquipmentList = true }
 local ACTIONS = { MakeRandom = true, PrevRandom = true, NextRandom = true, StartOriginStory = true,
     EditAppearanceButton = true, GameplayProceedButton = true, GameplayToCompanionButton = true,
@@ -691,6 +698,11 @@ function M.new(host)
             -- came first and said more than the race or class being chosen.
             local stop, destination = "description", info
             if SHEET_PANELS[panelId] then stop, destination = "sheet", sheet end
+            local headings = {}
+            for _, handle in ipairs(SECTION_HEADINGS) do
+                local heading = text(handle)
+                if heading then headings[heading] = true end
+            end
             local function detailWords(root)
                 local result = {}
                 walk(root, function(child)
@@ -745,10 +757,10 @@ function M.new(host)
                 local inside = parent and covered[tostring(parent)]
                 if inside then covered[tostring(object)] = true end
                 if inside and line and not tip then return true end
-                local title, value
+                local title, value, parts
                 if tip then
                     local dc = read(object, "DataContext")
-                    local parts = detailWords(object)
+                    parts = detailWords(object)
                     local ability = dc and read(dc, "Ability")
                     local stat = STAT_NAMES[id]
                     if id == "primary" and kind == "Image" then
@@ -770,10 +782,30 @@ function M.new(host)
                     if type(tip) == "string" then title = text(tip)
                     else title = text(read(tip, "Content")) end
                 end
+                -- The primary ability's icon (CCLib summaryPanelContents, Image "primary") is a mark
+                -- on the ability before it, not a line of its own: "Strength, 17, Primary Ability".
+                local last = destination[#destination]
+                if title and tip and id == "primary" and kind == "Image" and last and last.stop == stop and last.value then
+                    last.value = last.value .. ", " .. title
+                    covered[tostring(object)] = true
+                    return true
+                end
+                -- The new level's hit points (CharacterLevelUp.xaml, the HP strip): the caption, the
+                -- old and the new maximum, drawn with an arrow between them.
+                if tip and title and parts and #parts == 3 and title == parts[1] and title == text(HP_GAIN)
+                    and tonumber(parts[2]) and tonumber(parts[3]) then
+                    value = host.format("HealthFromTo", "from %s to %s", parts[2], parts[3])
+                end
                 if title then
                     index = index + 1
                     local key = "text/" .. panelId .. "/" .. index
-                    bind({ key = key, label = title, value = value, stop = stop },
+                    -- A section's caption (actions, spells, features) heads the rows after it; said
+                    -- as a heading, so it is not taken for something to press (heard 2026-12-13).
+                    -- The features list's toggle (DataTemplates_k CharacterPassivesTemplate,
+                    -- ToggleFeaturesButton, tooltip "Character features") only hides the list read
+                    -- after it: it heads that list too.
+                    local role = ((not tip and line and headings[line]) or id == "ToggleFeaturesButton") and "String" or nil
+                    bind({ key = key, label = title, value = value, stop = stop, role = role },
                         { passive = true, control = object, document = not tip,
                             tooltipControl = tip and object or nil, tooltipLabel = tooltipLabel }, destination)
                     if tip then covered[tostring(object)] = true end
