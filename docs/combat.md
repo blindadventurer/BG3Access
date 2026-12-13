@@ -29,7 +29,8 @@ level up while the game offers it, movement), Weapons (equipped weapons, weapon 
 and the filtering row adds "filter on", said again under the cursor when Enter switches it),
 Reactions (on/off), Sections (the tabs; Custom is where 1–0 work),
 Turn and rest (End turn, Cancel end turn, Flee, turn-based mode, rests, camp: only what the bar
-shows), Bar options (lock, rows), Turn order. Labels are the game's: tab names, button
+shows), Turn order. The bar's own options (the lock and the rows) are left out: the rows only
+change how many icons are drawn, and the lock only keeps a mouse from dragging slots. Labels are the game's: tab names, button
 tooltips, input-event captions with their shortcut. Every button runs the command its click
 runs in HotBar.xaml.
 
@@ -37,7 +38,12 @@ Actions is one stop with a zone per bar section in the bar's order (Common with 
 Class, Items, Passives, Custom); arrows run through all, Ctrl+Up/Down jump between sections and
 say the section's tab name. The Custom zone stays even when empty (drop target). Planned:
 Backslash picks a slot up and Enter drops it, through the game's drag and drop commands
-(argument shape not known yet).
+(argument shape not known yet). The bar's lock (`PlayerCharacterProperties.HotBarUnlocked`,
+`LockHotBarCommand`) is not on this screen. In HotBar.xaml it gates only the mouse's drag
+behaviour (`DragGameObjectGridBehavior.AllowDrag`); whether the commands check it too is not
+known. If they refuse while the bar is locked, the move unlocks it, moves the slot and locks it
+again, so the bar stays as the player left it: a locked bar keeps a resting palm on a touchpad
+from dragging slots away unheard, and the keyboard player never needs it open otherwise.
 
 Per slot, in this order (RTAccess `ActionBarNodes.cs`):
 

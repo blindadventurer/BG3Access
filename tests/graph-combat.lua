@@ -80,7 +80,7 @@ for _, e in ipairs(snapshot.entries) do
     byKey[e.key] = e
     if not stops[e.stop] then stops[e.stop] = true; order[#order + 1] = e.stop end
 end
-check(table.concat(order, ",") == "character,weapons,actions,resources,reactions,sections,turn,options",
+check(table.concat(order, ",") == "character,weapons,actions,resources,reactions,sections,turn",
     "stops follow the bar left to right: " .. table.concat(order, ","))
 -- The class icon says the game's own tooltip, the ToggleInventory caption and key, not the
 -- portrait's "Double-click to centre the camera" (heard 2026-12-13).
@@ -135,7 +135,7 @@ G.perform(bindings["sections/CustomHotBar"], "activate")
 check(ran[#ran][2] == "HotbarDeckButton_Custom/button", "the Custom tab clicks its button")
 check(byKey["sections/PassivesHotBar"] and not byKey["sections/PassivesHotBar"].selected,
     "Passives is selected by IsShowingPassivesDeck, not by the shown deck")
-check(byKey["options/lock"].value == true and byKey["options/lock"].role == "TickBox", "the bar lock is a checkbox, locked")
+check(not byKey["options/lock"] and not stops.options, "the bar's lock and rows are not listed: they only serve the mouse and the eye")
 check(byKey["reactions/1/Opportunity Attack"].value == true, "reactions with their state")
 G.perform(bindings["resources/1/Action point"], "activate")
 check(ran[#ran][1] == "click" and ran[#ran][2] == "resource/button",

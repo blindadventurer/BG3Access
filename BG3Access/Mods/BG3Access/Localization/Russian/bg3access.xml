@@ -837,7 +837,6 @@
   <content contentuid="BG3AccessCombatHudReactions" version="1">Реакции</content>
   <content contentuid="BG3AccessCombatHudSections" version="1">Разделы</content>
   <content contentuid="BG3AccessCombatHudTurn" version="1">Ход и отдых</content>
-  <content contentuid="BG3AccessCombatHudOptions" version="1">Настройки панели</content>
   <content contentuid="BG3AccessCombatHudTitle" version="1">Панель действий</content>
   <content contentuid="BG3AccessCombatHudUnavailable" version="1">Панель действий недоступна</content>
   <content contentuid="BG3AccessCombatKey" version="1">клавиша [1]</content>

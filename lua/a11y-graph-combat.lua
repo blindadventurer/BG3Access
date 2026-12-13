@@ -1,7 +1,7 @@
 -- The combat HUD on Tab (docs/combat.md): a graph screen over the always-present HotBar widget
 -- (gui::DCHotBar), opened by the world's Tab and closed by Escape or by readying an action.
 -- Stops follow the bar left to right: Character, Weapons, Actions (a zone per bar section,
--- Ctrl+Up/Down), Resources, Reactions, Sections (tabs), Turn and rest, Bar options, Turn order.
+-- Ctrl+Up/Down), Resources, Reactions, Sections (tabs), Turn and rest, Turn order.
 -- Controls, commands and labels: HotBar.xaml and docs/combat.md "The game's action bar".
 --
 -- Facts (live 2026-11-20, docs/combat.md "Data and commands"):
@@ -60,16 +60,14 @@ local TAB = { CommonHotBar = "haf48b625gb2f0g449egb3aegfddfa1be81c2", ItemHotBar
 -- once said by mistake (heard 2026-12-13). The level-up button's text is its own TextBlock.
 local TIP = { HotBarLevelUpButton = "he3ccedd0gceaeg4b1fg8e74g9dfc6da58cd2", LightSourceToggle = "h2e31637bgc0b9g498cg86fbg63290f36759d",
     ShortRestItem = "h199b711fg12f1g49c1ga68dg576a864a1fc2", LongRestItem = "h54a9edbag9cf2g4f2egb188g1431d56c3159",
-    GoToCampItem = "hc7281314gd545g490fgbfc8g1be95db0df3b", LockHotbarButton = "h6fed2e67g5cc1g4834gaf05ga5c1af5ede0c",
-    IncreaseHotbarRowsButton = "ha8ff798ag50e4g49f7g9d0bg4a22f0e6ed13", DecreaseHotbarRowsButton = "h51c66f89g3ffcg460egb9c2gb93afd73558e",
+    GoToCampItem = "hc7281314gd545g490fgbfc8g1be95db0df3b",
     Cantrips = "h7d02199dg44ecg4a1egbcacg9cc1cec197b3" }
 -- Named controls whose visibility and IsEnabled the screen follows (the game hides what does
 -- not apply, e.g. End turn out of combat).
 local NAMED = { ClassIcon = true, HotBarLevelUpButton = true, MeleeWeapon = true, RangedWeapon = true, MeleeToggle = true, RangedToggle = true,
     DualWieldToggle = true, LightSourceToggle = true, CantripResourceButton = true,
     EndTurnButton = true, CancelEndTurnButton = true, FleeButton = true, EnterFTBButton = true, ExitFTBButton = true,
-    ShortRestItem = true, LongRestItem = true, GoToCampItem = true, LockHotbarButton = true,
-    IncreaseHotbarRowsButton = true, DecreaseHotbarRowsButton = true,
+    ShortRestItem = true, LongRestItem = true, GoToCampItem = true,
     HotbarDeckButton_Common = true, HotbarDeckButton_Class = true, HotbarDeckButton_Items = true,
     HotbarDeckButton_Passives = true, HotbarDeckButton_Custom = true, ReactionsLineBtn = true, ActionResourcesList = true,
     CloseFilterBtn = true }
@@ -500,7 +498,7 @@ function M.new(ui)
         local uiData = player and read(player, "UIData")
         local parts = { tostring(read(character, "EntityUUID")), tostring(enum(read(read(model, "CurrentShownDeck"), "HotBarType"))),
             tostring(read(model, "IsShowingPassivesDeck")), tostring(read(model, "IsShowingCustomDeck")),
-            tostring(read(pcp, "HasRangedSetActive")), tostring(read(pcp, "IsDualWieldingToggledOn")), tostring(read(pcp, "HotBarUnlocked")) }
+            tostring(read(pcp, "HasRangedSetActive")), tostring(read(pcp, "IsDualWieldingToggledOn")) }
         local move = read(uiData, "MovementResourceCostPreview")
         parts[#parts + 1] = tostring(read(move, "Value") or read(read(move, "ActionResource"), "Value"))
         for _, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
@@ -540,7 +538,7 @@ function M.new(ui)
             stopTitles = { character = T("CombatHudCharacter", "Character"), weapons = T("CombatHudWeapons", "Weapons"),
                 actions = T("CombatHudActions", "Actions"), resources = T("CombatHudResources", "Resources"),
                 reactions = T("CombatHudReactions", "Reactions"), sections = T("CombatHudSections", "Sections"),
-                turn = T("CombatHudTurn", "Turn and rest"), options = T("CombatHudOptions", "Bar options"),
+                turn = T("CombatHudTurn", "Turn and rest"),
                 order = T("CombatHudOrder", "Turn order") },
             regionTitles = {},
             context = "CombatHud:" .. tostring(root) .. ":" .. tostring(read(character, "EntityUUID")),
@@ -872,16 +870,10 @@ function M.new(ui)
             end
         end
 
-        -- Bar options.
-        if named.LockHotbarButton and plain(TIP.LockHotbarButton) then
-            add({ key = "options/lock", label = plain(TIP.LockHotbarButton), stop = "options", role = "TickBox",
-                value = read(pcp, "HotBarUnlocked") ~= true }, withTip(command("LockHotBarCommand", model), named.LockHotbarButton))
-        end
-        for _, o in ipairs({ { "IncreaseHotbarRowsButton", "IncreaseRowsCommand" }, { "DecreaseHotbarRowsButton", "DecreaseRowsCommand" } }) do
-            if named[o[1]] and plain(TIP[o[1]]) then
-                add({ key = "options/" .. o[1], label = plain(TIP[o[1]]), stop = "options", enabled = enabled(o[1]) }, withTip(command(o[2]), named[o[1]]))
-            end
-        end
+        -- The bar's own options (hotbarOptions: the lock, more and fewer rows) are not listed. The
+        -- rows only change how many icons are drawn, and this screen reads every slot from the
+        -- model whatever is drawn; the lock only stops a mouse from dragging slots, and the
+        -- graph drags none. A stop no keyboard player needs is a stop in the way (2026-12-13).
 
         -- Turn order.
         if state and state.inCombat and combat.order then

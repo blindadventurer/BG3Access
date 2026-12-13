@@ -837,7 +837,6 @@
   <content contentuid="BG3AccessCombatHudReactions" version="1">Reaktionen</content>
   <content contentuid="BG3AccessCombatHudSections" version="1">Bereiche</content>
   <content contentuid="BG3AccessCombatHudTurn" version="1">Zug und Rast</content>
-  <content contentuid="BG3AccessCombatHudOptions" version="1">Leistenoptionen</content>
   <content contentuid="BG3AccessCombatHudTitle" version="1">Aktionsleiste</content>
   <content contentuid="BG3AccessCombatHudUnavailable" version="1">Aktionsleiste nicht verfügbar</content>
   <content contentuid="BG3AccessCombatKey" version="1">Taste [1]</content>
