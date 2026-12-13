@@ -19,7 +19,15 @@ M.CHANNEL = "A11yNav"
 -- and said in the game's language, exactly as on the client. a11y-lang is loaded on the server
 -- too for this one reason; without it these come out in English and nothing else changes.
 local Lang = _G.Lang
-local T = (Lang ~= nil and Lang.t) or function(key, fallback) return fallback or key end
+-- Without the phrase module (the server side loads none), the game's own lookup, as Lang.t
+-- does: the index's kinds were English "door" and "hatch" in a Russian game (2026-12-13).
+local T = (Lang ~= nil and Lang.t) or function(key, fallback)
+    if type(key) ~= "string" then return fallback or key end
+    local handle = key:match("^h%x%x%x%x%x%x%x%xg") and key or ("BG3Access" .. key)
+    local ok, text = pcall(function() return Ext.Loca.GetTranslatedString(handle, fallback) end)
+    if ok and type(text) == "string" and text ~= "" and text ~= handle then return text end
+    return fallback or key
+end
 local F = (Lang ~= nil and Lang.f) or function(key, fallback, ...) return string.format(fallback, ...) end
 
 local function try(fn, ...)
@@ -399,7 +407,11 @@ function M.buildIndex(force)
         st.at = stop + 1
         if st.at > #st.all then
             soft(function() Ext.Events.Tick:Unsubscribe(tick) end)
-            soft(Ext.IO.SaveFile, M.INDEX_FILE, table.concat(st.rows, "\n"))
+            -- The level first: the client discards a file that does not say whose level it is
+            -- (a11y-nav, levelIndex). The header was never written, so from 2026-08-06 every
+            -- index was discarded (found 2026-12-13: "entrance: hatch" and a passage's thing
+            -- never came, as nothing near a portal was known).
+            soft(Ext.IO.SaveFile, M.INDEX_FILE, "#level\t" .. st.level .. "\n" .. table.concat(st.rows, "\n"))
             _P("[nav-srv] index: " .. st.kept .. " of " .. st.seen .. " -> " .. M.INDEX_FILE)
             M.indexing = nil
         end

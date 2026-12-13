@@ -54,4 +54,29 @@ for _, level in ipairs({ "WLD_Main_A", "SCL_Main_A", "BGO_Main_A", "CTY_Main_A" 
     end
     check(#lost == 0, level .. ": places with no door chain: " .. table.concat(lost, ", "))
 end
-print("Nav routes: " .. checks .. " door router checks passed")
+
+-- The level index (found 2026-12-13: the server never wrote the "#level" line the client
+-- requires, so every index was discarded since 2026-08-06): what the server writes, the client
+-- reads as this level's.
+do
+    local saved, tick
+    local entity = { Uuid = { EntityUuid = "hatch-uuid" }, Transform = { Transform = { Translate = { 1, 2, 3 } } } }
+    Ext.IO.SaveFile = function(_, text) saved = text end
+    Ext.Entity = { GetAllEntities = function() return { entity } end }
+    Ext.Events = { Tick = { Subscribe = function(_, fn) tick = fn; return 1 end, Unsubscribe = function() end } }
+    local osi = _G.Osi
+    _G.Osi = { GetHostCharacter = function() return "host" end, GetTemplate = function() return "CONT_Wooden_Hatch_A_1" end }
+    local server = assert(loadfile(root .. "/lua/a11y-nav-server.lua"))()
+    server.levelOf = function() return "TST" end
+    check(server.buildIndex(true) and tick, "the server walks the level for its index")
+    tick()
+    check(saved and saved:match("^#level\tTST\n"), "the index says whose level it is on its first line")
+    Ext.IO.LoadFile = function() return saved end
+    nav.myLevel = function() return "TST" end
+    nav.index, nav.indexMiss = nil, 0
+    local index = nav.levelIndex()
+    check(index and index["hatch-uuid"] and index["hatch-uuid"].kind == "hatch" and index["hatch-uuid"].x == 1,
+        "the client keeps the server's index for this level")
+    _G.Osi = osi; Ext.Entity = nil; Ext.Events = nil
+end
+print("Nav routes: " .. checks .. " checks passed")
