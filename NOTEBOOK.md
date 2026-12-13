@@ -658,3 +658,8 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   target while walking (walkWatch.goal), else the scanner's selection; the route from the character, then
   direction and straight distance. The scanner measures from the cursor, which stays put during a walk
   (why it said 157 m all the way). Player's test: works (23 presses in the logs).
+- 2026-12-13, released v0.10.1 on the player's word (fixes: guide fallback, quests per playthrough, End).
+  9bd91d9 "Release 0.10.1", tag pushed to origin and upstream; release on blindadventurer/BG3Access (latest):
+  zip 20856735 B, Setup.exe 1.6 (912384 B), BG3Access-diagnostic.bat. Checks: 48 tests, check-lang OK,
+  test-setup all pass. Setup.exe /check not run here: it needs elevation (a UAC prompt). SE submodule
+  glos-access/bg3se bg3access-test2 (eee5efde). `just install` done with the game closed.
