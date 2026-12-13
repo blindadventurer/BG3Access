@@ -11,6 +11,9 @@ local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
 -- "помощь" and "проводник", the player's name for it, 2026-11-28).
 local QUEST_HELP={"off","hints","guide","lead"}
+-- The audio glossary (mod settings): how long after Enter its sound starts, and how long the
+-- sound player is kept on for it (the longest clip, a wall tone, is 3 s).
+local SAMPLE_WAIT,SAMPLE_HOLD=0.5,3.5
 -- How long the pad's cursor must stand still to count as settled (its readings are 0.2 s apart).
 local PAD_SETTLE=0.45
 -- How far short of a scanner item the pad's cursor stands in a fight (B + L3), so the game's A
@@ -949,46 +952,135 @@ function M.new(host,keys,audio,combat,field)
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
     }
+    -- The mod settings: one model for both ways in, Ctrl+Shift+M here and the BG3Access tab the
+    -- graph adds to the game's Options (a11y-graph-host, through n.settings). Three pages: the
+    -- navigation settings, the world keys, and the audio glossary, each sound the layer plays
+    -- with what it means (a11y-world-audio GLOSSARY).
+    local PAGES={{page="navigation",label="Navigation"},{page="keys",label="Key bindings"},{page="glossary",label="Audio glossary"}}
+    local settings={}
+    n.settings=settings
+    function settings.pages() return PAGES end
+    function settings.rows(page)
+        local out={}
+        if page=="navigation" then
+            for _,row in ipairs(rows) do out[#out+1]=row end
+            out[#out+1]={reset=true,label="Restore navigation defaults"}
+        elseif page=="keys" then
+            for _,binding in ipairs(n.bindings) do out[#out+1]={binding=binding,label=binding.label} end
+            out[#out+1]={resetKeys=true,label="Restore default keys"}
+        elseif page=="glossary" then
+            for _,entry in ipairs(audio.GLOSSARY or {}) do out[#out+1]={sample=entry,label=entry.label} end
+        end
+        return out
+    end
+    -- A row's stable name, for the graph's entry keys.
+    function settings.id(row)
+        return row.page or row.key or row.binding and row.binding.id or row.sample and row.sample.id
+            or row.resetKeys and "resetKeys" or "reset"
+    end
+    function settings.label(row)
+        if row.page then return T("ModSettingsPage"..row.page,row.label) end
+        if row.binding then return T("WorldBinding"..row.binding.id,row.label) end
+        if row.sample then return T("Glossary"..row.sample.id,row.label) end
+        if row.resetKeys then return T("WorldSettingresetKeys",row.label) end
+        return T("WorldSetting"..(row.key or "reset"),row.label)
+    end
+    function settings.value(row)
+        if row.binding then
+            local labels={}; for _,chord in ipairs(row.binding.chords) do labels[#labels+1]=keys.label(chord) end
+            return table.concat(labels,", ")
+        elseif row.key then
+            local v=n.config[row.key]
+            return type(v)=="boolean" and (v and T("On", "on") or T("Off", "off"))
+                or type(v)=="number" and string.format("%.2f",v) or E(v)
+        end
+        return ""
+    end
+    -- Left and Right on a setting (dir -1 or 1); an on/off one flips either way.
+    function settings.change(row,dir)
+        if not row.key then return false end
+        if row.boolean then n.config[row.key]=not n.config[row.key]
+        elseif row.values then
+            local index=1; for i,v in ipairs(row.values) do if v==n.config[row.key] then index=i; break end end
+            n.config[row.key]=row.values[(index-1+dir)%#row.values+1]
+        else n.config[row.key]=math.max(row.min,math.min(row.max,n.config[row.key]+dir*row.delta)) end
+        if row.key=="primary" then n.overlay=n.config.primary end
+        save(); return true
+    end
+    -- Each page restores its own: the settings leave the keys alone, the keys the settings.
+    function settings.reset(row)
+        if row.reset then
+            for k,v in pairs(defaults) do if k~="bindings" then n.config[k]=v end end
+            n.overlay=n.config.primary
+        elseif row.resetKeys then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build())
+        else return false end
+        save(); return true
+    end
+    -- What a binding waiting for its new key captures: every key with every modifier.
+    function settings.captureChords()
+        local chords={}
+        for mods=0,7 do for key=4,103 do chords[#chords+1]=key+mods*512 end end
+        return chords
+    end
+    local captureChords=settings.captureChords()
+    -- A key pressed while a binding waits for its new one: "cancelled" (Escape), "conflict"
+    -- (refused, still waiting), "bound", or nil for a modifier alone (still waiting).
+    function settings.capture(id,chord)
+        local key=chord%512
+        if key==keys.scan.ESCAPE then return "cancelled" end
+        if key>=224 then return nil end
+        local override={}; for k,v in pairs(n.config.bindings) do override[k]=v end
+        override[id]={chord}
+        local bindings,map=keys.build(override)
+        if not bindings then return "conflict" end
+        n.config.bindings=override; n.bindings,n.keymap=bindings,map
+        save(); return "bound"
+    end
+    -- The graph's capture, where the world holds no keys of its own (the Options): the next
+    -- chord goes to done(result) with capture's answer, through the world's own input
+    -- (settingsTick). A conflict leaves it waiting, as the menu's own capture does.
+    function settings.listen(id,done)
+        n.listening={id=id,done=done,context="settings/capture/"..id}
+        host.release()
+    end
+    function settings.listening() return n.listening~=nil end
+    function settings.cancel() n.listening=nil; host.release() end
+    -- Enter on a glossary entry: its sounds after SAMPLE_WAIT, so the word said on the way to it
+    -- and the press itself are over, and the sound is heard alone (the player's wish, 2026-12-13).
+    function settings.play(entry) n.sample={entry=entry,at=host.time()+SAMPLE_WAIT} end
     -- The menu walks other lists too (Shift+U's): opened with rows of its own, read(row) says
     -- one, enter(row) is Enter on it, escape() may take Escape first (a step back) and closed
-    -- is what closing it says. Opened without them it is the settings.
+    -- is what closing it says. Opened without them it is the mod settings: the pages, and a
+    -- page's rows once one is open (n.menu.page).
     local function menuRows()
         if n.menu and n.menu.rows then return n.menu.rows end
-        local out={}; for _,row in ipairs(rows) do out[#out+1]=row end
-        for _,binding in ipairs(n.bindings) do out[#out+1]={binding=binding,label=binding.label} end
-        out[#out+1]={reset=true,label="Restore navigation defaults"}; return out
+        if n.menu and n.menu.page then return settings.rows(n.menu.page) end
+        return PAGES
     end
     local function menuSpeak()
         local list=menuRows(); local row=list[n.menu.index]
         if not row then return end
         if n.menu.read then speak(n.menu.read(row)..", "..F("PositionOf", "%s of %s", n.menu.index, #list)); return end
-        local value=""
-        if row.binding then
-            local labels={}; for _,chord in ipairs(row.binding.chords) do labels[#labels+1]=keys.label(chord) end
-            value=table.concat(labels,", ")
-        elseif row.key then
-            local v=n.config[row.key]; value=type(v)=="boolean" and (v and T("On", "on") or T("Off", "off"))
-                or type(v)=="number" and string.format("%.2f",v) or E(v)
-        end
-        speak(T(row.binding and ("WorldBinding" .. row.binding.id) or ("WorldSetting" .. (row.key or "reset")), row.label)..(value~="" and ", "..value or "")..", "..F("PositionOf", "%s of %s", n.menu.index, #list))
+        local value=settings.value(row)
+        speak(settings.label(row)..(value~="" and ", "..value or "")..", "..F("PositionOf", "%s of %s", n.menu.index, #list))
     end
     local function menuKey(chord,repeated)
         local key=chord%512; local list=menuRows(); local row=list[n.menu.index]
         if n.menu.capture then
             if repeated then return end
-            if key==keys.scan.ESCAPE then n.menu.capture=nil; release(); menuSpeak(); return end
-            if key>=224 then return end
-            local override={}; for id,v in pairs(n.config.bindings) do override[id]=v end
-            override[n.menu.capture]={chord}
-            local bindings,map=keys.build(override)
-            if not bindings then speak(T("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding")); return end
-            n.config.bindings=override; n.bindings,n.keymap=bindings,map
-            n.menu.capture=nil; release(); save(); menuSpeak(); return
+            local result=settings.capture(n.menu.capture,chord)
+            if not result then return end
+            if result=="conflict" then speak(T("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding")); return end
+            n.menu.capture=nil; release(); menuSpeak(); return
         end
+        local enter=(key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated
         if key==keys.scan.ESCAPE then
             if n.menu.escape and n.menu.escape() then return end
+            if n.menu.page then
+                n.menu.page,n.menu.index,n.menu.back=nil,n.menu.back or 1,nil; menuSpeak(); return
+            end
             local closed=n.menu.closed
-            n.menu=nil; release(); speak(closed or T("NavigationSettingsClosed", "Navigation settings closed")); return
+            n.menu=nil; release(); speak(closed or T("ModSettingsClosed", "Mod settings closed")); return
         end
         if repeated and (key==keys.scan.RETURN or key==keys.scan.KP_ENTER or key==keys.scan.SPACE) then return end
         if key==keys.scan.UP or key==keys.scan.DOWN then
@@ -996,23 +1088,21 @@ function M.new(host,keys,audio,combat,field)
         elseif key==keys.scan.HOME or key==keys.scan.END then
             n.menu.index=key==keys.scan.HOME and 1 or #list; menuSpeak()
         elseif n.menu.rows then
-            if (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and n.menu.enter then n.menu.enter(row) end
+            if enter and n.menu.enter then n.menu.enter(row) end
         elseif key==keys.scan.SPACE then
-            speak((row.binding and T("PressEnterThenTheNewKeyOrChordEscapeCancels", "Press Enter, then the new key or chord. Escape cancels.") or T("UseLeftAndRightToChangeThisSettingEscapeClosesSettings", "Use Left and Right to change this setting. Escape closes settings.")))
-        elseif (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated and row.binding then
+            speak(row.page and T("PressEnterToOpen", "Press Enter to open. Escape goes back.")
+                or row.sample and T("PressEnterToHearTheSound", "Press Enter to hear the sound. Escape goes back.")
+                or row.binding and T("PressEnterThenTheNewKeyOrChordEscapeCancels", "Press Enter, then the new key or chord. Escape cancels.")
+                or T("UseLeftAndRightToChangeThisSettingEscapeClosesSettings", "Use Left and Right to change this setting. Escape closes settings."))
+        elseif enter and row.page then
+            n.menu.back,n.menu.page,n.menu.index=n.menu.index,row.page,1; menuSpeak()
+        elseif enter and row.sample then settings.play(row.sample)
+        elseif enter and row.binding then
             n.menu.capture=row.binding.id; release(); speak(T("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."))
-        elseif (key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated and row.reset then
-            for k,v in pairs(defaults) do n.config[k]=v end
-            n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()); n.overlay=n.config.primary; save(); release(); menuSpeak()
+        elseif enter and (row.reset or row.resetKeys) then
+            settings.reset(row); release(); menuSpeak()
         elseif row.key and (key==keys.scan.LEFT or key==keys.scan.RIGHT or key==keys.scan.RETURN and row.boolean) then
-            local dir=key==keys.scan.LEFT and -1 or 1
-            if row.boolean then n.config[row.key]=not n.config[row.key]
-            elseif row.values then
-                local index=1; for i,v in ipairs(row.values) do if v==n.config[row.key] then index=i; break end end
-                n.config[row.key]=row.values[(index-1+dir)%#row.values+1]
-            else n.config[row.key]=math.max(row.min,math.min(row.max,n.config[row.key]+dir*row.delta)) end
-            if row.key=="primary" then n.overlay=n.config.primary end
-            save(); menuSpeak()
+            settings.change(row,key==keys.scan.LEFT and -1 or 1); menuSpeak()
         end
     end
     -- U and Shift+U: who is around, as groups (a11y-world-field), in a fight or out of one. The
@@ -1515,7 +1605,7 @@ function M.new(host,keys,audio,combat,field)
         local chords={}
         if n.menu then
             if n.menu.capture then
-                for mods=0,7 do for key=4,103 do chords[#chords+1]=key+mods*512 end end
+                chords=captureChords
             else for _,key in ipairs({"UP","DOWN","LEFT","RIGHT","RETURN","KP_ENTER","ESCAPE","SPACE","HOME","END"}) do chords[#chords+1]=keys.chord(key) end end
         else
             for _,binding in ipairs(n.bindings) do
@@ -1566,8 +1656,33 @@ function M.new(host,keys,audio,combat,field)
         end
     end
     local tickBody
+    -- The glossary's sound and the graph's key capture, before the world's own tick: both run
+    -- in the Options, where the world has no character and its tick ends at once.
+    local function settingsTick(now)
+        local s=n.sample
+        if s and not s.played and now>=s.at then
+            s.played,s.untilAt=true,now+SAMPLE_HOLD
+            host.audioActive(true)
+            for _,name in ipairs(s.entry.sounds) do host.cue(name,n.config.volume,s.entry.pan or 0,s.entry.pitch or 1) end
+        elseif s and s.played and now>=s.untilAt then n.sample=nil
+        elseif s and s.played then host.audioActive(true) end
+        local l=n.listening
+        if not l then return end
+        host.publish(l.context,captureChords)
+        for _=1,32 do
+            local context,chord,repeated=host.poll()
+            if not context then break end
+            if context==l.context and not repeated then
+                local result=settings.capture(l.id,chord)
+                if result and result~="conflict" then n.listening=nil; host.release() end
+                if result then l.done(result) end
+                if not n.listening then break end
+            end
+        end
+    end
     function n.tick()
         watch={start=clock(),parts={}}; watch.last=watch.start
+        settingsTick(host.time())
         tickBody()
         lap("rest"); report()
     end
@@ -1882,7 +1997,7 @@ function M.new(host,keys,audio,combat,field)
             -- explaining the stop remains audible while movement is attempted.
             n.wasMoving=moved; n.audio.tick(n,now,moved or not not attempting)
             lap("audio")
-        else n.audio.stop() end
+        elseif not n.sample then n.audio.stop() end
     end
     -- For the pad's left stick (a11y-pad onAxis): a walk the mod watches, and stopping it.
     function n.walking() return n.walkWatch~=nil and n.actor~=nil and not n.actor.combat end

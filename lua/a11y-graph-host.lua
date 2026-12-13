@@ -721,6 +721,119 @@ local function characterAdapterFor()
     end
     return characterAdapter
 end
+-- The BG3Access tab: the mod settings (a11y-world's n.settings, the same model Ctrl+Shift+M opens
+-- in the world) as a page of the layer's own after the game's Options tabs, as the character
+-- sheet is after Inventory. The game's page stays up under it; its rows and buttons give way to
+-- the mod's while the tab is chosen. The tab's top lists the pages (navigation, key bindings,
+-- audio glossary); Enter opens one, Escape goes back up and, from the top, is the game's Back.
+local modView -- { widget, page } while the tab is chosen
+local function modSettings()
+    local world = _G.WorldUI and _G.WorldUI.nav
+    return world and world.settings or nil
+end
+-- Leaving the tab (another screen, another Options page) drops a capture still waiting, so the
+-- next key is never taken as a binding unasked.
+local function leaveMod()
+    modView = nil
+    local model = modSettings()
+    if model and model.listening() then model.cancel() end
+end
+local MOD_ROLE = { boolean = "TickBox", values = "ComboBox", delta = "Slider" }
+-- Rewrites a keyboard Options snapshot when the mod settings exist: the tab is added after the
+-- game's tabs and, while it is chosen, its page replaces the game's. "capture" while a binding
+-- waits for its new key: the graph then stands aside, as for the game's own key capture, and
+-- the key reaches the world's input (settings.listen).
+local function modTab(widgetId, snapshot, bindings)
+    local model = modSettings()
+    if not model then return end
+    if modView and modView.widget ~= widgetId then leaveMod() end
+    local view = modView
+    if view and model.listening() then return "capture" end
+    local entries, tabsEnd = {}, 0
+    for _, entry in ipairs(snapshot.entries) do
+        if entry.stop == "tabs" then
+            entries[#entries + 1] = entry
+            tabsEnd = #entries
+            local game = bindings[entry.key]
+            if view and game then
+                -- Under the mod's page the game's chosen tab (shown disabled) is a way back to it.
+                local current = entry.enabled == false or entry.selected == true
+                entry.selected, entry.enabled = nil, true
+                game.layer = function(action)
+                    if action ~= "activate" then return nil end
+                    modView = nil
+                    if current then return true end
+                end
+            end
+        elseif not view then entries[#entries + 1] = entry end
+    end
+    local tabKey = "tab/BG3Access"
+    table.insert(entries, tabsEnd + 1, { key = tabKey, label = H.translate("ModSettingsTab", "BG3Access"),
+        role = "Button", stop = "tabs", selected = view and true or nil, activate = true })
+    bindings[tabKey] = { layer = function(action)
+        if action == "focus" then return true end
+        if action ~= "activate" then return false end
+        if not modView then modView = { widget = widgetId } end
+        return true
+    end }
+    snapshot.entries = entries
+    if not view then
+        if model.listening() then model.cancel() end
+        return
+    end
+    local list = view.page and model.rows(view.page) or model.pages()
+    snapshot.title = H.translate("ModSettingsTab", "BG3Access")
+    for _, row in ipairs(model.pages()) do
+        if row.page == view.page then snapshot.title = model.label(row) end
+    end
+    local place = "BG3Access/" .. (view.page or "pages")
+    snapshot.key, snapshot.context = snapshot.key .. "/" .. place, snapshot.context .. "/" .. place
+    for _, row in ipairs(list) do
+        local key = "mod/" .. place .. "/" .. model.id(row)
+        local value = model.value(row)
+        local role = row.binding and "KeyBinding" or nil
+        for field, name in pairs(MOD_ROLE) do if row.key and row[field] ~= nil then role = name end end
+        entries[#entries + 1] = { key = key, label = model.label(row), value = value ~= "" and value or nil,
+            role = role, stop = "mod", activate = not row.key or row.boolean == true, adjust = row.key ~= nil }
+        -- A page opens on its first row; the pages, chosen from the tab, stay on the tab.
+        if view.page and not snapshot.initialKey then snapshot.initialKey = key end
+        bindings[key] = { layer = function(action, direction)
+            if action == "focus" then return true end
+            if action == "adjust" then return model.change(row, direction < 0 and -1 or 1) end
+            if action ~= "activate" then return false end
+            if row.page then modView.page = row.page; return true end
+            if row.sample then model.play(row.sample); return true end
+            if row.binding then
+                H.speak(H.translate("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."), true)
+                model.listen(row.binding.id, function(result)
+                    if result == "conflict" then
+                        H.speak(H.translate("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding"), true)
+                    end
+                end)
+                return true
+            end
+            if row.reset or row.resetKeys then
+                model.reset(row)
+                H.speak(H.translate("DefaultsRestored", "Defaults restored"), true)
+                return true
+            end
+            if row.boolean then return model.change(row, 1) end
+            return false
+        end }
+    end
+    -- Escape: up to the pages, and from them the game's own Back (or its page, without one).
+    local back = {}
+    for field, value in pairs(snapshot.back and bindings[snapshot.back] or {}) do back[field] = value end
+    local hasBack = snapshot.back ~= nil
+    back.layer = function(action)
+        if action ~= "activate" then return false end
+        if modView and modView.page then modView.page = nil; return true end
+        modView = nil
+        if not hasBack then return true end
+    end
+    bindings["mod/back"] = back
+    snapshot.back = "mod/back"
+end
 local function inspectUncached(widget)
     -- A context menu the game opened on a followed screen (the pad's X) is read before the screen.
     if _G.InventoryGraph and followedTwin(widget) then
@@ -1131,6 +1244,10 @@ local function inspectUncached(widget)
             information = H.translate("Information", "Information"), menu = (gameMenu and H.translate("GameMenu", "Game menu") or H.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu")),
             multiplayer = H.translate("h908649e6gdfe9g4a44g8bf3ga66cc295f28e", "Multiplayer") }
         if gameMenu then snapshot.title = H.translate("GameMenu", "Game menu") end
+    end
+    if not settings then leaveMod()
+    elseif not follow and not controllerTemplate and not page and modTab(tostring(root), snapshot, bindings) == "capture" then
+        return nil, "keybinding capture"
     end
     if #snapshot.entries == 0 then return nil, "empty screen: " .. name end
     return snapshot, bindings
@@ -1814,6 +1931,11 @@ function H.perform(context, key, action, direction, large)
     local binding = bindings[key]
     if not binding then return false end
     H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = type(direction) ~= "table" and direction or nil })
+    -- An entry of the layer's own (the BG3Access tab): its answer, or nil to go on as the game's.
+    if binding.layer then
+        local done = binding.layer(action, direction)
+        if done ~= nil then return done end
+    end
     if binding.combat then return combatAdapterFor().perform(binding, action, key) end
     if binding.inventory and not binding.passive then
         local previous = type(direction) == "string" and bindings[direction] or nil

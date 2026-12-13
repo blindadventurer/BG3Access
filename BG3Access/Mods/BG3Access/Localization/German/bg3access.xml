@@ -328,7 +328,6 @@
   <content contentuid="BG3AccessNavigationFocusOn" version="1">Navigationsfokus an</content>
   <content contentuid="BG3AccessNavigationOverlay" version="1">Navigationsmodus</content>
   <content contentuid="BG3AccessNavigationSettings" version="1">Navigationseinstellungen</content>
-  <content contentuid="BG3AccessNavigationSettingsClosed" version="1">Navigationseinstellungen geschlossen</content>
   <content contentuid="BG3AccessNearby" version="1">In der Nähe: </content>
   <content contentuid="BG3AccessNearestMarker" version="1">nächste Markierung: </content>
   <content contentuid="BG3AccessNeed" version="1">benötigt </content>
@@ -1168,4 +1167,58 @@
   <content contentuid="BG3AccessAlchemySort" version="1">Sortieren</content>
   <content contentuid="BG3AccessAlchemyNew" version="1">neu</content>
   <content contentuid="BG3AccessAlchemyMissing" version="1">Zutaten fehlen</content>
+  <content contentuid="BG3AccessModSettingsTab" version="1">BG3Access</content>
+  <content contentuid="BG3AccessModSettingsClosed" version="1">Mod-Einstellungen geschlossen</content>
+  <content contentuid="BG3AccessModSettingsPagenavigation" version="1">Navigation</content>
+  <content contentuid="BG3AccessModSettingsPagekeys" version="1">Tastenbelegung</content>
+  <content contentuid="BG3AccessModSettingsPageglossary" version="1">Audio-Glossar</content>
+  <content contentuid="BG3AccessWorldSettingresetKeys" version="1">Standardtasten wiederherstellen</content>
+  <content contentuid="BG3AccessPressEnterToOpen" version="1">Enter öffnet. Escape geht zurück.</content>
+  <content contentuid="BG3AccessPressEnterToHearTheSound" version="1">Enter spielt den Klang. Escape geht zurück.</content>
+  <content contentuid="BG3AccessDefaultsRestored" version="1">Standards wiederhergestellt</content>
+  <content contentuid="BG3AccessGlossaryEnemy" version="1">Feind</content>
+  <content contentuid="BG3AccessGlossaryAlly" version="1">Verbündeter</content>
+  <content contentuid="BG3AccessGlossaryNeutral" version="1">Neutrale Figur</content>
+  <content contentuid="BG3AccessGlossaryCorpse" version="1">Leiche</content>
+  <content contentuid="BG3AccessGlossaryContainer" version="1">Behälter</content>
+  <content contentuid="BG3AccessGlossaryItem" version="1">Gegenstand</content>
+  <content contentuid="BG3AccessGlossaryObject" version="1">Benutzbares Objekt, etwa ein Hebel</content>
+  <content contentuid="BG3AccessGlossaryDoor" version="1">Tür</content>
+  <content contentuid="BG3AccessGlossaryExit" version="1">Ausgang in ein anderes Gebiet</content>
+  <content contentuid="BG3AccessGlossaryTrap" version="1">Falle</content>
+  <content contentuid="BG3AccessGlossaryHazard" version="1">Gefahr, etwa Feuer oder Säure, oder ein Absturz, der verletzt</content>
+  <content contentuid="BG3AccessGlossaryHazardLeft" version="1">Cursor verlässt eine Gefahr</content>
+  <content contentuid="BG3AccessGlossaryQuest" version="1">Questziel</content>
+  <content contentuid="BG3AccessGlossaryMark" version="1">Eigene Markierung</content>
+  <content contentuid="BG3AccessGlossaryUnexplored" version="1">Unerforschter Ort oder Kartenmarkierung</content>
+  <content contentuid="BG3AccessGlossaryObjectEnter" version="1">Cursor kommt auf ein Objekt</content>
+  <content contentuid="BG3AccessGlossaryObjectExit" version="1">Cursor verlässt ein Objekt</content>
+  <content contentuid="BG3AccessGlossaryFogEnter" version="1">Cursor betritt unerforschten Boden</content>
+  <content contentuid="BG3AccessGlossaryFogExit" version="1">Cursor verlässt unerforschten Boden</content>
+  <content contentuid="BG3AccessGlossaryCompass" version="1">Drehung überschreitet eine Himmelsrichtung</content>
+  <content contentuid="BG3AccessGlossaryUp" version="1">Höhenton: der Cursor erreicht höheres Gelände</content>
+  <content contentuid="BG3AccessGlossaryDown" version="1">Höhenton: der Cursor erreicht tieferes Gelände</content>
+  <content contentuid="BG3AccessGlossaryStraight" version="1">Ziel auf gerader Linie erreichbar</content>
+  <content contentuid="BG3AccessGlossaryPath" version="1">Ziel über einen Weg erreichbar</content>
+  <content contentuid="BG3AccessGlossaryUnreachable" version="1">Ziel nicht erreichbar</content>
+  <content contentuid="BG3AccessGlossaryOutOfSight" version="1">Ziel außer Sicht</content>
+  <content contentuid="BG3AccessGlossaryWallAhead" version="1">Wandton: Wand vorne</content>
+  <content contentuid="BG3AccessGlossaryWallBehind" version="1">Wandton: Wand hinten</content>
+  <content contentuid="BG3AccessGlossaryWallRight" version="1">Wandton: Wand rechts</content>
+  <content contentuid="BG3AccessGlossaryWallLeft" version="1">Wandton: Wand links</content>
+  <content contentuid="BG3AccessGlossaryOpenAhead" version="1">Radar: der Weg öffnet sich vorne</content>
+  <content contentuid="BG3AccessGlossaryOpenSide" version="1">Radar: der Weg öffnet sich zur Seite</content>
+  <content contentuid="BG3AccessGlossaryOpenBehind" version="1">Radar: der Weg öffnet sich hinten</content>
+  <content contentuid="BG3AccessGlossaryEdge" version="1">Radar: eine Kante, ein Abhang zum Hinabsteigen</content>
+  <content contentuid="BG3AccessGlossaryMelee" version="1">Geplanter Platz: ein Nahkampfangriff erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryRanged" version="1">Geplanter Platz: ein Fernkampfangriff erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossarySafe" version="1">Geplanter Platz: kein Feind erreicht ihn</content>
+  <content contentuid="BG3AccessGlossaryAbjuration" version="1">Bannmagie erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryConjuration" version="1">Beschwörung erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryDivination" version="1">Erkenntnismagie erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryEnchantment" version="1">Verzauberung erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryEvocation" version="1">Hervorrufung erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryIllusion" version="1">Illusion erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryNecromancy" version="1">Nekromantie erreicht einen Feind</content>
+  <content contentuid="BG3AccessGlossaryTransmutation" version="1">Verwandlung erreicht einen Feind</content>
 </contentList>

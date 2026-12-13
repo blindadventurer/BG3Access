@@ -393,8 +393,19 @@ f.unhold(); f.key("BACKSPACE"); check(#f.acted==2,"blocked grid cell cannot move
 f.key("COMMA",2); check(f.nav.cursor[2]==0,"cannot switch to unseen or blocked floor")
 f.block(false); f.key("COMMA",2); check(f.nav.cursor[2]==6,"floor browsing works in step overlay")
 f.key("M",3); local before=f.nav.cursor[3]; f.hold("W"); check(f.nav.cursor[3]==before,"settings do not move world cursor")
-f.unhold(); f.key("RIGHT"); check(f.saved() and f.nav.config.primary=="steps","settings persist")
-f.key("ESCAPE"); check(not f.nav.menu,"escape closes settings")
+f.unhold(); check(f.spoken[#f.spoken]=="Navigation, 1 of 3","Ctrl+Shift+M opens the mod settings on their pages")
+f.key("RETURN"); check(f.spoken[#f.spoken]:find("^Primary cursor mode, continuous, 1 of "),"Enter opens a page")
+f.key("RIGHT"); check(f.saved() and f.nav.config.primary=="steps","settings persist")
+f.key("ESCAPE"); check(f.nav.menu and f.spoken[#f.spoken]=="Navigation, 1 of 3","Escape goes back to the pages")
+-- The glossary: Enter plays its sound after half a second, the menu still open.
+f.key("END"); f.key("RETURN"); check(f.spoken[#f.spoken]:find("^Enemy, 1 of "),"the audio glossary names each sound")
+local heard=#f.cues; f.key("RETURN"); f.tick(0.3)
+check(#f.cues==heard,"its sound waits after Enter")
+f.tick(0.3); check(#f.cues==heard+1 and f.cues[#f.cues].name=="units-enemy","then plays")
+f.key("ESCAPE"); f.key("UP"); f.key("RETURN")
+check(f.spoken[#f.spoken]:find("^Navigation focus, Ctrl%+Shift%+A, 1 of "),"Key bindings lists the world keys: "..f.spoken[#f.spoken])
+f.key("END"); f.key("RETURN"); check(f.nav.config.primary=="steps","the keys' reset leaves the settings alone")
+f.key("ESCAPE"); f.key("ESCAPE"); check(not f.nav.menu and f.spoken[#f.spoken]=="Mod settings closed","escape closes settings")
 f.key("A",3); f.hold("W"); check(not f.nav.enabled and f.nav.cursor[3]==before,"navigation focus off yields movement")
 f.unhold(); f.key("A",3); check(f.nav.enabled,"focus can be restored")
 f.actor(nil); f.tick(); check(not f.nav.status().active,"menu/loading/no actor releases world ownership")
@@ -1121,7 +1132,7 @@ do
     onPad.button("DPAD_DOWN")
     check(onPad.spoken[#onPad.spoken]~=before,"d-pad down moves through the settings")
     onPad.button("B")
-    check(not onPad.nav.status().settings and onPad.spoken[#onPad.spoken]=="Navigation settings closed","B closes them")
+    check(not onPad.nav.status().settings and onPad.spoken[#onPad.spoken]=="Mod settings closed","B closes them")
     -- The saved off switch reaches the extender when the layer starts, before any character.
     local switched
     Core.new(setmetatable({loadConfig=function() return {padChords=false} end,padEnabled=function(on) switched=on end},
@@ -1508,7 +1519,7 @@ do
     check(f.spoken[#f.spoken]:find("^From the cursor: 3 enemies, 2 allies%. Party together%."),"from the cursor: "..f.spoken[#f.spoken])
     -- The settings menu is the same menu, unchanged.
     f.key("M",3); check(f.spoken[#f.spoken]:find(", 1 of ",1,true) and not f.spoken[#f.spoken]:find("enemies",1,true),"settings still open as settings")
-    f.key("ESCAPE"); check(f.spoken[#f.spoken]=="Navigation settings closed","and close as settings")
+    f.key("ESCAPE"); check(f.spoken[#f.spoken]=="Mod settings closed","and close as settings")
     -- The party from the game's own list, wherever its members stand: Gale, 60 m off and out of
     -- the scanner's range, is apart; her line in the list is said from the character, and Enter
     -- on the counts or on a member with no scanner item says the line again.

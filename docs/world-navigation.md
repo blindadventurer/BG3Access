@@ -17,7 +17,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Keys | Action |
 | --- | --- |
 | Ctrl+Shift+A | Toggle navigation focus; off returns world keys to vanilla/legacy handling |
-| Ctrl+Shift+M | Spoken navigation settings and key rebinding |
+| Ctrl+Shift+M | Spoken mod settings: navigation settings, key rebinding, audio glossary |
 | WASD or arrows | Move the exploration cursor continuously |
 | Shift+WASD or Shift+arrows | Move the cursor by cells; default cell size is 5 feet |
 | Q / E | Turn the navigation listener left / right |
@@ -64,8 +64,11 @@ belong to this accessibility overlay; BG3 still uses free-form movement. A cell
 can be browsed off walkable ground, but the movement command requires a known
 walkable surface and a complete game path. Floor browsing works in either mode.
 
+The settings are the mod settings' Navigation page, beside Key bindings and the
+Audio glossary; Ctrl+Shift+M opens them, and so does the BG3Access tab the graph adds
+to the game's Options (`modTab` in a11y-graph-host, over the world's `n.settings`).
 Settings use Up/Down to select, Left/Right to change, Space for help and Escape
-to close. On a binding row, Enter starts capture; press the new chord or Escape
+to go back. On a binding row, Enter starts capture; press the new chord or Escape
 to cancel. Conflicting chords are rejected. Settings are saved in
 `Script Extender/A11y/world-navigation.json`. Outside these settings, Space keeps
 BG3's existing action. Dialogue, context menus, text editing, UI graphs, controller

@@ -721,6 +721,92 @@ tick=tick+100; withSaveReader.tick(); tick=tick+300; withSaveReader.tick()
 check(withSaveReader.status().focus == "button/ContinueButton", "fresh menu with a save starts on Continue")
 withSaveReader.stop()
 Ext.Loca.GetTranslatedString = savedTranslate
+
+-- The BG3Access tab: the world's own settings model (a11y-world n.settings) read as a page of
+-- the Options, its pages opened with Enter, Escape back up and, from the top, the game's Back.
+do
+    local Keys = assert(loadfile(root .. "/lua/a11y-world-keys.lua"))()
+    local Audio = assert(loadfile(root .. "/lua/a11y-world-audio.lua"))()
+    local Core = assert(loadfile(root .. "/lua/a11y-world.lua"))()
+    local clock, keyQueue, cues, saved, active = 0, {}, {}, nil, false
+    local worldHost
+    worldHost = { time = function() return clock end, context = function() return nil end,
+        translate = function(_, fallback) return fallback end, format = function(_, fallback, ...) return string.format(fallback, ...) end,
+        speak = function() end, loadConfig = function() return {} end, saveConfig = function(c) saved = c end,
+        cue = function(name, gain, pan, pitch) cues[#cues + 1] = { name = name, at = clock, pan = pan, pitch = pitch }; return true end,
+        audioActive = function(on) active = on end, stopAudio = function() end,
+        publish = function(c) worldHost.published = c end, release = function() keyQueue = {} end,
+        poll = function() local e = table.remove(keyQueue, 1); if e then return table.unpack(e) end end,
+        held = function() return {} end }
+    local world = Core.new(worldHost, Keys, Audio)
+    WorldUI = { nav = world }
+    mode = "settings"
+    local function find(s, key) for _, e in ipairs(s.entries) do if e.key == key then return e end end end
+    local s = Host.snapshot()
+    check(find(s, "tab/BG3Access") and find(s, "button/CloseButtonBottom"), "the BG3Access tab joins the game's page")
+    check(Host.perform(s.context, "tab/BG3Access", "activate"), "the tab is chosen")
+    s = Host.snapshot()
+    check(s.title == "BG3Access" and find(s, "tab/BG3Access").selected and not find(s, "button/CloseButtonBottom")
+        and find(s, "mod/BG3Access/pages/navigation") and find(s, "mod/BG3Access/pages/keys")
+        and find(s, "mod/BG3Access/pages/glossary") and s.back == "mod/back", "its page lists the three pages instead of the game's rows")
+    Host.perform(s.context, "mod/BG3Access/pages/navigation", "activate")
+    s = Host.snapshot()
+    local primary = find(s, "mod/BG3Access/navigation/primary")
+    check(s.title == "Navigation" and primary and primary.adjust and primary.value == "continuous", "Navigation holds the settings")
+    check(Host.perform(s.context, primary.key, "adjust", 1) and saved and saved.primary == "steps"
+        and find(Host.snapshot(), primary.key).value == "steps", "Right changes a setting and saves it")
+    Host.perform(s.context, "mod/back", "activate")
+    s = Host.snapshot()
+    check(s.title == "BG3Access" and find(s, "mod/BG3Access/pages/keys"), "Escape goes back to the pages")
+    Host.perform(s.context, "mod/BG3Access/pages/keys", "activate")
+    s = Host.snapshot()
+    local forward = find(s, "mod/BG3Access/keys/forward")
+    check(s.title == "Key bindings" and forward and forward.value:find("^W") and find(s, "mod/BG3Access/keys/resetKeys"),
+        "Key bindings lists the world keys and their own reset")
+    Host.perform(s.context, forward.key, "activate")
+    local waiting, why = Host.snapshot()
+    check(waiting == nil and why == "keybinding capture", "a binding waiting for its key stands the graph aside")
+    clock = clock + 0.02; world.tick()
+    check(worldHost.published == "settings/capture/forward", "the world's input takes the new key")
+    keyQueue[#keyQueue + 1] = { "settings/capture/forward", Keys.chord("D"), false }
+    clock = clock + 0.02; world.tick()
+    check(saved.bindings.forward == nil and Host.snapshot() == nil, "a key already in use is refused and the capture waits")
+    keyQueue[#keyQueue + 1] = { "settings/capture/forward", Keys.chord("F9"), false }
+    clock = clock + 0.02; world.tick()
+    s = Host.snapshot()
+    check(s and find(s, forward.key).value == "F9" and saved.bindings.forward, "a free key is bound and the page comes back")
+    Host.perform(s.context, "mod/BG3Access/keys/resetKeys", "activate")
+    check(find(Host.snapshot(), forward.key).value == forward.value and saved.primary == "steps", "the keys' reset leaves the settings alone")
+    Host.perform(s.context, "mod/back", "activate")
+    s = Host.snapshot()
+    Host.perform(s.context, "mod/BG3Access/pages/glossary", "activate")
+    s = Host.snapshot()
+    check(s.title == "Audio glossary" and #s.entries == 1 + #Audio.GLOSSARY, "the glossary lists every sound")
+    Host.perform(s.context, "mod/BG3Access/glossary/WallRight", "activate")
+    clock = clock + 0.4; world.tick()
+    check(#cues == 0, "the sound waits after Enter")
+    clock = clock + 0.15; world.tick()
+    check(#cues == 1 and cues[1].name == "walltones/1/east" and cues[1].pan == 1 and active, "then plays, panned as in play")
+    Host.perform(s.context, "mod/back", "activate"); s = Host.snapshot()
+    check(Host.perform(s.context, "mod/back", "activate") and mode == "menu", "Escape from the pages is the game's Back")
+    mode = "settings"
+    check(not Host.snapshot().title or Host.snapshot().title ~= "BG3Access", "the Options open on the game's page again")
+    local reader = Navigator.new(Host, K); reader.start()
+    local function settle() tick = tick + 100; reader.tick(); tick = tick + 300; reader.tick() end
+    settle()
+    s = Host.snapshot(); Host.perform(s.context, "tab/BG3Access", "activate")
+    s = Host.snapshot(); Host.perform(s.context, "mod/BG3Access/pages/glossary", "activate")
+    settle()
+    check(reader.status().focus == "mod/BG3Access/glossary/Enemy", "a page opens on its first row: " .. tostring(reader.status().focus))
+    s = Host.snapshot(); Host.perform(s.context, "mod/back", "activate"); s = Host.snapshot()
+    Host.perform(s.context, "mod/BG3Access/pages/keys", "activate"); s = Host.snapshot()
+    Host.perform(s.context, "mod/BG3Access/keys/forward", "activate")
+    check(world.settings.listening(), "a binding waits for its key")
+    mode = "menu"; settle()
+    check(not world.settings.listening(), "leaving the Options drops a capture still waiting")
+    reader.stop()
+    WorldUI = nil
+end
 check(#errors == 0, table.concat(errors, "\n"))
 assert(loadfile(root .. "/BG3Access/Mods/BG3Access/ScriptExtender/Lua/BootstrapClient.lua"))
 assert(loadfile(root .. "/lua/a11y-pad.lua"))
