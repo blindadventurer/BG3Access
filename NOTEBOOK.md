@@ -752,3 +752,6 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   end, a jump) clears only the verdicts; the characters' kept searches (h.frontierBy,
   h.frontierBorrowed) stay as the selected one's does, refreshed once stale, dropped on a level
   change in h.frontier. Four reviews today: 10, 4, 2, 1 findings.
+- 2026-12-13, fifth review (high, 1 finding) fixed: a level change in h.context drops every
+  character's kept search (h.frontierCache, h.frontierBy, h.frontierBorrowed); h.frontier saw the
+  old level only through the selected one's search. Reviews today: 10, 4, 2, 1, 1 findings.

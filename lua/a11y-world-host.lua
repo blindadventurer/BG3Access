@@ -594,7 +594,12 @@ function M.new()
                 if h.reachableActor then h.reachableBy[h.reachableActor]=h.reachable end
                 h.reachable=h.reachableBy[id] or {}
                 h.forgetFacts(nil,true)
-            else h.storyItems=nil; h.storyRequestedAt=nil; h.forgetFacts() end
+            else
+                -- Every character's unexplored search is of the level left: dropped here, not only
+                -- in h.frontier, which sees the old level only through the selected one's search.
+                h.storyItems=nil; h.storyRequestedAt=nil; h.forgetFacts()
+                h.frontierCache=nil; h.frontierBy={}; h.frontierBorrowed=nil
+            end
             h.reachableActor=id
         end
         part("level")

@@ -1750,6 +1750,13 @@ do
     far.Transform.Transform.Translate={80,0,0}
     h.requestedAt=-math.huge; h.context()
     check(jumps==1 and not h.reachable.mine,"the same character carried 40 m is one")
+    -- A level change drops every character's kept search, the selected one having none yet.
+    h.frontierCache=nil; h.frontierBy={kept={scene=h.level}}; h.frontierBorrowed={scene=h.level}
+    local levelName=far.Level.LevelName
+    far.Level={LevelName="Elsewhere"}
+    h.requestedAt=-math.huge; h.context()
+    check(next(h.frontierBy)==nil and h.frontierBorrowed==nil,"leaving the level drops the searches kept for it")
+    far.Level={LevelName=levelName}
     _G.Nav.me,h.noteJump=me,note
     h.requestedAt=-math.huge; h.context()
     entities.far=nil
