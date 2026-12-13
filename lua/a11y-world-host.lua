@@ -341,7 +341,7 @@ function M.new()
         h.addMinimapPeople(snapshot)
         if h.noteSeen then h.noteSeen(snapshot.entities) end
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
-        if type(snapshot.storyItems)=="table" then h.storyItems={scene=h.scene,list=snapshot.storyItems} end
+        if type(snapshot.storyItems)=="table" then h.storyItems={level=h.level,list=snapshot.storyItems} end
         if type(snapshot.questSteps)=="table" then
             local set={}
             for _,key in ipairs(snapshot.questSteps) do if type(key)=="string" then set[key]=true end end
@@ -573,13 +573,22 @@ function M.new()
         -- A dialogue changes the world (things handed over, people gone, doors unlocked).
         if h.reason=="dialogue screen" or h.reason=="character in dialogue" then h.forgetFacts() end
         h.reason=nil
+        -- The scene is the level and the character: what is seen and the routes from where one
+        -- stands are that character's. What belongs to the level (its fog map, the unexplored
+        -- openings and whether the party can walk to them, its doors and story items) is kept by
+        -- h.level across F1-F4: each switch threw it all away, and the opening search's 29 routes
+        -- (1.7 s of work) ran again over the frames after it (live 2026-12-13).
         local scene=level.."/"..id
         if h.scene~=scene then
-            h.scene=scene; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
-            h.playtest("level",{level=level})
-            if h.noteLevel then h.noteLevel(level) end
+            local sameLevel=(h.level or h.scene and h.scene:match("^(.*)/[^/]*$"))==level
+            h.scene=scene; h.level=level; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            if not sameLevel then
+                h.playtest("level",{level=level})
+                if h.noteLevel then h.noteLevel(level) end
+            end
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
-            h.storyItems=nil; h.storyRequestedAt=nil; h.forgetFacts()
+            if sameLevel then h.forgetFacts(nil,true)
+            else h.storyItems=nil; h.storyRequestedAt=nil; h.forgetFacts() end
         end
         part("level")
         local combat=component(entity,"CombatParticipant")
@@ -627,8 +636,11 @@ function M.new()
         part("actor")
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).
-        local before=h.lastPosition
-        h.lastPosition=copy(p)
+        -- Only the same character's last place: F1-F4 to a companion 15 m off was taken for a
+        -- door that carried the party, wrote a false way back and threw away every kept route,
+        -- which the unexplored search then asked again (2026-12-13, a switch felt seconds slow).
+        local before=h.lastPositionId==id and h.lastPosition or nil
+        h.lastPosition=copy(p); h.lastPositionId=id
         -- When the character last moved, for h.act to tell a walk from any other inactive controller.
         if before and distance(before,p)>0.01 then h.movedAt=h.time() end
         if before and h.lastPositionScene==scene and distance(before,p)>15 then soft(function() h.noteJump(before,p) end); h.forgetFacts() end
@@ -1061,7 +1073,7 @@ function M.new()
     -- in 4 m cells for the route walk below.
     local DOOR_CELL,DOOR_NEAR=4,2
     function h.levelDoors()
-        if h.doorsScene==h.scene and h.doorCells then return h.doorCells end
+        if h.doorsScene==h.level and h.doorCells then return h.doorCells end
         local cells={}
         for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("IsDoor") end) or {}) do
             local id=uuid(e); local p=id and _G.Nav and _G.Nav.positionOf and _G.Nav.positionOf(e)
@@ -1071,7 +1083,7 @@ function M.new()
                 cell[#cell+1]={id=id,position=copy(p),entity=e}
             end
         end
-        h.doorsScene,h.doorCells=h.scene,cells
+        h.doorsScene,h.doorCells=h.level,cells
         return cells
     end
     -- The first door the game's route crosses, within DOOR_NEAR metres of one of its nodes,
@@ -1750,7 +1762,7 @@ function M.new()
         local now=h.time()
         local cache=h.shroudCache
         local here=h.actor and h.actor.position
-        if cache and cache.scene==h.scene and now-cache.at<SHROUD_IDLE and (now-cache.at<SHROUD_EVERY
+        if cache and cache.level==h.level and now-cache.at<SHROUD_IDLE and (now-cache.at<SHROUD_EVERY
             or here and cache.from and distance(here,cache.from)<SHROUD_MOVED) then
             return cache.shroud,cache.reason
         end
@@ -1762,7 +1774,7 @@ function M.new()
         else reason="no shroud reader" end
         local ms=h.clock()-started
         if ms>=5 then h.timing(string.format("shroud read %.1f ms, %d cells",ms,shroud and #shroud.Cells or 0)) end
-        h.shroudCache={at=now,scene=h.scene,from=copy(here),shroud=shroud,reason=reason}
+        h.shroudCache={at=now,level=h.level,from=copy(here),shroud=shroud,reason=reason}
         return shroud,reason
     end
     -- Explored on the game's map at a position: true/false, nil without fog data.
@@ -1778,15 +1790,15 @@ function M.new()
         local shroud,reason=h.shroud()
         if shroud and _G.WorldFrontier then
             local cache=h.frontierCache
-            if cache and cache.scene~=h.scene then cache=nil; h.frontierCache=nil end
+            if cache and cache.scene~=h.level then cache=nil; h.frontierCache=nil end
             local running=h.jobRunning("openings")
-            if running and running.scene~=h.scene then running=nil end
+            if running and running.scene~=h.level then running=nil end
             -- The search runs as background work (h.startJob), within the frame budget it shares
             -- with the room build; the scan places the last finished search's openings meanwhile.
             -- Run in the scan's own frame it asked every opening's route at once: 39 routes held
             -- the game 0.85 to 0.92 s each time the kept answers had run out (2026-12-10).
             if not running and (not cache or (now-cache.at>=3 and cache.cells~=shroud.Cells)) then
-                local began,scene,cells,height=now,h.scene,shroud.Cells,center[2]
+                local began,scene,cells,height=now,h.level,shroud.Cells,center[2]
                 _G.WorldFrontier.pace=h.pace
                 h.startJob("openings",function()
                 -- The verdicts belong to the table of them the search began with. When the kept
@@ -1843,7 +1855,7 @@ function M.new()
                         h.frontierCache={at=began,scene=scene,cells=cells,openings={},found=0,error=err}
                         h.diagnostic("frontier",{error=err}); return
                     end
-                    if result and result.scene==h.scene then result.slices=work and work.slices; h.frontierCache=result end
+                    if result and result.scene==h.level then result.slices=work and work.slices; h.frontierCache=result end
                 end)
                 h.jobRunning("openings").scene=scene
             end
@@ -1896,10 +1908,17 @@ function M.new()
     function h.jobRunning(name)
         for _,job in ipairs(h.jobs) do if job.name==name then return job end end
     end
+    -- A frame that ran over (one route is 25 to 45 ms, and is never cut) is paid back: the work
+    -- rests until the overrun, spread at WORK_BUDGET ms over frames of WORK_FRAME ms, is back
+    -- within the budget. Without it the unexplored search ran 30 ms in nearly every frame for
+    -- seconds (live 2026-12-13: 100 to 600 ms of each second in the world tick, frames of 150 ms).
+    local WORK_FRAME=16
     function h.advanceJobs()
         if #h.jobs==0 then return end
+        local start=h.clock()
+        if h.workRestUntil and start<h.workRestUntil then return end
         local R=_G.WorldRooms
-        local ends=h.clock()+WORK_BUDGET
+        local ends=start+WORK_BUDGET
         h.workEnds=ends
         if R then R.yield=h.pace end
         -- Each frame begins with the next job in turn, then the others while the budget lasts.
@@ -1919,6 +1938,8 @@ function M.new()
                 end
             end
         end
+        local over=h.clock()-start-WORK_BUDGET
+        h.workRestUntil=over>0 and h.clock()+over/WORK_BUDGET*WORK_FRAME or nil
     end
     -- Rooms (a11y-world-rooms) over the explored part of the level: the game's AI grid is
     -- sampled into a 0.5 m raster spanning the explored area of the fog grid, segmented in
@@ -2549,7 +2570,7 @@ function M.new()
                 end
             end
             local triggers=_G.QuestTriggers
-            local story=h.storyItems and h.storyItems.scene==h.scene and h.storyItems.list or {}
+            local story=h.storyItems and h.storyItems.level==h.level and h.storyItems.list or {}
             local storyById={}
             for _,s in ipairs(story) do if type(s.id)=="string" then storyById[s.id]=s end end
             for _,r in ipairs(rows) do

@@ -710,3 +710,16 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   screen's spell lists; the action bar is unchanged): "Выбор. Выбрано. Пусто, 1 из 2". Seen live in
   a probe; the Tab line itself not heard yet. "Gift of Alacrity" and "Magnify Gravity" come from the
   player's Spells of Exandria mod, which has no Russian text.
+- 2026-12-13, F1-F4 felt seconds slow: the name is said in the frame ClientControl changes
+  (probe-switch), but the world layer took the switch for a new place - h.scene is level/character,
+  and a scene change dropped sight, every kept fact and route, the shroud cache, the unexplored
+  search and its reach verdicts, the doors and story items; the 15 m jump check also compared two
+  characters and wrote a false way back. Then the opening search's 29 routes (1.7 s, one route 25
+  to 45 ms, never cut) ran again at ~30 ms nearly every frame. Live with probe-frame / probe-wrap
+  (A11y/, Tick handlers timed through a wrapped Ext.Events.Tick:Subscribe, then `just push`):
+  world-ui tick 100-600 ms of each second, frames of 150 ms. Now: h.level keys the level's caches
+  (shroud, frontier, doors, story items), a switch on the same level forgets routes only
+  (forgetFacts(nil,true)); the jump check needs the same character (lastPositionId); a background
+  frame that runs over rests until the overrun, spread at WORK_BUDGET over 16 ms frames, is paid.
+  Also seen: a11y-startup reader.tick ~146 ms a scan on the loading screen (only while loading;
+  open). Heavy Rain in the background: 6 % CPU, 1 % GPU, not a cause. Not yet measured after.

@@ -372,7 +372,7 @@ do
     check(steps and #steps.questSteps==1 and steps.questSteps[1]=="RES/FoundRune","the server answers which asked steps are reached")
     Osi.QuestUpdateIsUnlocked=unlocked
     reply.storyItems={{id="rune",position={1,0,1}}}
-    check(h.accept(reply) and h.storyItems and h.storyItems.scene==h.scene and h.storyItems.list[1].id=="rune",
+    check(h.accept(reply) and h.storyItems and h.storyItems.level==h.level and h.storyItems.list[1].id=="rune",
         "the client keeps the story list for its scene")
     h.storyWanted=nil; h.storyItems=nil
 end
@@ -767,7 +767,7 @@ do
     local guard=entity("guard",{0,0,12},{["ecl::Character"]=true})
     local stranger=entity("stranger",{12,0,0},{["ecl::Character"]=true})
     local later=entity("later",{3,0,3},{["ecl::Item"]=true})
-    h.storyItems={scene=h.scene,list={{id="rune",name="hrune",holder="thrall",holderName="hthrall",body=true,position={20,0,20}},
+    h.storyItems={level=h.level,list={{id="rune",name="hrune",holder="thrall",holderName="hthrall",body=true,position={20,0,20}},
         {id="loose",name="hloose",position={6,0,6}},{id="unseen",name="hunseen",position={6,0,7}},
         {id="chestrune",name="hchestrune",holder="chest2",holderName="hchest",position={6,0,8}}}}
     -- Seen by the party at some time: the thrall's body, the book, the loose item (no-spoilers
@@ -1358,10 +1358,11 @@ do
     fogHost.forgetFacts(); cells=string.char(255,1,0,1); now=now+4000
     fogHost.frontier({1,0,1},math.huge,walker); fogHost.advanceJobs()
     check(asked==3 and fogHost.jobRunning("openings") and next(fogHost.reachable)~=nil,"the route's verdict is written before the frame goes back")
-    fogHost.forgetFacts(); fogHost.advanceJobs()
+    -- The next frame (the route's 5 ms ran over the 4 ms budget, paid back within a frame).
+    fogHost.forgetFacts(); now=now+16; fogHost.advanceJobs()
     check(not fogHost.jobRunning("openings") and next(fogHost.reachable)==nil and fogHost.frontierCache==cache,
         "a clear meanwhile ends the search without its verdicts or its result")
-    now=now-12005
+    now=now-12021
     Ext.Navigation.GetShroud=nil; _G.WorldFrontier=nil
 end
 -- The change-only wall radar's game side: tile flags and the layer's hazard surfaces become
@@ -1444,13 +1445,27 @@ do
     end
     wh.startJob("a",job("a",3),function(result) done[#done+1]=result end)
     wh.startJob("b",job("b",2),function(result) done[#done+1]=result end)
+    local function frame() t=t+16000; wh.advanceJobs() end
     wh.advanceJobs()
     check(table.concat(log,",")=="a1,a2","the first frame's slice goes to the first job until spent: "..table.concat(log,","))
-    wh.advanceJobs()
+    frame()
     check(table.concat(log,",")=="a1,a2,b1,b2","the next frame begins with the other job: "..table.concat(log,","))
-    wh.advanceJobs()
+    frame()
     check(table.concat(done,",")=="a,b" and #wh.jobs==0,"both finish and report: "..table.concat(done,","))
-    wh.startJob("a",job("x",5)); wh.startJob("a",job("y",1)); wh.advanceJobs()
+    -- A step that runs far over (a route of 30 ms) is paid back: the work rests for the frames
+    -- the overrun would fill at 4 ms each, so it averages the budget (2026-12-13).
+    local function slow(name)
+        return function() for i=1,3 do log[#log+1]=name..i; t=t+30000; wh.pace() end end
+    end
+    wh.startJob("s",slow("s"))
+    frame()
+    local steps=#log
+    for _=1,5 do frame() end
+    check(#log==steps,"after a 30 ms step the work rests the next frames: "..table.concat(log,","))
+    for _=1,3 do frame() end
+    check(#log==steps+1,"and goes on once the overrun is paid back: "..table.concat(log,","))
+    wh.jobs={}; wh.workRestUntil=nil
+    wh.startJob("a",job("x",5)); wh.startJob("a",job("y",1)); frame()
     check(#wh.jobs==0 and log[#log]=="y1","a job started again by name replaces the old one")
     Ext.Utils.MicrosecTime=micro
 end
@@ -1668,5 +1683,29 @@ do
     out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
     check(#out==0,"and is no longer listed")
     _G.PlaceData,_G.Nav=places,nav
+end
+-- F1-F4 to a companion far off is no door that carried the party: no way back is written and
+-- the kept routes stay; the same character carried 30 m is one (2026-12-13).
+do
+    local me,note=_G.Nav.me,h.noteJump
+    local jumps=0
+    h.noteJump=function() jumps=jumps+1 end
+    local far=entity("far",{40,0,0},{["ecl::Character"]=true}); far.Level={LevelName=player.Level.LevelName}
+    h.requestedAt=-math.huge; h.context()
+    h.reachable={kept={yes=true,due=math.huge}}
+    local search={scene=h.level,at=now,openings={}}
+    h.frontierCache=search
+    _G.Nav.me=function() return far end
+    h.requestedAt=-math.huge; h.context()
+    check(jumps==0 and h.reachable.kept,"switching to a companion 40 m off is not a jump, nor a new place")
+    -- h.frontier drops a search whose level is not the current one.
+    check(h.frontierCache==search and search.scene==h.level and h.scene:find("/far",1,true),
+        "the level's unexplored search is kept, while what is seen is the new character's")
+    far.Transform.Transform.Translate={80,0,0}
+    h.requestedAt=-math.huge; h.context()
+    check(jumps==1 and not h.reachable.kept,"the same character carried 40 m is one")
+    _G.Nav.me,h.noteJump=me,note
+    h.requestedAt=-math.huge; h.context()
+    entities.far=nil
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")
