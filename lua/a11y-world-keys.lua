@@ -51,6 +51,10 @@ M.defaults={
     -- rotate key (Q stays) and as UIDelete in its own screens, where this layer is not active.
     bind("guide","Go toward the quest target",{"DELETE"}),
     bind("stopWalk","Stop walking",{"DELETE"},1),
+    -- How far is left to the walk's target, or to the selected object, from the character
+    -- (the player's wish, 2026-12-13). End, beside Delete (the player's choice that day): the
+    -- game has it only as the second camera rotate key, and the mod holds the camera north.
+    bind("howFar","How far to the target",{"END"}),
     bind("interactCursor","Interact at cursor",{"RETURN"}),
     bind("move","Move to cursor",{"BACKSPACE"}), bind("recenter","Recenter on character",{"C"}),
     bind("where","Where am I",{"Z"}), bind("describe","Describe review target",{"X"}),
@@ -135,6 +139,8 @@ M.pad={
     pad("move","B","RIGHTTRIGGER"),
     -- Delete, the quest guide: bound only while the quest helper is set to the guide ("lead").
     {id="guide",chord=M.padChord("RIGHTTRIGGER","BACK"),lead=true},
+    -- End, how far is left: beside the guide, on the other trigger.
+    pad("howFar","BACK","LEFTTRIGGER"),
     pad("where","BACK","A"), pad("position","BACK","B"),
     pad("combatStatus","BACK","Y","aimDetails"), pad("combatOrder","BACK","X"),
     pad("combatSummary","BACK","START"),

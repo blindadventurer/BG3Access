@@ -327,3 +327,41 @@ That fits how the layer already treats its own optional modules in
 Whether any dependency on another author's mod is wanted at all is the project
 owner's call, which is why this document arrives in a pull request with no code
 attached to it.
+
+## MazzleLib 2.6.0, re-read for navigation (2026-12-13)
+
+The player downloaded 2.6.0 (Nexus 18231, 2026-12-03); unpacked offline in the scratchpad, not
+installed. Config.json RequiredVersion 27 (our fork 34), no module dependencies. Read for
+routing and walking only. Findings, checked against the code where marked:
+
+- No async search, no splitting, no cache. Every route is BeginPathfindingImmediate + FindPath;
+  horizons 500 (distance queries), 800, 1600 (Default preset) or 32000, never raised on
+  ErrorCause, which it never reads (nor DestinationReached). Our far-route freeze is not solved
+  there. Our own fork has the async call: `Ext.Level.BeginPathfinding(entity, target, callback)`
+  (external/bg3se Lua/Libs/Level.inl:183, CreatePathRequest with a callback) - untried by us.
+- Reading the game's own path for a running move (checked, Client/Camera_Lead.lua): the
+  character's `Pathing.PathId` -> `Ext.Level.GetPathById(id)`, with InUse, SearchComplete,
+  GoalFound; Checkpoints shrink as the character walks, a replan shows as TargetAdjusted or the
+  node count changing. Our fork has GetPathById (Level.inl:235).
+- Drop and climb marked by the game (checked, Server/Paths/Analyze.lua:71): a path point's
+  `Flags & 2` or `Flags & 4`. We infer climbs from heights.
+- Click presets dumped from the game ("three paths are generated" on a click, checked,
+  Pathing_Settings_Click1.lua): IsBidirectionalSearch=true, fall costs (min 4 m, 1000/2000/
+  10000), PathType 0, SearchHorizon 32000. Our requests leave these at the extender's reset;
+  whether bidirectional search is faster for far routes is to be measured.
+  WorldClimbingRadius: Mazzle sets 0.249 because "SE copies -1"; our fork already falls back
+  to MovingBound when the template gives a negative value (Ai.inl:126).
+- A floating route end over stacked floors (end > 2 m above the target): rewind to a grounded
+  point, route back from the next tile beyond the target, join (Server/Paths/Paths.lua:59-139).
+- CharacterMoveToPosition ignores prone and similar interruptions (checked, Server/Mazzle_Lib/
+  Task_Monitor.lua:681): a StatusAttempt listener for PRONE_ICE, PRONE_GREASE, WEB, PRONE,
+  KNOCKED_DOWN, STUNNED... purges the queue and reapplies the status. Touches our server legs.
+- Terrain: elevation by a CanWalkOn-only downward ray started between stacked floors, box-sweep
+  fallback (Shared/Map/Tile.lua:260-303); water surface and depth from one vertical RaycastAll
+  (hits named "Water" vs CanWalkOn hits); wall rays with RaycastAll and hit sorting (ignore water,
+  characters, see/shoot-through). Jump reach grows with the drop (the spell's
+  HasHighGroundRangeExtension); fall damage from 4 m, mult*maxHP*(h-4)/17.
+- Equal or worse than ours: Paths:Travel is one CharacterMoveToPosition with a 12 s timeout and
+  no stuck or teleport check; travel zones only name 227 hand-drawn areas (no routing); the
+  Prober (RangeFinder's ranges) is many synchronous searches along a ray; no nearest-standable
+  point to an off-grid target; jump planes sample heights only (no arc).

@@ -462,17 +462,26 @@ path.Nodes=flatNodes
 -- character, no route to her): the guide goes to the ground under her that the game routes to.
 do
     local realPath=h.path; local asked={}
-    h.path=function(_,to,_,target)
-        asked[#asked+1]={to=to,target=target}
-        if math.abs(to[2])<0.01 and not target then return {reached=true,cost=9,destination={to[1],to[2],to[3]}} end
+    -- The game's own "close enough" ends the route on the ground within 6 m, in one search
+    -- (2026-12-13; it replaced 25 searches of heights and rings).
+    h.path=function(_,to,_,target,near)
+        asked[#asked+1]={to=to,target=target,near=near}
+        h.lastPath={durationMs=80}
+        if (near or 0)>=6 and not target then return {reached=true,cost=9,destination={to[1],0,to[3]}} end
         return {reached=false}
     end
     local r=h.reach({0,0,0},{3,6,4},player,item,3)
     check(r and r.reached and r.approach and r.destination[2]==0 and r.destination[1]==3 and r.destination[3]==4
-        and asked[1].target==item and #asked==2,"a target standing where nobody walks is reached at the ground under it")
-    h.path=function() return {reached=false} end
+        and asked[1].target==item and #asked==2 and asked[2].near==6,
+        "a target standing where nobody walks is reached at the ground near it, in one wide search")
+    -- A wide search that searched and failed: the ground around is no closer, no rings.
+    h.path=function() h.lastPath={durationMs=80}; return {reached=false} end
     local none=h.reach({0,0,0},{3,6,4},player)
-    check(none and not none.reached and h.lastReach.tried==25,"with no ground the game routes to near it, the failed route is kept")
+    check(none and not none.reached and h.lastReach.tried==1,"a wide search that fails ends the fallback, the failed route is kept")
+    -- A wide search that did not run (the target off the grid fails at once): heights and rings.
+    h.path=function() h.lastPath={durationMs=0}; return {reached=false} end
+    local off=h.reach({0,0,0},{3,6,4},player)
+    check(off and not off.reached and h.lastReach.tried==26,"a target off the grid still tries the ground under and around it")
     h.path=function() return {reached=true,cost=2,destination={0,0,2}} end
     check(not h.reach({0,0,0},{0,0,2},player).approach,"a route to the target itself is not an approach")
     -- A far target the default search horizon cannot reach (GO Mods' measurement, the

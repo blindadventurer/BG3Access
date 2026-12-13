@@ -215,6 +215,10 @@ the next one; add Shift for the previous one.
   out of sight, leg by leg until you arrive. On a quest in Quest targets, walk toward its
   current target. A target in another area says which waypoint to fast travel to.
 - Shift+Delete: stop walking.
+- End: how far is left. While walking, to the walk's target; otherwise to the object
+  selected in the scanner: the game's route from your character, then the direction and the
+  straight distance. (The scanner measures from the exploration cursor, which stays where it
+  was while you walk; C brings it back to your character.)
 - Ctrl+Shift+F: follow the selected quest, or stop following it. A followed quest comes first
   in Quest targets.
 - Ctrl+Shift+B: put a mark where the cursor is. With a mark selected in the scanner, remove it.
@@ -344,6 +348,7 @@ Hold Back for information (tap Back alone for the game's Back):
 - Back + LB and Back + RB: combat log, older or newer line.
 - Back + R3: route sound to the scanner's object.
 - Back + L3: points of interest (B).
+- Back + LT: how far is left to the target (End).
 
 The d-pad, with the default "Pad layout", "scanner on d-pad":
 

@@ -667,6 +667,9 @@ function M.new(host,keys,audio,combat,field)
         -- player's wish, 2026-12-12). I keeps that nearness, and a person stays approached.
         local exact=guide and opening and not item.questMarker
         if exact then ground=groundNear(ground) or ground end
+        -- What the walk goes toward, kept for End (howFar): the target itself, also
+        -- while walking to a door or an edge on the way.
+        local aim=copy(fresh and fresh.position or ground)
         local near
         if not exact then near=opening and opening.near or guide and fresh and not fresh.entity and (item.near or 3) or nil end
         local route=reach(n.actor.position,fresh and fresh.position or ground,n.actor.entity,fresh and fresh.entity,near)
@@ -684,7 +687,7 @@ function M.new(host,keys,audio,combat,field)
                 what.leg=leg; journal("walk",what)
                 if ok then
                     if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                    n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
+                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
                         still=host.time(),last=copy(n.actor.position),final=leg and copy(toDoor.destination) or nil,legs=leg and 1 or nil,
                         door=true}
                     speak(F("MovingToDoor","Moving to the shut door on the way, %s",length(toDoor.cost or door.along)))
@@ -713,7 +716,7 @@ function M.new(host,keys,audio,combat,field)
                 journal("walk",what)
                 if ok then
                     if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                    n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
+                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
                         still=host.time(),last=copy(n.actor.position),final=leg and copy(walkRoute.destination or jump.takeoff) or nil,
                         legs=leg and 1 or nil,jump=atEdge}
                     speak(F("JumpOnWay","The way needs a jump of %s; walking to the edge, %s",length(jump.gap),length(walkRoute.cost or 0)))
@@ -754,7 +757,7 @@ function M.new(host,keys,audio,combat,field)
         -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
         if ok then
             if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-            n.walkWatch={target=what.target,quest=what.quest,position=copy(stop),started=host.time(),
+            n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
                 still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide,
                 underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
             -- Part of the way: at its end the walk is asked again from there, toward the same
@@ -870,6 +873,25 @@ function M.new(host,keys,audio,combat,field)
         end
         if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
         return walk(item,true)
+    end
+    -- End: how far is left (the player's wish, 2026-12-13: while walking on, nothing
+    -- said whether the target came closer, and the scanner measures from the cursor, which
+    -- stays where it was). During a walk its target, else the selected object: the game's
+    -- route from the character now, then the direction and straight distance from it.
+    local function howFar()
+        if not n.actor then speak(T("MovementUnavailable", "Movement unavailable")); return end
+        local w=n.walkWatch
+        local name,point,near
+        if w and w.goal then
+            name,point,near=w.named and w.target or nil,w.goal,w.goalNear
+        else
+            local item=activeTarget(selected())
+            if not item or not item.position then speak(T("NothingSelected", "Nothing selected")); return end
+            name,point,near=item.name,item.position,item.near
+        end
+        local route=routeText({position=point,near=near}):gsub("^, ","")
+        local text=route..", "..spatial(point,n.actor.position)
+        speak(name and (name..", "..text) or text)
     end
     local function interact(item)
         if not item then speak(T("NothingUnderTheCursor", "Nothing under the cursor")); return end
@@ -1097,7 +1119,7 @@ function M.new(host,keys,audio,combat,field)
     -- The key list (Ctrl+F1, both triggers, B and both triggers): the keys that matter on the world,
     -- named from the tables they are bound in, so a rebinding is said as it is. A fight adds its
     -- own keys; a modifier's list leaves out what only works in a fight while there is none.
-    local HELP={"interactCursor","move","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList"}
+    local HELP={"interactCursor","move","howFar","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList"}
     local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatLog","aimDetails","combatThreat"}
     local FIGHT_ONLY={combatHud=true,combatOrder=true,aimDetails=true,combatThreat=true}
     local function bindingNamed(id) for _,b in ipairs(n.bindings) do if b.id==id then return b end end end
@@ -1327,6 +1349,7 @@ function M.new(host,keys,audio,combat,field)
             elseif not host.contextMenu or not host.contextMenu(item) then speak(T("GameMenuUnavailable", "Game menu unavailable")) end
         elseif id=="guide" then guideWalk()
         elseif id=="stopWalk" then stopWalk()
+        elseif id=="howFar" then howFar()
         elseif id=="interactCursor" then
             refresh(host.time(),true)
             local item=cursorItem()

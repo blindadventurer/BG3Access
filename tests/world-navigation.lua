@@ -1004,7 +1004,7 @@ do
                 layers[modifier]=(layers[modifier] or 0)+1
             end
         end
-        check(layers[Keys.padButtons.BACK]==10,layout..": ten information chords (markers and the quest guide among them)")
+        check(layers[Keys.padButtons.BACK]==11,layout..": eleven information chords (markers, the quest guide and how far among them)")
         if layout=="chords" then
             check(next(bare)==nil and layers[Keys.padButtons.B]==24,"chords only: sixteen navigation chords (walk to the cursor on the right trigger) (the threat on the left trigger, the list on both), eight flicks and no bare button")
         else

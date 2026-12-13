@@ -3476,8 +3476,28 @@ end
 ---
 --- `last` is which quest was seen most recently, for the callers that want one answer rather
 --- than a list - questTick and the single-objective wording.
-M.QUEST_FILE = "A11y/quest_state.json"
+---
+--- One file per playthrough, named by the party's avatar as the remembered objects are
+--- (A11y/quests-<avatar>.json). Until 2026-12-13 it was one file for every save, and loading a
+--- story save spoke the last quest of a Trials of Tav save: Gale's "Найти Сердце Абсолют", an
+--- objective from far ahead in the story. While a load has no avatar yet, what is heard is kept
+--- in memory and folded into the playthrough's file once the avatar is known. The old shared
+--- file (A11y/quest_state.json) is no longer read.
+M.QUEST_PREFIX = "A11y/quests-"
 M.questStore = nil
+
+--- The playthrough's key: the lowest UUID carrying the game's Avatar component, or nil while a
+--- load is still building the party. An origin hero has the same UUID in every game and shares
+--- the file, as the remembered objects do.
+function M.questKey()
+    local ids = {}
+    for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("Avatar") end) or {}) do
+        local id = soft(function() return e.Uuid.EntityUuid end)
+        if id ~= nil then ids[#ids + 1] = tostring(id) end
+    end
+    table.sort(ids)
+    return ids[1]
+end
 M.questFoldAt = nil
 M.savedWarned = false
 
@@ -3486,17 +3506,32 @@ M.savedWarned = false
 --- only the field is. The same trap `contentsOf` carries a note about further up; it cost a
 --- live "attempt to call a nil value (global 'questRecall')" here before it was seen.
 function M.questStoreLoad()
-    if M.questStore ~= nil then return M.questStore end
-    local raw = soft(function() return Ext.IO.LoadFile(M.QUEST_FILE) end)
+    local held = M.questStore
+    if held ~= nil and held.file ~= nil then return held end
+    local key = M.questKey()
+    if key == nil then
+        -- No avatar yet: a store in memory only, asked again on the next call.
+        if held == nil then held = { last = nil, quests = {} }; M.questStore = held end
+        return held
+    end
+    local file = M.QUEST_PREFIX .. key .. ".json"
+    local raw = soft(function() return Ext.IO.LoadFile(file) end)
     local t = (type(raw) == "string" and raw ~= "") and soft(function() return Ext.Json.Parse(raw) end) or nil
     if type(t) ~= "table" or type(t.quests) ~= "table" then t = { last = nil, quests = {} } end
+    t.file = file
     M.questStore = t
+    if held ~= nil and next(held.quests) ~= nil then
+        for k, entry in pairs(held.quests) do t.quests[k] = entry end
+        if held.last ~= nil then t.last = held.last end
+        M.questStoreSave()
+    end
     return t
 end
 
 function M.questStoreSave()
-    if M.questStore == nil then return end
-    soft(function() Ext.IO.SaveFile(M.QUEST_FILE, Ext.Json.Stringify(M.questStore)) end)
+    local s = M.questStore
+    if s == nil or s.file == nil then return end
+    soft(function() Ext.IO.SaveFile(s.file, Ext.Json.Stringify({ last = s.last, quests = s.quests })) end)
 end
 
 --- Under which key a quest with this title is already filed, or the title itself.

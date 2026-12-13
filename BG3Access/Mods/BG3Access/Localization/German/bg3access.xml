@@ -1049,6 +1049,7 @@
   <content contentuid="BG3AccessModioSignIn" version="1">Bei mod.io anmelden</content>
   <content contentuid="BG3AccessAccountManagement" version="1">Konten</content>
   <content contentuid="BG3AccessWorldBindingguide" version="1">Zum Questziel gehen</content>
+  <content contentuid="BG3AccessWorldBindinghowFar" version="1">Wie weit bis zum Ziel</content>
   <content contentuid="BG3AccessMovingNearTarget" version="1">Gehe zum nächsten erreichbaren Punkt, [1] vom Ziel entfernt</content>
   <content contentuid="BG3AccessGuideNoRoute" version="1">Kein Weg zum Ziel</content>
   <content contentuid="BG3AccessWorldBindingstopWalk" version="1">Gehen anhalten</content>

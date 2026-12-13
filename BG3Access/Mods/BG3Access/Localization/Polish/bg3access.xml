@@ -1014,6 +1014,7 @@
   <content contentuid="BG3AccessModioSignIn" version="1">Logowanie do mod.io</content>
   <content contentuid="BG3AccessAccountManagement" version="1">Konta</content>
   <content contentuid="BG3AccessWorldBindingguide" version="1">Idź w stronę celu zadania</content>
+  <content contentuid="BG3AccessWorldBindinghowFar" version="1">Ile zostało do celu</content>
   <content contentuid="BG3AccessMovingNearTarget" version="1">Idę do najbliższego osiągalnego miejsca, [1] od celu</content>
   <content contentuid="BG3AccessGuideNoRoute" version="1">Brak drogi do celu</content>
   <content contentuid="BG3AccessWorldBindingstopWalk" version="1">Zatrzymaj się</content>

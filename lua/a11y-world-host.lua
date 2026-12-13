@@ -851,7 +851,12 @@ function M.new()
             -- Without this the Nautiloid's upper deck (helm, Shadowheart's pod) had no route
             -- from the lower deck (2026-11-27: 63 m and 101 m with ladders, none without).
             path.CanUseLadders=true
-            if horizon then path.SearchHorizon=horizon end
+            -- A request comes from the game's pool with the last user's settings (live
+            -- 2026-12-13: IsBidirectionalSearch true on one request, false on the next, and a
+            -- SearchHorizon2 of 5971 left over), so the search is set as a fresh one and the
+            -- game's click searches are: both ends, no second horizon.
+            path.IsBidirectionalSearch=true; path.SearchHorizon2=0
+            path.SearchHorizon=horizon or 32000
             if doors then path.CheckLockedDoors=false end
             if source then path.SourceOriginal=source; path.SourceAdjusted=source end
             -- Out of a fight, the player's weighting: dangerous surfaces by the character's own
@@ -962,8 +967,20 @@ function M.new()
     -- ErrorCause 1 is also a point off the grid, which fails at once. So a walk or a quest
     -- target that fails that way is asked once more with LONG_HORIZON, and so is the ground
     -- around it. The radar and the cursor's pings keep their own small horizons.
+    --
+    -- The ground around it is one search, not one per point (2026-12-13): the game's own
+    -- "close enough" (CloseEnoughMax, in full 3D, as an object approach reaches a pod hanging
+    -- 2.3 m up) ends the route on any ground within AROUND metres of the target. Until then
+    -- every height under the target and rings of 1.5, 3 and 5 m were asked one by one, each a
+    -- whole search of the ground the party can reach: live on WLD_Main_A, two targets with no
+    -- way there cost 2.1 and 2.7 s for 25 and 27 searches and found nothing, where one wide
+    -- search failed in 80-140 ms; that was the guide's 1.6 s freeze (log-022). The rings stay
+    -- only for a target whose wide search did not run at all (off the grid, under FAST_FAIL ms),
+    -- and stop after RING_BUDGET seconds. A background search (Ext.Level.BeginPathfinding) is
+    -- no cure: the game gives it a few ms a frame, so 25 at once took 16 s (live, same day).
     local RINGS={1.5,3,5}
     local LONG_HORIZON=256000
+    local AROUND,FAST_FAIL,RING_BUDGET=6,10,0.3
     function h.reach(from,to,entity,target,near)
         local route=h.path(from,to,entity,target,near)
         if route and route.reached then return route end
@@ -977,8 +994,17 @@ function M.new()
             if long and long.reached then return long end
             if long then route=long end
         end
-        local tried=0
+        local tried=1
+        local wide=h.path(from,to,entity,nil,math.max(near or 0,AROUND),horizon)
+        local wideMs=h.lastPath and h.lastPath.durationMs or 0
+        if wide and wide.reached then wide.approach=true; return wide end
+        if wideMs>=FAST_FAIL then
+            h.lastReach={to=copy(to),tried=tried,wideMs=wideMs}
+            return route
+        end
+        local began=h.time()
         local function try(point)
+            if h.time()-began>RING_BUDGET then return nil end
             tried=tried+1
             local r=h.path(from,point,entity,nil,1,horizon)
             if r and r.reached then r.approach=true; return r end

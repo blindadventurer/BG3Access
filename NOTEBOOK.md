@@ -633,3 +633,28 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   Setup.exe 1.6 (sha256 3bd7a83c..., 912384 B, the one setup.txt names), BG3Access-diagnostic.bat. Checks: 47 tests,
   check-lang OK (Polish lacks 121), test-setup all pass; the published Setup.exe /check found and unpacked 0.10.0.
   Notes EN first, RU folded. SE submodule on glos-access/bg3se bg3access-test2 (14f18276).
+- 2026-12-13, live route measurements (WLD_Main_A, open ground near (89, 12, 443); probes A11y/probe-routes.lua,
+  probe-async2.lua): far routes of 115-246 m found in 5-34 ms at once; a failing one (ErrorCause 1, horizon
+  256000 spent) costs 67-97 ms each, so the ~1.6 s freeze is the sum of the retries (long horizon, heights
+  under, rings), not one search. IsBidirectionalSearch and the click's fall costs changed neither time nor
+  route here. A request from the pool keeps the last user's fields (IsBidirectionalSearch true once, false
+  the next; SearchHorizon2 5971 left over), and ErrorCause/DestinationReached are stale on success (3).
+  Checkpoints carry the game's climb/drop bits (Flags & 2, & 4; MazzleLib Analyze.lua) on far routes.
+  Ext.Level.BeginPathfinding(entity, target, callback) works: the game's own search, spread over frames
+  (246 m: 7 frames, 215 ms; failing: 19 frames, 666 ms; longest frame 34 ms, no freeze), same 229 nodes.
+  Fork caveat: PathfindingSystem::Update releases the path before the deferred callback runs (Level.inl),
+  so the callback reads a freed pooled path (InUse=false, data intact so far). Not yet used by the mod.
+- 2026-12-13, quest_state.json is one file for every save: a Trials save's "last" quest (Gale, "Найти
+  Сердце Абсолют") was spoken on loading the story save. To fix: keep it per playthrough.
+  Fixed the same day: A11y/quests-<lowest Avatar uuid>.json per playthrough (Nav.questStoreLoad,
+  tests/nav-quests.lua); the old shared file is no longer read. Player's load: no Gale quest heard.
+- 2026-12-13, the guide's fallback: async does not help (25 searches at once took 492 frames, 16.5 s), so
+  h.reach makes one wide search (CloseEnoughMax max(near, 6)) in place of heights and 25 rings; the rings
+  run only when that search fails in under 10 ms (off the grid), within 0.3 s. Live: no-route targets
+  0.21-0.24 s (were 2.1-2.7 s), far routes 10-40 ms. h.path sets IsBidirectionalSearch true,
+  SearchHorizon2 0 and SearchHorizon 32000 on every pooled request. The fork's Level.inl now releases an
+  async path after its callback (built, not installed: the mod does not use async).
+- 2026-12-13, End (pad: View + left trigger), "how far is left" (howFar, the player's wish): the walk's
+  target while walking (walkWatch.goal), else the scanner's selection; the route from the character, then
+  direction and straight distance. The scanner measures from the cursor, which stays put during a walk
+  (why it said 157 m all the way). Player's test: works (23 presses in the logs).
