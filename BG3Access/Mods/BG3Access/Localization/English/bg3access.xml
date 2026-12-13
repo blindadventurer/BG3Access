@@ -830,7 +830,6 @@
   <content contentuid="BG3AccessCombatHudReactions" version="1">Reactions</content>
   <content contentuid="BG3AccessCombatHudSections" version="1">Sections</content>
   <content contentuid="BG3AccessCombatHudTurn" version="1">Turn and rest</content>
-  <content contentuid="BG3AccessCombatHudOptions" version="1">Bar options</content>
   <content contentuid="BG3AccessCombatHudTitle" version="1">Action bar</content>
   <content contentuid="BG3AccessCombatHudUnavailable" version="1">Action bar unavailable</content>
   <content contentuid="BG3AccessCombatKey" version="1">key [1]</content>

@@ -251,7 +251,7 @@ Questions you can ask:
 The action bar:
 
 - Tab: open the action bar. Its parts follow the game's bar from left to right: Character,
-  Weapons, Actions, Resources, Reactions, Sections, Turn and rest, Bar options, Turn order.
+  Weapons, Actions, Resources, Reactions, Sections, Turn and rest, Turn order.
 - Tab and Shift+Tab: next or previous part. Tab past the last part, or Escape, goes back to
   the world.
 - Arrows: move through the actions. Each says whether it can be used, its cost, how it

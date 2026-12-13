@@ -809,7 +809,6 @@
   <content contentuid="BG3AccessCombatHudReactions" version="1">Reakcje</content>
   <content contentuid="BG3AccessCombatHudSections" version="1">Sekcje</content>
   <content contentuid="BG3AccessCombatHudTurn" version="1">Tura i odpoczynek</content>
-  <content contentuid="BG3AccessCombatHudOptions" version="1">Opcje paska</content>
   <content contentuid="BG3AccessCombatHudTitle" version="1">Pasek akcji</content>
   <content contentuid="BG3AccessCombatHudUnavailable" version="1">Pasek akcji niedostępny</content>
   <content contentuid="BG3AccessCombatKey" version="1">klawisz [1]</content>
