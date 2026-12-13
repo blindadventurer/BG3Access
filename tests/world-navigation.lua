@@ -854,6 +854,27 @@ do
     g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
     check((g.spoken[#g.spoken] or ""):find("At the shut door",1,true),"arriving at the door says so and how to open it")
 end
+-- A walk whose character goes far more than its route without getting there (live 2026-12-14:
+-- a 24 m route to an edge walked round the village for 90 s) is walked again in short legs to
+-- the points of the mod's own route from where it stands.
+do
+    local g=fixture()
+    g.host.path=function(from,to)
+        local d=math.sqrt((to[1]-from[1])^2+(to[3]-from[3])^2)
+        local nodes={}
+        for i=1,8 do local f=i/8; nodes[i]={from[1]+(to[1]-from[1])*f,0,from[3]+(to[3]-from[3])*f} end
+        return {reached=true,cost=d,destination={to[1],to[2],to[3]},nodes=nodes}
+    end
+    g.tick(1); g.nav.cursor={0,0,40}; g.key("BACKSPACE")
+    local orders=#g.acted
+    check(g.acted[orders].position[3]==40,"the walk orders the route's end")
+    for x=5,110,5 do
+        g.actor({context="A/player",position={x,0,0},entity="player",name="Player",combat=false}); g.tick(0.5)
+    end
+    local leg=g.acted[#g.acted]
+    check(#g.acted>orders and leg.move and leg.position[3]<40,"far off its route the walk goes on in a short leg of its own route: "..
+        tostring(#g.acted-orders).." new orders, last at z "..tostring(leg.position[3]))
+end
 -- No way but a jump across a gap (GO Mods' idea): I walks to the edge, and there the landing
 -- goes under the cursor; the jump itself is the player's.
 do

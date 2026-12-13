@@ -775,5 +775,7 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   passage crossed by the walk itself and the walk on from the far side.
 - 2026-12-14 The walk jumps itself (setting autoJump, on; docs/world-navigation.md "Jumps across
   gaps"): heard north of the windmill, the jump and the walk on to the goal. Hops now fan out
-  and go on after a stall; a cursor walk kept its first hop's end as its goal (fixed). Open: the
-  game's move order to an edge once wandered 90 s (timeout) where the route was 24 m.
+  and go on after a stall; a cursor walk kept its first hop's end as its goal (fixed). The game's
+  move order to an edge once wandered 90 s where the route was 24 m: a walk gone over twice its
+  route now goes on in 15 m legs of the mod's own route (not yet heard). h.path starts at the
+  entity's position, not at `from`.

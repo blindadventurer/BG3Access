@@ -807,9 +807,15 @@ landing 5 m north, goal -8.6,33.5,516.5, which no route reaches from the village
 there two older faults of the hops showed and were fixed: a walk to the cursor took its first
 hop's end for its goal and "arrived" 88 m short, and the straight line to the goal ran onto the
 ravine floor, so hops now fan out 20 and 40 degrees to each side (only one ending nearer counts,
-0.6 s of searches at most); a hop that stands still on the way goes on from there. Open: once
-the game's own move order to the edge (a 24 m route) wandered through the village for 90 s and
-the walk timed out 12 m short; from there it went in 6 s. Logged as `route-jump` (candidates, tried, time).
+0.6 s of searches at most); a hop that stands still on the way goes on from there. Once the
+game's own move order to the edge (a 24 m route from 3.3,33.8,481.0 to -8.25,33.5,492.75,
+logged "controller-action ... native task installed, accepted") went round the village for 90 s
+and the walk timed out 12 m short; the same order from there took 6 s, so the start mattered
+(probably party members in a narrow spot; not reproduced). Since then a walk that has gone more
+than twice its route plus 20 m without getting there is walked again in legs of 15 m to the
+points of the mod's own route from where the character stands (journal "detour"); not yet
+heard in play. Note: h.path starts at the entity's own position whatever `from` says (live:
+a route "from" 3.3,33.8,481.0 began where Tav stood, 100 m away). Logged as `route-jump` (candidates, tried, time).
 One jump per walk: a second gap beyond the first is found from the landing on the next press.
 
 Not done yet from the ideas: Enhanced Leap and Misty Step, jumps in the

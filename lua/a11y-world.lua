@@ -646,6 +646,12 @@ function M.new(host,keys,audio,combat,field)
     -- When the controller refuses even that, the server walks a leg of at most 40 m of the same
     -- route (host.walkMove), routing to it again itself; see a11y-world-server, M.walkMove.
     local LEGS={120,80,50,30,18,10}
+    -- A walk whose character has gone DETOUR_FACTOR times its route's length and DETOUR_SLACK m
+    -- more without getting there is off on a way of the game's own: live 2026-12-14 the move
+    -- order to the edge of a gap, a 24 m route, went round the village for 90 s, and the same
+    -- order from 12 m on took 6 s. Then the mod's own route from where it stands is walked in
+    -- legs of SHORT_LEG m to its points, each leg asked afresh.
+    local DETOUR_FACTOR,DETOUR_SLACK,SHORT_LEG=2,20,15
     local DANGER_CALM=10
     local SERVER_LEG=40
     local function farthest(nodes,from,limit)
@@ -754,7 +760,7 @@ function M.new(host,keys,audio,combat,field)
                     journal("walk",what)
                     if ok then
                         if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                        n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
+                        n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toPass.cost,
                             still=host.time(),last=copy(n.actor.position),final=leg and copy(toPass.destination) or nil,legs=leg and 1 or nil,
                             passage=onward}
                         local metres=length(toPass.cost or 0)
@@ -778,7 +784,7 @@ function M.new(host,keys,audio,combat,field)
                 what.leg=leg; journal("walk",what)
                 if ok then
                     if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
+                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=toDoor.cost,
                         still=host.time(),last=copy(n.actor.position),final=leg and copy(toDoor.destination) or nil,legs=leg and 1 or nil,
                         door=true}
                     speak(F("MovingToDoor","Moving to the shut door on the way, %s",length(toDoor.cost or door.along)))
@@ -825,7 +831,7 @@ function M.new(host,keys,audio,combat,field)
                 journal("walk",what)
                 if ok then
                     if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
+                    n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=walkRoute.cost,
                         still=host.time(),last=copy(n.actor.position),final=leg and copy(walkRoute.destination or jump.takeoff) or nil,
                         legs=leg and 1 or nil,jump=atEdge}
                     speak(F("JumpOnWay","The way needs a jump of %s; walking to the edge, %s",length(jump.gap),length(walkRoute.cost or 0)))
@@ -866,7 +872,7 @@ function M.new(host,keys,audio,combat,field)
         -- A walk in legs goes on from each leg's end to the end of the route (watchWalk).
         if ok then
             if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
-            n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),
+            n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=route.cost,
                 still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide,
                 underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
             -- Part of the way: at its end the walk is asked again from there, toward the same
@@ -1004,6 +1010,23 @@ function M.new(host,keys,audio,combat,field)
         local here=n.actor.position
         local left=distance(here,w.position)
         local result
+        -- How far the character has gone since the walk began, against the route's length.
+        if w.expect then
+            w.walked=(w.walked or 0)+(w.prev and distance(here,w.prev) or 0); w.prev=copy(here)
+            if w.walked>w.expect*DETOUR_FACTOR+DETOUR_SLACK and left>2 and not n.actor.combat then
+                local target=w.final or w.position
+                local route=reach(here,target,n.actor.entity,nil,1)
+                local pick=route and route.reached and route.nodes and farthest(route.nodes,here,SHORT_LEG)
+                journal("detour",{target=w.target,walked=math.floor(w.walked+0.5),expected=math.floor(w.expect+0.5),
+                    left=math.floor(distance(here,target)+0.5),rerouted=pick~=nil})
+                w.expect=nil
+                if pick and distance(pick,here)>1 and host.act(n.actor,pick,nil,true) then
+                    w.final=copy(target); w.short=true; w.legs=(w.legs or 0)+1
+                    w.position=copy(pick); w.started=now; w.still=now; w.last=copy(here)
+                    return
+                end
+            end
+        end
         if left<=2 then result="arrived"
         else
             if distance(here,w.last)>0.2 then w.still=now; w.last=copy(here)
@@ -1015,7 +1038,11 @@ function M.new(host,keys,audio,combat,field)
         if result=="arrived" and w.final and distance(here,w.final)>2.5 then
             local route=not n.actor.combat and w.legs<60 and reach(here,w.final,n.actor.entity,nil,1)
             local ok,stop,_,leg
-            if route and route.reached then ok,stop,_,leg=order(route,route.destination or w.final) end
+            -- After a detour, legs to the points of the mod's own route.
+            local pick=w.short and route and route.reached and route.nodes and farthest(route.nodes,here,SHORT_LEG)
+            if pick and distance(pick,w.final)>2.5 and distance(pick,here)>1 then
+                if host.act(n.actor,pick,nil,true) then ok,stop,leg=true,copy(pick),"short" end
+            elseif route and route.reached then ok,stop,_,leg=order(route,route.destination or w.final) end
             if ok then
                 w.legs=w.legs+1; w.position=copy(stop); w.started=now; w.still=now; w.last=copy(here)
                 journal("leg",{target=w.target,quest=w.quest,leg=leg,legs=w.legs,left=math.floor(distance(here,w.final)+0.5)})
