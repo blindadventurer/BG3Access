@@ -741,3 +741,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   camp. A hot reload first saves the old journal's unsaved lines (_G.A11Y_PLAYTEST_FLUSH). After
   F1-F4 the previous character's unexplored openings are shown until the new one's search ends
   (h.frontierBorrowed). New combat test of h.levels.
+- 2026-12-13, third review (high, 2 findings) fixed: a character's kept unexplored search is
+  looked up whenever the kept one is not its own (F1, F2, F1 before the second search ended
+  started a new search for the first and dropped the second's). A running search keeps its own
+  character's verdict table, taken at its start, and goes on through a switch; a clear of the
+  ways (door event, the layer acting, forgetFacts) bumps h.reachEpoch, which ends it, and now
+  clears every character's verdicts (h.forgetReach). Harm out of a fight (h.party) takes the
+  party from PartyView as h.levels does (shared partyMembers); live: both list the four.

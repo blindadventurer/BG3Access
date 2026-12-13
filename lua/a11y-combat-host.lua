@@ -1586,47 +1586,46 @@ function M.new()
         end
         return #all, fresh, kinds
     end
-    -- The party members within 40 m of the selected character (a camp companion is far off),
-    -- with their health, for harm out of a fight (a11y-combat watchHealth).
-    function h.party()
-        local me = _G.Nav.me()
-        local from = me and _G.Nav.positionOf(me)
-        if not from then return nil end
-        local out = {}
-        for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
-            local p, id, hp = _G.Nav.positionOf(e), uuidOf(e), health(e)
-            if p and id and hp and math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2) <= 40 then
-                out[#out + 1] = { id = id, name = entityName(e), health = hp }
-            end
-        end
-        return out
-    end
-    -- The party members with the selected character, with whether a level is waiting to be taken:
-    -- the game's AvailableLevel above its EocLevel, the pair the level-up button follows
-    -- (LevelUpAvailable, HotBar.xaml) and Trials of Tav restores when it locks experience
-    -- (StoryBypass.lua). The members are the party's own view (PartyView.Characters on the
-    -- selected character's PartyMember.Party, the four the portraits show, live 2026-12-13): a
-    -- camp companion holds PartyMember too, and in camp stands as near as the party. Without that
-    -- view, the members within 40 m, as h.party.
-    function h.levels()
+    -- The party the portraits show: PartyView.Characters on the selected character's
+    -- PartyMember.Party (the four, in their order, live 2026-12-13). A companion waiting in camp
+    -- holds PartyMember too, and in camp stands as near as the party. Without that view, the
+    -- members within 40 m of the selected character. Nil with no selected character.
+    local function partyMembers()
         local me = _G.Nav.me()
         local from = me and _G.Nav.positionOf(me)
         if not from then return nil end
         local members = soft(function()
-            local chars = me.PartyMember.Party.PartyView.Characters
             local out = {}
-            for _, e in ipairs(chars) do out[#out + 1] = e end
+            for _, e in ipairs(me.PartyMember.Party.PartyView.Characters) do out[#out + 1] = e end
             return #out > 0 and out or nil
         end)
-        if not members then
-            members = {}
-            for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
-                local p = _G.Nav.positionOf(e)
-                if p and math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2) <= 40 then
-                    members[#members + 1] = e
-                end
+        if members then return members end
+        members = {}
+        for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("PartyMember") end) or {}) do
+            local p = _G.Nav.positionOf(e)
+            if p and math.sqrt((p[1] - from[1]) ^ 2 + (p[2] - from[2]) ^ 2 + (p[3] - from[3]) ^ 2) <= 40 then
+                members[#members + 1] = e
             end
         end
+        return members
+    end
+    -- The party with their health, for harm out of a fight (a11y-combat watchHealth).
+    function h.party()
+        local members = partyMembers()
+        if not members then return nil end
+        local out = {}
+        for _, e in ipairs(members) do
+            local id, hp = uuidOf(e), health(e)
+            if id and hp then out[#out + 1] = { id = id, name = entityName(e), health = hp } end
+        end
+        return out
+    end
+    -- The party, with whether a level is waiting to be taken: the game's AvailableLevel above its
+    -- EocLevel, the pair the level-up button follows (LevelUpAvailable, HotBar.xaml) and Trials
+    -- of Tav restores when it locks experience (StoryBypass.lua).
+    function h.levels()
+        local members = partyMembers()
+        if not members then return nil end
         local out = {}
         for _, e in ipairs(members) do
             local id = uuidOf(e)

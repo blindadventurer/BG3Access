@@ -1218,7 +1218,13 @@ function M.new()
     function h.forgetFacts(id,keepReach)
         if id then h.facts[id]=nil; return end
         h.facts={}; h.routes={}
-        if not keepReach then h.reachable={}; h.reachableBy={}; h.frontierBy={}; h.frontierBorrowed=nil end
+        if not keepReach then h.forgetReach(); h.frontierBy={}; h.frontierBorrowed=nil end
+    end
+    -- Every character's verdicts go: a door that opens or the layer acting changes the ways of
+    -- all. A search running on is ended by the new epoch; a character switch (h.reachableBy)
+    -- swaps the tables and keeps the epoch, so a search goes on with its own character's table.
+    function h.forgetReach()
+        h.reachable={}; h.reachableBy={}; h.reachEpoch=(h.reachEpoch or 0)+1
     end
     -- The components record reads. Only a change in one of these, or in the name, is a miss
     -- worth logging: the first session logged 711, nearly all sound, outline, culling and
@@ -1284,7 +1290,7 @@ function M.new()
                     h.facts[id]=nil
                     for key in pairs(h.routes) do if key:find("|"..id.."|",1,true) then h.routes[key]=nil end end
                 end
-                if WAYS[name] then h.routes={}; h.reachable={} end
+                if WAYS[name] then h.routes={}; h.forgetReach() end
                 if not seen[name..event] then
                     seen[name..event]=true
                     h.diagnostic("facts-event",{component=name,event=event,entity=id})
@@ -1802,11 +1808,16 @@ function M.new()
             h.frontierWho=who
             local cache=h.frontierCache
             if cache and cache.scene~=h.level then cache=nil; h.frontierCache=nil; h.frontierBy={}; h.frontierBorrowed=nil end
-            if cache and cache.actor~=who then
-                h.frontierBy=h.frontierBy or {}; h.frontierBy[cache.actor or ""]=cache
-                -- Until the new character's own search ends, the one before it is shown: a party
-                -- stands together, and an empty list for seconds would read as places gone.
-                h.frontierBorrowed=cache
+            -- Looked up whenever the kept search is not this character's, none kept included: F1,
+            -- F2, F1 before the second search ends gives the first its own back, not a new search.
+            if not cache or cache.actor~=who then
+                h.frontierBy=h.frontierBy or {}
+                if cache then
+                    h.frontierBy[cache.actor or ""]=cache
+                    -- Until the new character's own search ends, the one before it is shown: a party
+                    -- stands together, and an empty list for seconds would read as places gone.
+                    h.frontierBorrowed=cache
+                end
                 cache=h.frontierBy[who]
                 if cache and cache.scene~=h.level then cache=nil end
                 h.frontierCache=cache
@@ -1823,18 +1834,21 @@ function M.new()
             if not running and (not cache or (now-cache.at>=3 and cache.cells~=shroud.Cells)) then
                 local began,scene,cells,height=now,h.level,shroud.Cells,center[2]
                 _G.WorldFrontier.pace=h.pace
+                -- Taken now, not at the job's first step: a switch before that step would give
+                -- the search the next character's table.
+                h.reachable=h.reachable or {}
+                local known,epoch=h.reachable,h.reachEpoch
                 h.startJob("openings",function()
-                -- The verdicts belong to the table of them the search began with. When the kept
-                -- facts are forgotten meanwhile (a scene change, a game event, the layer acting)
-                -- the search ends at its next step and its result is dropped: run on, it would
+                -- The verdicts belong to the table of them the search began with, its character's
+                -- (a switch swaps h.reachable and the search goes on with its own). When the kept
+                -- facts are forgotten meanwhile (a scene change, a game event, the layer acting:
+                -- h.forgetReach) the search ends at its next step and its result is dropped: run on, it would
                 -- write answers asked before the clear into the new table, and after a level
                 -- change the old level's under fog cell keys the new level's openings share.
-                h.reachable=h.reachable or {}
-                local known=h.reachable
                 local cache={at=began,scene=scene,actor=who,cells=cells,openings=_G.WorldFrontier.openings(shroud,function(point)
                     local p=api.SampleSurface(point); return p and copy(p) or nil
                 end,height)}
-                if h.reachable~=known then return nil end
+                if h.reachEpoch~=epoch then return nil end
                 -- Fog the party cannot walk into (ground seen far below a deck, a sealed
                 -- area) is no lead: keep the openings the game can find a path to.
                 -- Whether the party reaches an opening is kept per fog cell of it: one way within
@@ -1855,19 +1869,19 @@ function M.new()
                         local keys=opening.keys or {opening.id}
                         local verdict
                         for _,key in ipairs(keys) do
-                            local v=h.reachable[key]
+                            local v=known[key]
                             if v and h.time()<v.due then verdict=v; break end
                         end
                         if verdict then kept=kept+1
                         else asked=asked+1; verdict={yes=h.reaches(actor.entity,target.position),due=h.time()+REACH_FOR} end
-                        for _,key in ipairs(keys) do h.reachable[key]=verdict end
+                        for _,key in ipairs(keys) do known[key]=verdict end
                         ok=verdict.yes
                     end
                     if ok then reachable[#reachable+1]=opening end
                     -- One route a step: the frame goes back once the shared slice is spent, only
                     -- once the verdict is written, so no clear falls between asking and writing.
                     h.pace()
-                    if h.reachable~=known then return nil end
+                    if h.reachEpoch~=epoch then return nil end
                 end
                 cache.found=#cache.openings; cache.openings=reachable; cache.asked=asked; cache.kept=kept
                 cache.ms=(h.time()-began)*1000
@@ -3321,7 +3335,7 @@ function M.new()
         -- The action lands after the walk there: its target is read fresh for a while.
         local targetId=target and uuid(target)
         if ok and targetId then h.freshUntil[targetId]=h.time()+FRESH_AFTER_ACT end
-        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={}; h.reachable={} end
+        if ok then h.routesFreshUntil=h.time()+FRESH_AFTER_ACT; h.routes={}; h.forgetReach() end
         h.diagnostic("controller-action",{accepted=ok,reason=detail,moveOnly=moveOnly,target=target and uuid(target),
             actor=actor.id,from=copy(actor.position),to=copy(point)})
         -- The game takes no order while it moves the character itself: a walk sent to the server

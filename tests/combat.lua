@@ -1283,7 +1283,7 @@ end
 do
     local saved = { Ext = _G.Ext, Nav = _G.Nav }
     local function member(id, x, level, available)
-        return { Uuid = { EntityUuid = id }, PartyMember = {}, Position = { x, 0, 0 },
+        return { Uuid = { EntityUuid = id }, PartyMember = {}, Position = { x, 0, 0 }, Health = { Hp = 10, MaxHp = 10 },
             EocLevel = level and { Level = level } or nil, AvailableLevel = available and { Level = available } or nil }
     end
     local tav, gale, karlach, far = member("tav", 0, 2, 3), member("gale", 5, 2, 2), member("karlach", 8, 2, 3), member("wyll", 60, 2, 3)
@@ -1302,10 +1302,12 @@ do
         return table.concat(out, " ")
     end
     check(names(h.levels()) == "tav+ gale", "the party's view is who may level up, not a camp companion near by: " .. names(h.levels()))
+    check(names(h.party()) == "tav gale", "and whose harm out of a fight is said: " .. names(h.party()))
     tav.PartyMember.Party = nil
     check(names(h.levels()) == "tav+ gale karlach+", "without the view, the members within 40 m with a level: " .. names(h.levels()))
+    check(names(h.party()) == "tav gale karlach loose", "and within 40 m for harm: " .. names(h.party()))
     _G.Nav.me = function() return nil end
-    check(h.levels() == nil, "no selected character, no list")
+    check(h.levels() == nil and h.party() == nil, "no selected character, no list")
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 

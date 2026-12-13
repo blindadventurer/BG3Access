@@ -1361,9 +1361,26 @@ do
     fogHost.frontier({1,0,1},math.huge,companion)
     check(fogHost.frontierCache.actor=="gale" and not fogHost.frontierBorrowed,"and once its own are found, they are what is shown")
     check(fogHost.frontier({1,0,1},math.huge,walker) and fogHost.frontierCache==mine,"and the first character's come back")
+    -- F1, F2, F1 before the second search ends: the first's search is given back, none started
+    -- for it, and the second's runs on with its own verdicts to be kept for it.
+    local wyll={id="wyll",entity=player,position={1,0,1}}
+    local askedBefore,walkerVerdicts=asked,fogHost.reachable
+    fogHost.reachable={} -- as h.context gives a character chosen anew its own verdicts
+    local wyllVerdicts=fogHost.reachable
+    fogHost.frontier({1,0,1},math.huge,wyll)
+    check(fogHost.jobRunning("openings") and fogHost.jobRunning("openings").actor=="wyll","the third character's search starts")
+    fogHost.reachable=walkerVerdicts
+    fogHost.frontier({1,0,1},math.huge,walker)
+    check(fogHost.frontierCache==mine and fogHost.jobRunning("openings") and fogHost.jobRunning("openings").actor=="wyll",
+        "switching back mid-search gives the first its own and starts no search for it")
+    for _=1,50 do if not fogHost.jobRunning("openings") then break end; fogHost.advanceJobs() end
+    check(fogHost.frontierBy.wyll and fogHost.frontierBy.wyll.actor=="wyll" and fogHost.frontierCache==mine and asked==askedBefore+1,
+        "the third's search ends in its own keeping, its route asked once")
+    check(next(wyllVerdicts)~=nil and fogHost.reachable==walkerVerdicts,"its verdicts went to its own table")
     -- A clear while the search runs ends it: the route asked before the clear is not written
     -- after it, and the search's result is dropped (a route here spends the frame's budget).
     local cache=fogHost.frontierCache
+    asked=2 -- the count the steps below were written for
     fogHost.reaches=function() asked=asked+1; now=now+5; return true end
     fogHost.forgetFacts(); cells=string.char(255,1,0,1); now=now+4000
     fogHost.frontier({1,0,1},math.huge,walker); fogHost.advanceJobs()
