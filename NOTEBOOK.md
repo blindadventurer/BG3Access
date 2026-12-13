@@ -748,3 +748,7 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   ways (door event, the layer acting, forgetFacts) bumps h.reachEpoch, which ends it, and now
   clears every character's verdicts (h.forgetReach). Harm out of a fight (h.party) takes the
   party from PartyView as h.levels does (shared partyMembers); live: both list the four.
+- 2026-12-13, control review (high, 1 finding) fixed: forgetFacts (a dialogue's or a fight's
+  end, a jump) clears only the verdicts; the characters' kept searches (h.frontierBy,
+  h.frontierBorrowed) stay as the selected one's does, refreshed once stale, dropped on a level
+  change in h.frontier. Four reviews today: 10, 4, 2, 1 findings.

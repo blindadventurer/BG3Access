@@ -1218,7 +1218,10 @@ function M.new()
     function h.forgetFacts(id,keepReach)
         if id then h.facts[id]=nil; return end
         h.facts={}; h.routes={}
-        if not keepReach then h.forgetReach(); h.frontierBy={}; h.frontierBorrowed=nil end
+        -- The characters' kept searches stay (h.frontierBy, h.frontierBorrowed), as the selected
+        -- one's does: each is searched anew once stale, and a level change drops them all in
+        -- h.frontier. Dropped here, a dialogue's or a fight's end left F2 an empty list for seconds.
+        if not keepReach then h.forgetReach() end
     end
     -- Every character's verdicts go: a door that opens or the layer acting changes the ways of
     -- all. A search running on is ended by the new epoch; a character switch (h.reachableBy)

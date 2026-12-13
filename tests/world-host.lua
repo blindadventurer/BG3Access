@@ -1377,6 +1377,13 @@ do
     check(fogHost.frontierBy.wyll and fogHost.frontierBy.wyll.actor=="wyll" and fogHost.frontierCache==mine and asked==askedBefore+1,
         "the third's search ends in its own keeping, its route asked once")
     check(next(wyllVerdicts)~=nil and fogHost.reachable==walkerVerdicts,"its verdicts went to its own table")
+    -- A dialogue's or a fight's end forgets the ways, not the characters' searches: the third's
+    -- is still given back at once, and only its verdicts go.
+    fogHost.forgetFacts()
+    local afterTalk=fogHost.frontier({1,0,1},math.huge,wyll)
+    check(#afterTalk>0 and fogHost.frontierCache.actor=="wyll" and next(fogHost.reachableBy)==nil,
+        "after a dialogue a companion's kept search is shown at once, its verdicts forgotten")
+    fogHost.frontier({1,0,1},math.huge,walker)
     -- A clear while the search runs ends it: the route asked before the clear is not written
     -- after it, and the search's result is dropped (a route here spends the frame's budget).
     local cache=fogHost.frontierCache
