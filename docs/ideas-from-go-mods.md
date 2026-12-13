@@ -174,6 +174,26 @@ New to us:
   route with portals on, what a passage checkpoint looks like in `path.Nodes`, whether our move
   order takes it on its own (as it climbs ladders) or the passage must be used (`h.act` with the
   item as target), and where the character lands.
+
+  **Checked live 2026-12-13** (WLD_Main_A, Tav at 104.7,21.7,474.9, the eleven passages within
+  140 m: hatches, stone doors, a burrow, a well, a crevice, a cave entrance; probes in
+  `%LOCALAPPDATA%/.../Script Extender/A11y/probe-portal*.lua`, `probe-walk2.lua`):
+  - With `CanUsePortals` the game found a route through a passage to its far side (the link's
+    target from `PortalData`) for one hatch on the client (0b0b8659, 120 m) and two on the server
+    (also 31c9e6b2, after a ladder). For the other nine both sides answer ErrorCause 1 at once,
+    with portals on or off and with `CheckLockedDoors` off. Our `PortalData` router knows all
+    eleven links. In a found route the passage is a node whose `Portal` is the passage item
+    (no `Ladder` component), the node before it on the near side, the next one on the far side.
+  - The game's own move order (`Ext.Navigation.ActAt`, move only) to the far side of the hatch
+    that had a route: MoveTo walked straight toward the hatch for 25 s (about 95 m of 140) and
+    ended by itself 37 m before it; the same order again from there installed and never moved.
+    So the move order does not go through a passage, as GO Mods found with their clicks: the
+    passage has to be used (the item as target, its use task walks there and goes through).
+  - So `CanUsePortals` adds little to our routes: `PortalData` already gives the way and the
+    passage for all eleven. What would help is a walk that, at the passage of its door chain,
+    uses it by itself and goes on from the far side (today the walk ends at the door end and the
+    player presses I). The first walk also shows that a long move order ends short of a far
+    point it cannot reach; our walk sends legs, so this does not touch it.
 - **Who stayed behind after a walk.** Four seconds after arriving they say the party members
   still more than 20 m away ("Far from the group: Gale, 40 metres"), as a sighted player sees
   them lag. Ours says the party's spread only in the field list.

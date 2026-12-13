@@ -761,4 +761,8 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (latest; /releases/latest redirects to it): zip 20886749 B, Setup.exe 1.6 (912384 B, sha256
   20f1d99d..., the one setup.txt names), BG3Access-diagnostic.bat (same as 0.10.1's). Checks: 48
   tests, check-lang OK (Polish lacks 121), test-setup all pass, the zip's 51 Lua files match the repo.
-  Notes EN first, RU folded. docs/keys.ru.md does not yet mention the BG3Access tab in the Options.
+  Notes EN first, RU folded. docs/keys.ru.md mentions the BG3Access tab since 42786de; docs/keys.pl.md does not yet in the Options.
+- 2026-12-13 GO Mods' passages checked live (docs/ideas-from-go-mods.md, "Checked live"): the game
+  routes through a passage with `CanUsePortals` for 1-2 of 11 near Tav, our PortalData knows all
+  11; the move order never goes through a passage, it must be used. Candidate feature: the walk
+  uses the passage of its door chain itself and goes on.
