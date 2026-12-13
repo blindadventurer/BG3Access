@@ -609,6 +609,34 @@ do
     check(j.last() == "can be used here, provokes attacks of opportunity",
         "and the game's warning when the way there provokes: " .. j.last())
 end
+-- The walk's own jump (c.useAtPoint, a11y-world autoJump): readied from the bar, aimed at the
+-- landing, used there once the game's preview for that point allows it, unsaid as an aim; a
+-- point the game refuses is cancelled and its reason handed back. Not in a fight.
+do
+    local readied, j = {}, nil
+    j = fixture({ groundOnly = function(spell) return spell == "Projectile_Jump" end,
+        aimArea = function(point) j.aimedAt = point; return true end,
+        readyAction = function(spell) readied[#readied + 1] = spell; j.armed = { key = spell .. "/0", name = "Jump", spell = spell }; return true end,
+        pointPreviewMatches = function(point) return j.aimedAt ~= nil and point[3] == j.aimedAt[3] end })
+    j.tick(1)
+    local results = {}
+    local said = #j.spoken
+    check(j.combat.useAtPoint("Projectile_Jump", { 0, 0, 17 }, function(ok, why) results[#results + 1] = { ok, why } end),
+        "the walk's jump starts")
+    for _ = 1, 10 do j.tick(0.1) end
+    check(readied[1] == "Projectile_Jump" and j.used[#j.used] and j.used[#j.used][3] == 17 and results[1] and results[1][1] == true,
+        "it is readied, aimed at the landing and used there")
+    for i = said + 1, #j.spoken do check(not j.spoken[i]:find("Aiming", 1, true), "its aim is not said: " .. j.spoken[i]) end
+    j.armed = nil; j.tick(0.3); j.aimedAt = nil
+    j.preview = { canExecute = false, info = { "Target is too far!" } }
+    local used = #j.used
+    j.combat.useAtPoint("Projectile_Jump", { 0, 0, 30 }, function(ok, why) results[#results + 1] = { ok, why } end)
+    for _ = 1, 10 do j.tick(0.1) end
+    check(#j.used == used and results[2] and results[2][1] == false and results[2][2] == "Target is too far!" and j.cancelled > 0,
+        "a landing the game refuses is not jumped to, and its reason comes back")
+    j.state.inCombat = true; j.tick(0.3)
+    check(not j.combat.useAtPoint("Projectile_Jump", { 0, 0, 17 }, function() end), "and never in a fight")
+end
 -- A breakable object is aimed at and struck like a creature (a cage's weak bottom, 2026-11-30).
 local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
 g.tick(2); g.combat.review(bottom)

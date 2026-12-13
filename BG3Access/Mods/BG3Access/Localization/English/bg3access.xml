@@ -963,6 +963,10 @@
   <content contentuid="BG3AccessPassageFitsTiny" version="1">, only a tiny creature fits through</content>
   <content contentuid="BG3AccessJumpOnWay" version="1">The way needs a jump of [1]; walking to the edge, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">At the edge; the landing is under the cursor, [1] ahead. Ctrl+Z readies the jump, Enter jumps</content>
+  <content contentuid="BG3AccessWorldSettingautoJump" version="1">Jump across gaps on the way</content>
+  <content contentuid="BG3AccessJumpingAcross" version="1">Jumping across, [1]</content>
+  <content contentuid="BG3AccessJumpRefused" version="1">The jump is not made: [1]. [2]</content>
+  <content contentuid="BG3AccessJumpNotMade" version="1">The jump was not made; the landing is under the cursor. Ctrl+Z readies the jump, Enter jumps</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] ladder</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] ladders</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] ladders</content>

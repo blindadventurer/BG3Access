@@ -752,6 +752,42 @@ do
     end
     local final=hop.acted[#hop.acted]
     check(hops>=3 and final.position[3]>=97,"hop after hop until a route reaches the target: "..hops.." orders, last at "..final.position[3])
+    -- The same for a walk to the cursor (Backspace): it goes on toward the cursor's point, not
+    -- toward the end of its first hop (live 2026-12-14: it "arrived" there, 88 m short).
+    local cur=fixture()
+    cur.host.path=hop.host.path
+    cur.tick(1); cur.nav.cursor={0,0,100}; cur.key("BACKSPACE")
+    local cursorHops=1
+    for _=1,6 do
+        local last=cur.acted[#cur.acted]
+        cur.actor({context="A/player",position={last.position[1],last.position[2],last.position[3]},entity="player",name="Player",combat=false})
+        cur.tick(0.1)
+        if cur.acted[#cur.acted]~=last then cursorHops=cursorHops+1 end
+        if cur.acted[#cur.acted].position[3]>=97 then break end
+    end
+    check(cursorHops>=3 and cur.acted[#cur.acted].position[3]>=97,
+        "a walk to the cursor goes hop after hop to the cursor: "..cursorHops.." orders, last at "..cur.acted[#cur.acted].position[3])
+    -- When the straight line toward it has no route (a ravine across it), a hop fanned out to
+    -- one side that ends nearer is walked (live 2026-12-14, north of the windmill).
+    local fan=fixture()
+    fan.host.path=function(from,to)
+        local d=math.sqrt((to[1]-from[1])^2+(to[3]-from[3])^2)
+        if d>45 or to[1]>-5 then return {reached=false} end
+        return {reached=true,cost=d,destination={to[1],to[2],to[3]}}
+    end
+    fan.tick(1); fan.nav.cursor={0,0,100}; fan.key("BACKSPACE")
+    local side=fan.acted[#fan.acted]
+    check(side and side.move and side.position[1]<-5 and side.position[3]>30 and (fan.spoken[#fan.spoken] or ""):find("Moving toward it",1,true),
+        "with the straight line blocked a hop off to one side is walked: "..(fan.spoken[#fan.spoken] or ""))
+    -- A hop that stands still on the way goes on from where the character stands.
+    local stall=fixture()
+    stall.host.path=hop.host.path
+    stall.tick(1); stall.nav.cursor={0,0,100}; stall.key("BACKSPACE")
+    local orders=#stall.acted
+    stall.actor({context="A/player",position={0,0,15},entity="player",name="Player",combat=false})
+    for _=1,25 do stall.tick(0.2) end
+    local again=stall.acted[#stall.acted]
+    check(#stall.acted>orders and again.move and again.position[3]>40,"a hop that stood still goes on from there: "..table.concat(stall.spoken," | "))
     -- A hop that gets no closer ends the walk and says so, instead of circling.
     local stuck=fixture()
     stuck.items[#stuck.items+1]=hop.items[#hop.items]
@@ -842,6 +878,65 @@ do
     local cursor=g.nav.status().cursor
     check(said:find("At the edge; the landing is under the cursor",1,true) and cursor and math.abs(cursor[3]-17)<0.01,
         "at the edge the landing is under the cursor: "..said)
+end
+-- With "Jump across gaps on the way" on (the default) and the combat layer able to use an action
+-- at a point, the walk jumps itself at the edge with the game's Jump, and once landed walks on to
+-- the same target. The game's refusal there is said with the player's own way; off, the jump
+-- stays the player's.
+for _,case in ipairs({"jump","refused","off"}) do
+    local used
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(spell,point,done) used={spell=spell,point=point,done=done}; return true end})
+    g.nav.config.autoJump=case~="off"
+    local far={id="trigger/leap",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={0,0,40},visible=true}
+    g.items[#g.items+1]={id="questrow/leap",questRow=true,questId="LEAP",name="Leap Quest",objective="Cross",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,40},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    local across=false
+    g.host.path=function(from) if across then return {reached=true,cost=22,destination={0,0,39},nodes={{0,0,30},{0,0,39}}} end return {reached=false} end
+    g.host.jumpToward=function() return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}} end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.actor({context="A/player",position={0,0,12},entity="player",name="Player",combat=false}); g.tick(0.1)
+    local said=g.spoken[#g.spoken] or ""
+    if case=="off" then
+        check(used==nil and said:find("At the edge; the landing is under the cursor",1,true),"with the setting off the jump is the player's: "..said)
+    elseif case=="refused" then
+        check(used and used.spell=="Projectile_Jump" and said:find("Jumping across, 5",1,true),"at the edge the walk jumps itself: "..said)
+        used.done(false,"Target is too far!")
+        said=g.spoken[#g.spoken] or ""
+        check(said:find("The jump is not made: Target is too far. At the edge; the landing is under the cursor",1,true),
+            "a jump the game will not make is said with the player's own way: "..said)
+    else
+        check(used and used.spell=="Projectile_Jump" and math.abs(used.point[3]-17)<0.01 and said:find("Jumping across, 5",1,true),
+            "at the edge the walk jumps itself, at the landing: "..said)
+        used.done(true)
+        local orders=#g.acted
+        across=true
+        g.actor({context="A/player",position={0,0.5,16.5},entity="player",name="Player",combat=false})
+        for _=1,10 do g.tick(0.3) end
+        local walked=g.acted[#g.acted]
+        check(#g.acted>orders and walked.move and walked.position[3]==39,"once landed the walk goes on to the target: "..table.concat(g.spoken," | "))
+    end
+end
+-- A jump that never lands is said, and the landing stays under the cursor.
+do
+    local used
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(spell,point,done) used={done=done}; return true end})
+    local far={id="trigger/stay",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
+        position={0,0,40},visible=true}
+    g.items[#g.items+1]={id="questrow/stay",questRow=true,questId="STAY",name="Stay Quest",objective="Cross",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,40},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function() return {takeoff={0,0,0},landing={0,0.5,5},gap=5,walk={reached=true,cost=0,destination={0,0,0}}} end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    used.done(true)
+    for _=1,50 do g.tick(0.3) end
+    check((g.spoken[#g.spoken] or ""):find("The jump was not made",1,true),"a jump that never lands is said: "..(g.spoken[#g.spoken] or ""))
 end
 -- A target on another island of the level, behind a passage the game does not route through
 -- (live 2026-12-13: nine of eleven near Tav): the walk goes to the passage, uses it ("Go through

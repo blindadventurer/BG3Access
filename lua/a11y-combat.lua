@@ -205,6 +205,8 @@ function M.new(host)
     -- chance on the goblin was cleared by the point's aim and never said, 2026-12-10).
     function c.restAt(point, id)
         if not c.armed or type(point) ~= "table" then return end
+        -- The walk's own jump owns the aim until it is used (c.useAtPoint).
+        if c.auto then return end
         -- A ground-only action: the game's own answer for that point (too far, not enough
         -- space), said once its preview is the action there (tick, c.pointAim).
         if c.aimsAtGround() then
@@ -1206,6 +1208,46 @@ function M.new(host)
     end
 
     local CHOSEN_FOR = 60
+    -- The walk's own jump (a11y-world, autoJump): the game's action readied from its bar, aimed
+    -- at the point, and used there only when the game's preview for that point says it can be
+    -- (the answer the player hears at the cursor); otherwise cancelled. done(true) once the
+    -- click went, done(false, why) with the game's reason. Not in a fight: the walk never jumps
+    -- there, a turn is the player's.
+    local AUTO_READY = 3
+    function c.useAtPoint(spell, point, done)
+        if (c.state and c.state.inCombat) or type(point) ~= "table" then return false, "in a fight" end
+        if not (host.readyAction and host.pointPreviewMatches and host.aimArea) then return false, "no action bar" end
+        local ok, why = host.readyAction(spell)
+        if not ok then return false, why end
+        c.auto = { spell = spell, point = { point[1], point[2], point[3] }, at = host.time(), done = done }
+        return true
+    end
+    local function followAuto(now)
+        local u = c.auto
+        if not u then return end
+        local function finish(ok, why) if c.auto == u then c.auto = nil end; if u.done then u.done(ok, why) end end
+        if not u.aimed then
+            if c.armed and c.armed.spell == u.spell then
+                host.aimArea(u.point); c.areaAim = true; u.aimed = true; u.at = now
+            elseif now - u.at > AUTO_READY then finish(false, nil) end
+            return
+        end
+        local ready = settled(u, host.pointPreviewMatches(u.point, u.spell), now)
+        if ready == nil then return end
+        local p = ready and host.preview() or nil
+        if host.trace then
+            host.trace(string.format("walk's %s at %.1f/%.1f/%.1f ready=%s canExecute=%s info=%s", u.spell, u.point[1], u.point[2], u.point[3],
+                tostring(ready), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
+        end
+        if not p or p.canExecute == false then
+            clearAim(); host.cancel(); c.armed = nil
+            finish(false, p and previewText(p, false) or nil)
+            return
+        end
+        c.auto = nil
+        local sent, reason = host.useAt(u.point, function(ok, why) if u.done then u.done(ok, why) end end)
+        if not sent and u.done then u.done(false, reason) end
+    end
     local tickBody
     function c.tick()
         if host.frame then host.frame(true) end
@@ -1281,7 +1323,8 @@ function M.new(host)
                 c.plan = nil; c.areaSaid = nil
                 -- A readied action previews itself; the walk's hover is given back.
                 dropWalk()
-                say(F("CombatAiming", "Aiming %s", armed.name))
+                -- The walk's own jump is said by the walk.
+                if not (c.auto and c.auto.spell == armed.spell) then say(F("CombatAiming", "Aiming %s", armed.name)) end
                 -- A creature already aimed at keeps the aim for the new action.
                 if c.aim then host.aim(c.aim.entity); c.pending = { id = c.aim.id, at = now } end
             elseif not armed and before then
@@ -1290,6 +1333,7 @@ function M.new(host)
             end
         end
         followWalkFirst(now)
+        followAuto(now)
         local attackReady = c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now)
         if attackReady ~= nil then
             local pending = c.attackPending; c.attackPending = nil
@@ -1396,7 +1440,7 @@ function M.new(host)
         if walksFirst(p) then watchWalkFirst(p, c.aim and c.aim.name)
         elseif p and p.canExecute == false then say(refusalText(p)) end
     end
-    function c.stop() clearAim(); dropWalk(); c.pointAim = nil; c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
+    function c.stop() c.auto = nil; clearAim(); dropWalk(); c.pointAim = nil; c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
     function c.status()
         return { armed = c.armed and c.armed.name, aim = c.aim and c.aim.name, inCombat = c.fighting == true,
             turn = c.turnKey, logSeen = c.logSeen }

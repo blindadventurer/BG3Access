@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,usePassages=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
+    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -604,19 +604,36 @@ function M.new(host,keys,audio,combat,field)
     local PASSAGE_NEAR=6
     -- A passage not yet in the scan when the walk reaches it is asked again this much later.
     local PASSAGE_RETRY=1.5
+    -- The walk's own jumps (autoJump): the game's Jump, at most MAX_JUMPS in one walk; landed
+    -- within JUMP_LANDED m of the landing, standing JUMP_STILL s; JUMP_WAIT s without that is a
+    -- jump that was not made; the walk goes on JUMP_SETTLE s after, once a scan has run there.
+    local JUMP_SPELL="Projectile_Jump"
+    local MAX_JUMPS,JUMP_LANDED,JUMP_STILL,JUMP_WAIT,JUMP_SETTLE=4,3,0.5,12,1
     -- A walk in hops goes on hop after hop while each gets it HOP_GAIN m closer, HOP_CHAIN at most.
     local HOP_GAIN,HOP_CHAIN=5,20
+    -- Straight toward the goal first, then fanned out HOP_FAN degrees to each side: live
+    -- 2026-12-14 north of the windmill the straight line ran into the ravine floor, 11 m down,
+    -- and the hop 20 degrees off it reached the very edge of the gap the walk then jumps. A hop
+    -- off the line counts only when it ends nearer the goal; HOP_BUDGET s of searches at most.
+    local HOP_FAN,HOP_BUDGET={0,-20,20,-40,40},0.6
     local function hopToward(goal)
         local from=n.actor.position
         local dx,dy,dz=goal[1]-from[1],goal[2]-from[2],goal[3]-from[3]
         local flat=math.sqrt(dx*dx+dz*dz)
         if flat<15 then return nil end
-        for _,step in ipairs(HOPS) do
-            if step<flat-5 then
-                local f=step/flat
-                local g=host.surface({from[1]+dx*f,from[2]+dy*f,from[3]+dz*f})
-                local r=g and host.path(from,g,n.actor.entity,nil,3)
-                if r and r.reached and r.destination then return r,distance(r.destination,goal) end
+        local base,began=math.atan(dx,dz),host.time()
+        for _,deg in ipairs(HOP_FAN) do
+            local a=base+math.rad(deg)
+            for _,step in ipairs(HOPS) do
+                if deg~=0 and host.time()-began>HOP_BUDGET then return nil end
+                if step<flat-5 then
+                    local g=host.surface({from[1]+math.sin(a)*step,from[2]+dy*step/flat,from[3]+math.cos(a)*step})
+                    local r=g and host.path(from,g,n.actor.entity,nil,3)
+                    if r and r.reached and r.destination then
+                        local left=distance(r.destination,goal)
+                        if deg==0 or left<flat-HOP_GAIN then return r,left end
+                    end
+                end
             end
         end
     end
@@ -698,6 +715,7 @@ function M.new(host,keys,audio,combat,field)
         local hopLeft
         -- A walk going on from the far side of a passage (watchPassage): how many it has used.
         local passageChain=n.passageChain; n.passageChain=nil; n.passageRetry=nil
+        local jumpChain=n.jumpChain; n.jumpChain=nil; n.jumpWatch=nil
         -- A goal on another island of the level (an interior, a cave below) that the game finds
         -- no route to: the first passage of the way there (host.passageOnWay, the game's
         -- navigation portals). The walk goes to its near end; there, with "Go through passages
@@ -769,17 +787,35 @@ function M.new(host,keys,audio,combat,field)
             end
         end
         -- No way but a jump across a gap (host.jumpToward, GO Mods' idea): walk to the edge, and
-        -- there the landing goes under the cursor; the jump is the player's (Ctrl+Z, Enter), and
-        -- the game's own preview says whether it can be made.
-        if (not route or not route.reached) and host.jumpToward and not n.actor.combat then
+        -- there the landing goes under the cursor. With "Jump across gaps on the way" on, the walk
+        -- jumps itself with the game's own Jump, readied from its bar and used at the landing
+        -- only when the game's preview there says it can be (combat.useAtPoint), then goes on
+        -- toward the same target from the landing (watchJump), at most MAX_JUMPS in one walk.
+        -- Off, or when the game will not: the jump is the player's (Ctrl+Z, Enter).
+        if (not route or not route.reached) and host.jumpToward and not n.actor.combat and (jumpChain or 0)<MAX_JUMPS then
             local goal=fresh and fresh.position or ground
             local jump=goal and host.jumpToward(n.actor.position,goal,n.actor.entity,near)
             if jump then
-                what.route="jump"; what.gap=jump.gap
+                what.route="jump"; what.gap=jump.gap; what.jumps=(jumpChain or 0)+1
+                local onward={item=item or {name=what.target,position=copy(goal)},guide=guide or item==nil,count=(jumpChain or 0)+1}
                 local function atEdge()
                     n.cursor=copy(jump.landing); n.audio.lastHeight=nil; n.lastScan=-math.huge
-                    speak(F("JumpAtEdge","At the edge; the landing is under the cursor, %s ahead. Ctrl+Z readies the jump, Enter jumps",
-                        length(distance(n.actor.position,jump.landing))))
+                    local ahead=length(distance(n.actor.position,jump.landing))
+                    local function yours(why)
+                        n.jumpWatch=nil
+                        local hint=F("JumpAtEdge","At the edge; the landing is under the cursor, %s ahead. Ctrl+Z readies the jump, Enter jumps",ahead)
+                        why=type(why)=="string" and why:gsub("[%s%.!]+$","") or ""
+                        speak(why~="" and F("JumpRefused","The jump is not made: %s. %s",why,hint) or hint)
+                    end
+                    if not (n.config.autoJump and combat and combat.useAtPoint) or n.actor.combat then yours(); return end
+                    local started,why=combat.useAtPoint(JUMP_SPELL,copy(jump.landing),function(ok,reason)
+                        if not ok then journal("arrive",{target=onward.item.name,result="jumpRefused",why=reason}); yours(reason); return end
+                        if n.jumpWatch then n.jumpWatch.clicked=host.time() end
+                    end)
+                    if not started then journal("arrive",{target=onward.item.name,result="jumpNotReadied",why=why}); yours(); return end
+                    n.jumpWatch={landing=copy(jump.landing),from=copy(n.actor.position),at=host.time(),item=onward.item,guide=onward.guide,count=onward.count}
+                    journal("jump",{target=onward.item.name,gap=jump.gap,count=onward.count})
+                    speak(F("JumpingAcross","Jumping across, %s",ahead))
                 end
                 if distance(n.actor.position,jump.takeoff)<=1.5 then journal("walk",what); atEdge(); release(); return end
                 local walkRoute=jump.walk
@@ -844,7 +880,9 @@ function M.new(host,keys,audio,combat,field)
                     position=copy(item.position),count=(passageChain or 0)+1,item=item,guide=guide}
             end
             if hopLeft and (chain and chain.count or 0)<HOP_CHAIN then
-                n.walkWatch.hop={item=item or {name=what.target,position=copy(fresh and fresh.position or ground)},
+                -- The walk's own goal (aim), not the hop's end: a walk to the cursor took the hop's
+                -- end for its goal, "arrived" there and stood (live 2026-12-14, 88 m short).
+                n.walkWatch.hop={item=item or {name=what.target,position=copy(aim)},
                     guide=guide or item==nil,left=hopLeft,count=(chain and chain.count or 0)+1}
             end
         end
@@ -924,6 +962,40 @@ function M.new(host,keys,audio,combat,field)
         walk(item,pw.guide)
         n.passageChain=nil
     end
+    -- The walk's own jump (atEdge in walk): landed once the character stands within JUMP_LANDED
+    -- m of the landing for JUMP_STILL s; then, once a scan has run there, the same walk again
+    -- toward the same target. No landing within JUMP_WAIT s: the jump was not made, and the
+    -- landing stays under the cursor for the player's own.
+    local function watchJump(now)
+        local jw=n.jumpWatch
+        if not jw or not n.actor then return end
+        if n.actor.combat then n.jumpWatch=nil; return end
+        local here=n.actor.position
+        if not jw.landed then
+            local near=distance(here,jw.landing)<=JUMP_LANDED
+            if near and jw.last and distance(here,jw.last)<0.2 then
+                jw.stillSince=jw.stillSince or now
+                if now-jw.stillSince>=JUMP_STILL then jw.landed=now; n.lastScan=-math.huge end
+            else jw.stillSince=nil end
+            jw.last=copy(here)
+            if not jw.landed and now-jw.at>JUMP_WAIT then
+                n.jumpWatch=nil
+                journal("arrive",{target=jw.item and jw.item.name,result="jumpNotMade"})
+                speak(T("JumpNotMade","The jump was not made; the landing is under the cursor. Ctrl+Z readies the jump, Enter jumps"))
+            end
+            return
+        end
+        if now-jw.landed<JUMP_SETTLE or not (n.lastScan>jw.landed) then return end
+        n.jumpWatch=nil
+        local item=jw.item
+        if item and item.id then
+            for _,it in ipairs(n.items) do if it.id==item.id then item=it; break end end
+        end
+        journal("arrive",{target=item and item.name,result="jumped",jumps=jw.count})
+        n.jumpChain=jw.count
+        walk(item,jw.guide)
+        n.jumpChain=nil
+    end
     -- How a watched walk ended: within 2 m of where it was going (arrived), standing still for
     -- 4 s anywhere else (stopped), or 90 s without either (timeout).
     local function watchWalk(now)
@@ -951,6 +1023,17 @@ function M.new(host,keys,audio,combat,field)
             end
             result=n.actor.combat and "combat" or "legRefused"; left=distance(here,w.final)
             if not n.actor.combat then speak(T("GuideNoRoute", "No route toward the target")) end
+        elseif result=="stopped" and w.hop and not n.actor.combat then
+            -- A hop that stood still on the way (live 2026-12-14: 26 m short of a 54 m hop's end,
+            -- and silence): the same walk again from here, which must end nearer the goal than
+            -- the character stands now, as any next hop must.
+            n.walkWatch=nil
+            local goal=w.hop.item and w.hop.item.position
+            journal("arrive",{target=w.target,quest=w.quest,result="hopStalled",left=math.floor(left+0.5),legs=w.legs,hops=w.hop.count})
+            n.hopChain={left=goal and distance(here,goal) or w.hop.left,count=w.hop.count}
+            walk(w.hop.item,w.hop.guide)
+            n.hopChain=nil
+            return
         elseif result=="arrived" and w.hop and not n.actor.combat then
             -- The end of a hop: the same walk again from here (a route now, a door, a jump or
             -- the next hop), which says what it does.
@@ -1107,6 +1190,7 @@ function M.new(host,keys,audio,combat,field)
         -- game does not route through uses it at the near end and goes on from the far side.
         -- Off, the walk stops there, as it did before.
         {key="usePassages",label="Go through passages on the way",boolean=true},
+        {key="autoJump",label="Jump across gaps on the way",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
@@ -1973,6 +2057,7 @@ function M.new(host,keys,audio,combat,field)
         local dt=math.max(0,math.min(0.05,n.lastTime and now-n.lastTime or 0)); n.lastTime=now
         watchWalk(now)
         watchPassage(now)
+        watchJump(now)
         -- Standing in a hazard (fire, acid, a poison cloud): said once on stepping in.
         if host.hazardAt and now-(n.hazardCheckAt or -math.huge)>=0.5 then
             n.hazardCheckAt=now

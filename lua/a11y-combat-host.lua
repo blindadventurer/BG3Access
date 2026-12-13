@@ -1447,6 +1447,28 @@ function M.new()
         return fireOn({ point[1], point[2], point[3] }, true, "Action1", "A", "move")
     end
     function h.cancel() return run(dc("HotBar"), "ActionCancelCommand", nil) end
+    -- Readies an action from the keyboard bars as a click on its slot does (the bar's own
+    -- UseSlotCommand, as the action bar on Tab runs it): the walk's own jump (a11y-world,
+    -- autoJump). Live 2026-12-14: Projectile_Jump is the first slot of CommonHotBar. Nothing is
+    -- readied when the character has no such slot or the game greys it out.
+    function h.readyAction(spell)
+        if padMode() then return false, "the pad readies with its own radial" end
+        local model = dc("HotBar")
+        local command = prop(model, "UseSlotCommand")
+        local pcp = prop(prop(prop(model, "CurrentPlayer"), "SelectedCharacter"), "PlayerCharacterProperties")
+        if not command or not pcp then return false, "no action bar" end
+        for _, bar in ipairs(list(pcp, "KeyboardHotBars")) do
+            for _, slot in ipairs(list(bar, "SlotList")) do
+                if tostring(prop(prop(slot, "Content"), "PrototypeID") or "") == spell then
+                    if prop(slot, "CanUse") == false then return false, "greyed out" end
+                    local ok, err = pcall(function() command:Execute(slot) end)
+                    trace("ready " .. spell .. " from the bar: " .. tostring(ok or err))
+                    return ok, not ok and tostring(err) or nil
+                end
+            end
+        end
+        return false, "not on the bar"
+    end
 
     -- The combat log as plain lines (Data.CombatLog on the shared player view model).
     local function groupList() return prop(prop(prop(dc("Minimap"), "Data"), "CombatLog"), "EntryGroups") end

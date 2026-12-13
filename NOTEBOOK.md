@@ -773,3 +773,7 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   never wrote the level index's "#level" line, so the client discarded every index since
   2026-08-06, and the index kinds were English on the server; both fixed. Not yet heard: a
   passage crossed by the walk itself and the walk on from the far side.
+- 2026-12-14 The walk jumps itself (setting autoJump, on; docs/world-navigation.md "Jumps across
+  gaps"): heard north of the windmill, the jump and the walk on to the goal. Hops now fan out
+  and go on after a stall; a cursor walk kept its first hop's end as its goal (fixed). Open: the
+  game's move order to an edge once wandered 90 s (timeout) where the route was 24 m.

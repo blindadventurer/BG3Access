@@ -198,7 +198,9 @@ the next one; add Shift for the previous one.
 - Shift+I: open the game's own menu for the selected object, as a right click.
 - Enter: act at the exploration cursor.
 - Backspace: walk to the exploration cursor. When the only way is a jump across a gap, the mod
-  walks to the edge, puts the cursor on the landing and says what to do: Ctrl+Z readies the
+  walks to the edge and, with "Jump across gaps on the way" on (the default), jumps there itself
+  with the game's Jump when the game allows it, then walks on. Off, or when the game will not, it
+  puts the cursor on the landing and says what to do: Ctrl+Z readies the
   game's Jump, Enter jumps. When a shut door closes the way, it walks to the door.
 - Passages on the way (a hatch, a stone door, a burrow into another part of the level): when
   the game routes through one, the walk goes through it like a click there, and the route says
@@ -317,6 +319,7 @@ Navigation:
   (metres or feet).
 - Scanner range, Hide searched empty containers and bodies, Remember seen objects, Own marks.
 - Go through passages on the way (on by default; see Backspace above).
+- Jump across gaps on the way (on by default; see Backspace above).
 - Quest helper: off (only what the map shows), hints (story items in bodies and chests in
   sight; the default), help, guide (leads even into unexplored places).
 - Wall tones, Wall tone range, Slope tone, Slide along walls, Sonar, Sonar range, Navigation

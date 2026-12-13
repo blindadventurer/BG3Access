@@ -963,6 +963,10 @@
   <content contentuid="BG3AccessPassageFitsTiny" version="1">; пролезет только крошечное существо</content>
   <content contentuid="BG3AccessJumpOnWay" version="1">Дальше нужен прыжок на [1]; иду к краю, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">У края; место приземления под курсором, [1] впереди. Ctrl+Z — приготовить прыжок, Enter — прыгнуть</content>
+  <content contentuid="BG3AccessWorldSettingautoJump" version="1">Самому прыгать через провалы на пути</content>
+  <content contentuid="BG3AccessJumpingAcross" version="1">Прыгаю, [1]</content>
+  <content contentuid="BG3AccessJumpRefused" version="1">Прыжка не будет: [1]. [2]</content>
+  <content contentuid="BG3AccessJumpNotMade" version="1">Прыжок не состоялся; место приземления под курсором. Ctrl+Z — приготовить прыжок, Enter — прыгнуть</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] лестница</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] лестницы</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] лестниц</content>

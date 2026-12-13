@@ -790,13 +790,29 @@ at most eight and 0.6 s: a jump is offered when the game routes from its landing
 its takeoff from the character.
 
 It is said and walked: "The way needs a jump of 5 m; walking to the edge, 12 m". At the edge the
-landing goes under the exploration cursor: "At the edge; the landing is under the cursor, 5 m
-ahead. Ctrl+Z readies the jump, Enter jumps". The game's own Jump (Ctrl+Z) is followed by the
-combat layer ("Aiming Jump") and its answer for the point said; Enter uses it at the cursor. The
-mod never jumps by itself. Not in a fight. Logged as `route-jump` (candidates, tried, time).
+landing goes under the exploration cursor. With "Jump across gaps on the way" on (autoJump, the
+default, 2026-12-14) the walk jumps itself: the combat layer's `c.useAtPoint` readies the game's
+Jump from its bar (`h.readyAction`: the bar's own UseSlotCommand on the slot whose PrototypeID
+is Projectile_Jump, the first of CommonHotBar), aims it at the landing, waits for the game's
+preview of that point, and clicks there only when it can be used ("Jumping across, 7 m"); a
+refusal is cancelled and said with the game's reason and the player's own way. Landed (within 3 m
+of the landing, still for 0.5 s) and once scanned there, the walk goes on toward the same target,
+at most four jumps in one walk; no landing within 12 s says so. Off, or on the pad: "At the edge;
+the landing is under the cursor, 5 m ahead. Ctrl+Z readies the jump, Enter jumps", the game's own
+Jump followed by the combat layer and Enter using it at the cursor. Never in a fight.
+
+Heard in play 2026-12-14 north of the Blighted Village windmill (gap 5 m, takeoff -8.6,33.5,492.5,
+landing 5 m north, goal -8.6,33.5,516.5, which no route reaches from the village): "Дальше нужен
+прыжок на 5.0 м; иду к краю, 23.1 м", "Прыгаю, 6.9 м", "Иду", "На месте; цель рядом". On the way
+there two older faults of the hops showed and were fixed: a walk to the cursor took its first
+hop's end for its goal and "arrived" 88 m short, and the straight line to the goal ran onto the
+ravine floor, so hops now fan out 20 and 40 degrees to each side (only one ending nearer counts,
+0.6 s of searches at most); a hop that stands still on the way goes on from there. Open: once
+the game's own move order to the edge (a 24 m route) wandered through the village for 90 s and
+the walk timed out 12 m short; from there it went in 6 s. Logged as `route-jump` (candidates, tried, time).
 One jump per walk: a second gap beyond the first is found from the landing on the next press.
 
-Not yet heard in play. Not done yet from the ideas: Enhanced Leap and Misty Step, jumps in the
+Not done yet from the ideas: Enhanced Leap and Misty Step, jumps in the
 scanner and the exits list (V), and saying who of the party stayed behind after a jump.
 
 ## Routes off dangerous surfaces (2026-12-12)

@@ -963,6 +963,10 @@
   <content contentuid="BG3AccessPassageFitsTiny" version="1">; nur ein winziges Wesen passt hindurch</content>
   <content contentuid="BG3AccessJumpOnWay" version="1">Der Weg braucht einen Sprung von [1]; gehe zur Kante, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">An der Kante; die Landestelle ist unter dem Cursor, [1] voraus. Strg+Z bereitet den Sprung vor, Enter springt</content>
+  <content contentuid="BG3AccessWorldSettingautoJump" version="1">Über Lücken auf dem Weg selbst springen</content>
+  <content contentuid="BG3AccessJumpingAcross" version="1">Springe, [1]</content>
+  <content contentuid="BG3AccessJumpRefused" version="1">Kein Sprung: [1]. [2]</content>
+  <content contentuid="BG3AccessJumpNotMade" version="1">Der Sprung kam nicht zustande; der Landepunkt ist unter dem Cursor. Strg+Z bereitet den Sprung vor, Eingabe springt</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">[1] Leiter</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">[1] Leitern</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">[1] Leitern</content>
