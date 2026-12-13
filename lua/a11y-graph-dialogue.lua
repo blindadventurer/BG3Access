@@ -179,10 +179,14 @@ function M.new(ui)
             -- The history's ItemsControl formats BodyText; skip its developer
             -- filename, heading, and button captions. Keep repeated lines.
             local index = 0
+            -- Some of its text blocks carry a plain string as DataContext. Only objects are
+            -- compared with the model: the extender lets a C++ object's __eq answer even
+            -- against a string, and it raises there, which left the history silent
+            -- (2026-12-13, "expected a light C++ object, got string").
             walk(root, function(object)
-                if class(object):match("TextBlock$") and read(object, "DataContext") ~= model then
-                    local dc = read(object, "DataContext")
-                    if dc and read(dc, "BodyText") ~= nil then
+                local dc = class(object):match("TextBlock$") and read(object, "DataContext")
+                if (type(dc) == "userdata" or type(dc) == "table") and dc ~= model then
+                    if read(dc, "BodyText") ~= nil then
                         local line = rendered(object)
                         if line then index = index + 1; passive("history/" .. index, line, "history", object) end
                         return true
