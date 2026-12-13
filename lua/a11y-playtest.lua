@@ -36,6 +36,7 @@ local function io()
         date = function() return os.date("%Y-%m-%d") end,
         clock = function() return os.date("%H:%M:%S") end,
         subscribe = function(fn) return Ext.Events.Tick:Subscribe(fn) end,
+        unsubscribe = function(id) Ext.Events.Tick:Unsubscribe(id) end,
     }
 end
 
@@ -77,10 +78,14 @@ function M.flush(force)
     return ok, err
 end
 
+-- The subscription is kept in a global: a hot reload makes a new module whose M.ticking is unset,
+-- and each reload had left one more flush running every frame (seen live, 2026-12-13).
 local function ensureTick(port)
     if M.ticking or not port.subscribe then return end
     M.ticking = true
-    pcall(port.subscribe, function() M.flush(false) end)
+    if _G.A11Y_PLAYTEST_TICK ~= nil and port.unsubscribe then pcall(port.unsubscribe, _G.A11Y_PLAYTEST_TICK) end
+    local ok, id = pcall(port.subscribe, function() M.flush(false) end)
+    _G.A11Y_PLAYTEST_TICK = ok and id or nil
 end
 
 local function plain(value)

@@ -930,6 +930,11 @@ for _, e in ipairs(snapshot.entries) do
 end
 check(#captions == 1 and captions[1] == "Spells",
     "the selector's caption is said once, and the lists' headers are left to the zones they name")
+local spellsCaption
+for _, e in ipairs(snapshot.entries) do if e.stop == "description" and e.label == "Spells" then spellsCaption = e end end
+local captionTip = Host.tooltip(snapshot.context, spellsCaption.key)
+check(captionTip and captionTip.lines and captionTip.lines[1] and captionTip.lines[1].text == "Spells you know.",
+    "the dropped copy's tooltip opens on the caption kept")
 local empties = {}
 for _, e in ipairs(snapshot.entries) do
     if e.key:find("selection/DeselectAddedSpell/", 1, true) == 1 then empties[#empties + 1] = e end

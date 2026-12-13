@@ -18,7 +18,7 @@ local function encode(value)
     end
     return "{" .. table.concat(parts, ",") .. "}"
 end
-local subscribed
+local subscribed, unsubscribed
 P.io = {
     load = function(path) return files[path] end,
     save = function(path, text) files[path] = text; saves = saves + 1 end,
@@ -27,6 +27,7 @@ P.io = {
     date = function() return "2026-11-30" end,
     clock = function() return "21:00:00" end,
     subscribe = function(fn) subscribed = fn; return 1 end,
+    unsubscribe = function(id) unsubscribed = id end,
 }
 local FILE = "A11y/playtest-2026-11-30.jsonl"
 
@@ -74,5 +75,13 @@ for i = 1, 10 do P.record("activate", { key = "row/" .. i, ok = true }) end
 P.flush(true)
 check(files["A11y/playtest-2026-11-30-2.jsonl"] ~= nil, "a full file rolls over to part 2")
 P.MAX_BYTES = cap
+
+-- A hot reload loads a new module: it ends the old one's flush before starting its own.
+do
+    local again = assert(loadfile(root .. "/lua/a11y-playtest.lua"))()
+    again.io = P.io
+    again.record("screen", { state = "attach", screen = "HotBar" })
+    check(unsubscribed == 1 and _G.A11Y_PLAYTEST_TICK == 1, "a reload ends the old flush and keeps one running")
+end
 
 print("Playtest journal: " .. checks .. " checks passed")

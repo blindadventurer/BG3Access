@@ -131,10 +131,14 @@ end
 
 function M.new(host)
     local reader = { lastScan = -math.huge }
+    -- A screen already said is looked at once a second: on the loading screen one look took about
+    -- 146 ms (live 2026-12-13), ten a second held the game near 7 frames while it loaded. A new
+    -- tip is said within that second; until something is said, ten looks a second.
     function reader.tick()
         local now = host.time()
-        if now - reader.lastScan < 100 then return end
+        if now - reader.lastScan < (reader.settled and 1000 or 100) then return end
         reader.lastScan = now
+        reader.settled = false
         local ok, snapshot, reason = pcall(host.snapshot)
         if not ok then
             reader.pending = nil
@@ -152,7 +156,7 @@ function M.new(host)
         end
         reader.skipReason = nil
         local key = snapshot.context .. "/" .. snapshot.screen .. "/" .. snapshot.text
-        if key == reader.spoken then reader.pending = nil; return end
+        if key == reader.spoken then reader.pending = nil; reader.settled = true; return end
         if reader.pending ~= key then
             reader.pending, reader.since = key, now
             return

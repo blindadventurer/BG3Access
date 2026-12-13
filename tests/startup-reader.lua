@@ -47,8 +47,15 @@ tick(3)
 check(#spoken == 1 and spoken[1] == "Move objects. Use strength.", "only selected, rendered loading tip is spoken")
 tick(10)
 check(#spoken == 1, "unchanged tip and progress do not repeat")
+local getRoot, looks = Ext.Graph.GetRoot, 0
+rawset(Ext.Graph, "GetRoot", function() looks = looks + 1; return getRoot() end)
+tick(20)
+rawset(Ext.Graph, "GetRoot", getRoot)
+check(looks <= 3, "a screen already said is looked at about once a second: " .. looks .. " looks in 2 s")
 model.props.VisibileHintIndex = 1
-tick(3)
+-- A screen already said is looked at once a second (146 ms a look on the loading screen, live
+-- 2026-12-13): a new tip is said within that second.
+tick(13)
 check(spoken[2] == "Second tip" and #spoken == 2, "new tip wins while old tip is still visible during fade")
 model.props.VisibileHintIndex = nil
 check(Startup.snapshot() == nil, "ambiguous crossfade without the index does not guess")
@@ -59,12 +66,12 @@ check(Startup.snapshot() == nil, "unresolved handles are not spoken")
 hint2.props.Text = "New unfinished tip"
 tick()
 canvas.children = { splash }
-tick(3)
+tick(13)
 check(#spoken == 3 and spoken[3] == "Нажмите любую клавишу", "ready prompt replaces pending loading text")
 tick(6)
 check(#spoken == 3, "splash prompt is announced once")
 prompt.props.Text = "Press A to continue"
-tick(3)
+tick(13)
 check(spoken[4] == "Press A to continue", "input-mode prompt follows the game's rendered text")
 splashData.props.SkipSplashScreen = true
 check(Startup.snapshot() == nil, "automatically skipped splash does not announce a key prompt")

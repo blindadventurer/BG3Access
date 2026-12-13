@@ -587,8 +587,15 @@ function M.new()
                 if h.noteLevel then h.noteLevel(level) end
             end
             h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
-            if sameLevel then h.forgetFacts(nil,true)
+            if sameLevel then
+                -- Whether an opening is reached was asked for one character (h.reaches from where
+                -- it stands, a rooftop or a ledge): each keeps its own, given back when it is chosen again.
+                h.reachableBy=h.reachableBy or {}
+                if h.reachableActor then h.reachableBy[h.reachableActor]=h.reachable end
+                h.reachable=h.reachableBy[id] or {}
+                h.forgetFacts(nil,true)
             else h.storyItems=nil; h.storyRequestedAt=nil; h.forgetFacts() end
+            h.reachableActor=id
         end
         part("level")
         local combat=component(entity,"CombatParticipant")
@@ -1211,7 +1218,7 @@ function M.new()
     function h.forgetFacts(id,keepReach)
         if id then h.facts[id]=nil; return end
         h.facts={}; h.routes={}
-        if not keepReach then h.reachable={} end
+        if not keepReach then h.reachable={}; h.reachableBy={}; h.frontierBy={} end
     end
     -- The components record reads. Only a change in one of these, or in the name, is a miss
     -- worth logging: the first session logged 711, nearly all sound, outline, culling and
@@ -1789,10 +1796,20 @@ function M.new()
         local openings={}
         local shroud,reason=h.shroud()
         if shroud and _G.WorldFrontier then
+            -- A search's openings are those its character can walk to: kept per character, as the
+            -- verdicts are (h.reachableBy), and given back when that character is chosen again.
+            local who=actor and actor.id or ""
+            h.frontierWho=who
             local cache=h.frontierCache
-            if cache and cache.scene~=h.level then cache=nil; h.frontierCache=nil end
+            if cache and cache.scene~=h.level then cache=nil; h.frontierCache=nil; h.frontierBy={} end
+            if cache and cache.actor~=who then
+                h.frontierBy=h.frontierBy or {}; h.frontierBy[cache.actor or ""]=cache
+                cache=h.frontierBy[who]
+                if cache and cache.scene~=h.level then cache=nil end
+                h.frontierCache=cache
+            end
             local running=h.jobRunning("openings")
-            if running and running.scene~=h.level then running=nil end
+            if running and (running.scene~=h.level or running.actor~=who) then running=nil end
             -- The search runs as background work (h.startJob), within the frame budget it shares
             -- with the room build; the scan places the last finished search's openings meanwhile.
             -- Run in the scan's own frame it asked every opening's route at once: 39 routes held
@@ -1808,7 +1825,7 @@ function M.new()
                 -- change the old level's under fog cell keys the new level's openings share.
                 h.reachable=h.reachable or {}
                 local known=h.reachable
-                local cache={at=began,scene=scene,cells=cells,openings=_G.WorldFrontier.openings(shroud,function(point)
+                local cache={at=began,scene=scene,actor=who,cells=cells,openings=_G.WorldFrontier.openings(shroud,function(point)
                     local p=api.SampleSurface(point); return p and copy(p) or nil
                 end,height)}
                 if h.reachable~=known then return nil end
@@ -1852,12 +1869,17 @@ function M.new()
                 end,function(result,err,work)
                     if err then
                         -- A failed search is not retried at once: it waits as a finished one would.
-                        h.frontierCache={at=began,scene=scene,cells=cells,openings={},found=0,error=err}
+                        local failed={at=began,scene=scene,actor=who,cells=cells,openings={},found=0,error=err}
+                        if who==h.frontierWho then h.frontierCache=failed end
                         h.diagnostic("frontier",{error=err}); return
                     end
-                    if result and result.scene==h.level then result.slices=work and work.slices; h.frontierCache=result end
+                    if result and result.scene==h.level then
+                        result.slices=work and work.slices
+                        if who==h.frontierWho then h.frontierCache=result
+                        else h.frontierBy=h.frontierBy or {}; h.frontierBy[who]=result end
+                    end
                 end)
-                h.jobRunning("openings").scene=scene
+                local job=h.jobRunning("openings"); job.scene=scene; job.actor=who
             end
             if cache then openings=_G.WorldFrontier.place(cache.openings,center,range) end
         end
@@ -1912,9 +1934,11 @@ function M.new()
     -- rests until the overrun, spread at WORK_BUDGET ms over frames of WORK_FRAME ms, is back
     -- within the budget. Without it the unexplored search ran 30 ms in nearly every frame for
     -- seconds (live 2026-12-13: 100 to 600 ms of each second in the world tick, frames of 150 ms).
-    local WORK_FRAME=16
+    -- The rest is at most WORK_REST_MAX ms: one call held by a busy interface (825 ms, live) would
+    -- otherwise stop the room build and the unexplored search for seconds.
+    local WORK_FRAME,WORK_REST_MAX=16,500
     function h.advanceJobs()
-        if #h.jobs==0 then return end
+        if #h.jobs==0 then h.workRestUntil=nil; return end
         local start=h.clock()
         if h.workRestUntil and start<h.workRestUntil then return end
         local R=_G.WorldRooms
@@ -1939,7 +1963,7 @@ function M.new()
             end
         end
         local over=h.clock()-start-WORK_BUDGET
-        h.workRestUntil=over>0 and h.clock()+over/WORK_BUDGET*WORK_FRAME or nil
+        h.workRestUntil=over>0 and h.clock()+math.min(over/WORK_BUDGET*WORK_FRAME,WORK_REST_MAX) or nil
     end
     -- Rooms (a11y-world-rooms) over the explored part of the level: the game's AI grid is
     -- sampled into a 0.5 m raster spanning the explored area of the fog grid, segmented in

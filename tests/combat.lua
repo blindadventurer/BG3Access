@@ -1398,6 +1398,14 @@ do
     check(g.spoken[before + 1] == "Rat dies." and g.spoken[before + 2] == "Experience: 36 each for 2 party members"
         and g.spoken[before + 3] == "Gale gains 5 experience." and #g.spoken == before + 3,
         "a shared amount is said once, another as the game says it: " .. table.concat(g.spoken, " | ", before + 1))
+    -- Two kills in one poll: a member has two lines of the same amount, so no count is made up.
+    before = #g.spoken
+    for i, who in ipairs({ "Tav", "Gale", "Tav", "Gale" }) do
+        g.lines[6 + i] = who .. " gains 36 experience."; g.kinds[6 + i] = "ls.VMXpGainedEntry"
+    end
+    g.tick()
+    check(#g.spoken == before + 4 and g.spoken[before + 1] == "Tav gains 36 experience.",
+        "lines naming a member twice are said as the game says them: " .. table.concat(g.spoken, " | ", before + 1))
     levels[2].ready = true
     g.tick(5)
     check(g.last() == "Gale can level up", "a level ready is said: " .. g.last())

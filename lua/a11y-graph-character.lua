@@ -767,7 +767,8 @@ function M.new(host)
                     local ability = dc and read(dc, "Ability")
                     local stat = STAT_NAMES[id]
                     if id == "primary" and kind == "Image" then
-                        title = text("h6836c376g7c23g42fbgb5ceg5b1cbf054975")
+                        -- The mod's words, whether joined to the ability below or alone.
+                        title = host.translate("SheetPrimaryAbility", "primary ability")
                     elseif ability and ABILITY_NAMES[tostring(ability)] and #parts > 0 then
                         title = text(ABILITY_NAMES[tostring(ability)]) or parts[1]
                         value = words(object, "value")[1]
@@ -794,7 +795,7 @@ function M.new(host)
                 -- game's tooltip on the ability.
                 local last = destination[#destination]
                 if title and tip and id == "primary" and kind == "Image" and last and last.stop == stop and last.value then
-                    last.value = last.value .. ", " .. host.translate("SheetPrimaryAbility", "primary ability")
+                    last.value = last.value .. ", " .. title
                     covered[tostring(object)] = true
                     return true
                 end
@@ -808,15 +809,25 @@ function M.new(host)
                 -- names. A caption said before in this stop, with nothing of its own to add, is not a
                 -- new line: the spell selector's "Spells" is drawn in the sub-tab, the sub-panel and
                 -- over each list, some with the same tooltip (live 2026-12-13, four in a row).
+                -- A dropped copy's tooltip goes to the line kept, when that one has none, so Space still
+                -- opens the game's explanation. The headers are known in the spell selector's
+                -- sub-panel only: the same word elsewhere is a line of its own.
+                local seenKey
                 if title and not value then
                     plainSeen[destination] = plainSeen[destination] or {}
-                    local zoneHeader = not tip and next(spellLists) and (title == host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "Selected")
+                    local zoneHeader = not tip and panelId == "gameplaySubPanel" and next(spellLists)
+                        and (title == host.translate("h46206b54gae33g4546ga5dfg13de4a4c66aa", "Selected")
                         or title == host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "Available"))
-                    if zoneHeader or plainSeen[destination][title] then
+                    local kept = plainSeen[destination][title]
+                    if zoneHeader or kept then
+                        local binding = kept and bindings[kept]
+                        if tip and binding and not binding.tooltipControl then
+                            binding.tooltipControl, binding.document = object, false
+                        end
                         covered[tostring(object)] = true
                         return true
                     end
-                    plainSeen[destination][title] = true
+                    seenKey = title
                 end
                 if title then
                     index = index + 1
@@ -830,6 +841,7 @@ function M.new(host)
                     bind({ key = key, label = title, value = value, stop = stop, role = role },
                         { passive = true, control = object, document = not tip,
                             tooltipControl = tip and object or nil, tooltipLabel = tooltipLabel }, destination)
+                    if seenKey then plainSeen[destination][seenKey] = key end
                     if tip then covered[tostring(object)] = true end
                     -- Keep inline links in the document. Nested icon owners
                     -- are collected separately instead of flattened into text.

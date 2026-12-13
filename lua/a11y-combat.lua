@@ -1133,22 +1133,33 @@ function M.new(host)
     -- several of them in one poll is said once.
     local function isXp(kinds, i) return kindOf(kinds, i):find("XpGained", 1, true) ~= nil end
     local function collapseXp(fresh, kinds)
-        local amounts, count = {}, 0
+        -- Per amount, the lines and the different names (the line without its number). A shared
+        -- kill gives each member one line; two kills in one poll give a member two, and then the
+        -- lines are said as they are, so the count never names more members than got it.
+        local groups, count = {}, 0
         for i, line in ipairs(fresh) do
-            if isXp(kinds, i) then
+            local amount = isXp(kinds, i) and line:match("(%d+)")
+            if amount then
                 count = count + 1
-                local amount = line:match("(%d+)")
-                amounts[amount or "?"] = (amounts[amount or "?"] or 0) + 1
+                local g = groups[amount] or { lines = 0, names = {}, distinct = 0 }
+                groups[amount] = g
+                g.lines = g.lines + 1
+                local who = line:gsub(amount, "", 1)
+                if not g.names[who] then g.names[who] = true; g.distinct = g.distinct + 1 end
             end
         end
         if count < 2 then return fresh, kinds end
+        local function shared(amount)
+            local g = amount and groups[amount]
+            return g and g.lines > 1 and g.distinct == g.lines
+        end
         local outLines, outKinds, merged = {}, {}, {}
         for i, line in ipairs(fresh) do
             local amount = isXp(kinds, i) and line:match("(%d+)")
-            if amount and amounts[amount] > 1 then
+            if shared(amount) then
                 if not merged[amount] then
                     merged[amount] = true
-                    outLines[#outLines + 1] = F("CombatXpEach", "Experience: %s each for %s party members", amount, amounts[amount])
+                    outLines[#outLines + 1] = F("CombatXpEach", "Experience: %s each for %s party members", amount, groups[amount].lines)
                     outKinds[#outKinds + 1] = kindOf(kinds, i)
                 end
             else

@@ -723,3 +723,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   frame that runs over rests until the overrun, spread at WORK_BUDGET over 16 ms frames, is paid.
   Also seen: a11y-startup reader.tick ~146 ms a scan on the loading screen (only while loading;
   open). Heavy Rain in the background: 6 % CPU, 1 % GPU, not a cause. Not yet measured after.
+- 2026-12-13, code review (high, 4052eaf..60526b0, 10 findings) fixed: XP lines merge only when
+  every line of an amount names another member (two kills in one poll said as the game says them);
+  "can level up" only for party members within 40 m (a camp companion holds PartyMember; none in
+  this save to see live); reach verdicts and the unexplored search kept per character
+  (h.reachableBy, h.frontierBy, h.frontierWho), given back on switching back; the background rest
+  capped at 500 ms and cleared with no jobs; a dropped repeated caption gives its tooltip to the
+  one kept; "Selected"/"Available" dropped only in gameplaySubPanel; the primary mark is always
+  SheetPrimaryAbility (exception written into AGENTS.md); the playtest flush keeps its Tick id in
+  _G.A11Y_PLAYTEST_TICK (two old copies from earlier reloads stay until the game restarts); the
+  startup reader looks once a second at a screen already said. Probe after push: levels lists the
+  four, all level 2.

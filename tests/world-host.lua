@@ -1332,13 +1332,14 @@ do
     -- (2026-12-07: asking every opening again was 67 to 250 ms a time).
     local asked=0
     fogHost.reaches=function() asked=asked+1; return true end
-    local walker={entity=player,position={1,0,1}}
+    local walker={id="player",entity=player,position={1,0,1}}
     -- The search is background work: it starts in the scan and ends over the frames after it
     -- (advanceJobs); the scan meanwhile has the last finished search's openings, none at first.
-    local function search()
-        local before=fogHost.frontier({1,0,1},math.huge,walker)
+    local function search(who)
+        who=who or walker
+        local before=fogHost.frontier({1,0,1},math.huge,who)
         for _=1,50 do if not fogHost.jobRunning("openings") then break end; fogHost.advanceJobs() end
-        return fogHost.frontier({1,0,1},math.huge,walker),before
+        return fogHost.frontier({1,0,1},math.huge,who),before
     end
     local first,during=search()
     check(#during==0 and fogHost.jobRunning("openings")==nil,"the first search runs as background work, not in the scan's frame")
@@ -1351,6 +1352,13 @@ do
     fogHost.forgetFacts(); cells=string.char(255,0,0,1); now=now+4000
     search()
     check(asked==2,"a scene change, jump, fight or game event asks again")
+    -- Another character's search is its own: asked for it, and the first one's given back after.
+    local mine=fogHost.frontierCache
+    local companion={id="gale",entity=player,position={1,0,1}}
+    local _,meanwhile=search(companion)
+    check(#meanwhile==0 and fogHost.frontierCache~=mine and fogHost.frontierCache.actor=="gale",
+        "a companion's openings are searched for it, not taken from another character")
+    check(fogHost.frontier({1,0,1},math.huge,walker) and fogHost.frontierCache==mine,"and the first character's come back")
     -- A clear while the search runs ends it: the route asked before the clear is not written
     -- after it, and the search's result is dropped (a route here spends the frame's budget).
     local cache=fogHost.frontierCache
@@ -1464,7 +1472,13 @@ do
     check(#log==steps,"after a 30 ms step the work rests the next frames: "..table.concat(log,","))
     for _=1,3 do frame() end
     check(#log==steps+1,"and goes on once the overrun is paid back: "..table.concat(log,","))
+    -- One call held for 900 ms rests the work half a second at most, and an empty list no rest.
     wh.jobs={}; wh.workRestUntil=nil
+    wh.startJob("z",function() t=t+900000; wh.pace(); log[#log+1]="z2" end)
+    frame()
+    check(wh.workRestUntil and wh.workRestUntil-t/1000<=500,"a call held 900 ms rests the work 500 ms at most")
+    wh.jobs={}; frame()
+    check(wh.workRestUntil==nil,"with nothing to do there is no rest to wait out")
     wh.startJob("a",job("x",5)); wh.startJob("a",job("y",1)); frame()
     check(#wh.jobs==0 and log[#log]=="y1","a job started again by name replaces the old one")
     Ext.Utils.MicrosecTime=micro
@@ -1685,7 +1699,8 @@ do
     _G.PlaceData,_G.Nav=places,nav
 end
 -- F1-F4 to a companion far off is no door that carried the party: no way back is written and
--- the kept routes stay; the same character carried 30 m is one (2026-12-13).
+-- the level's maps stay; whether an opening is reached is each character's own, given back when
+-- it is chosen again; the same character carried 40 m is a jump (2026-12-13).
 do
     local me,note=_G.Nav.me,h.noteJump
     local jumps=0
@@ -1693,17 +1708,22 @@ do
     local far=entity("far",{40,0,0},{["ecl::Character"]=true}); far.Level={LevelName=player.Level.LevelName}
     h.requestedAt=-math.huge; h.context()
     h.reachable={kept={yes=true,due=math.huge}}
-    local search={scene=h.level,at=now,openings={}}
-    h.frontierCache=search
+    local doors={}
+    h.doorsScene,h.doorCells=h.level,doors
     _G.Nav.me=function() return far end
     h.requestedAt=-math.huge; h.context()
-    check(jumps==0 and h.reachable.kept,"switching to a companion 40 m off is not a jump, nor a new place")
-    -- h.frontier drops a search whose level is not the current one.
-    check(h.frontierCache==search and search.scene==h.level and h.scene:find("/far",1,true),
-        "the level's unexplored search is kept, while what is seen is the new character's")
+    check(jumps==0 and not h.reachable.kept and h.levelDoors()==doors and h.scene:find("/far",1,true),
+        "switching to a companion 40 m off is no jump, keeps the level's maps, and has its own verdicts")
+    h.reachable.mine={yes=false,due=math.huge}
+    _G.Nav.me=me
+    h.requestedAt=-math.huge; h.context()
+    check(h.reachable.kept and not h.reachable.mine,"the first character's verdicts come back with it")
+    _G.Nav.me=function() return far end
+    h.requestedAt=-math.huge; h.context()
+    check(h.reachable.mine,"and the companion's with the companion")
     far.Transform.Transform.Translate={80,0,0}
     h.requestedAt=-math.huge; h.context()
-    check(jumps==1 and not h.reachable.kept,"the same character carried 40 m is one")
+    check(jumps==1 and not h.reachable.mine,"the same character carried 40 m is one")
     _G.Nav.me,h.noteJump=me,note
     h.requestedAt=-math.huge; h.context()
     entities.far=nil
