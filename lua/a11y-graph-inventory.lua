@@ -2,8 +2,15 @@
 --   CharacterPanel.xaml  x:Name CharacterPanel, ContextName Alchemy, ls:DCAlchemy.
 --     InventoryToggleButton, SpellbookToggleButton, AlchemyToggleButton, IllithidToggleButton
 --                         the page tabs (LSRadioButton, CustomEvent Toggle*); the checked one is
---                         disabled by its style. Only the inventory page (CharacterSheetPage) is
---                         adapted; the other pages offer their tabs and Close.
+--                         disabled by its style. The inventory, spellbook and alchemy pages are
+--                         adapted; the illithid page offers its tabs and Close.
+--     CharacterInfoPanel  the stats column left of the paperdoll on the inventory page
+--                         (CharacterSheetTemplates_k CharSheetTabController): a TabControl of
+--                         SummaryTab, SkillsTab and DetailsTab, only the selected one drawn. The
+--                         layer offers it as a page of its own, "Character Sheet", after
+--                         Inventory: the game keeps it beside the bag, and the player wanted the
+--                         bag without the stats ahead of it (2026-12-13). Picking it changes what
+--                         the layer reads, not the game's page.
 --     NameStack, XPBar    the selected character's name and "Level N" (rendered).
 --     CloseButton         CloseRequestCommand, BoundEvent UICancel.
 --     InventoryLockToggle (DataTemplates_k InventoryLock) ToggleInventoryLockCommand.
@@ -84,6 +91,7 @@ M.CONTROLLER = { CharacterPanel_c = true, ActiveSearch = true, SpellBook_c = tru
 -- figure (PreloadedCharacterPanel_c.xaml PaperDollGrid; no focusable element in it, and none in
 -- any log to 2026-12-07). The pad's stat column (Stats) stays: its level-up button, attack lines,
 -- ratings and stat entries take the game's focus.
+-- (The keyboard's stats column is read only as the layer's Character Sheet page, below.)
 local UNREAD = { CharacterInfoPanel = true, CSPaperdoll = true, PaperDollGrid = true }
 -- The followed screens that change only when the player acts (a11y-graph-host settledScreen):
 -- while the pad is still, a scan there reads only the game's focus, not every bag again.
@@ -158,6 +166,20 @@ local SPELL_VALUES = { CastAbilityContainer = { "h3289692bg0388g4f68gad45g82b8fd
     SpellDCContainer = { "h1eb444a8g4504g4584g8848g63dbed07edee", "Spell Save DC" },
     SpellAttackContainer = { "h78fc0f9agc230g4fb0g954egc7dc99ff702f", "Spell Attack" } }
 local MENU_WAIT = 1000 -- ms a requested context menu may take to open
+-- The Character Sheet page: its name (the quick menu's own caption), the stats column's tabs by
+-- x:Name with their tooltips, and the section headings drawn inside the tabs (BaseTitleStyle and
+-- the saving throws' title): conditions, resistances, features, approval, attributes, tags,
+-- saving throws. A heading starts a stop of its own.
+local CHARACTER_SHEET = "hf76cbcb4g83ddg49d3gb01cgd00359f84713"
+local SHEET_TABS = { SummaryTab = "h890f4cddg2bdcg4bb2gb73eg43fe16b11b08", SkillsTab = "h12abe296ga0fbg44feg9451gb10a0bf92acb",
+    DetailsTab = "he8e3236cgbf7eg4975gb5d8g3f4e3c0663f5" }
+local SHEET_HEADINGS = { "h3baf1fe2g7d16g4d77gbc35gc17a90fb27d6", "h98a4ccfbg20f4g4294g9bf7g624c95711539",
+    "h9f9bfc7dgf4cdg4198g83e3gcb974dd2e949", "hab8d8423g3797g4f2ega601g18f13af5add6", "h6f7a7018gd5f6g4c32g9386g6df0744d7ecd",
+    "hd0bb8a34g4e48g4816g8ca0g234f3f99c934", "ha1262989ge5e8g47aegb0begd830dd1a946f" }
+-- A resistance (ResistancesGridTemplate "Object") is drawn as icons only: its states.
+local RESISTANCE_STATES = { Immune = { "SheetImmune", "immune" }, Resistant = { "SheetResistant", "resistant" },
+    Vulnerable = { "SheetVulnerable", "vulnerable" } }
+local SHEET_STATE_WAIT = 3000 -- ms without a read of the panel after which it was closed
 
 function M.keyboard(widget, read)
     return M.WIDGETS[widget.name] == true and read(widget.object, "Name") == M.NAME
@@ -172,6 +194,9 @@ function M.new(host)
     -- after the host saw it closed (S.worldMenuClosed). Counting the menus the layer left kept
     -- one the game closed, and the next Shift+I opened on its old entry (2026-12-10).
     local menusOpened, worldMenuOpen = 0, false
+    -- The Character Sheet page is the layer's, so the layer remembers it is on it: per panel,
+    -- dropped when the panel was not read for a while (closed), so the panel opens on the bag.
+    local sheetView, sheetRoot, sheetSeen = false, nil, 0
     local function id(object) return tostring(object) end
     local function now() return host.time and host.time() or 0 end
     local function enum(value)
@@ -831,6 +856,92 @@ function M.new(host)
         return snapshot, bindings
     end
 
+    -- The Character Sheet page: the stats column's tabs, then what the selected tab draws. The
+    -- rows are what a sighted player reads by hovering: each element with a tooltip is one row of
+    -- its words (Space opens that tooltip), and a line outside any is a line of text. Marks the
+    -- sheet draws only as icons are said from the row's model: proficiency and expertise
+    -- (VMSkill), saving throw proficiency and the primary ability (VMAbility), a resistance's
+    -- damage type and state.
+    -- The level is drawn under the paperdoll (XPBar), not in the column; it opens the Summary,
+    -- which is where a player looks for it, not a stop of its own (heard 2026-12-13).
+    local function sheetRows(sheet, add, snapshot, level, levelControl)
+        local headings = {}
+        for _, handle in ipairs(SHEET_HEADINGS) do
+            local heading = text(handle)
+            if heading then headings[heading] = true end
+        end
+        local tabs, rows, stop, sections = {}, {}, "sheet", 0
+        local function flags(dc, parts)
+            if not dc then return end
+            if read(dc, "IsExpert") == true then parts[#parts + 1] = host.translate("SheetExpertise", "expertise")
+            elseif read(dc, "IsProficient") == true then parts[#parts + 1] = host.translate("SheetProficient", "proficient") end
+            if read(dc, "HasSavingThrowProficiency") == true then
+                parts[#parts + 1] = host.translate("SheetSavingThrowProficient", "proficient in saving throws")
+            end
+            if read(dc, "IsPrimary") == true then parts[#parts + 1] = host.translate("SheetPrimaryAbility", "primary ability") end
+        end
+        local function resistance(dc, parts)
+            local kind = enum(read(dc, "DamageType"))
+            if not kind then return end
+            local names = _G.Pad and _G.Pad.DAMAGE_LABELS
+            parts[#parts + 1] = (names and names[kind]) or kind
+            local said = {}
+            for _, field in ipairs({ "Full", "NonMagical", "Magical" }) do
+                local state = RESISTANCE_STATES[enum(read(dc, field)) or ""]
+                if state and not said[state[1]] then
+                    said[state[1]] = true
+                    parts[#parts + 1] = host.translate(state[1], state[2])
+                end
+            end
+        end
+        walk(sheet, function(object)
+            local name, kind = read(object, "Name"), class(object)
+            if kind:find("TabItem", 1, true) then
+                local handle = SHEET_TABS[name]
+                if handle then tabs[#tabs + 1] = { object = object, name = name, label = text(handle) or name } end
+                return true
+            end
+            if read(object, "ToolTip") ~= nil then
+                local dc = read(object, "DataContext")
+                local parts = name == "Object" and {} or words(object)
+                if name == "Object" then resistance(dc, parts) end
+                if #parts == 0 then return true end
+                flags(dc, parts)
+                rows[#rows + 1] = { object = object, label = table.concat(parts, ", "), stop = stop, tip = true }
+                return true
+            end
+            if kind:find("TextBlock", 1, true) then
+                local line = host.renderedText(object)
+                if line and headings[line] then
+                    sections = sections + 1
+                    stop = "sheet/" .. sections
+                    snapshot.stopTitles[stop] = line
+                elseif line and line ~= "" and not line:match("^[%s%p]+$") then
+                    rows[#rows + 1] = { object = object, label = line, stop = stop }
+                end
+                return true
+            end
+        end, 20000, 96)
+        local current, currentName
+        for _, tab in ipairs(tabs) do
+            local selected = read(tab.object, "IsSelected") == true
+            if selected then current, currentName = tab.label, tab.name end
+            add({ key = "sheettab/" .. tab.name, label = tab.label, stop = "sheettabs", selected = selected or nil,
+                activate = not selected }, { select = tab.object })
+        end
+        snapshot.stopTitles.sheet = current
+        if level and currentName == "SummaryTab" then table.insert(rows, 1, { object = levelControl, label = level, stop = "sheet" }) end
+        for i, row in ipairs(rows) do
+            local key = add({ key = "sheet/" .. i, label = row.label, stop = row.stop, role = "Text" },
+                { passive = true, control = row.object, tooltipControl = row.tip and row.object or nil })
+            snapshot.initialKey = snapshot.initialKey or key
+        end
+        if #rows == 0 then
+            add({ key = "sheet/empty", label = text(EMPTY) or "Empty", stop = "sheet", role = "Text" },
+                { passive = true, control = sheet })
+        end
+    end
+
     function S.inspect(widget)
         -- The world object's menu reaches here on the keyboard (the host follows it only on the
         -- pad): the game gives that menu no keys (heard 2026-12-04, Shift+I: said, and the
@@ -862,7 +973,7 @@ function M.new(host)
         local tabs, page, buttons, texts = {}, nil, {}, {}
         local inventory, popup = { containers = {} }, { containers = {} }
         local slots = {}
-        local spellbook, alchemy
+        local spellbook, alchemy, sheet
         local owner = {} -- id(object) -> "inventory" / "popup" / "xp"
         walk(root, function(object, _, parent)
             local name, kind = read(object, "Name"), class(object)
@@ -874,6 +985,7 @@ function M.new(host)
                 if name == "AlchemyPanel" then alchemy = object end
                 if name ~= "CharacterSheetPage" then return true end
             end
+            if name == "CharacterInfoPanel" then sheet = object; return true end
             if UNREAD[name] then return true end
             if PAGE[name] then tabs[PAGE[name]] = object; return true end
             if name == "CloseButton" or name == "InventoryLockToggle" then buttons[name] = object; return true end
@@ -908,7 +1020,11 @@ function M.new(host)
         end, 20000, 96)
 
         local name = texts.NameStack or text(read(character, "Name")) or text(INVENTORY) or "Inventory"
-        local context = table.concat({ widget.name, id(root), id(model), id(character), tostring(page) }, ":")
+        if sheetRoot ~= id(root) or now() - sheetSeen > SHEET_STATE_WAIT then sheetView = false end
+        sheetRoot, sheetSeen = id(root), now()
+        local onSheet = page == 1 and sheetView and sheet ~= nil
+        local context = table.concat({ widget.name, id(root), id(model), id(character), tostring(page),
+            onSheet and "sheet" or "" }, ":")
 
         -- A context menu Backspace asked for owns the screen while it is open.
         local entriesByKey = {}
@@ -945,18 +1061,29 @@ function M.new(host)
         for i, tab in ipairs(PAGES) do
             local control = tabs[i]
             if control then
-                local current = page == i or read(control, "IsChecked") == true
+                local current = (page == i or read(control, "IsChecked") == true) and not (i == 1 and onSheet)
+                -- Inventory and the layer's Character Sheet share the game's inventory page: on
+                -- it, either one is only the layer's choice (sheet); elsewhere it is the game's tab.
+                local binding = { control = control }
+                if i == 1 then binding.sheet, binding.samePage = false, page == 1 end
                 add({ key = "tab/" .. tab.name, label = text(tab.handle) or host.label(control) or tab.name,
-                    stop = "tabs", selected = current or nil, activate = not current }, { control = control })
+                    stop = "tabs", selected = current or nil, activate = not current }, binding)
+                if i == 1 then
+                    add({ key = "tab/CharacterSheet", label = text(CHARACTER_SHEET) or "Character Sheet", stop = "tabs",
+                        selected = onSheet or nil, activate = not onSheet },
+                        { control = control, sheet = true, samePage = page == 1 })
+                end
             end
         end
 
         -- The grid generates its cells a frame after the panel opens: wait, so the first item
         -- gets the initial focus (otherwise the screen opens on an equipment slot).
-        if page == 1 and inventory.list and #inventory.containers == 0 and read(inventory.list, "HasItems") == true then
+        if page == 1 and not onSheet and inventory.list and #inventory.containers == 0 and read(inventory.list, "HasItems") == true then
             return nil, "character panel opening"
         end
-        if page == 1 then
+        if onSheet then
+            sheetRows(sheet, add, snapshot, texts.level, root)
+        elseif page == 1 then
             -- The available-equipment popup sits over the page; Escape closes it.
             if popup.root and (popup.list or popup.close) then
                 local available = { key = "InventoryAvailable", title = popup.title or name, entries = {},
@@ -1278,7 +1405,7 @@ function M.new(host)
             for _, stop in ipairs(order) do for _, row in ipairs(byStop[stop]) do out[#out + 1] = row end end
             snapshot.entries = out
         end
-        snapshot.initialKey = snapshot.initialKey or (slots[1] and "slot/" .. (enum(read(slots[1].slot, "SlotType")) or "?"))
+        snapshot.initialKey = snapshot.initialKey or (not onSheet and slots[1] and "slot/" .. (enum(read(slots[1].slot, "SlotType")) or "?"))
             or snapshot.entries[1].key
         if not entriesByKey[snapshot.initialKey] then snapshot.initialKey = snapshot.entries[1].key end
         -- The bags change when the player acts or the game's focus moves, as on the pad (SETTLED);
@@ -1344,6 +1471,12 @@ function M.new(host)
             return api.SetControlValue(binding.control, "IsChecked", want)
         end
         if action ~= "activate" then return false end
+        -- Inventory or Character Sheet: the layer's choice of what to read on the game's inventory
+        -- page. From another page the inventory tab is clicked too.
+        if binding.sheet ~= nil then
+            sheetView, sheetSeen = binding.sheet, now()
+            if binding.samePage then return true end
+        end
         -- A recipe row's Button runs ChangeSelectedRecipe with its recipe natively (Ext.Graph.RunCommand):
         -- a raised click on it chose nothing, live 2026-12-12.
         if binding.command and api.RunCommand and read(binding.command, "Command") ~= nil then

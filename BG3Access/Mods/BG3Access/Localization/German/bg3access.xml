@@ -789,6 +789,13 @@
   <content contentuid="BG3AccessInventoryWeight" version="1">Gewicht: [1] von [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">Diese Seite ist noch nicht mit der Tastatur bedienbar</content>
+  <content contentuid="BG3AccessSheetProficient" version="1">geübt</content>
+  <content contentuid="BG3AccessSheetExpertise" version="1">Expertise</content>
+  <content contentuid="BG3AccessSheetSavingThrowProficient" version="1">geübt in Rettungswürfen</content>
+  <content contentuid="BG3AccessSheetPrimaryAbility" version="1">Hauptattribut</content>
+  <content contentuid="BG3AccessSheetImmune" version="1">immun</content>
+  <content contentuid="BG3AccessSheetResistant" version="1">resistent</content>
+  <content contentuid="BG3AccessSheetVulnerable" version="1">anfällig</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Kategorie</content>

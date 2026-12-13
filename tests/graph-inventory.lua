@@ -90,8 +90,39 @@ for _, name in ipairs({ "InventoryToggleButton", "SpellbookToggleButton", "Alche
 end
 local close = node("ls.LSButton", { Name = "CloseButton" })
 local lock = node("ls.LSToggleButton", { Name = "InventoryLockToggle", IsChecked = false })
+-- The stats column (CharacterSheetTemplates_k CharSheetTabController): three TabItems, the
+-- selected one's content drawn; rows are the elements with a tooltip, headings start sections.
+local function tip() return node("ls.LSTooltip") end
+local function tabItem(name, selected) return node("TabItem", { Name = name, IsSelected = selected },
+    { node("Border", { ToolTip = tip() }, { node("Image") }) }) end
+local summaryTab, skillsTab, detailsTab = tabItem("SummaryTab", true), tabItem("SkillsTab", false), tabItem("DetailsTab", false)
+local summaryContent = {
+    node("TextBlock", { Text = "Human", ToolTip = tip() }),
+    node("StackPanel", { Name = "AbilityBlock", ToolTip = tip(),
+        DataContext = node("ls.VMAbility", { HasSavingThrowProficiency = true, IsPrimary = true }) }, { text("STR"), text("17") }),
+    node("StackPanel", { Name = "AbilityBlock", ToolTip = tip(), DataContext = node("ls.VMAbility", {}) }, { text("DEX"), text("12") }),
+    text(tr("h3baf1fe2g7d16g4d77gbc35gc17a90fb27d6")),
+    node("Border", { Name = "root", ToolTip = tip(), DataContext = node("ls.VMStatus", {}) }, { text("Blessed"), text("2") }),
+    text(tr("h98a4ccfbg20f4g4294g9bf7g624c95711539")),
+    node("Grid", { Name = "Object", ToolTip = tip(), DataContext = node("ls.VMResistance",
+        { DamageType = "Fire", Full = "Resistant", NonMagical = "None", Magical = "None" }) }, { text("3") }),
+    node("Grid", { Name = "Object", ToolTip = tip(), DataContext = node("ls.VMResistance",
+        { DamageType = "Poison", Full = "None", NonMagical = "Immune", Magical = "Immune" }) }),
+}
+local skillsContent = {
+    node("Border", { Name = "ProficiencyBonusLegend", ToolTip = tip() }, { text("Proficiency Bonus (+2)") }),
+    node("Border", { Name = "SkillTitle", ToolTip = tip(), DataContext = node("ls.VMAbility", {}) }, { text("Strength"), text(" (+3)") }),
+    node("Border", { Name = "GridRow", ToolTip = tip(), DataContext = node("ls.VMSkill", { IsProficient = true }) },
+        { text("Athletics"), text("+5") }),
+    node("Border", { Name = "GridRow", ToolTip = tip(), DataContext = node("ls.VMSkill", { IsProficient = true, IsExpert = true }) },
+        { text("Stealth"), text("+7") }),
+    node("Border", { Name = "GridRow", ToolTip = tip(), DataContext = node("ls.VMSkill", {}) }, { text("Arcana"), text("+0") }),
+}
+local tabContent = node("ContentPresenter", {}, summaryContent)
+local infoPanel = node("Control", { Name = "CharacterInfoPanel" }, {
+    node("TabControl", {}, { summaryTab, skillsTab, detailsTab, tabContent }) })
 local sheet = node("Grid", { Name = "CharacterSheetPage" }, {
-    node("Control", { Name = "CharacterInfoPanel" }, { text("Strength 17") }),
+    infoPanel,
     node("Grid", { Name = "XPBar" }, { text("Level 3"), text("Experience") }),
     node("Control", { Name = "EquipmentHolder" }, { light, mainHand, helmet, offHand }),
     node("Grid", { Name = "InventoryColumn" }, { list,
@@ -358,6 +389,57 @@ check(snapshot.key == "InventoryMenu" and snapshot.title == "Longsword" and entr
 check(Host.perform(snapshot.context, "menu/close", "activate") and slotMenu.props.IsOpen == false, "Close shuts the menu")
 now = now + 2000
 check(Host.snapshot().key == "Inventory", "the inventory returns")
+
+-- The Character Sheet page: the stats column, offered as the layer's own page after Inventory, so
+-- the bag is not behind the stats (2026-12-13). The game stays on its inventory page.
+snapshot = assert(Host.snapshot())
+local tabOrder = {}
+for _, row in ipairs(snapshot.entries) do if row.stop == "tabs" then tabOrder[#tabOrder + 1] = row.key end end
+check(tabOrder[1] == "tab/InventoryToggleButton" and tabOrder[2] == "tab/CharacterSheet",
+    "Character Sheet is the tab after Inventory: " .. table.concat(tabOrder, ","))
+check(entry(snapshot, "tab/CharacterSheet").label == tr("hf76cbcb4g83ddg49d3gb01cgd00359f84713")
+    and entry(snapshot, "tab/CharacterSheet").activate and not entry(snapshot, "tab/CharacterSheet").selected,
+    "the sheet tab has the game's name and is not chosen while the bag is read")
+local before = #activated
+check(Host.perform(snapshot.context, "tab/CharacterSheet", "activate") and #activated == before,
+    "choosing the sheet on the inventory page clicks nothing in the game")
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "tab/CharacterSheet").selected and entry(snapshot, "tab/InventoryToggleButton").activate
+    and not entry(snapshot, "tab/InventoryToggleButton").selected, "the sheet is the chosen tab, Inventory can be chosen again")
+check(not entry(snapshot, "item/potion") and not entry(snapshot, "slot/Helmet") and not entry(snapshot, "button/lock"),
+    "the sheet page reads no bag and no equipment")
+check(not entry(snapshot, "summary/level") and snapshot.back == "button/close", "no stop of its own for the level, Escape still closes")
+check(entry(snapshot, "sheettab/SummaryTab").selected and entry(snapshot, "sheettab/SkillsTab").activate
+    and entry(snapshot, "sheettab/DetailsTab").label == tr("he8e3236cgbf7eg4975gb5d8g3f4e3c0663f5"),
+    "the column's own tabs under the game's names, the drawn one selected")
+local function sheetRow(label) for _, row in ipairs(snapshot.entries) do if row.key:find("^sheet/") and row.label == label then return row end end end
+check(sheetRow("Level 3") and snapshot.initialKey == sheetRow("Level 3").key and sheetRow("Human")
+    and sheetRow("Human").stop == sheetRow("Level 3").stop, "the Summary opens on the level, in the same stop as race and class")
+check(sheetRow("STR, 17, proficient in saving throws, primary ability") and sheetRow("DEX, 12"),
+    "an ability says its value and the marks drawn as icons")
+local blessed, fire = sheetRow("Blessed, 2"), sheetRow("Fire, resistant")
+check(blessed and snapshot.stopTitles[blessed.stop] == tr("h3baf1fe2g7d16g4d77gbc35gc17a90fb27d6"), "a condition sits under its heading")
+check(fire and snapshot.stopTitles[fire.stop] == tr("h98a4ccfbg20f4g4294g9bf7g624c95711539") and sheetRow("Poison, immune"),
+    "a resistance drawn as icons says its damage type and state, once")
+check(not sheetRow(tr("h3baf1fe2g7d16g4d77gbc35gc17a90fb27d6")), "a heading is a stop's title, not a row")
+check(Host.perform(snapshot.context, "sheettab/SkillsTab", "activate") and values[#values].object == skillsTab
+    and values[#values].name == "IsSelected" and values[#values].value == true, "Enter selects the column's tab")
+summaryTab.props.IsSelected = false
+tabContent.children = skillsContent
+snapshot = assert(Host.snapshot())
+check(not sheetRow("Level 3"), "the level is the Summary's, not the skills'")
+check(sheetRow("Athletics, +5, proficient") and sheetRow("Stealth, +7, expertise") and sheetRow("Arcana, +0")
+    and sheetRow("Proficiency Bonus (+2)") and sheetRow("Strength,  (+3)"),
+    "skills say proficiency or expertise, drawn as icons")
+check(Host.perform(snapshot.context, "tab/InventoryToggleButton", "activate"), "Inventory can be chosen again")
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, "item/potion") and not entry(snapshot, "sheettab/SkillsTab"), "back on the bag")
+Host.perform(snapshot.context, "tab/CharacterSheet", "activate")
+check(Host.snapshot() and entry(Host.snapshot(), "sheettab/SkillsTab"), "the sheet again")
+now = now + 5000
+check(entry(assert(Host.snapshot()), "item/potion"), "a panel opened again starts on the bag")
+summaryTab.props.IsSelected, skillsTab.props.IsSelected = true, false
+tabContent.children = summaryContent
 
 -- The spellbook page: each spell prepares or unprepares through its own button.
 -- The player turned the page (a press: the host reads the screen whole after one).

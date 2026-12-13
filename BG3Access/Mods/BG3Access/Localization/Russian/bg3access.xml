@@ -789,6 +789,13 @@
   <content contentuid="BG3AccessInventoryWeight" version="1">Вес: [1] из [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPageUnsupported" version="1">Эта страница пока недоступна с клавиатуры</content>
+  <content contentuid="BG3AccessSheetProficient" version="1">владение</content>
+  <content contentuid="BG3AccessSheetExpertise" version="1">компетентность</content>
+  <content contentuid="BG3AccessSheetSavingThrowProficient" version="1">владение спасброском</content>
+  <content contentuid="BG3AccessSheetPrimaryAbility" version="1">основная характеристика</content>
+  <content contentuid="BG3AccessSheetImmune" version="1">иммунитет</content>
+  <content contentuid="BG3AccessSheetResistant" version="1">сопротивление</content>
+  <content contentuid="BG3AccessSheetVulnerable" version="1">уязвимость</content>
   <content contentuid="BG3AccessInventoryMenuSubItem" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryPanelTitle" version="1">[1], [2]</content>
   <content contentuid="BG3AccessJournalCategory" version="1">Раздел</content>
