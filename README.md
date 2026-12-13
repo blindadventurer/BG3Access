@@ -184,7 +184,15 @@ Work this mod is built on:
 - **Norbyte**, the author of the
   [BG3 Script Extender](https://github.com/Norbyte/bg3se), which our fork is built from, and of
   [LSLib](https://github.com/Norbyte/lslib).
-- **Mazzle**: keeping the camera facing north works as in Mazzle's Whispering Eye mod.
+- **Mazzle**, the author of [MazzleLib](https://www.nexusmods.com/baldursgate3/mods/18231),
+  [RangeFinder](https://www.nexusmods.com/baldursgate3/mods/18219) and Whispering Eye:
+  - Whispering Eye: keeping the camera facing north, and the way the mod plays on a gamepad
+    around that camera, follow it.
+  - MazzleLib: its research and values are behind the mod's walking: how routes are found and
+    walked to a point, the route search limit, the climb height of the game's own click routes,
+    and its work on beacons and on finding nearby objects guided ours.
+  - RangeFinder: its combat research guided ours, and the radar spreads its work over time as
+    RangeFinder does.
 
 And everyone who tests the mod and writes back: you shape it.
 
