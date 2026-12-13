@@ -149,6 +149,41 @@ Routes:
 - A downed party member blocks the long rest and fast travel, and the game only says "you
   cannot travel". Name who is down and that Help or a heal gets them up.
 
+## Second read, autowalk only (2026-12-13, commit 58fd866)
+
+Their code had not changed since the first read except for an MIT licence (added 2026-12-13,
+after Oriol's answer in gomods1/bg3#1: the descriptions, ideas and code may be used with
+credit). Read again for walking: `Game/Paths.lua`, `Exploration/Travel.lua`,
+`Exploration/TravelClicks.lua`, `STATUS.md`. What we already do the same way: ladders allowed in
+routes (`CanUseLadders`), the stop distance (`CloseEnoughMin/Max`), the larger search horizon,
+planning from a point along the way (`SourceAdjusted`), routes through doors to name a shut one,
+routes off fire, jumps across gaps, one request for ground near a target with no route.
+
+New to us:
+
+- **Passages in routes (`CanUsePortals`).** We allow ladders only; they also set
+  `path.CanUsePortals = true`. A route then goes through passages: items with the `ItemPortal`
+  component that move the character when used (their examples: the entrance to the goblin worg
+  pens, the entrance to the Shattered Sanctum, cave entrances). The checkpoint at the passage
+  carries the portal entity (`Checkpoint.Portal`, without the `Ladder` component). Their walk goes
+  up to the checkpoint before the portal, uses the passage item like a click, waits until the
+  character stops, and goes on (at most 4 ladders and passages a trip). Their note: with both
+  switches off the Nautiloid's bridge had no route at all. For us this would mean the game's own
+  route across a cave entrance instead of "no route" or our door chain (PortalData), and the walk
+  using the passage by itself. To check live first: how many of our "no route" targets get a
+  route with portals on, what a passage checkpoint looks like in `path.Nodes`, whether our move
+  order takes it on its own (as it climbs ladders) or the passage must be used (`h.act` with the
+  item as target), and where the character lands.
+- **Who stayed behind after a walk.** Four seconds after arriving they say the party members
+  still more than 20 m away ("Far from the group: Gale, 40 metres"), as a sighted player sees
+  them lag. Ours says the party's spread only in the field list.
+- Their walk ends "arrived near it" when it stalls within a few metres of a point that is not
+  itself reachable (a mark on a roof); ours does the same with the 6 m ground request.
+
+Not for us: everything about aiming clicks (the camera turned with Q/E, the tactical camera for
+ladders below an edge, a step back when the character's body hides a ladder or a body), since our
+move order needs no screen.
+
 ## Not needed
 
 Their Explore (eight compass directions, how far one can walk, the ground there) is covered
