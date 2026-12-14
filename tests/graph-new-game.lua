@@ -580,6 +580,25 @@ check(propertyReads[score].Text == 1 and propertyReads[score].Visibility == 1,
 score.props.Text = "18"
 check(entryLabel(Host.snapshot(), "Wisdom").value == "18, primary ability", "the next snapshot never reuses cached property values")
 
+-- CCLib skillProgressions (a background's or a race's skills): each skill is a SkillDisplayName
+-- Control with its tooltip, on an ls.VMSkill that also names the Ability the skill uses. The
+-- line is the skill, as the game draws it, then that ability (heard 2026-12-14: Outlander's
+-- Athletics and Survival were said as "Strength" and "Wisdom" alone).
+do
+    localized.hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f = "Strength"
+    local summaryChildren = summary.children
+    local athletics = node("Control", { ToolTip = "Athletics explanation",
+        DataContext = node("ls.VMSkill", { Skill = "Athletics", Ability = "Strength", IsProficient = true }) },
+        { node("TextBlock", { Text = "Athletics" }) })
+    summary.children = { abilityStat, node("TextBlock", { Name = "label", Text = "Skills - " }), athletics }
+    local skillSnapshot = assert(Host.snapshot())
+    local athleticsEntry = entryLabel(skillSnapshot, "Athletics")
+    check(athleticsEntry and athleticsEntry.value == "Strength" and not entryLabel(skillSnapshot, "Strength"),
+        "a skill's line says the skill, then the ability it uses: " .. tostring(athleticsEntry and athleticsEntry.value))
+    check(entryLabel(skillSnapshot, "Wisdom").value == "18, primary ability", "an ability's line still says the ability")
+    summary.children = summaryChildren
+end
+
 -- Quit confirmation is the same game-owned MessageBox, even without CC or
 -- difficulty underneath it. Closing any modal must not announce a dying parent.
 canvas.children = { main, message }

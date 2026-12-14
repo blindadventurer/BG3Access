@@ -769,6 +769,13 @@ function M.new(host)
                     if id == "primary" and kind == "Image" then
                         -- The mod's words, whether joined to the ability below or alone.
                         title = host.translate("SheetPrimaryAbility", "primary ability")
+                    elseif ability and ABILITY_NAMES[tostring(ability)] and #parts > 0 and class(dc) == "ls.VMSkill" then
+                        -- A skill's model (CCLib skillProgressions, ls.VMSkill) names the Ability it
+                        -- uses too: the skill the game draws, then that ability, "Athletics,
+                        -- Strength" (heard 2026-12-14: a background's Athletics was said as
+                        -- "Strength" alone; the player asked for the skill first, then its ability).
+                        title = line or tooltipLabel(object) or parts[1]
+                        value = text(ABILITY_NAMES[tostring(ability)])
                     elseif ability and ABILITY_NAMES[tostring(ability)] and #parts > 0 then
                         title = text(ABILITY_NAMES[tostring(ability)]) or parts[1]
                         value = words(object, "value")[1]
