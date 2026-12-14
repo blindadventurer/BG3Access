@@ -826,3 +826,16 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   BG3Access-diagnostic.bat. Same DLLs as 0.12.0; 48 tests, check-lang OK, test-setup all pass,
   the zip's 51 Lua files match the repo. GitHub shows #44 and #46 merged. Issue #45 left open:
   the player is unsure what the tester wants.
+- 2026-12-14, handles of any shape (ecce4d2, issue #45): every handle check wanted Larian's
+  h+8hex+g, so a class mod's handles ("he49c8d7b6c5c4288b3e0ab938aaa92d3be73") were read out
+  as hex. Now one check by letters and length (Lang.isHandle; local copies where Lang may be
+  absent) in graph-host text, pad loca, model, startup, combat-host, nav-server, nav ready
+  prompts and Lang.t. Tests in graph-ui and localization; 48 pass, installed. Not heard: needs
+  the Marksman mod. Open issues checked against the code the same day: #34 (film) fixed by
+  bec5161 in 0.9.0 and seen in a tester's 0.12.0 log ("Идёт видеоролик; Escape пропускает его");
+  #35 and #37 fixed by #40 in 0.10.0 (#37's question "describe everything in CC" stays open);
+  #38 done for the keyboard (BG3Access tab in Options, #43, 0.11.0), the pad opens the mod
+  settings with B + Start but not from the pad's Options; #13 not done (stable numbers wait for
+  a room map); #45: the keyboard reactions page reads both switches with their state since
+  2026-11-30, the pad's Reactions tab ("Opportunity Attack, Cost:, 1 of 13") does not. None of
+  these was answered on GitHub: the player consults Jean and Alex privately first.
