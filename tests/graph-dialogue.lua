@@ -176,7 +176,10 @@ local history = node("ls.UIWidget", { Name = "DialogueHistory", DataContext = hi
 local historyLine = node("ls.DialogueHistoryItem", { BodyText = "Original localization handle" })
 local close = button(nil, "Close", function() canvas.children = { widget } end)
 close.props.CommandParameter = "CloseDialogueHistory"
+-- A text block bound to a plain string: in the game, comparing it with the model raised (the
+-- extender's C++ objects answer __eq against a string), and the history stayed silent.
 history.children = { text("DeveloperFile", "DialogFileName"),
+    node("TextBlock", { Text = "Heading", DataContext = "Heading" }),
     node("TextBlock", { Text = "Lae'zel: Previous line.", DataContext = historyLine }),
     node("TextBlock", { Text = "Lae'zel: Previous line.", DataContext = historyLine }), close }
 canvas.children = { widget, history }; tick(nav)
