@@ -1036,6 +1036,10 @@
   <content contentuid="BG3AccessQuestUnseenBody" version="1">body</content>
   <content contentuid="BG3AccessSpellbookTabs" version="1">Spellbooks</content>
   <content contentuid="BG3AccessReactionAsk" version="1">ask first</content>
+  <content contentuid="BG3AccessReactionAutomatic" version="1">automatic</content>
+  <content contentuid="BG3AccessReactionCostLevel" version="1">[1], level [2]</content>
+  <content contentuid="BG3AccessReactionCostCount" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessReactionCostLine" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessQuestFastTravel" version="1">fast travel: [1]</content>
   <content contentuid="BG3AccessQuestTowardTarget" version="1">passage toward the target</content>
   <content contentuid="BG3AccessQuestOtherArea" version="1">target in another area</content>

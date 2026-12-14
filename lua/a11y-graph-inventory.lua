@@ -156,6 +156,9 @@ local SHEET_ROWS = { EntryRoot = true, FocusableContent = true, ExperienceBarRoo
     MeleeText = true, MeleeTextOffHand = true, RangedText = true, RangedTextOffHand = true }
 -- The reactions page's "Ask" switch caption (InterruptPanelTemplate, CharacterSheetTemplates_k).
 local REACTION_ASK = "h0b717014gd250g44ccg9653g68b111f2fefb"
+-- A reaction's price, as its row draws it (Reactions_c.xaml InterruptItemTemplate): the caption
+-- "Cost" and, with no costs, "Free". The costs themselves are icons only.
+local REACTION_COST, REACTION_FREE = "h8189a676g99feg436fgb9e6g7500c6690fb6", "ha37e3c9bg31f4g4ab3g8f70gd65ec2a913ce"
 -- The pad spellbook's words: its name and the prepare overlay's title (SpellBook_c.xaml), and the
 -- names of the three values under the portrait, which the page shows without a caption: its own
 -- tooltip's (Spellcasting Ability) and the character sheet's (DataTemplates.xaml, IDString
@@ -310,6 +313,58 @@ function M.new(host)
         snapshot.back = "menu/close"
         snapshot.initialKey = snapshot.initialKey or snapshot.entries[1].key
         return snapshot, bindings
+    end
+
+    local function list(object, name)
+        local collection = object and read(object, name)
+        local out = {}
+        if not collection then return out end
+        local ok, count = pcall(function() return #collection end)
+        if not ok or type(count) ~= "number" or count > 64 then return out end
+        for i = 1, count do
+            local value = collection[i]
+            if value ~= nil then out[#out + 1] = value end
+        end
+        return out
+    end
+    -- A reaction's price in words (ls:VMInterrupt Costs, ls:VMActionResource each): the
+    -- controller row draws each cost as an icon, its count when over one and a spell slot's
+    -- level, so it was heard as "Cost:, 1 of 13" (issue #45, 2026-12-13).
+    local function reactionCost(dc)
+        if read(dc, "Costs") == nil then return nil end
+        local parts, costs = {}, list(dc, "Costs")
+        for _, cost in ipairs(costs) do
+            if read(cost, "IsHidden") ~= true then
+                local name = text(read(cost, "Name"))
+                if name then
+                    local count, level = tonumber(read(cost, "MaxValue")), tonumber(read(cost, "Level"))
+                    if level and level > 0 then
+                        name = host.format("ReactionCostLevel", "%s, level %s", name, number(level))
+                    end
+                    if count and count > 1 then
+                        name = host.format("ReactionCostCount", "%s: %s", name, number(count))
+                    end
+                    parts[#parts + 1] = name
+                end
+            end
+        end
+        local caption = text(REACTION_COST) or "Cost"
+        if #parts == 0 and #costs > 0 then return nil end
+        if #parts == 0 then return host.format("ReactionCostLine", "%s: %s", caption, text(REACTION_FREE) or "Free") end
+        return host.format("ReactionCostLine", "%s: %s", caption, table.concat(parts, ", "))
+    end
+    -- Its switches as the row's icons show them: on or off, then ask first or automatic; a
+    -- reaction that cannot be used now says so.
+    local function reactionState(dc)
+        local parts = {}
+        if read(dc, "Enabled") == false then parts[1] = host.translate("Off", "off")
+        else
+            parts[1] = host.translate("On", "on")
+            parts[2] = read(dc, "Ask") == true and host.translate("ReactionAsk", "ask first")
+                or host.translate("ReactionAutomatic", "automatic")
+        end
+        if read(dc, "CanUse") == false then parts[#parts + 1] = host.translate("Unavailableba691ba0", "unavailable") end
+        return table.concat(parts, ", ")
     end
 
     -- Controller screens. The rendered text of a subtree, in order, each piece once.
@@ -516,8 +571,18 @@ function M.new(host)
             end
         else
             for i, row in ipairs(rows) do
+                local dc = read(row.object, "DataContext")
                 local found = words(row.object, 120)
-                if #found > 0 then
+                -- A reaction (Reactions_c.xaml): its name, its switches and its price in words; A
+                -- and X switch them, and the changed state is said on the row.
+                local reaction = dc and type(read(dc, "Ask")) == "boolean" and type(read(dc, "Enabled")) == "boolean"
+                    and text(read(dc, "Name"))
+                if reaction then
+                    local entry = { key = "row/" .. i, label = reaction, stop = "page", value = reactionState(dc),
+                        reason = reactionCost(dc) }
+                    if row.group and row.group.key then entry.parent = row.group.key end
+                    add(entry, { control = row.object })
+                elseif #found > 0 then
                     local entry = { key = "row/" .. i, label = table.concat(found, ", "), stop = "page" }
                     if row.header then
                         entry.expandable = true
@@ -1241,6 +1306,7 @@ function M.new(host)
                         or reaction
                     add({ key = "reaction/" .. (ask and "ask/" or "on/") .. tostring(read(dc, "Id") or reaction), label = label,
                         stop = "reactions", role = "TickBox", speechRole = true, value = value, activate = true,
+                        reason = not ask and reactionCost(dc) or nil,
                         enabled = read(object, "IsEnabled") ~= false }, { control = object })
                     return true
                 end

@@ -405,6 +405,42 @@ check(entry(snapshot, snapshot.focusKey).label == "Burning" and entry(snapshot, 
     "a condition is its own row inside its group")
 tick()
 check(has(last(), "Burning"), "the condition under the game's cursor is said")
+-- A reaction (Reactions_c.xaml): its switches are icons and its price an icon, so the row was
+-- heard as "Opportunity Attack, Cost:, 1 of 13" (issue #45). Now its name, state and price.
+local slot = node("ls.VMActionResource", { Name = "Spell Slot", MaxValue = 1, Level = 1 })
+local charges = node("ls.VMActionResource", { Name = "Endeavour Charges", MaxValue = 2, Level = 0 })
+local rebuke = node("ls.VMInterrupt", { Name = "Hellish Rebuke", Enabled = true, Ask = true, CanUse = true,
+    Costs = { node("ls.VMActionResource", { Name = "Reaction", MaxValue = 1, Level = 0 }), slot } })
+local shot = node("ls.VMInterrupt", { Name = "Disarming Shot", Enabled = true, Ask = false, CanUse = false,
+    Costs = { charges } })
+local rebukeRow = node("ContentControl", { Name = "FocusableContent", DataContext = rebuke },
+    { text("Hellish Rebuke", "Name"), text("tr:h8189a676g99feg436fgb9e6g7500c6690fb6:", "CostTxt") })
+local shotRow = node("ContentControl", { Name = "FocusableContent", DataContext = shot }, { text("Disarming Shot", "Name") })
+tabs.children = { node("ContentPresenter", { Name = "CharacteristicsContent" }, { strength, conditions, rebukeRow, shotRow }) }
+panelPad.props.FocusedElement = rebukeRow
+snapshot = assert(Host.snapshot())
+local rebukeEntry = entry(snapshot, snapshot.focusKey)
+check(rebukeEntry.label == "Hellish Rebuke" and rebukeEntry.value == "on, ask first"
+    and rebukeEntry.reason == "tr:h8189a676g99feg436fgb9e6g7500c6690fb6: Reaction, Spell Slot, level 1",
+    "a reaction row says its switches and its price: " .. tostring(rebukeEntry.value) .. " / " .. tostring(rebukeEntry.reason))
+tick()
+check(has(last(), "Hellish Rebuke") and has(last(), "ask first") and has(last(), "Spell Slot, level 1")
+    and not has(last(), "Cost:,"), "the reaction is said whole: " .. last())
+rebuke.props.Enabled = false
+tick(); tick()
+check(last() == "off", "A turns it off and only the new state is said: " .. last())
+panelPad.props.FocusedElement = shotRow
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, snapshot.focusKey).value == "on, automatic, unavailable"
+    and entry(snapshot, snapshot.focusKey).reason == "tr:h8189a676g99feg436fgb9e6g7500c6690fb6: Endeavour Charges: 2",
+    "an automatic reaction that cannot be used now, with a count in its price")
+shot.props.Costs = {}
+snapshot = assert(Host.snapshot())
+check(entry(snapshot, snapshot.focusKey).reason == "tr:h8189a676g99feg436fgb9e6g7500c6690fb6: tr:ha37e3c9bg31f4g4ab3g8f70gd65ec2a913ce",
+    "a reaction with no costs is free")
+tabs.children = { node("ContentPresenter", { Name = "CharacteristicsContent" }, { strength, conditions }) }
+panelPad.props.FocusedElement = burning
+tick()
 -- Focus on something no adapter lists: said by its own text, under a stop of its own.
 panelPad.props.FocusedElement = banner
 snapshot = assert(Host.snapshot())

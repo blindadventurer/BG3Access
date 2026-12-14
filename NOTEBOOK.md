@@ -842,3 +842,11 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 - 2026-12-14, on the player's word: answered and closed #34 (film fixed in 0.9.0), #35 and #37
   (fixed by #40 in 0.10.0; #37's question answered: appearance choices not described yet, the
   game names them only "Head 1..", on the list after gameplay). Open: #13, #38, #45.
+- 2026-12-14, pad reactions (issue #45): the controller Reactions tab (Reactions_c.xaml
+  InterruptItemTemplate, rows FocusableContent with DataContext ls:VMInterrupt) drew switches and
+  price as icons, so a row was "Opportunity Attack, Cost:, 1 of 13". Now label = name, value =
+  on/off + ask first/automatic (+ unavailable when CanUse is false), reason = "Cost: <names>"
+  from Costs (ls:VMActionResource Name, MaxValue when over 1, Level as "level N"; none = the
+  game's "Free"). A (UIAccept, ToggleEnabled) and X (UICreate, ToggleAsk) change it; only the new
+  state is said. The keyboard page's on/off switch got the same price. Game XAML re-unpacked to
+  the session scratchpad (gui/) with Divine -x "*/GUI/*.xaml". Offline test only; not heard.

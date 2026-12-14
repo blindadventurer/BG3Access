@@ -1036,6 +1036,10 @@
   <content contentuid="BG3AccessQuestUnseenBody" version="1">ciało</content>
   <content contentuid="BG3AccessSpellbookTabs" version="1">Księgi czarów</content>
   <content contentuid="BG3AccessReactionAsk" version="1">najpierw pytaj</content>
+  <content contentuid="BG3AccessReactionAutomatic" version="1">automatycznie</content>
+  <content contentuid="BG3AccessReactionCostLevel" version="1">[1], poziom [2]</content>
+  <content contentuid="BG3AccessReactionCostCount" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessReactionCostLine" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessQuestFastTravel" version="1">szybka podróż: [1]</content>
   <content contentuid="BG3AccessQuestTowardTarget" version="1">przejście w stronę celu</content>
   <content contentuid="BG3AccessQuestOtherArea" version="1">cel w innym obszarze</content>
