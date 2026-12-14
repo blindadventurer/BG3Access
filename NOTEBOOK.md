@@ -785,3 +785,21 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   (912384 B, sha256 a74b23fb..., the one setup.txt names), BG3Access-diagnostic.bat. Checks: 48
   tests, check-lang OK, test-setup all pass, the zip's 51 Lua files match the repo. Game build
   27290467 (bg3.exe 6aff07e4), the one played today.
+- 2026-12-14, a tester's log bundle (installer 1.6, mod 0.12.0, Windows 10 22H2 19045, GOG copy,
+  game v4.76.31.656 = bg3.exe 6ab131a2, older than the proven 4.78.54.485; the installer warned
+  and the tester installed anyway). (1) "The installer refuses the mods": Trials of Tav could not
+  unpack AdvancedTTSpells.7z and SpellsOfExandria.7z (tar.exe exit 1). Windows 10's tar.exe
+  (libarchive 3.3 without LZMA) reads zip but not 7z or rar; Windows 11's does. Also the failure
+  text names only the last failed archive (setup.cpp: failed.back()) and tar's stderr is not
+  logged. Fix not started: bundle a 7z reader (LZMA SDK, public domain) or use 7-Zip when present,
+  list every failed archive. (2) "Crashes": the only dump is the Script Extender's from
+  2026-12-11 06:58 UTC (mod 0.10.1, bg3_dx11.exe): DEP execute fault at exe+0x554be40 (a call
+  into a data section); the stack above RSP was overwritten, so no caller; no Windows error
+  events, no game crash-handler dumps. The 0.12.0 session (11:22-11:38 UTC) ends after a quick
+  save, then the tester ran the installer 3 s later: no sign of a crash today. One Lua error
+  earlier: Guardian/subRaceTab adapter error, ":148: attempt to index a nil value". The bundle
+  is in Desktop\soft\123\test. GitHub the same day: new PR #44 (JeanStiletto, dialogue history
+  DataContext string), PR #46 (mojsior, Polish for 0.12 + keys.pl.md), issue #45 (AvidLitRPGer:
+  pad chords awkward, continuous audio guidance instead of autowalk, an in-mod tutorial, mod
+  skill names read as handles, why an action is unavailable, reaction toggle state); upstream
+  has nothing new.
