@@ -819,3 +819,10 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   0.12 lines, keys.pl.md) as merges a7470ff and 4ecc570 on main, after installer 1.7. 48 tests,
   check-lang OK, `just install` done. Not pushed; the player wants one release for these and the
   installer once the rest is sorted. The history fix was heard by its author, not by the player.
+- 2026-12-14, released v0.12.1 on the player's word, no posts (installer 1.7 for Trials archives,
+  #44 dialogue history, #46 Polish). 1836ebc "Release 0.12.1", tag on origin and upstream;
+  release on blindadventurer/BG3Access (latest; `Setup.exe /check` from GitHub found and unpacked
+  it): zip 20908527 B, Setup.exe 1.7 (934912 B, sha256 0fbdafb1..., the one setup.txt names),
+  BG3Access-diagnostic.bat. Same DLLs as 0.12.0; 48 tests, check-lang OK, test-setup all pass,
+  the zip's 51 Lua files match the repo. GitHub shows #44 and #46 merged. Issue #45 left open:
+  the player is unsure what the tester wants.
