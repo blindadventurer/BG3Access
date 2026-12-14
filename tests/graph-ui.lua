@@ -620,6 +620,18 @@ check(spoken[#spoken]:find("Camera backward", 1, true) ~= nil and spoken[#spoken
     "stable identities still speak the current localized label and rendered binding")
 activatedCamera = nil; step("RETURN"); step()
 check(activatedCamera == camera2, "rebuilt command resolves its new live model instead of a stale object")
+-- A class mod's handles have shapes of their own (issue #45, 2026-12-13): they are translated
+-- like Larian's, and one the game cannot translate is never read out as hex.
+do
+    local modded = { he49c8d7b6c5c4288b3e0ab938aaa92d3be73 = "Momentary Endeavour",
+        h34aaa6ab55ac49d38f3b1d093710e717g997 = "Reveal Weak Spot" }
+    Ext.Loca.GetTranslatedString = function(s) return modded[s] or s end
+    local uiText = Host.ui().text
+    check(uiText("he49c8d7b6c5c4288b3e0ab938aaa92d3be73") == "Momentary Endeavour"
+        and uiText("h34aaa6ab55ac49d38f3b1d093710e717g997") == "Reveal Weak Spot", "a mod's own handle shapes are translated")
+    check(uiText("ha658dc5ea6a546d299fb6337c57eb29da18g") == nil, "an untranslated handle is not read out")
+    check(uiText("headache") == "headache" and uiText("Hold Person") == "Hold Person", "words that start with h stay words")
+end
 Ext.Loca.GetTranslatedString = oldTranslate
 check(table.concat(traces, "\n"):find("reason=keybinding capture", 1, true) ~= nil
     and table.concat(traces, "\n"):find("action=activate", 1, true) ~= nil,

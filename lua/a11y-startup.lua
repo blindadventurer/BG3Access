@@ -27,10 +27,15 @@ local function walk(root, visit, limit, depthLimit)
     visitNode(root, 0)
 end
 
+local function isHandle(s)
+    if type(s) ~= "string" then return false end
+    local h = s:match("^(h[%xg]+);?%d*$")
+    return h ~= nil and #h >= 24 and #h <= 48
+end
 local function rendered(object)
     local value = read(object, "Text")
     if type(value) ~= "string" or value:match("^ResStr_") or value:match("^ls::") then return nil end
-    if value:match("^h%x%x%x%x%x%x%x%xg") then return nil end
+    if isHandle(value) then return nil end
     return _G.A11y.unmarkup(value)
 end
 

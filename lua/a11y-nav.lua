@@ -2945,7 +2945,7 @@ function M.readySay(id, key)
     local text = nil
     -- A mod's own question (Trials of Tav) carries a handle or the text itself, not a key of
     -- the game's table.
-    if h == nil and type(key) == "string" and key:match("^h%x+g%x+") then h = key end
+    if h == nil and _G.Lang ~= nil and _G.Lang.isHandle(key) then h = key end
     if h ~= nil and pad ~= nil and pad.loca ~= nil then
         local t = soft(function() return pad.loca(h) end)
         if type(t) == "string" and t ~= "" and t ~= h then text = t end

@@ -1287,9 +1287,19 @@ M.widgetFocus = widgetFocus
 
 --- Localised text arrives as a handle ("h403a278dg5a07…") wherever the game stores a name
 --- rather than a rendered string, exactly as Osi.GetDisplayName does (E10).
+-- A localization handle, as the game stores a name it has not rendered. Larian's own are
+-- "h" + 8 hex + "g" + 4 + "g" + 4 + "g" + 4 + "g" + 12; mods make their own shapes of hex and
+-- g ("he49c8d7b6c5c4288b3e0ab938aaa92d3be73", "h34aaa6ab55ac49d38f3b1d093710e717g997": a
+-- class mod's skills were read out as these, issue #45, 2026-12-13). A stats DisplayName
+-- may carry ";<version>".
+local function isHandle(s)
+    if type(s) ~= "string" then return false end
+    local h = s:match("^(h[%xg]+);?%d*$")
+    return h ~= nil and #h >= 24 and #h <= 48
+end
 local function loca(v)
     if type(v) ~= "string" then return v end
-    if v:match("^h%x%x%x%x%x%x%x%xg") == nil then return v end
+    if not isHandle(v) then return v end
     local t = soft(function() return Ext.Loca.GetTranslatedString(v) end)
     if type(t) == "string" and t ~= "" then return t end
     return v
@@ -2644,7 +2654,7 @@ local function journalScan(widget)
             if type(text) == "string" and text ~= "" and not text:find("^h%x")
                and not text:find("^ls::") then
                 local handle = nil
-                if type(raw) == "string" and raw:match("^h%x%x%x%x%x%x%x%xg") ~= nil then
+                if isHandle(raw) then
                     handle = raw
                 end
                 addTask({ text = text, handle = handle,

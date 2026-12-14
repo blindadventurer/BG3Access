@@ -134,12 +134,22 @@ local function read(object, name)
     end
     return value
 end
+-- A localization handle, as the game stores a name it has not rendered. Larian's own are
+-- "h" + 8 hex + "g" + 4 + "g" + 4 + "g" + 4 + "g" + 12; mods make their own shapes of hex and
+-- g ("he49c8d7b6c5c4288b3e0ab938aaa92d3be73", "h34aaa6ab55ac49d38f3b1d093710e717g997": a
+-- class mod's skills were read out as these, issue #45, 2026-12-13). A stats DisplayName
+-- may carry ";<version>".
+local function isHandle(s)
+    if type(s) ~= "string" then return false end
+    local h = s:match("^(h[%xg]+);?%d*$")
+    return h ~= nil and #h >= 24 and #h <= 48
+end
 local function text(value)
     if type(value) ~= "string" or value == "" then return nil end
     if value:match("^%s*%[ForceUpdate%]%s*$") then return nil end
     -- Runtime localization handles need their arguments to produce display text.
     if value:match("^ResStr_") or value:match("^ls::") then return nil end
-    if value:match("^h%x%x%x%x%x%x%x%xg") then
+    if isHandle(value) then
         local translated = Ext.Loca.GetTranslatedString(value)
         if translated == nil or translated == "" or translated == value then return nil end
         return translated

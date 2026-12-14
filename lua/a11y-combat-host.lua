@@ -12,6 +12,16 @@
 -- Engine objects expire at the end of a tick, so nothing below keeps one between calls.
 local M = {}
 local function soft(fn, ...) local ok, v = pcall(fn, ...); if ok then return v end end
+-- A localization handle, as the game stores a name it has not rendered. Larian's own are
+-- "h" + 8 hex + "g" + 4 + "g" + 4 + "g" + 4 + "g" + 12; mods make their own shapes of hex and
+-- g ("he49c8d7b6c5c4288b3e0ab938aaa92d3be73", "h34aaa6ab55ac49d38f3b1d093710e717g997": a
+-- class mod's skills were read out as these, issue #45, 2026-12-13). A stats DisplayName
+-- may carry ";<version>".
+local function isHandle(s)
+    if type(s) ~= "string" then return false end
+    local h = s:match("^(h[%xg]+);?%d*$")
+    return h ~= nil and #h >= 24 and #h <= 48
+end
 
 function M.new()
     local h = {}
@@ -27,7 +37,7 @@ function M.new()
     local function text(v)
         if v == nil then return nil end
         local s = tostring(v)
-        if s:find("^h%x+g%x+g") then s = soft(function() return Ext.Loca.GetTranslatedString(s) end) or "" end
+        if isHandle(s) then s = soft(function() return Ext.Loca.GetTranslatedString(s) end) or "" end
         if s == "" or s:find("^ResStr_") then return nil end
         return unmarkup(s)
     end
@@ -1497,7 +1507,7 @@ function M.new()
             if entries[1] then own, ownParams = entryText(entries[1]) end
             if own then template, params = own, ownParams end
         end
-        if template:find("^h%x+g%x+g") then template = soft(function() return Ext.Loca.GetTranslatedString(template) end) or "" end
+        if isHandle(template) then template = soft(function() return Ext.Loca.GetTranslatedString(template) end) or "" end
         if template == "" then return nil end
         local line = template:gsub("%[(%d+)%]", function(n)
             local p = params[tonumber(n)]

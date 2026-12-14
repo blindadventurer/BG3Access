@@ -12,6 +12,11 @@ local h = "hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f"
 language, repository = Fixture.install(root, "Russian", { [h] = "Сила" })
 check(language.t("NoTooltip", "No tooltip") == "Подсказки нет", "native Russian text")
 check(language.t(h, "Strength") == "Сила", "original game handle passes through")
+language, repository = Fixture.install(root, "Russian", { [h] = "Сила", he49c8d7b6c5c4288b3e0ab938aaa92d3be73 = "Мгновенное усилие" })
+check(language.t("he49c8d7b6c5c4288b3e0ab938aaa92d3be73", "x") == "Мгновенное усилие", "a mod's own handle shape passes through")
+check(language.isHandle(h) and language.isHandle("h34aaa6ab55ac49d38f3b1d093710e717g997") and language.isHandle(h .. ";2")
+    and not language.isHandle("headache") and not language.isHandle("NoTooltip") and not language.isHandle(nil),
+    "handles are told by their letters and length, not by Larian's shape alone")
 for _, example in ipairs({ { 0, "0 строк" }, { 1, "1 строка" }, { 2, "2 строки" },
     { 4, "4 строки" }, { 5, "5 строк" }, { 11, "11 строк" }, { 21, "21 строка" },
     { 22, "22 строки" }, { 111, "111 строк" } }) do

@@ -21,9 +21,19 @@ M.CHANNEL = "A11yNav"
 local Lang = _G.Lang
 -- Without the phrase module (the server side loads none), the game's own lookup, as Lang.t
 -- does: the index's kinds were English "door" and "hatch" in a Russian game (2026-12-13).
+-- A localization handle (as Lang.isHandle), as the game stores a name it has not rendered. Larian's own are
+-- "h" + 8 hex + "g" + 4 + "g" + 4 + "g" + 4 + "g" + 12; mods make their own shapes of hex and
+-- g ("he49c8d7b6c5c4288b3e0ab938aaa92d3be73", "h34aaa6ab55ac49d38f3b1d093710e717g997": a
+-- class mod's skills were read out as these, issue #45, 2026-12-13). A stats DisplayName
+-- may carry ";<version>".
+local function isHandle(s)
+    if type(s) ~= "string" then return false end
+    local h = s:match("^(h[%xg]+);?%d*$")
+    return h ~= nil and #h >= 24 and #h <= 48
+end
 local T = (Lang ~= nil and Lang.t) or function(key, fallback)
     if type(key) ~= "string" then return fallback or key end
-    local handle = key:match("^h%x%x%x%x%x%x%x%xg") and key or ("BG3Access" .. key)
+    local handle = isHandle(key) and key or ("BG3Access" .. key)
     local ok, text = pcall(function() return Ext.Loca.GetTranslatedString(handle, fallback) end)
     if ok and type(text) == "string" and text ~= "" and text ~= handle then return text end
     return fallback or key

@@ -46,9 +46,14 @@ end
 
 --- Localised text arrives as a handle ("hdf7b1184g…") everywhere in the model, exactly as
 --- Osi.GetDisplayName does (E10). Resolve it, or hand back what came in.
+local function isHandle(s)
+    if type(s) ~= "string" then return false end
+    local h = s:match("^(h[%xg]+);?%d*$")
+    return h ~= nil and #h >= 24 and #h <= 48
+end
 function M.loca(v)
     if type(v) ~= "string" then return v end
-    if v:match("^h%x%x%x%x%x%x%x%xg") == nil then return v end
+    if not isHandle(v) then return v end
     local t = soft(function() return Ext.Loca.GetTranslatedString(v) end)
     if type(t) == "string" and t ~= "" then return t end
     return v
