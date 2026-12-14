@@ -839,3 +839,6 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   a room map); #45: the keyboard reactions page reads both switches with their state since
   2026-11-30, the pad's Reactions tab ("Opportunity Attack, Cost:, 1 of 13") does not. None of
   these was answered on GitHub: the player consults Jean and Alex privately first.
+- 2026-12-14, on the player's word: answered and closed #34 (film fixed in 0.9.0), #35 and #37
+  (fixed by #40 in 0.10.0; #37's question answered: appearance choices not described yet, the
+  game names them only "Head 1..", on the list after gameplay). Open: #13, #38, #45.
