@@ -814,3 +814,8 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   passes (run it with pwsh: `just test-setup`; Windows PowerShell misreads its Cyrillic line).
   WinRAR's route is built but untried (no WinRAR here). Not released: the self-update comes
   with a release zip's setup.txt.
+- 2026-12-14, merged PR #44 (JeanStiletto: the dialogue history reads again; a text block bound to
+  a plain string no longer raises in the extender's __eq) and PR #46 (mojsior: Polish for the
+  0.12 lines, keys.pl.md) as merges a7470ff and 4ecc570 on main, after installer 1.7. 48 tests,
+  check-lang OK, `just install` done. Not pushed; the player wants one release for these and the
+  installer once the rest is sorted. The history fix was heard by its author, not by the player.
