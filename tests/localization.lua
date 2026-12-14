@@ -89,6 +89,21 @@ for _, name in ipairs({ "Odśwież", "Świeża mogiła", "Trudne Wschody Słońc
     "Strażnik Inocente Bramm", "Hostel Nortale" }) do
     check(not nav.isLandmark(name), "Polish look-alike " .. name)
 end
+-- French keeps the singular for zero too, and its whole-word stems leave look-alike words out.
+language = Fixture.install(root, "French")
+for _, example in ipairs({ { 0, "0 ligne" }, { 1, "1 ligne" }, { 2, "2 lignes" }, { 21, "21 lignes" } }) do
+    check(language.plural(example[1], "Line", "line") == example[2], "French count grammar " .. example[1])
+end
+check(language.months() == nil and language.decimal() == "," and language.dice() == "d", "French formatting vocabulary")
+A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+nav = assert(loadfile(root .. "/lua/a11y-nav.lua"))()
+for _, name in ipairs({ "Porte en bois", "Coffre orné", "Escalier en colimaçon", "Échelle de corde", "Levier",
+    "Vieux tombeau", "Feu de camp", "Trappes du cellier" }) do
+    check(nav.isLandmark(name), "French landmark " .. name)
+end
+for _, name in ipairs({ "Portefeuille", "Tournesol", "Campagnol", "Caissette", "Emporte-pièce", "Autour du feu" }) do
+    check(not nav.isLandmark(name), "French look-alike " .. name)
+end
 -- All executable source files are parsed using the same Lua dialect as SE.
 local pipe = assert(io.popen('cmd /c dir /b "' .. root:gsub("/", "\\") .. '\\lua\\*.lua"'))
 local parsed = 0

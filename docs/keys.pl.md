@@ -1,6 +1,6 @@
 # BG3 Access: wszystkie klawisze
 
-[English version](keys.md) · [Русская версия](keys.ru.md) · [Powrót do opisu moda](../README.md)
+[English version](keys.md) · [Русская версия](keys.ru.md) · [Version française](keys.fr.md) · [Powrót do opisu moda](../README.md)
 
 Wszystkie klawisze moda, pogrupowane według miejsca w grze. Każdy dział jest nagłówkiem, więc
 w NVDA można między nimi przechodzić klawiszem H; każdy klawisz to osobny punkt listy.

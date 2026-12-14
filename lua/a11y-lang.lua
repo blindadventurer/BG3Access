@@ -106,6 +106,9 @@ function M.plural(n, key, word)
         -- Polish keeps the singular for one alone: 21 takes the same form as 5 ("21 tur").
         local last, hundred = n % 10, n % 100
         if n ~= 1 and last >= 2 and last <= 4 and (hundred < 12 or hundred > 14) then form = "Few" end
+    elseif M.lang == "fr" then
+        -- French keeps the singular for zero too ("0 tour").
+        if n == 0 then form = "One" end
     end
     local fallback = n == 1 and word or (word .. "s")
     return M.f("Count" .. key .. form, "%s " .. fallback, n)
@@ -142,13 +145,14 @@ M.GAME = {
     -- English game.
     inputModeRow    = { h = { "h8fd300d1gebfdg4ccfg8f56g4a47bc3e434e" } },
     schemeAuto      = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_0" }, en = { "Automatic" }, ru = { "Авто" }, de = { "Automatisch" },
-                        pl = { "Automatycznie" } },
+                        pl = { "Automatycznie" }, fr = { "Automatique" } },
     schemeKeyboard  = { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_1" }, en = { "Keyboard only" }, ru = { "Клавиатура" }, de = { "Tastatur" },
-                        pl = { "Tylko klawiatura" } },
+                        pl = { "Tylko klawiatura" }, fr = { "Clavier uniquement", "Clavier" } },
     schemeController= { h = { "habe6b14fge373g4d19g86c6g2f48faa77fed_2",
                               "h8477d7d0gd300g4038g900cg9fba6ea3f776" },
                         en = { "Controller only", "Controller" }, ru = { "Контроллер" },
-                        de = { "Controller" }, pl = { "Tylko kontroler", "Kontroler" } },
+                        de = { "Controller" }, pl = { "Tylko kontroler", "Kontroler" },
+                        fr = { "Manette uniquement", "Manette" } },
 
     -- The buttons under the dialogue box. The strict reading takes the line from
     -- `TextBodyContainer` and never sees these; this set is what keeps the broad fallback from
@@ -181,7 +185,7 @@ M.GAME = {
     -- What that much food buys, which is the one line of the camp panel worth hearing whole.
     -- A root rather than a handle: the panel writes a sentence around the words, so what is
     -- wanted is the part of "Enough for a Long Rest" that stays put, matched in lower case.
-    longRest        = { en = { "rest" }, ru = { "отдых" }, de = { "rast" }, pl = { "odpocz" } },
+    longRest        = { en = { "rest" }, ru = { "отдых" }, de = { "rast" }, pl = { "odpocz" }, fr = { "repos" } },
 }
 
 local resolved = {}
@@ -360,6 +364,39 @@ M.LANDMARKS = {
         "tudni",    -- studnia
         "aplic", "apliczk",  -- kaplica, kapliczka
     },
+    -- French puts the thing first ("Porte en bois", "Coffre orné"), and a plural adds one
+    -- letter. Short words hide inside others, so each is a whole word: the capital form begins
+    -- a name, and the lower-case one starts with a space for a word further in (" tour" leaves
+    -- out autour, " porte" emporte). "Porte" is also every "Porte de Baldur", the city; a name
+    -- that carries it is listed among the landmarks, as a door would be.
+    fr = {
+        "Porte", " porte",
+        "Portail", " portail",
+        "Grille", " grille",
+        "Trappe", " trappe",
+        "Échelle", " échelle",
+        "Escalier", " escalier",
+        "Entrée", " entrée",
+        "Sortie", " sortie",
+        "Coffre", " coffre",
+        "Caisse", " caisse",
+        "Tonneau", " tonneau",
+        "Autel", " autel",
+        "Ruine", " ruine",
+        "Crypte", " crypte",
+        "Tombe", " tombe",
+        "Tombeau", " tombeau",
+        "Tour", " tour",
+        "Levier", " levier",
+        "Bouton", " bouton",
+        "Cachette", " cachette",
+        "Feu de camp", " feu de camp",
+        "Campement", " campement",
+        "Camp", " camp",
+        "Puits", " puits",
+        "Sanctuaire", " sanctuaire",
+        "Chapelle", " chapelle",
+    },
 }
 
 function M.landmarks() return M.LANDMARKS[M.lang] end
@@ -368,7 +405,7 @@ function M.landmarks() return M.LANDMARKS[M.lang] end
 -- ending - two Cyrillic letters, four bytes, enough for "двери" and not for "рюкзак". English
 -- inflects less and the stems are longer, so one byte of plural is all that is wanted, and a
 -- longer tail would let "doorway" answer for "door".
-M.STEM_TAIL = { ru = 4, en = 2, de = 2, pl = 2 }
+M.STEM_TAIL = { ru = 4, en = 2, de = 2, pl = 2, fr = 2 }
 
 function M.stemTail() return M.STEM_TAIL[M.lang] or 2 end
 
