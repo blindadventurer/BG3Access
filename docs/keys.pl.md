@@ -5,9 +5,9 @@
 Wszystkie klawisze moda, pogrupowane według miejsca w grze. Każdy dział jest nagłówkiem, więc
 w NVDA można między nimi przechodzić klawiszem H; każdy klawisz to osobny punkt listy.
 
-To są klawisze domyślne. Klawisze świata można zmienić w ustawieniach nawigacji
-(Ctrl+Shift+M, zobacz [Ustawienia nawigacji](#ustawienia-nawigacji)). Mod nigdy nie używa
-Insert, CapsLock ani klawiatury numerycznej, więc klawisze czytnika ekranu zostają Twoje.
+To są klawisze domyślne. Klawisze świata można zmienić w ustawieniach moda (Ctrl+Shift+M
+albo karta BG3Access w opcjach gry, zobacz [Ustawienia moda](#ustawienia-moda)). Mod nigdy nie
+używa Insert, CapsLock ani klawiatury numerycznej, więc klawisze czytnika ekranu zostają Twoje.
 
 ## Spis treści
 
@@ -27,7 +27,7 @@ Insert, CapsLock ani klawiatury numerycznej, więc klawisze czytnika ekranu zost
 - [Świat: dźwięki](#świat-dźwięki)
 - [Walka](#walka)
 - [Klawisze gry, których nadal używasz](#klawisze-gry-których-nadal-używasz)
-- [Ustawienia nawigacji](#ustawienia-nawigacji)
+- [Ustawienia moda](#ustawienia-moda)
 - [Kontroler](#kontroler)
 
 ## Klawisze gry przeniesione na Ctrl
@@ -74,6 +74,8 @@ który mod czyta.
 - Spacja: podpowiedź bieżącej pozycji (zobacz [Czytanie podpowiedzi](#czytanie-podpowiedzi)).
 - Backspace: na przedmiocie otwiera menu gry pod prawym przyciskiem myszy.
 - Escape: zamyka ekran jego własnym przyciskiem Zamknij.
+- Ctrl+F1: wymienia klawisze, które są tu ważne: klawisze danego okna albo krótką listę
+  klawiszy świata, a w walce także klawisze walki.
 
 Menu główne: Tab przechodzi między głównymi przyciskami, panelem konta Larian i informacjami
 (wersja gry, nota prawna). Spacja na Kontynuuj czyta podgląd tego zapisu.
@@ -143,7 +145,7 @@ cofa przygotowanie.
 ## Świat: włączanie i wyłączanie nawigacji
 
 - Ctrl+Shift+A: włącza albo wyłącza klawisze świata moda. Wyłączone wracają do gry.
-- Ctrl+Shift+M: ustawienia nawigacji, w tym zmiana każdego klawisza świata.
+- Ctrl+Shift+M: ustawienia moda: ustawienia nawigacji, każdy klawisz świata i słownik dźwięków.
 
 ## Świat: kursor eksploracji
 
@@ -175,6 +177,17 @@ Przedmioty, Zagrożenia, Ciekawe miejsca i Niezbadane.
 - Home albo ukośnik: przeniesienie kursora eksploracji na wybrany obiekt.
 - Średnik: dźwięk wzdłuż drogi do wybranego obiektu.
 
+W kategorii Niezbadane podkategoria „niezbadane miejsca” wymienia te miejsca tego poziomu, w
+których jeszcze nie byłeś i które na mapie wciąż są w większości pod mgłą, żeby można było wybrać,
+dokąd iść. Domyślnie miejsce nie ma nazwy („Niezbadane miejsce”, kierunek i odległość), bo nazwa
+może zdradzić, co tam czeka; nazwy są ustawieniem nawigacji (Ctrl+Shift+M, „Nazwy niezbadanych
+miejsc”). Miejsce leżące w innym niezbadanym miejscu nie jest wymieniane osobno, dopóki nie
+odwiedzisz tego większego. Do miejsca za drzwiami, włazem albo drabiną w innej części poziomu
+mod prowadzi przez to wejście („wejście” albo „wejście: Właz”, gdy już widziałeś, co tam stoi);
+gdy żadne wejście nie jest znane, miejsce i tak jest na liście, z dopiskiem „nie znam drogi do
+środka”. I albo Backspace prowadzi tam, przez wejście i dalej do samego miejsca (zobacz
+„Przechodź przez przejścia na drodze” niżej).
+
 ## Świat: szybkie listy
 
 Każdy z tych klawiszy przeskakuje prosto do grupy, bez zmiany kategorii skanera. Naciśnij
@@ -193,7 +206,21 @@ ponownie, żeby przejść do następnej pozycji; z Shiftem do poprzedniej.
 - I: działanie na wybranym obiekcie (rozmowa, otwarcie, wzięcie, atak), jak kliknięcie na nim.
 - Shift+I: menu gry dla wybranego obiektu, jak prawy przycisk myszy.
 - Enter: działanie w miejscu kursora eksploracji.
-- Backspace: przejście do kursora eksploracji.
+- Backspace: przejście do kursora eksploracji. Gdy jedyna droga wiedzie skokiem nad szczeliną,
+  mod podchodzi do krawędzi i przy włączonym „Przeskakuj szczeliny na drodze” (domyślnie) sam
+  skacze tam Skokiem z gry, jeśli gra na to pozwala, a potem idzie dalej. Gdy to ustawienie jest
+  wyłączone albo gra nie pozwala skoczyć, mod stawia kursor w miejscu lądowania i mówi, co
+  zrobić: Ctrl+Z przygotowuje Skok z gry, Enter skacze. Gdy drogę zamykają zamknięte drzwi, mod
+  prowadzi do drzwi.
+- Przejścia na drodze (właz, kamienne drzwi, nora do innej części poziomu): gdy droga gry
+  prowadzi przez takie przejście, marsz przechodzi przez nie jak kliknięcie w nim, a opis drogi
+  mówi „przez przejście: Właz”, gdy już je widziałeś (wcześniej „przez przejście”). Gdy gra nie
+  zna drogi przez przejście, ale mod wie, że prowadzi ono dalej, Backspace, Delete i pomocnik
+  zadań podchodzą do niego, używają go i idą dalej z drugiej strony, do czterech przejść w
+  jednym marszu. Gdy ustawienie „Przechodź przez przejścia na drodze” jest wyłączone, marsz
+  zatrzymuje się przy przejściu i mówi o tym: przejście jest w wyjściach (V), I przez nie
+  przechodzi. Przejście, przez które zmieści się tylko mała postać (wąska szczelina), albo
+  zamknięte na klucz mod wymienia razem z tym, czego ono wymaga, i go nie używa.
 - Y: zbadanie wybranego obiektu (Zbadaj z gry).
 - Apostrof: zbadanie tego, co jest pod kursorem.
 
@@ -210,6 +237,10 @@ ponownie, żeby przejść do następnej pozycji; z Shiftem do poprzedniej.
   wzroku, odcinek po odcinku, aż dojdziesz. Na zadaniu w Celach zadań: idź do jego bieżącego
   celu. Cel w innym obszarze mówi, do którego punktu orientacyjnego trzeba szybko podróżować.
 - Shift+Delete: zatrzymanie marszu.
+- End: ile zostało. W trakcie marszu do jego celu, poza marszem do obiektu wybranego w
+  skanerze: najpierw droga gry od Twojej postaci, potem kierunek i odległość w linii prostej.
+  (Skaner mierzy od kursora eksploracji, który podczas marszu zostaje tam, gdzie był; C
+  przywraca go do Twojej postaci.)
 - Ctrl+Shift+F: śledzenie wybranego zadania albo jego wyłączenie. Śledzone zadanie jest
   pierwsze w Celach zadań.
 - Ctrl+Shift+B: postawienie znacznika w miejscu kursora. Gdy w skanerze wybrany jest znacznik,
@@ -220,7 +251,8 @@ na mapie, po pełnego przewodnika. Nigdy nie zdradza tego, co dopiero nadejdzie.
 
 ## Świat: dźwięki
 
-- Ctrl+Shift+F1: dźwięki ścian wyłączone, tylko w ruchu albo zawsze.
+- Ctrl+Shift+F1: dźwięki ścian po kolei: wyłączone, tylko w ruchu, przy zmianach (strona
+  brzmi tylko wtedy, gdy droga w tę stronę się otwiera albo zamyka) albo zawsze.
 - Ctrl+Shift+F2: sonar (dźwięki pobliskich obiektów) wyłączony, tylko w ruchu albo zawsze.
 - Shift+F1, przytrzymany: dźwięki ścian, dopóki klawisz jest wciśnięty.
 - Shift+F2, przytrzymany: sonar, dopóki klawisz jest wciśnięty.
@@ -234,7 +266,8 @@ Pytania, które możesz zadać:
 
 - R: stan Twojej postaci: zdrowie, akcja, akcja dodatkowa, reakcja, ruch.
 - Shift+R: kolejność tur (w walce).
-- U: podsumowanie walki: wrogowie, ilu jest w zasięgu, sojusznicy, najbliższy wróg (w walce).
+- U: kto jest w pobliżu, w grupach: ilu ich jest, czy drużyna trzyma się razem i gdzie stoi
+  każda grupa (w walce i poza nią). Shift+U: to samo jako lista, po jednej linii.
 - L i Shift+L: dziennik walki, linia starsza albo nowsza.
 
 Pasek akcji:
@@ -265,6 +298,8 @@ Ruch i atak:
   w tym samym miejscu: przejście tam. Jeśli miejsce jest za daleko, idziesz tak daleko, jak
   pozwala ta tura, a reszta drogi zostaje na następne tury.
 - I na wrogu, gdy nic nie jest przygotowane: atak główną bronią.
+- I na obiekcie, który można zniszczyć, gdy nic nie jest przygotowane, w walce i poza nią:
+  jeden atak na niego.
 - Spacja: koniec tury (klawisz samej gry).
 
 Pytania o reakcję (na przykład „użyć Tarczy?”) otwierają się jako ekran: strzałkami wybierasz,
@@ -278,32 +313,38 @@ Enterem potwierdzasz albo odmawiasz.
 - Ctrl+M: mapa; z niej podróż do punktu orientacyjnego.
 - Klawisz dziennika (domyślnie J): zadania i cele.
 
-## Ustawienia nawigacji
+## Ustawienia moda
 
-Otwiera je Ctrl+Shift+M. Strzałki w górę i w dół wybierają ustawienie, w lewo i w prawo je
-zmieniają, Spacja czyta jego pomoc, Escape zamyka. Na klawiszu z listy Enter czeka na nowy
-klawisz; naciśnij go albo Escape, żeby anulować. Klawisz już zajęty zostanie odrzucony.
+W świecie otwiera je Ctrl+Shift+M. Są też ostatnią kartą opcji gry, o nazwie BG3Access, w menu
+głównym i w menu pod Escape: Tabem przejdź do kart, potem strzałką w prawo do tej karty i
+Enter. Oba sposoby otwierają trzy strony: Nawigacja, Przypisanie klawiszy i Słownik dźwięków.
+Strzałki w górę i w dół wybierają, Enter otwiera stronę, Escape wraca do stron, a z nich
+zamyka.
 
-To ustawienia moda: otwierają się na trzech stronach (Nawigacja, Przypisanie klawiszy, Słownik
-dźwięków), Enter otwiera stronę, Escape wraca do stron, a z nich zamyka. Te same ustawienia są
-ostatnią kartą BG3Access w opcjach gry, w menu głównym i w menu pod Escape. Słownik dźwięków
-nazywa każdy dźwięk moda i jego znaczenie; Enter odtwarza go po pół sekundy. „Przywróć domyślne
-ustawienia nawigacji” nie zmienia już klawiszy: strona klawiszy ma własne „Przywróć domyślne
-klawisze”.
+Na stronie strzałki w lewo i w prawo zmieniają ustawienie, Spacja czyta jego pomoc. Na klawiszu
+Enter czeka na nowy klawisz; naciśnij go albo Escape, żeby anulować. Klawisz już zajęty zostanie
+odrzucony. W słowniku dźwięków każda pozycja nazywa jeden z dźwięków moda i jego znaczenie;
+Enter odtwarza go po pół sekundy.
+
+Nawigacja:
 
 - Szybkość kursora, Długość kroku kursora, Główny tryb kursora (płynnie albo krokowo), Jednostki
   odległości (metry albo stopy).
 - Zasięg skanera, Ukrywaj przeszukane puste pojemniki i ciała, Zapamiętuj widziane obiekty,
   Własne znaczniki.
+- Przechodź przez przejścia na drodze (domyślnie włączone; zobacz Backspace wyżej).
+- Przeskakuj szczeliny na drodze (domyślnie włączone; zobacz Backspace wyżej).
 - Pomocnik zadań: wyłączone (tylko to, co pokazuje mapa), podpowiedzi (przedmioty fabularne w
   ciałach i skrzyniach w zasięgu wzroku; domyślnie), pomoc, przewodnik (prowadzi nawet do
   niezbadanych miejsc).
-- Dźwięki ścian, Zasięg dźwięku ścian, Dźwięk nachylenia, Ślizganie się wzdłuż ścian, Sonar,
+- Dźwięki ścian, Zasięg dźwięku ścian, Dźwięk wysokości, Ślizganie się wzdłuż ścian, Sonar,
   Zasięg sonaru, Głośność dźwięków nawigacji.
 - Kamera zawsze skierowana na północ (domyślnie włączone).
 - Kombinacje przycisków pada i Układ pada (zobacz [Kontroler](#kontroler)).
-- Każdy klawisz świata, jeden po drugim.
-- Przywróć domyślne ustawienia nawigacji.
+- Przywróć domyślne ustawienia nawigacji (klawisze zostają bez zmian).
+
+Przypisanie klawiszy: każdy klawisz świata, jeden po drugim, a na końcu Przywróć domyślne
+klawisze.
 
 ## Kontroler
 
@@ -315,6 +356,8 @@ W menu i na ekranach gry:
 - Przyciski gry działają jak zawsze.
 - Sam Back: czytnik podpowiedzi dla tego, co jest pod kursorem.
 - Back + X: odczytanie podpowiedzi przycisków na ekranie.
+- LT + RT razem: wymienia klawisze, które są tu ważne, jak Ctrl+F1. B + LT + RT: wymienia
+  każdą kombinację z B i z Back.
 - Back + Y: Wstecz z samej gry.
 
 W świecie poza walką lewa gałka prowadzi Twoją postać. W walce, w Twojej turze, lewa gałka
@@ -338,10 +381,11 @@ Przytrzymaj Back dla informacji (samo stuknięcie Back to Back z gry):
 - Back + B: położenie kursora (K).
 - Back + Y: stan (R); przy celowaniu szansa trafienia i obrażenia (O).
 - Back + X: kolejność tur (Shift+R).
-- Back + Start: podsumowanie walki (U).
+- Back + Start: kto jest w pobliżu (U).
 - Back + LB i Back + RB: dziennik walki, linia starsza albo nowsza.
 - Back + R3: dźwięk drogi do obiektu skanera.
 - Back + L3: ciekawe miejsca (B).
+- Back + LT: ile zostało do celu (End).
 
 Krzyżak, przy domyślnym „Układzie pada”, „skaner na krzyżaku”:
 
@@ -356,4 +400,5 @@ Krzyżak, przy domyślnym „Układzie pada”, „skaner na krzyżaku”:
 W układzie „tylko kombinacje” krzyżak zostaje przy grze, a skaner przechodzi na B + krzyżak.
 „Kombinacje przycisków pada” w ustawieniach wyłączają wszystkie przyciski pada moda.
 
-W ustawieniach nawigacji: krzyżakiem poruszasz się i zmieniasz wartości, A wybiera, B zamyka.
+W ustawieniach moda: krzyżakiem poruszasz się i zmieniasz wartości, A wybiera, B wraca i
+zamyka.
