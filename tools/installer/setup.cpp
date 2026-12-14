@@ -74,7 +74,7 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.6";
+static const wchar_t kSetupVersion[] = L"1.7";
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
@@ -88,6 +88,10 @@ static bool g_collect = false, g_noSelfUpdate = false, g_handedOver = false;
 static std::wstring g_updatedFrom, g_setupSourceArg, g_fromArg;
 static std::wstring g_modset, g_downloadsArg;  // /modset:on|off (the Trials shortcuts), /downloads:<folder> (tests)
 static bool g_trials = false;                  // /trials: straight to the Trials of Tav set (tests)
+// /archivers:<list> (tests): the archive programs the Trials scan may use, of 7zip, winrar and
+// tar (tar for 7z and rar; it always unpacks zip). "/archivers:" alone plays a Windows 10 with
+// neither 7-Zip nor WinRAR, whose tar.exe reads no 7z.
+static std::wstring g_archiversArg = L"*";
 static std::vector<std::wstring> g_log;
 
 static void Log(const std::wstring& s) { g_log.push_back(s); }
@@ -512,15 +516,29 @@ static bool HttpGet(const std::wstring& url, std::string& body, std::wstring& er
 struct Package { std::wstring dir, version, source, tag; };
 
 // Runs a command line without a window and waits for it; false when it could not start,
-// ran past the timeout (then it is ended) or exited with a code other than 0.
-static bool RunHidden(std::wstring cmd, const std::wstring& cwd, DWORD timeoutMs, const wchar_t* name, std::wstring& err) {
+// ran past the timeout (then it is ended) or exited with a code other than 0. With outPath
+// its output and errors go to that file.
+static bool RunHidden(std::wstring cmd, const std::wstring& cwd, DWORD timeoutMs, const wchar_t* name, std::wstring& err,
+                      const std::wstring& outPath = L"") {
     STARTUPINFOW si = {sizeof si};
     si.dwFlags = STARTF_USESHOWWINDOW;
     si.wShowWindow = SW_HIDE;
+    HANDLE out = INVALID_HANDLE_VALUE;
+    if (!outPath.empty()) {
+        SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE};
+        out = CreateFileW(outPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (out != INVALID_HANDLE_VALUE) {
+            si.dwFlags |= STARTF_USESTDHANDLES;
+            si.hStdOutput = si.hStdError = out;
+        }
+    }
     PROCESS_INFORMATION pi = {};
-    if (!CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
-                        cwd.empty() ? nullptr : cwd.c_str(), &si, &pi)) {
-        err = std::wstring(name) + L" " + ErrText(GetLastError());
+    BOOL started = CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, out != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW, nullptr,
+                                  cwd.empty() ? nullptr : cwd.c_str(), &si, &pi);
+    DWORD startErr = GetLastError();
+    if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
+    if (!started) {
+        err = std::wstring(name) + L" " + ErrText(startErr);
         return false;
     }
     if (WaitForSingleObject(pi.hProcess, timeoutMs) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
@@ -1845,27 +1863,145 @@ struct TrialsJob {
     std::vector<std::wstring> folders;
     std::vector<PakMod> have;
     std::vector<std::wstring> added, failed;
+    bool noArchiver = false;  // a 7z or rar failed, and neither 7-Zip nor WinRAR is here
 };
 
-// Unpacks every archive in the folders whose name holds a Nexus id of the set, and copies
-// each pak of the set that is newer than the one in Mods (an older copy under another name
-// is set aside as .old, or the game would load the mod twice). Archives are told by the paks
-// inside them (their UUID), never by name alone.
+static bool ArchiverAllowed(const wchar_t* name) {
+    return g_archiversArg == L"*" || (L"," + Lower(g_archiversArg) + L",").find(L"," + std::wstring(name) + L",") != std::wstring::npos;
+}
+
+// 7-Zip's console program: from 7-Zip's registry entry, else Program Files.
+static std::wstring SevenZipExe() {
+    if (!ArchiverAllowed(L"7zip")) return L"";
+    for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER})
+        for (REGSAM view : {(REGSAM)KEY_WOW64_64KEY, (REGSAM)KEY_WOW64_32KEY})
+            for (const wchar_t* value : {L"Path64", L"Path"}) {
+                std::wstring d = RegString(root, L"SOFTWARE\\7-Zip", value, view);
+                if (d.empty()) continue;
+                if (d.back() != L'\\') d += L'\\';
+                if (FileExists(d + L"7z.exe")) return d + L"7z.exe";
+            }
+    for (const wchar_t* pf : {L"ProgramW6432", L"ProgramFiles", L"ProgramFiles(x86)"})
+        if (!Env(pf).empty() && FileExists(Env(pf) + L"\\7-Zip\\7z.exe")) return Env(pf) + L"\\7-Zip\\7z.exe";
+    return L"";
+}
+
+// WinRAR.exe, which unpacks rar, 7z and zip without a window (-ibck).
+static std::wstring WinRarExe() {
+    if (!ArchiverAllowed(L"winrar")) return L"";
+    for (REGSAM view : {(REGSAM)KEY_WOW64_64KEY, (REGSAM)KEY_WOW64_32KEY})
+        for (const wchar_t* value : {L"exe64", L"exe32"}) {
+            std::wstring e = RegString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WinRAR", value, view);
+            if (!e.empty() && FileExists(e)) return e;
+        }
+    for (const wchar_t* pf : {L"ProgramW6432", L"ProgramFiles", L"ProgramFiles(x86)"})
+        if (!Env(pf).empty() && FileExists(Env(pf) + L"\\WinRAR\\WinRAR.exe")) return Env(pf) + L"\\WinRAR\\WinRAR.exe";
+    return L"";
+}
+
+// The end of what a program wrote to its output file, on one line, for the log.
+static std::wstring OutputTail(const std::wstring& path) {
+    std::string s;
+    if (!ReadAll(path, s)) return L"";
+    if (s.size() > 400) s = s.substr(s.size() - 400);
+    int n = MultiByteToWideChar(CP_OEMCP, 0, s.data(), (int)s.size(), nullptr, 0);
+    std::wstring w(n, L'\0');
+    if (n) MultiByteToWideChar(CP_OEMCP, 0, s.data(), (int)s.size(), &w[0], n);
+    std::wstring out;
+    for (wchar_t c : w) {
+        if (c == L'\r' || c == L'\n' || c == L'\t') c = L' ';
+        if (c == L' ' && (out.empty() || out.back() == L' ')) continue;
+        out += c;
+    }
+    while (!out.empty() && out.back() == L' ') out.pop_back();
+    return out;
+}
+
+// Unpacks a downloaded archive into dir. Windows' own tar.exe reads zip everywhere, but 7z and
+// rar only on Windows 11: Windows 10's has no LZMA (a tester's two 7z, 2026-12-14). So zip:
+// tar, then 7-Zip, then WinRAR; 7z and rar: 7-Zip, WinRAR, then tar. noArchiver is set when
+// a 7z or rar fails with neither 7-Zip nor WinRAR here.
+static bool UnpackArchive(const std::wstring& archive, const std::wstring& dir, std::wstring& err, bool& noArchiver) {
+    std::wstring l = Lower(archive);
+    bool zip = l.size() > 4 && l.compare(l.size() - 4, 4, L".zip") == 0;
+    std::wstring tar = L"\"" + Env(L"SystemRoot") + L"\\System32\\tar.exe\" -x -f \"" + archive + L"\" -C \"" + dir + L"\"";
+    std::wstring seven = SevenZipExe(), rar = WinRarExe();
+    std::vector<std::pair<std::wstring, std::wstring>> tries;  // the program's name, its command line
+    if (zip) tries.push_back({L"tar.exe", tar});
+    if (!seven.empty()) tries.push_back({L"7z.exe", L"\"" + seven + L"\" x -y -bso0 -bsp0 \"-o" + dir + L"\" \"" + archive + L"\""});
+    if (!rar.empty()) tries.push_back({L"WinRAR.exe", L"\"" + rar + L"\" x -ibck -inul -y \"" + archive + L"\" \"" + dir + L"\\\""});
+    if (!zip && ArchiverAllowed(L"tar")) tries.push_back({L"tar.exe", tar});
+    std::wstring out = WorkDir() + L"\\unpack-output.txt";
+    err.clear();
+    for (const auto& t : tries) {
+        DeleteTree(dir);
+        MakeDirs(dir);
+        std::wstring e;
+        bool ok = RunHidden(t.second, L"", 300000, t.first.c_str(), e, out);
+        std::wstring said = OutputTail(out);
+        DeleteFileW(out.c_str());
+        if (ok) return true;
+        if (!said.empty()) Log(t.first + L" said: " + said);
+        err += (err.empty() ? L"" : L"; ") + e + (said.empty() ? L"" : L" (" + said + L")");
+    }
+    if (tries.empty()) err = L"no program here unpacks it";
+    if (!zip && seven.empty() && rar.empty()) noArchiver = true;
+    return false;
+}
+
+// Takes a pak of the set into Mods when it is newer than the one there (an older copy under
+// another name is set aside as .old, or the game would load the mod twice). Paks are told by
+// their UUID, never by name. from says where it came from.
+static void TakeSetPak(TrialsJob* j, const std::wstring& pak, const std::wstring& from) {
+    PakMod m;
+    if (!ReadPakMod(pak, m)) return;
+    int i = SetIndex(LsxAttr(m.info, "UUID"));
+    if (i < 0) return;
+    PakMod& had = j->have[i];
+    if (!had.path.empty() && had.version >= m.version) {
+        Log(L"trials: " + std::wstring(kTrialsSet[i].name) + L" " + ModVersion(m.version) + L" from " + from + L": Mods has " +
+            ModVersion(had.version));
+        return;
+    }
+    std::wstring dest = ModsDir(j->p) + L"\\" + FileName(pak);
+    MakeDirs(ModsDir(j->p));
+    if (!had.path.empty() && Lower(had.path) != Lower(dest))
+        Log((MoveFileExW(had.path.c_str(), (had.path + kAsideSuffixPak).c_str(), MOVEFILE_REPLACE_EXISTING) ? L"trials: set aside "
+                                                                                                             : L"trials: set aside FAILED ") +
+            had.path);
+    if (!CopyFileW(m.path.c_str(), dest.c_str(), FALSE)) {
+        Log(L"trials: copy FAILED " + dest + L": " + ErrText(GetLastError()));
+        j->failed.push_back(FileName(from));
+        return;
+    }
+    Log(L"trials: copied " + dest + L" from " + from + L" (" + ModVersion(m.version) + L")");
+    m.path = dest;
+    had = m;
+    j->added.push_back(std::wstring(kTrialsSet[i].name) + L" " + ModVersion(m.version));
+}
+
+// Looks through the folders with their subfolders (a player may keep each mod in a folder of
+// its own): takes the set's paks lying there unpacked (by any program), and unpacks every
+// archive whose name holds a Nexus id of the set and takes the set's paks from it.
 static bool SetScanWork(void* arg) {
     auto* j = (TrialsJob*)arg;
     InstalledSet(j->p, j->have);
-    std::wstring work = WorkDir() + L"\\trials";
+    std::wstring work = WorkDir() + L"\\trials", mods = Lower(ModsDir(j->p));
     int n = 0;
     for (const std::wstring& folder : j->folders) {
-        // The folder with its subfolders: a player may keep each mod in a folder of its own.
-        std::vector<std::wstring> all, archives;
+        std::vector<std::wstring> all, archives, paks;
         ListFiles(folder, L"", all);
         for (const std::wstring& rel : all) {
             std::wstring l = Lower(rel);
-            for (const wchar_t* ext : {L".zip", L".7z", L".rar"}) {
-                size_t n = wcslen(ext);
-                if (l.size() > n && l.compare(l.size() - n, n, ext) == 0) archives.push_back(folder + L"\\" + rel);
+            for (const wchar_t* ext : {L".zip", L".7z", L".rar", L".pak"}) {
+                size_t len = wcslen(ext);
+                if (l.size() <= len || l.compare(l.size() - len, len, ext) != 0) continue;
+                (wcscmp(ext, L".pak") == 0 ? paks : archives).push_back(folder + L"\\" + rel);
             }
+        }
+        for (const std::wstring& pak : paks) {
+            if (g_cancel) return false;
+            if (Lower(Parent(pak)) != mods) TakeSetPak(j, pak, pak);
         }
         for (const std::wstring& archive : archives) {
             bool wanted = false;
@@ -1873,41 +2009,15 @@ static bool SetScanWork(void* arg) {
             if (!wanted) continue;
             if (g_cancel) return false;
             std::wstring dir = work + L"\\" + std::to_wstring(n++), err;
-            if (!Unzip(archive, dir, err)) {
+            if (!UnpackArchive(archive, dir, err, j->noArchiver)) {
                 Log(L"trials: could not unpack " + archive + L": " + err);
                 j->failed.push_back(FileName(archive));
                 continue;
             }
             std::vector<std::wstring> files;
             ListFiles(dir, L"", files);
-            for (const std::wstring& f : files) {
-                if (f.size() < 4 || Lower(f.substr(f.size() - 4)) != L".pak") continue;
-                PakMod m;
-                if (!ReadPakMod(dir + L"\\" + f, m)) continue;
-                int i = SetIndex(LsxAttr(m.info, "UUID"));
-                if (i < 0) continue;
-                PakMod& had = j->have[i];
-                if (!had.path.empty() && had.version >= m.version) {
-                    Log(L"trials: " + std::wstring(kTrialsSet[i].name) + L" " + ModVersion(m.version) + L" from " + FileName(archive) +
-                        L": Mods has " + ModVersion(had.version));
-                    continue;
-                }
-                std::wstring dest = ModsDir(j->p) + L"\\" + FileName(f);
-                MakeDirs(ModsDir(j->p));
-                if (!had.path.empty() && Lower(had.path) != Lower(dest))
-                    Log((MoveFileExW(had.path.c_str(), (had.path + kAsideSuffixPak).c_str(), MOVEFILE_REPLACE_EXISTING) ? L"trials: set aside "
-                                                                                                                     : L"trials: set aside FAILED ") +
-                        had.path);
-                if (!CopyFileW(m.path.c_str(), dest.c_str(), FALSE)) {
-                    Log(L"trials: copy FAILED " + dest + L": " + ErrText(GetLastError()));
-                    j->failed.push_back(FileName(archive));
-                    continue;
-                }
-                Log(L"trials: copied " + dest + L" (" + ModVersion(m.version) + L")");
-                m.path = dest;
-                had = m;
-                j->added.push_back(std::wstring(kTrialsSet[i].name) + L" " + ModVersion(m.version));
-            }
+            for (const std::wstring& f : files)
+                if (f.size() > 4 && Lower(f.substr(f.size() - 4)) == L".pak") TakeSetPak(j, dir + L"\\" + f, FileName(archive));
         }
     }
     DeleteTree(work);
@@ -2035,8 +2145,8 @@ static std::wstring TrialsSetup(const Paths& p) {
     std::wstring folder = !last.empty() && DirExists(Widen(last)) ? Widen(last) : DownloadsFolder();
     if (!g_auto) {
         std::wstring picked;
-        if (!PickFolder(picked, T(L"Выберите папку, в которой лежат скачанные архивы модов испытаний. Вложенные папки тоже просматриваются",
-                                  L"Choose the folder that holds the downloaded archives of the Trials mods. Its subfolders are searched too"),
+        if (!PickFolder(picked, T(L"Выберите папку, в которой лежат скачанные архивы модов испытаний или их распакованные файлы .pak. Вложенные папки тоже просматриваются",
+                                  L"Choose the folder that holds the downloaded archives of the Trials mods or their unpacked .pak files. Its subfolders are searched too"),
                         folder))
             return head + T(L" отменено. Ничего не изменено.", L" cancelled. Nothing changed.");
         folder = picked;
@@ -2046,6 +2156,7 @@ static std::wstring TrialsSetup(const Paths& p) {
     std::vector<std::wstring> folders;
     if (!folder.empty()) folders.push_back(folder);
     std::vector<std::wstring> added, failed;
+    bool noArchiver = false;
     std::vector<PakMod> have;
     enum { kGo = 301, kOpen = 302, kAgain = 303, kFolder = 304 };
     for (bool scan = true;;) {
@@ -2059,7 +2170,8 @@ static std::wstring TrialsSetup(const Paths& p) {
                 return head + T(L" отменено.", L" cancelled.") +
                        (added.empty() ? L"" : T(L" Уже скопированы в папку Mods: ", L" Already copied into Mods: ") + added[0] + L"...");
             for (const std::wstring& a : job.added) added.push_back(a);
-            for (const std::wstring& f : job.failed) failed.push_back(f);
+            failed = job.failed;  // each search tries every archive again
+            noArchiver = job.noArchiver;
             have = job.have;
             scan = false;
         }
@@ -2070,18 +2182,36 @@ static std::wstring TrialsSetup(const Paths& p) {
             to += L"\n- " + std::wstring(kTrialsSet[i].name);
         }
         if (needed.empty() && optional.empty()) break;
+        // The archives that would not open, of the mods still missing (told by the Nexus id
+        // in the name), every one named.
+        std::wstring unopened;
+        std::vector<std::wstring> named;
+        for (const std::wstring& f : failed) {
+            bool missing = false;
+            for (size_t i = 0; i < kSetCount; ++i) missing = missing || (have[i].path.empty() && HasNexusId(f, kTrialsSet[i].nexus));
+            if (!missing || std::find(named.begin(), named.end(), f) != named.end()) continue;
+            named.push_back(f);
+            unopened += L"\n- " + f;
+        }
         std::wstring text = (needed.empty() ? L"" : T(L"Обязательные, не найдены:", L"Required, not found:") + needed + L"\n") +
                             (optional.empty() ? L"" : T(L"Необязательные, не найдены:", L"Optional, not found:") + optional + L"\n") +
                             T(L"\nСкачайте их с Nexus Mods: на странице мода откройте вкладку Files и нажмите Manual download (нужна учётная запись Nexus). Положите архивы в папку ",
                               L"\nDownload them from Nexus Mods: on the mod's page open the Files tab and press Manual download (a Nexus account is needed). Put the archives in the folder ") +
-                            (folders.empty() ? L"" : folders.back()) + T(L" или в любую её вложенную папку, распаковывать их не нужно.", L" or any folder inside it, no need to unpack them.") +
-                            (failed.empty() ? L"" : T(L"\n\nНе удалось распаковать: ", L"\n\nCould not unpack: ") + failed.back());
+                            (folders.empty() ? L"" : folders.back()) +
+                            T(L" или в любую её вложенную папку. Распаковывать их не нужно, но можно: установщик найдёт и распакованные файлы .pak.",
+                              L" or any folder inside it. No need to unpack them, but you may: the installer finds unpacked .pak files too.") +
+                            (unopened.empty() ? L""
+                             : T(L"\n\nНе удалось распаковать:", L"\n\nCould not unpack:") + unopened + L"\n" +
+                                   (noArchiver ? T(L"Для архивов 7z и rar нужен архиватор: установите 7-Zip (сайт 7-zip.org) и нажмите «Искать снова». Или распакуйте их любым архиватором в эту же папку.",
+                                                   L"Archives in 7z and rar need an archiver: install 7-Zip (7-zip.org) and press Search again. Or unpack them with any archiver into the same folder.")
+                                               : T(L"Возможно, архив скачался не полностью: скачайте его снова. Или распакуйте его любым архиватором в эту же папку и нажмите «Искать снова».",
+                                                   L"The archive may not have downloaded in full: download it again. Or unpack it with any archiver into the same folder and press Search again.")));
         std::vector<Choice> choices;
         if (needed.empty())
             choices.push_back({kGo, T(L"Продолжить без необязательных модов", L"Go on without the optional mods")});
         choices.push_back({kOpen, T(L"Открыть страницы этих модов на Nexus Mods\nОни откроются в браузере", L"Open these mods' pages on Nexus Mods\nThey open in the browser")});
         choices.push_back({kAgain, T(L"Искать снова\nКогда архивы скачаны", L"Search again\nOnce the archives are downloaded")});
-        choices.push_back({kFolder, T(L"Архивы лежат в другой папке\nВыбрать другую папку", L"The archives are in another folder\nChoose another folder")});
+        choices.push_back({kFolder, T(L"Моды лежат в другой папке\nВыбрать другую папку", L"The mods are in another folder\nChoose another folder")});
         int r = Choose(needed.empty() ? T(L"Не все моды набора найдены", L"Not every mod of the set was found")
                                       : T(L"Для испытаний нужны моды с Nexus Mods", L"The Trials need mods from Nexus Mods"),
                        text, choices, needed.empty() ? kGo : IDCANCEL);
@@ -2095,8 +2225,8 @@ static std::wstring TrialsSetup(const Paths& p) {
         if (r == kAgain) { scan = true; continue; }
         if (r == kFolder) {
             std::wstring f;
-            if (PickFolder(f, T(L"Выберите папку со скачанными архивами модов. Вложенные папки тоже просматриваются",
-                                L"Choose the folder with the downloaded mod archives. Its subfolders are searched too"),
+            if (PickFolder(f, T(L"Выберите папку со скачанными архивами модов или их распакованными файлами .pak. Вложенные папки тоже просматриваются",
+                                L"Choose the folder with the downloaded mod archives or their unpacked .pak files. Its subfolders are searched too"),
                            folders.empty() ? L"" : folders.back())) {
                 folders.push_back(f);
                 WriteText(TrialsFolderFile(p), Narrow(f), ferr);
@@ -3840,6 +3970,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         else if (_wcsnicmp(a.c_str(), L"/modset:", 8) == 0) g_modset = Lower(a.substr(8));
         else if (_wcsnicmp(a.c_str(), L"/downloads:", 11) == 0) g_downloadsArg = a.substr(11);
         else if (_wcsicmp(a.c_str(), L"/trials") == 0) g_trials = true;
+        else if (_wcsnicmp(a.c_str(), L"/archivers:", 11) == 0) g_archiversArg = a.substr(11);
     }
     LocalFree(argv);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

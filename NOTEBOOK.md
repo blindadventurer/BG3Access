@@ -803,3 +803,14 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   pad chords awkward, continuous audio guidance instead of autowalk, an in-mod tutorial, mod
   skill names read as handles, why an action is unavailable, reaction toggle state); upstream
   has nothing new.
+- 2026-12-14, installer 1.7 (the player chose: archive programs the player has, and unpacked paks,
+  instead of a built-in 7z reader): the Trials scan unpacks zip with tar.exe, then 7-Zip, then
+  WinRAR; 7z and rar with 7-Zip (registry Path64/Path, else Program Files), WinRAR (exe64/exe32),
+  then tar. It also takes the set's .pak files lying unpacked in the chosen folder or any
+  subfolder. Every archive that would not open is named, but only of mods still missing (told by
+  the Nexus id in its name); with neither 7-Zip nor WinRAR the advice is to install 7-Zip or
+  unpack by hand. What the program printed goes to the log ("tar.exe said: ..."). Test switch
+  /archivers:<7zip,winrar,tar> ("/archivers:" = Windows 10 without an archiver). test-setup
+  passes (run it with pwsh: `just test-setup`; Windows PowerShell misreads its Cyrillic line).
+  WinRAR's route is built but untried (no WinRAR here). Not released: the self-update comes
+  with a release zip's setup.txt.

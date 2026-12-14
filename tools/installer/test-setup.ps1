@@ -229,8 +229,43 @@ $tar = "$env:SystemRoot\System32\tar.exe"
 New-Item -ItemType Directory -Force "$dl\BG3\Menus" | Out-Null  # a mod in a subfolder of its own
 & $tar -a -c -f "$dl\BG3\Menus\Mod Configuration Menu-9162-1-43-0-1732100000.zip" -C "$packs\mcm" "Mod Configuration Menu.pak"
 & $tar -a -c -f "$dl\Decoy 14430 extras.zip" -C "$packs\decoy" SomethingElse.pak
-$trialsArgs = @('/auto', '/trials', "/downloads:$dl", "/desktop:$desk") + $common
+& $tar --format 7zip -c -f "$dl\SpellsOfExandria.7z 18441 1.0.3.1 2026-08-08T18-37Z aIb8venmw.7z" -C "$packs\decoy" SomethingElse.pak
+
+# Windows 10 with neither 7-Zip nor WinRAR: its tar.exe reads zip but no 7z (a tester's two
+# 7z, 2026-12-14). Played with /archivers: (no archive program but tar for zip), in English
+# (this script stays ASCII for Windows PowerShell). The older
+# Advanced Tabletop Spells waits outside Mods meanwhile, so the mod counts as missing.
+Move-Item -LiteralPath "$app\Mods\ATTS-old.pak" "$T\ATTS-old.pak"
+[IO.File]::WriteAllText("$dl\TrialsOfTavReloaded 14430 broken.zip", 'not an archive')  # what tar says goes to the log
+$log = Invoke-Setup (@('/auto', '/trials', "/downloads:$dl", "/desktop:$desk", '/archivers:', '/en') + $common)
+$text = $log -join "`n"
+$mods = @(Get-ChildItem -LiteralPath "$app\Mods" -File | ForEach-Object Name)
+Check ($mods -contains 'CombatMod.pak' -and $mods -notcontains "$attsFolder.pak") 'no archiver: the zip unpacked by tar, the 7z not'
+Check ($text -match '(?s)Could not unpack:\s*- AdvancedTTSpells\.7z[^\n]*\s*- SpellsOfExandria\.7z' -and $text -match 'install 7-Zip') 'no archiver: both 7z named, 7-Zip or unpacking by hand advised'
+Check ($text -match 'trials: could not unpack [^\n]*AdvancedTTSpells\.7z[^\n]*: no program here unpacks it') 'no archiver: the log says why'
+Check ($text -match 'tar\.exe said: \S' -and $text -match 'trials: could not unpack [^\n]*broken\.zip: tar\.exe exit 1 \(') 'a broken zip: what tar said is in the log'
+Remove-Item -LiteralPath "$dl\TrialsOfTavReloaded 14430 broken.zip"
+# The player unpacks the 7z by hand into a folder of its own inside the chosen folder.
+New-Item -ItemType Directory -Force "$dl\unpacked\ATTS" | Out-Null
+Copy-Item -LiteralPath "$packs\atts\$attsFolder.pak" "$dl\unpacked\ATTS\"
+$log = Invoke-Setup (@('/auto', '/trials', "/downloads:$dl", "/desktop:$desk", '/archivers:', '/en') + $common)
+$mods = @(Get-ChildItem -LiteralPath "$app\Mods" -File | ForEach-Object Name)
+Check ($mods -contains "$attsFolder.pak" -and ($log -join "`n") -match 'trials: copied [^\n]* from [^\n]*unpacked\\ATTS') 'an unpacked pak in a subfolder is taken'
+$text = $log -join "`n"
+Check ($text -match '(?s)Could not unpack:\s*- SpellsOfExandria\.7z' -and $text -notmatch '- AdvancedTTSpells\.7z') 'the mod found unpacked: its 7z no longer named, the missing one still is'
+# Back to the start for the run with 7-Zip: the unpacked copy and its pak in Mods gone, the
+# older one back in Mods, no shortcuts.
+Remove-Item -LiteralPath "$dl\unpacked" -Recurse -Force
+Remove-Item -LiteralPath "$app\Mods\$attsFolder.pak", "$app\Mods\CombatMod.pak" -Force
+Move-Item -LiteralPath "$T\ATTS-old.pak" "$app\Mods\ATTS-old.pak"
+Remove-Item -Path "$desk\*.lnk" -Force  # the English run's shortcuts
+
+# 7-Zip unpacks the 7z when it is here (it is on the machine that builds releases); else the
+# old way, every program the installer finds.
+$archivers = if (Test-Path "$env:ProgramFiles\7-Zip\7z.exe") { '/archivers:7zip' } else { Write-Host '  (no 7-Zip here: its route is not tested)'; '/archivers:*' }
+$trialsArgs = @('/auto', '/trials', "/downloads:$dl", "/desktop:$desk", $archivers) + $common
 $log = Invoke-Setup $trialsArgs
+if ($archivers -eq '/archivers:7zip') { Check (($log | Select-String '^7z\.exe exit 0').Count -ge 1) '7-Zip unpacked the 7z' }
 $mods = @(Get-ChildItem -LiteralPath "$app\Mods" -File | ForEach-Object Name)
 Check ($mods -contains 'CombatMod.pak' -and $mods -contains "$attsFolder.pak" -and $mods -contains 'Mod Configuration Menu.pak' -and $mods -notcontains 'SomethingElse.pak') 'the set paks copied into Mods (zip and 7z), the decoy left out'
 Check ($mods -contains 'ATTS-old.pak.old' -and $mods -notcontains 'ATTS-old.pak') 'the older Advanced Tabletop Spells set aside'
