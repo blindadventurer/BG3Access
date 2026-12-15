@@ -482,6 +482,14 @@ function M.new()
         local r = { preview = h.preview() }
         local task = prop(prop(currentPlayer(), "UIData"), "ActiveTask")
         r.previewSpellFor = sameSpell(prop(prop(task, "RootCastSpell"), "PrototypeID"), spell)
+        -- An item's slot (a scroll) names no spell, and its task's root spell was not the
+        -- cast's (Scroll of Revivify, 2026-12-15: every answer was thrown away as another
+        -- spell's, "No preview for this target"). The preview task itself has matched by then
+        -- (h.previewMatches), so the answer is taken.
+        if r.previewSpellFor == false then
+            local content = prop(prop(prop(currentPlayer(), "UIData"), "ActiveSlot"), "Content")
+            if content and not prop(content, "PrototypeID") then r.previewSpellFor = nil end
+        end
         local cast = soft(function() return me.SpellCastIsCasting.Cast end)
         local targeting = cast and soft(function() return cast.ClientSpellCastTargeting end)
         if targeting then
@@ -612,6 +620,10 @@ function M.new()
                 local kind = tostring(s.SpellType or "")
                 if kind == "Zone" then return "zone" end
                 if kind == "Wall" then return "wall" end
+                -- A teleport's radius is where its target may be put, no blast: Revivify's
+                -- outline held the bodies it could raise, said as "hits allies: Shaladoor,
+                -- Gale" (2026-12-15).
+                if kind == "Teleportation" then return false end
                 if (tonumber(s.AreaRadius) or 0) > 0 or (tonumber(s.ExplodeRadius) or 0) > 0 then return "area" end
                 return false
             end) or false

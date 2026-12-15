@@ -248,6 +248,12 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   - An item's slot (a scroll) has no `PrototypeID`: the readied spell is read from the cast
     (`ClientSpellCastState.Spell.Prototype`). Until then the scroll's name stood in for it, no
     preview ever matched, and every target said "No preview for this target".
+  - Heard the same day: the scroll raised Shaladoor ("Choose destination.", "can be used
+    here", then the cast). Two things were still wrong on the way. The task's `RootCastSpell`
+    was not the cast's spell, so each answer was thrown away as another spell's ("No preview
+    for this target"): with an item's slot that check is skipped. And a teleport's
+    `AreaRadius` made it an area spell, its outline of the bodies it could raise said as
+    "hits allies: Shaladoor, Gale": `h.areaKind` gives a Teleportation none.
   - Not done: taking one chosen target back (Backspace still cancels the whole action; the
     game's own input for it is not known). The second step is known from that one scroll;
     Revivify as a spell, and other spells with a second step, have not been seen.

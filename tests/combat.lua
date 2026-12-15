@@ -1027,6 +1027,12 @@ do
     task.RootCastSpell = vm({ PrototypeID = "Target_MainHandAttack" })
     r = h.aimReadings(imp, "Projectile_FireBolt")
     check(r.previewSpellFor == false, "a tooltip still for the last action says so")
+    -- An item's slot (a scroll) names no spell, and its task's root spell is not the cast's:
+    -- the answer is taken all the same (Scroll of Revivify, 2026-12-15).
+    uiProps.ActiveSlot = vm({ Content = vm({ Name = "Scroll of Revivify" }) })
+    r = h.aimReadings(imp, "Projectile_FireBolt")
+    check(r.previewSpellFor == nil, "an item's slot does not throw the answer away")
+    uiProps.ActiveSlot = nil
     targeting.CastStartPosition = { 6, 2, 0 }
     r = h.aimReadings(imp, "Projectile_FireBolt")
     check(r.firing and r.firing.walk == 7 and r.firing.rise == 2, "a firing spot 6 m off, walked 7 m")
