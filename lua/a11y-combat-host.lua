@@ -336,7 +336,8 @@ function M.new()
         end
         local content = prop(slot, "Content")
         local name = text(prop(content, "Name")) or h.translate("CombatAction", "action")
-        local id = tostring(prop(content, "PrototypeID") or name)
+        local proto = prop(content, "PrototypeID")
+        local id = tostring(proto or name)
         -- Hovering a creature or a body makes the game preview its default attack in a slot that
         -- is not on any bar (SlotIndex -1, live 2026-11-20). Only a slot the player readied counts.
         -- The pad's radial readies the main-hand and ranged attacks into that same slot (live
@@ -349,7 +350,18 @@ function M.new()
             radialArmed = id
             if picked then radialPick = nil end
         else radialArmed = nil end
-        return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name, spell = id,
+        -- An item's slot (a scroll) names no spell: the spell is the one its cast holds. Until
+        -- 2026-12-15 the scroll's name stood in for it, no preview of the game's ever matched
+        -- ("wanted Scroll of Revivify, the game previews Teleportation_Revivify_Scroll"), and
+        -- every target said "No preview for this target". The key stays the slot's, so the cast
+        -- appearing a moment later is the same readied action.
+        local spell = id
+        if not proto then
+            local _, _, me = selected()
+            local cast = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastState.Spell.Prototype end)
+            if cast and tostring(cast) ~= "" then spell = tostring(cast) end
+        end
+        return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name, spell = spell,
             targeting = tostring(prop(content, "TargetingType") or "") }
     end
 
@@ -1465,19 +1477,25 @@ function M.new()
     -- CanForceCast turns true with the first. The task's TargetValues and HPTargetValues count
     -- the hovered target in and keep a stale value off a target, so the pool left is the limit
     -- less the hit points of the targets taken.
+    -- step: the cast's SpellTargetingState, 1 while a target is chosen and 2 once a spell with a
+    -- second step has its first (Revivify's scroll, live 2026-12-15: the body became the one
+    -- target's Target2, and the task's Info asked "Choose destination."). An item's slot gives
+    -- no MaxTargets; it counts as one.
     function h.targeting()
         local player, _, me = selected()
         local ui = prop(player, "UIData")
         local content = prop(prop(ui, "ActiveSlot"), "Content")
-        local max = tonumber(prop(content, "MaxTargets"))
-        if not max then return nil end
+        if not content then return nil end
+        local max = tonumber(prop(content, "MaxTargets")) or 1
         local pool = tonumber(prop(content, "MaxTargetingHP")) or 0
         local t = { max = max, pool = pool > 0 and pool or nil, chosen = 0, names = {},
             canForce = prop(prop(ui, "ActiveTask"), "CanForceCast") == true }
-        local targets = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastTargeting.Targets end)
+        local targeting = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastTargeting end)
+        t.step = targeting and tonumber(soft(function() return targeting.SpellTargetingState end)) or nil
+        local targets = targeting and soft(function() return targeting.Targets end)
         local spent = 0
         for i = 1, soft(function() return #targets end) or 0 do
-            local e = soft(function() return targets[i].Target end)
+            local e = soft(function() return targets[i].Target end) or soft(function() return targets[i].Target2.Target end)
             t.chosen = i
             t.names[i] = e and soft(function() return _G.Nav.nameOf(e) end) or ""
             spent = spent + (e and tonumber(soft(function() return e.Health.Hp end)) or 0)

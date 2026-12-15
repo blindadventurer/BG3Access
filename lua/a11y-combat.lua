@@ -72,9 +72,17 @@ function M.new(host)
     end
 
     -- Why the game will not do it, in its own words.
+    -- The game's prompts for a spell with two steps stand in its Info beside the reasons
+    -- (Revivify's scroll, 2026-12-15). They are no reason: each is said once, when its step
+    -- begins (followStep), and left out of every answer.
+    local PROMPT_TARGET = { "h661a179bg9272g40c0g97begdd9a75375b4e", "Choose target to resurrect." }
+    local PROMPT_DESTINATION = { "h23ecb62dgd6eeg4ce4g8a0cg8f970e4a947f", "Choose destination." }
+    local function prompts()
+        return { [T(PROMPT_TARGET[1], PROMPT_TARGET[2])] = true, [T(PROMPT_DESTINATION[1], PROMPT_DESTINATION[2])] = true }
+    end
     local function reasonText(p)
-        local reasons = {}
-        for _, line in ipairs(p.info or {}) do reasons[#reasons + 1] = line end
+        local reasons, prompt = {}, prompts()
+        for _, line in ipairs(p.info or {}) do if not prompt[line] then reasons[#reasons + 1] = line end end
         return #reasons > 0 and table.concat(reasons, ", ") or T("CombatCannotUseHere", "cannot be used here")
     end
     -- A press the game refuses says only why: the hit chance after it belongs to the aim, and
@@ -155,7 +163,10 @@ function M.new(host)
     -- A readied action aimed at the ground only (host.groundOnly: Jump), used at a point.
     -- The area watch (below), which the review of a zone needs before it is defined.
     local watchArea
-    function c.aimsAtGround() return c.armed ~= nil and host.groundOnly ~= nil and host.groundOnly(c.armed.spell) == true end
+    -- So is the second step of a spell that asks for a place after its target (c.destination).
+    function c.aimsAtGround()
+        return c.armed ~= nil and (c.destination == true or host.groundOnly ~= nil and host.groundOnly(c.armed.spell) == true)
+    end
     -- What a readied action can be aimed at: a creature, a corpse, a breakable object, and any
     -- other object with hit points the game lets be targeted (an oil barrel for Fire Bolt). The
     -- game's own preview then says whether this action takes it.
@@ -351,6 +362,33 @@ function M.new(host)
         end
         m.chosen = t.chosen
     end
+    -- A spell with a second step: once the game has its target and asks for a place (the
+    -- cast's targeting state 2; Revivify's body, then where it stands up), the aim on the body
+    -- is let go and the action is aimed at the ground like a jump: the cursor's rest says the
+    -- game's answer for the place, and Enter uses it there. The game's own prompts are said, the
+    -- first once its preview shows it, the second when the step begins.
+    local PROMPT_WAIT = 1.5
+    local function followStep(now)
+        if not c.armed then c.destination = nil; c.prompt = nil; return end
+        local t = not c.armed.chosen and host.targeting and host.targeting() or nil
+        local second = t ~= nil and t.step ~= nil and t.step >= 2
+        if second and not c.destination then
+            clearAim()
+            c.destination = true
+            say(T(PROMPT_DESTINATION[1], PROMPT_DESTINATION[2]), false)
+        elseif not second and c.destination then
+            c.destination = nil
+        end
+        local q = c.prompt
+        if not q or q.key ~= c.armed.key then q = { key = c.armed.key, at = now }; c.prompt = q end
+        if q.done or second then q.done = true; return end
+        if now - q.at > PROMPT_WAIT then q.done = true; return end
+        local p = host.preview()
+        local want = T(PROMPT_TARGET[1], PROMPT_TARGET[2])
+        for _, line in ipairs(p and p.info or {}) do
+            if line == want then q.done = true; say(want, false); return end
+        end
+    end
     -- Shift+Enter: cast with the targets taken so far (the game's "cast anyway").
     local function castNow()
         if not c.armed then say(T("CombatNotAiming", "No action readied")); return end
@@ -364,6 +402,8 @@ function M.new(host)
     -- The readied action stays readied afterwards, as for a second attack.
     local function useOnAim(ctx)
         local item = ctx and ctx.item
+        -- The second step takes a place, not a creature: the game's own prompt says so.
+        if c.destination then say(T(PROMPT_DESTINATION[1], PROMPT_DESTINATION[2])); return end
         if not item or not item.entity or not c.aim or c.aim.id ~= item.id then
             say(T("CombatNoTarget", "No target")); return
         end
@@ -1048,6 +1088,13 @@ function M.new(host)
                     if not ok then clickedOn(false, reason) end
                     return true
                 end
+                -- A place the game refuses for the second step is not clicked and called used:
+                -- "Scroll of Revivify at the cursor" was said twice over "Target is blocked!"
+                -- and "Target can't be a creature." (2026-12-15).
+                if c.destination then
+                    local p = host.preview()
+                    if p and p.canExecute == false then say(refusalText(p)); return true end
+                end
                 local ok, reason = host.useAt(ctx.cursor, clicked)
                 if not ok then clicked(false, reason) end
                 return true
@@ -1481,6 +1528,7 @@ function M.new(host)
         followWalkFirst(now)
         followAuto(now)
         followTargets(now)
+        followStep(now)
         local attackReady = c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now)
         if attackReady ~= nil then
             local pending = c.attackPending; c.attackPending = nil

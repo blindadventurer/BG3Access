@@ -234,9 +234,23 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     "Cannot Find Path" and clicked nothing (2026-12-15). The answer said is remembered, and one
     that differs and has held for 0.6 s is said in its place while the aim stands and nothing
     has been clicked (`followAnswer`); a preview that flickers never holds that long.
+  - A second step after the target, seen live on 2026-12-15 with a Scroll of Revivify
+    (`Teleportation_Revivify_Scroll`): the click on the body makes it the one target's
+    `Target2` and turns `SpellTargetingState` to 2, and the task's Info then holds the game's
+    prompt "Choose destination." (h23ecb62d...) beside its reason for the hovered place
+    ("Target is blocked!" on the body itself, "Target can't be a creature."). Before it the
+    Info holds "Choose target to resurrect." (h661a179b...) and the reason for each creature
+    ("Target must be Dead.", "Can't target self."). Both prompts are said once, when their step
+    begins, and left out of every answer. In the second step the aim on the body is let go and
+    the action is aimed at the ground as Jump is (`c.destination`, `c.aimsAtGround`): the
+    cursor's rest says the game's answer for the place, Enter uses it there, a place the game
+    refuses is not clicked, and I says the prompt.
+  - An item's slot (a scroll) has no `PrototypeID`: the readied spell is read from the cast
+    (`ClientSpellCastState.Spell.Prototype`). Until then the scroll's name stood in for it, no
+    preview ever matched, and every target said "No preview for this target".
   - Not done: taking one chosen target back (Backspace still cancels the whole action; the
-    game's own input for it is not known), and a second step after the target (Revivify's
-    place): no such cast has been seen live yet.
+    game's own input for it is not known). The second step is known from that one scroll;
+    Revivify as a spell, and other spells with a second step, have not been seen.
 - Who an area spell catches, from the game's own outline: the fork's
   `ClientSpellPreviewHighlights` on the cast entity (`ecl::spell_preview::HighlightsComponent`),
   a set of entities that the spell preview keeps each frame from the spell's own targeting

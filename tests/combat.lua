@@ -1656,4 +1656,50 @@ do
     check(#k.spoken == said, "once")
 end
 
+-- A spell with a second step (Revivify's scroll, live 2026-12-15): the game's prompts are said
+-- once each and kept out of the answers; once the body is taken the action is aimed at the
+-- ground, the cursor's rest says the game's answer for the place, and a refused place is not
+-- clicked.
+do
+    local tg
+    local r = fixture({ targeting = function() return tg end, aimArea = function() return true end,
+        pointPreviewMatches = function() return true end })
+    r.tick(1)
+    tg = { max = 1, chosen = 0, names = {}, step = 1 }
+    r.preview = { canExecute = false, info = { "Invalid Target!", "Choose target to resurrect." } }
+    r.armed = { key = "Scroll of Revivify/", name = "Scroll of Revivify", spell = "Teleportation_Revivify_Scroll" }
+    r.tick()
+    check(r.spoken[#r.spoken - 1] == "Aiming Scroll of Revivify" and r.last() == "Choose target to resurrect.",
+        "the game's first prompt follows the aim: " .. r.last())
+    local foe = { id = "foe", entity = "FOE", name = "Haseid", kind = "enemies", position = { 1, 0, 1 } }
+    r.preview = { canExecute = false, info = { "Target must be Dead.", "Choose target to resurrect." } }
+    r.combat.review(foe); r.tick(); r.tick()
+    check(r.last() == "Target must be Dead.", "the prompt is left out of an answer: " .. r.last())
+    local body = { id = "body", entity = "BODY", name = "Shaladoor", kind = "corpses", position = { 2, 0, 2 } }
+    r.preview = { canExecute = true, info = { "Choose target to resurrect." } }
+    r.combat.review(body); r.tick(); r.tick()
+    check(not r.combat.aimsAtGround(), "the first step takes a creature")
+    r.combat.action("interactReview", { item = body })
+    check(r.used[#r.used] == "BODY", "I takes the body")
+    tg = { max = 1, chosen = 1, names = { "Shaladoor" }, step = 2 }
+    r.preview = { canExecute = false, info = { "Target is blocked!", "Choose destination." } }
+    r.tick()
+    check(r.last() == "Choose destination." and r.combat.aimsAtGround() and r.combat.status().aim == nil,
+        "the second step is said with the game's prompt, and aims at the ground: " .. r.last())
+    local used = #r.used
+    r.combat.restAt({ 2, 0, 2 }); r.tick(0.05); r.tick(0.05)
+    check(r.last() == "Target is blocked!", "a place the game refuses says its reason alone: " .. r.last())
+    check(r.combat.action("interactCursor", { cursor = { 2, 0, 2 } }) and #r.used == used and r.last() == "Target is blocked!",
+        "and Enter there clicks nothing: " .. r.last())
+    check(r.combat.action("interactReview", { item = body }) and #r.used == used and r.last() == "Choose destination.",
+        "I in the second step says what the game asks for: " .. r.last())
+    r.preview = { canExecute = true, info = { "Choose destination." } }
+    r.combat.restAt({ 3, 0, 2 }); r.tick(0.05); r.tick(0.05)
+    check(r.last() == "can be used here", "a free place: " .. r.last())
+    check(r.combat.action("interactCursor", { cursor = { 3, 0, 2 } }) and #r.used == used + 1
+        and r.last() == "Scroll of Revivify at the cursor", "Enter uses it there: " .. r.last())
+    r.armed = nil; tg = nil; r.clock = r.clock + 2; r.tick()
+    check(not r.combat.aimsAtGround(), "the step ends with the action")
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")
