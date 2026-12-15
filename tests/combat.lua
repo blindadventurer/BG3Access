@@ -1601,4 +1601,23 @@ do
     check(#v.spoken == said + 2, "a flickering answer is not said")
 end
 
+-- The game keeps showing a cancelled action as readied for a moment; it is not said as aimed
+-- anew ("Action cancelled", then "Aiming Healing Word" 17 ms later, 2026-12-15).
+do
+    local held
+    local k = fixture({ cancel = function() held = true; return true end })
+    k.tick()
+    k.armed = { key = "Target_HealingWord/1", name = "Healing Word", spell = "Target_HealingWord" }
+    k.tick()
+    check(k.last() == "Aiming Healing Word", "readied: " .. k.last())
+    check(k.combat.action("move", {}) and held and k.last() == "Action cancelled", "cancelled: " .. k.last())
+    local said = #k.spoken
+    k.tick(0.05); k.tick(0.25)
+    check(#k.spoken == said, "the slot the game has not dropped yet is not aimed again: " .. k.last())
+    k.armed = nil; k.tick()
+    k.armed = { key = "Target_HealingWord/1", name = "Healing Word", spell = "Target_HealingWord" }
+    k.clock = k.clock + 2; k.tick()
+    check(k.last() == "Aiming Healing Word" and #k.spoken == said + 1, "readied again later, it is said: " .. k.last())
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")

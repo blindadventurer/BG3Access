@@ -1040,6 +1040,9 @@ function M.new(host)
                 return true
             end
             if id == "move" then
+                -- The game drops the readied slot a moment after its cancel command; until it
+                -- has, the slot is not read as readied anew (tick).
+                c.cancelled = { key = c.armed.key, at = host.time() }
                 clearAim(); host.cancel(); c.armed = nil; c.chosen = nil
                 say(T("CombatActionCancelled", "Action cancelled")); return true
             end
@@ -1326,6 +1329,8 @@ function M.new(host)
     end
 
     local CHOSEN_FOR = 60
+    -- How long the game may keep showing a cancelled action as readied.
+    local CANCEL_SETTLE = 1
     -- The walk's own jump (a11y-world, autoJump): the game's action readied from its bar, aimed
     -- at the point, and used there only when the game's preview for that point says it can be
     -- (the answer the player hears at the cursor); otherwise cancelled. done(true) once the
@@ -1417,6 +1422,12 @@ function M.new(host)
             if s then readLog(s.inCombat, now) end
             if not c.fighting then flushHarm(now) end
             local armed = host.armed()
+            -- An action just cancelled still shows as readied for a moment: "Action cancelled"
+            -- was followed by "Aiming Healing Word" 17 ms later (heard 2026-12-15).
+            if c.cancelled then
+                if armed and armed.key == c.cancelled.key and now - c.cancelled.at < CANCEL_SETTLE then armed = nil
+                else c.cancelled = nil end
+            end
             -- What was chosen in the action bar counts as readied for a minute, until used once
             -- or cancelled, when the game shows nothing readied (live 2026-11-30: the main-hand
             -- attack chosen out of a fight was never seen as readied, and I did an ordinary
