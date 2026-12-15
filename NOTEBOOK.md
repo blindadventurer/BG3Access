@@ -1,7 +1,8 @@
 # BG3Access notebook
 
-The project's memory between sessions. Design and history live in `docs/`; this file holds the
-state of the work now, decisions, pitfalls and the test log. Replace stale lines.
+The project's memory between sessions: a short summary (split 2026-12-16) of the state of the
+work, decisions, pitfalls and open questions; details and history by topic in `notes/` (index
+below); design docs for players and developers in `docs/`. Replace stale lines.
 
 ## Game and install
 
@@ -17,7 +18,7 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
 One short line per area; the details and history are in the notes file named.
 
 - 2026-12-02: harm out of a fight, trap and hazard warnings, the way back through a door
-  (see the test log). Installed; waits for the player's live test.
+  (notes/hazards.md). Installed; waits for the player's live test.
 - Goal list for the big live test: `ЦЕЛИ.txt` (goals 1-6 run in order; 7 needs the player
   in game; 8 is for Acts 2-3 later).
 - Releases: latest v0.12.1 (2026-12-14, installer 1.7). After it on main, not released: handles of any shape (ecce4d2) and the pad's Reactions tab read (offline only). notes/installer-releases.md, notes/github.md, notes/combat.md.

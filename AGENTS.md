@@ -6,3 +6,20 @@
 - Localize complete messages with numbered arguments so translations can change word order. Preserve numeric formatting and language-appropriate count forms. English text at call sites is only an emergency fallback for missing resources.
 - Keep native localization resources available in both the enabled `.pak` and GustavX graft installation routes. Permanent resource changes require installation and a subsequent game restart. For testing, `just push` applies the mod's own changed handles to the running game until it exits (`Lang.loadOverrides`); it never writes game-owned handles.
 - Validate localization changes with `tools/check-lang.ps1`, the relevant tests, and package/resource checks. Distinguish offline validation and deployed file hashes from actual in-game loading and heard speech.
+
+# Notebook rules
+
+`NOTEBOOK.md` carries the project from one session to the next.
+
+- NOTEBOOK.md is a short summary (split 2026-12-16): read it whole at the start of every
+  task, then the notes/<topic>.md file of the feature you work on (its index is in the
+  summary's "Notes files"); search all of notes/ before calling something unknown. Design
+  docs for players and developers stay in docs/.
+- Before ending a task, update it: stage status, decisions and pitfalls that touch more
+  than one feature in the summary; new proven facts (each with how it was proven) and
+  the history of tries in the topic's notes file; one line per in-game test in
+  notes/test-log.md. A new topic gets a new notes file and an index line.
+- Keep the summary under about 300 lines: details move to their notes file word for
+  word, never dropped.
+- Replace stale lines rather than adding new ones on top: the notebook describes the
+  project as it is now.
