@@ -148,6 +148,7 @@ function M.new(host)
         if c.areaAim and host.aimArea then host.aimArea(nil) end
         if c.area and host.watchArea then host.watchArea(nil) end
         c.aim, c.pending, c.area, c.areaAim, c.areaSaid = nil, nil, nil, nil, nil
+        c.said = nil
     end
 
     -- Called by the world scanner each time a creature is announced.
@@ -386,6 +387,7 @@ function M.new(host)
         -- (2026-12-10: a refused Fire Bolt on the spider was traced with the cast on the
         -- Ettercap that followed it).
         c.walkFirst = nil
+        c.said = nil
         -- A zone aimed at a creature's place is used there, as aimed (c.review). What is said
         -- waits for the click to go: one the host could not make (the game's pointer on its
         -- interface) says why instead (clicked).
@@ -848,6 +850,35 @@ function M.new(host)
         return true
     end
 
+    -- The game can change its answer after it was said: Magic Missile on a creature 19.3 m off
+    -- was "100% to hit" 27 ms after the aim, and "Cannot Find Path" by the time I was pressed,
+    -- five seconds on (2026-12-15: the game found no way into range, and every press said only
+    -- that). So the answer said is remembered, and one that differs and has held for
+    -- VERDICT_HOLD is said in its place, while the aim stands and nothing has been clicked. A
+    -- preview that flickers between yes and no never holds that long.
+    local VERDICT_HOLD = 0.6
+    local function verdict(p)
+        if not p then return nil end
+        return p.canExecute == false and reasonText(p) or "ok"
+    end
+    local function rememberAnswer(readings)
+        c.said = c.aim and c.armed and { id = c.aim.id, key = c.armed.key, verdict = verdict(readings and readings.preview) } or nil
+    end
+    local function followAnswer(now)
+        local s = c.said
+        if not s then return end
+        if not c.aim or not c.armed or c.aim.id ~= s.id or c.armed.key ~= s.key then c.said = nil; return end
+        if c.pending or c.area then return end
+        if host.previewMatches and host.previewMatches(c.aim.entity, c.armed.spell) ~= true then s.changed = nil; return end
+        local p = host.preview()
+        local v = verdict(p)
+        if v == nil or v == s.verdict then s.changed = nil; return end
+        if not s.changed or s.changed.verdict ~= v then s.changed = { verdict = v, at = now }; return end
+        if now - s.changed.at < VERDICT_HOLD then return end
+        s.verdict, s.changed = v, nil
+        say(v == "ok" and previewText(p) or refusalText(p), false)
+    end
+
     -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
     local function planMove(ctx)
         local s = c.state
@@ -991,6 +1022,7 @@ function M.new(host)
                 local under = ctx.under
                 if aimable(under) and not c.aimsAtGround() and not (host.areaKind and host.areaKind(c.armed.spell)) then
                     c.walkFirst = nil
+                    c.said = nil
                     local one = takesOneOfSeveral()
                     local function clickedOn(ok, reason)
                         if ok and one then
@@ -1503,9 +1535,13 @@ function M.new(host)
                 -- creature: the preview waits for it (watchArea), else it is said at once.
                 local area = ready and host.areaKind and host.areaKind(c.armed.spell) and c.aim
                 if area and watchArea({ entity = c.aim.entity }) then c.area.preview = true; c.area.readings = readings
-                else say(ready and aimText(readings) or T("CombatNoPreview", "No preview for this target"), false) end
+                else
+                    say(ready and aimText(readings) or T("CombatNoPreview", "No preview for this target"), false)
+                    if ready then rememberAnswer(readings) end
+                end
             end
         end
+        followAnswer(now)
         a = c.area
         if a and a.preview and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
             c.area = nil

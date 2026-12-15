@@ -228,6 +228,12 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   - Shift+Enter casts with the targets taken so far: the bar's `ForceCastCommand`, which the
     task's `CanForceCast` allows from the first target on. O adds "targets chosen: 1 of 3" and
     the pool left.
+  - The game can change its answer after it was said: Magic Missile on a creature 19.3 m off
+    (range 18 m) was "100% to hit" 27 ms after the aim, and "Cannot Find Path" seconds later,
+    once the game had looked for a way into range from a ledge. Every I then said only
+    "Cannot Find Path" and clicked nothing (2026-12-15). The answer said is remembered, and one
+    that differs and has held for 0.6 s is said in its place while the aim stands and nothing
+    has been clicked (`followAnswer`); a preview that flickers never holds that long.
   - Not done: taking one chosen target back (Backspace still cancels the whole action; the
     game's own input for it is not known), and a second step after the target (Revivify's
     place): no such cast has been seen live yet.

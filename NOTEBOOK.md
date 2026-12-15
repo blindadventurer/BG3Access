@@ -17,6 +17,8 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   pushed live, not heard yet. Open: Revivify's second step (never seen live), taking one
   target back. Pitfall: an installer copy has no extender console (CreateConsole), so
   `just push` sends nowhere and says only "reload was never confirmed".
+  Heard the same day: the count on readying. A late "Cannot Find Path" after "100% to hit"
+  (target beyond range, no way closer) is now said when the game's answer changes.
   Reported, not looked into: Space would not end the turn with a downed Gale selected.
 - 2026-12-02: harm out of a fight, trap and hazard warnings, the way back through a door
   (see the test log). Installed; waits for the player's live test.

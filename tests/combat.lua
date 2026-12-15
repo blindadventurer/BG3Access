@@ -1568,4 +1568,37 @@ do
     check(m.last() == "Aiming Fire Bolt", "one target is aimed as before: " .. m.last())
 end
 
+-- The game's answer can change after it was said (Magic Missile 19.3 m off: "100% to hit", then
+-- "Cannot Find Path" once the game had looked for a way into range, 2026-12-15). The new answer
+-- is said once it has held; one that flickers is not.
+do
+    local v = fixture()
+    v.tick()
+    v.armed = { key = "Projectile_MagicMissile/1", name = "Magic Missile", spell = "Projectile_MagicMissile" }
+    v.tick()
+    v.preview = { canExecute = true, hit = 100, info = {} }
+    local far = { id = "far", entity = "FAR", name = "Haseid", kind = "enemies", position = { 0, 0, 19 } }
+    v.combat.review(far); v.tick(); v.tick()
+    check(v.last() == "100% to hit", "the first answer: " .. v.last())
+    local said = #v.spoken
+    v.preview = { canExecute = false, hit = 100, info = { "Cannot Find Path" } }
+    v.tick()
+    check(#v.spoken == said, "a changed answer waits until it has held")
+    for _ = 1, 4 do v.tick() end
+    check(v.last() == "Cannot Find Path" and #v.spoken == said + 1, "the game's later refusal is said once: " .. v.last())
+    for _ = 1, 8 do v.tick() end
+    check(#v.spoken == said + 1, "and not again")
+    v.preview = { canExecute = true, hit = 100, info = {} }
+    for _ = 1, 5 do v.tick() end
+    check(v.last() == "100% to hit" and #v.spoken == said + 2, "an answer turned good again is said too: " .. v.last())
+    -- Flickering every poll never holds.
+    for i = 1, 12 do
+        v.preview = i % 2 == 0 and { canExecute = true, hit = 100, info = {} } or { canExecute = false, hit = 100, info = { "Cannot Find Path" } }
+        v.tick()
+    end
+    v.preview = { canExecute = true, hit = 100, info = {} }
+    for _ = 1, 5 do v.tick() end
+    check(#v.spoken == said + 2, "a flickering answer is not said")
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")
