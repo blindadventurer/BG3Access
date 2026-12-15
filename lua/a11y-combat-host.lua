@@ -1485,6 +1485,14 @@ function M.new()
         if t.pool then t.left = math.max(0, t.pool - spent) end
         return t
     end
+    -- The cast is under way: its phase has left the preparing ones a readied action stays in
+    -- (PrepareStart, PrepareUpdate while aiming; MovementUpdate once Magic Missile's third
+    -- target was taken, live 2026-12-15).
+    function h.casting()
+        local _, _, me = selected()
+        local phase = me and soft(function() return tostring(me.SpellCastIsCasting.Cast.ClientSpellCastState.CastPhase) end)
+        return phase ~= nil and phase ~= "" and not phase:find("^Prepare")
+    end
     -- Casts with the targets taken so far, fewer than the action allows: the game's own
     -- "cast anyway" (the bar's ForceCastCommand).
     function h.forceCast() return run(dc("HotBar"), "ForceCastCommand", nil) end

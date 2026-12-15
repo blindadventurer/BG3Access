@@ -268,7 +268,8 @@ function M.new(host)
         local lines = host.logLines and host.logLines() or {}
         c.walkFirst = { at = host.time(), from = host.position and host.position(), target = target,
             spell = c.armed and c.armed.spell, reasons = table.concat(p and p.info or {}, " | "), lastLine = lines[#lines],
-            movement = s and s.resources and s.resources.movement, look = 1, refusal = said or refusalText(p) }
+            movement = s and s.resources and s.resources.movement, look = 1, refusal = said or refusalText(p),
+            action = s and s.resources and s.resources.action, bonus = s and s.resources and s.resources.bonus }
     end
     -- A click the game accepted with its firing spot a walk away is followed the same way: out of
     -- a fight its preview said yes for a web 37.7 m of way off, the click went, and lenar never
@@ -296,6 +297,17 @@ function M.new(host)
             due, tostring(w.spell), tostring(w.target), w.reasons, moved and string.format("%.1f", moved) or "?",
             tostring(w.movement), tostring(left), #lines > 0 and table.concat(lines, " / ") or "nothing",
             dead and "; nothing happened, said" or ""))
+        -- A cast under way, or one the game has charged for, has happened, whatever the log
+        -- shows yet: Magic Missile's line came 2.8 s after its last click, and "Nothing
+        -- happened" was said in between (2026-12-15).
+        if dead then
+            local r = s and s.resources
+            local spent = r and ((w.action and r.action and r.action < w.action) or (w.bonus and r.bonus and r.bonus < w.bonus))
+            if spent or (host.casting and host.casting()) then
+                host.trace("walk-first: the cast is under way or paid for, nothing said")
+                c.walkFirst = nil; return
+            end
+        end
         if dead then say(w.refusal); c.walkFirst = nil; return end
         w.look = w.look + 1
         if not WALK_FIRST_LOOKS[w.look] then c.walkFirst = nil end
@@ -326,7 +338,8 @@ function M.new(host)
         if not t then c.multi = nil; return end
         local m = c.multi
         if not m or m.key ~= c.armed.key then c.multi = { key = c.armed.key, chosen = t.chosen }; return end
-        if t.chosen > m.chosen then
+        -- The one that fills the count is the cast, said as such by the click.
+        if t.chosen > m.chosen and t.chosen < t.max then
             local name = t.names[t.chosen] or ""
             if t.left then say(F("CombatTargetChosenPool", "%s, target %s of %s, hit points left: %s", name, t.chosen, t.max, t.left))
             else say(F("CombatTargetChosen", "%s, target %s of %s", name, t.chosen, t.max)) end
@@ -1447,6 +1460,10 @@ function M.new(host)
             if armed and not before and c.hoverUntil and now < c.hoverUntil then armed = nil end
             if armed and before and before.key == armed.key then
                 c.armed = armed
+                -- A choice from the bar is said before the game shows it readied, so without
+                -- its count ("Aiming Magic Missile", 2026-12-15); the count follows once the
+                -- game's own slot gives it.
+                if before.chosen and not armed.chosen and severalTargets() then say(aimingText(armed), false) end
             elseif armed then
                 c.armed = armed
                 c.plan = nil; c.areaSaid = nil

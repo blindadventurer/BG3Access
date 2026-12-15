@@ -1536,6 +1536,9 @@ do
     -- The last one is the cast.
     m.combat.action("interactReview", { item = haseid })
     check(m.last() == "Magic Missile on Haseid", "the click that takes the last target is the cast: " .. m.last())
+    tg = { max = 3, chosen = 3, names = { "Barton", "Haseid", "Haseid" }, canForce = true }
+    m.tick()
+    check(m.last() == "Magic Missile on Haseid", "the target that fills the count is not said again: " .. m.last())
     -- Enter on the creature under the cursor takes a target the same way.
     tg = { max = 3, chosen = 0, names = {} }
     m.tick()
@@ -1618,6 +1621,39 @@ do
     k.armed = { key = "Target_HealingWord/1", name = "Healing Word", spell = "Target_HealingWord" }
     k.clock = k.clock + 2; k.tick()
     check(k.last() == "Aiming Healing Word" and #k.spoken == said + 1, "readied again later, it is said: " .. k.last())
+end
+
+-- A cast under way has happened, whatever the log shows yet: Magic Missile's line came 2.8 s
+-- after its last click, and "Nothing happened" was said in between (2026-12-15).
+do
+    local traced, spot, casting = {}, { 0, 0, 30 }, true
+    local a = fixture({ trace = function(line) traced[#traced + 1] = line end, firingSpot = function() return spot end,
+        casting = function() return casting end })
+    a.tick(1)
+    a.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; a.tick()
+    local imp = { id = "imp", entity = "IMP", name = "Imp", kind = "enemies", position = { 0, 0, 38 } }
+    a.combat.review(imp); a.tick(0.2); a.tick(0.02)
+    a.preview = { canExecute = true, hit = 100, info = {} }
+    a.position = { 0, 0, 0 }; a.lines = { "earlier" }
+    a.combat.action("interactReview", { item = imp })
+    a.tick(1.1)
+    check(a.last() == "Fire Bolt on Imp", "a cast under way is not called nothing: " .. a.last())
+end
+-- A choice from the bar is said before the game shows it readied, so without its count; the
+-- count follows once the game's own slot gives it ("Aiming Magic Missile", 2026-12-15).
+do
+    local tg
+    local k = fixture({ targeting = function() return tg end })
+    k.tick(1)
+    k.combat.chose("Projectile_MagicMissile", "Magic Missile", 1); k.tick(0.25)
+    check(k.last() == "Aiming Magic Missile", "the choice is said at once: " .. k.last())
+    tg = { max = 3, chosen = 0, names = {} }
+    k.armed = { key = "Projectile_MagicMissile/1", name = "Magic Missile", spell = "Projectile_MagicMissile" }
+    k.tick(0.25)
+    check(k.last() == "Aiming Magic Missile, targets: 3", "the count follows with the game's own slot: " .. k.last())
+    local said = #k.spoken
+    k.tick(0.25); k.tick(0.25)
+    check(#k.spoken == said, "once")
 end
 
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")
