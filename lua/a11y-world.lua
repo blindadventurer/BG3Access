@@ -1581,6 +1581,8 @@ function M.new(host,keys,audio,combat,field)
             local actor=n.actor
             local target=activeTarget(selected())
             local handled=combat.action(id,{item=selected(),cursor=copy(n.cursor),from=copy(actor.position),
+                -- What the cursor stands on: Enter with an action readied uses it on that.
+                under=cursorItem(),
                 -- What the cursor stands on, for the partial-move announcement.
                 name=(cursorItem() or {}).name or (selected() or {}).questRow and target and target.name or nil,
                 route=function() return host.path(actor.position,n.cursor,actor.entity) end,

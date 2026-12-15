@@ -1587,6 +1587,10 @@ function M.new()
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
             breakable=kind=="objects" and components.Health and components.CanBeTargeted
                 and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,
+            -- Anything with hit points that the game lets be targeted, a barrel that opens too: a
+            -- readied spell can be aimed at it (Fire Bolt at an oil barrel). Unlike breakable, it
+            -- changes nothing about I with nothing readied.
+            targetable=components.Health and components.CanBeTargeted and true or nil,
             downed=downed,
             health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
     end

@@ -155,13 +155,21 @@ function M.new(host)
     -- The area watch (below), which the review of a zone needs before it is defined.
     local watchArea
     function c.aimsAtGround() return c.armed ~= nil and host.groundOnly ~= nil and host.groundOnly(c.armed.spell) == true end
+    -- What a readied action can be aimed at: a creature, a corpse, a breakable object, and any
+    -- other object with hit points the game lets be targeted (an oil barrel for Fire Bolt). The
+    -- game's own preview then says whether this action takes it.
+    local function aimable(item)
+        return item ~= nil and item.entity ~= nil
+            and (CREATURES[item.kind] or item.kind == "corpses" or item.breakable or item.targetable) and true or false
+    end
     function c.review(item)
         if not c.armed or not item then return end
         -- A creature is no target for it: nothing is aimed, and no preview is waited for.
         if c.aimsAtGround() then clearAim(); return end
-        -- Moving the scanner off creatures releases the aim; the hover follows the pointer again.
-        -- A breakable object (a cage's weak bottom) is aimed at like a creature.
-        if not item.entity or not CREATURES[item.kind] and item.kind ~= "corpses" and not item.breakable then clearAim(); return end
+        -- Moving the scanner off what can be aimed at releases the aim; the hover follows the
+        -- pointer again. An object with hit points (a cage's weak bottom, a barrel) is aimed at
+        -- like a creature.
+        if not aimable(item) then clearAim(); return end
         -- A cone or a square from the caster (a zone: Thunderwave) is aimed at a direction, and
         -- the game's preview of it names no creature, so waiting for one said "No preview" on
         -- every target (2026-12-10). It is aimed at the creature's place instead, and who the
@@ -916,6 +924,20 @@ function M.new(host)
                 local name = c.armed.name
                 local function clicked(ok, reason)
                     say(ok and F("CombatUsingAtCursor", "%s at the cursor", name) or reason or T("CombatActionRefused", "The game refused the action"))
+                end
+                -- A creature or an object under the cursor is the target itself, as under a
+                -- sighted player's pointer: a click on its place alone was a click on the ground
+                -- (Fire Bolt at an oil barrel, 2026-12-15). An action aimed at a place (an area,
+                -- a jump) keeps the cursor's point.
+                local under = ctx.under
+                if aimable(under) and not c.aimsAtGround() and not (host.areaKind and host.areaKind(c.armed.spell)) then
+                    c.walkFirst = nil
+                    local function clickedOn(ok, reason)
+                        say(ok and F("CombatUsingOn", "%s on %s", name, under.name) or reason or T("CombatActionRefused", "The game refused the action"))
+                    end
+                    local ok, reason = host.useOn(under.entity, clickedOn)
+                    if not ok then clickedOn(false, reason) end
+                    return true
                 end
                 local ok, reason = host.useAt(ctx.cursor, clicked)
                 if not ok then clicked(false, reason) end

@@ -348,7 +348,23 @@ check(f.combat.action("interactReview", { item = imp2 }) and f.last() == "No tar
 check(f.combat.action("interactCursor", { cursor = { 1, 2, 3 } }) and f.used[2][3] == 3,
     "Enter uses the readied action at the cursor")
 f.combat.review({ id = "door", entity = "DOOR", name = "Door", kind = "doors" })
-check(f.aimed[#f.aimed] == false, "objects are not aimed at")
+check(f.aimed[#f.aimed] == false, "an object without hit points is not aimed at")
+-- An object with hit points the game lets be targeted is aimed at like a creature, by I from the
+-- scanner and by Enter with the cursor on it (Fire Bolt at an oil barrel, 2026-12-15).
+do
+    local barrel = { id = "barrel", entity = "BARREL", name = "Oil Barrel", kind = "items", targetable = true, position = { 4, 0, 4 } }
+    f.combat.review(barrel)
+    check(f.aimed[#f.aimed] == "BARREL" and f.combat.status().aim == "Oil Barrel", "a targetable object is aimed at")
+    local n = #f.used
+    check(f.combat.action("interactReview", { item = barrel }) and f.used[n + 1] == "BARREL"
+        and f.last() == "Main Hand Attack on Oil Barrel", "I uses the readied action on it: " .. f.last())
+    check(f.combat.action("interactCursor", { cursor = { 4, 0, 4 }, under = barrel }) and f.used[n + 2] == "BARREL"
+        and f.last() == "Main Hand Attack on Oil Barrel", "Enter with the cursor on it uses the action on it, not the ground: " .. f.last())
+    local rug = { id = "rug", entity = "RUG", name = "Rug", kind = "items", position = { 4, 0, 4 } }
+    check(f.combat.action("interactCursor", { cursor = { 4, 0, 4 }, under = rug }) and type(f.used[n + 3]) == "table"
+        and f.last() == "Main Hand Attack at the cursor", "Enter on an item that cannot be targeted stays a click on the place: " .. f.last())
+    f.combat.review({ id = "door", entity = "DOOR", name = "Door", kind = "doors" })
+end
 check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Backspace cancels the readied action")
 f.tick()
 check(not f.combat.status().armed, "after cancel nothing is readied")
@@ -508,6 +524,9 @@ do
     local crate = { id = "crate", entity = "CRATE", name = "Crate", kind = "objects", position = { 0, 0, 2 } }
     check(b.combat.action("interactReview", { item = crate, from = { 0, 0, 0 } }) == false,
         "an object that cannot be broken stays the world's interaction")
+    local barrel = { id = "barrel", entity = "BARREL", name = "Barrel", kind = "objects", targetable = true, position = { 0, 0, 2 } }
+    check(b.combat.action("interactReview", { item = barrel, from = { 0, 0, 0 } }) == false,
+        "with nothing readied a barrel that can be targeted stays the world's interaction too")
 end
 -- A preview that flickers between yes and no on an enemy the route puts beyond reach (a phase
 -- spider up in its web, 2026-12-10) is not an attack: one no after the yes, and the route stands.

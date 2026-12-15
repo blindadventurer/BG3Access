@@ -179,6 +179,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from
   here and the nearest free spot is beyond the movement left.
 - I uses the action on the selected creature; Enter uses it at the cursor; Backspace cancels.
+- An object with hit points that the game lets be targeted (the scanner item's `targetable`:
+  `Health` and `CanBeTargeted`, a barrel that opens too) is aimed at like a creature while an
+  action is readied, and the game's preview answers for it. Enter with the cursor on a creature
+  or such an object uses the action on it, not on the ground under it; an area or a ground-only
+  action keeps the cursor's point. Until 2026-12-15 I on an oil barrel said "No target" and
+  Enter cast Fire Bolt at the ground. With nothing readied nothing changes: I on a barrel is
+  still the world's interaction (`breakable` is as it was). Offline tests only so far.
 - An action used at the ground only, whose SpellFlags say it cannot target a character or an
   item (Jump), takes no creature as its target, and where the cursor rests is where it goes:
   no walking route and no planned spot there, but the game's own answer for that point once
