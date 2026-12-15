@@ -625,6 +625,7 @@
   <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">Осмотреть объект под курсором</content>
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Осмотреть выбранный объект</content>
   <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Взаимодействовать под курсором</content>
+  <content contentuid="BG3AccessWorldBindingcastNow" version="1">Применить с выбранными целями</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Взаимодействовать с выбранным объектом</content>
   <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Меню игры для выбранного объекта</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Курсор влево</content>
@@ -809,6 +810,14 @@
   <content contentuid="BG3AccessCombatActions" version="1">действий: [1]</content>
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">преимущество: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Прицел: [1]</content>
+  <content contentuid="BG3AccessCombatAimingTargets" version="1">Прицел: [1], целей: [2]</content>
+  <content contentuid="BG3AccessCombatAimingPool" version="1">Прицел: [1], целей: до [2], очки здоровья: [3]</content>
+  <content contentuid="BG3AccessCombatTargetChosen" version="1">[1], цель [2] из [3]</content>
+  <content contentuid="BG3AccessCombatTargetChosenPool" version="1">[1], цель [2] из [3], осталось очков здоровья: [4]</content>
+  <content contentuid="BG3AccessCombatTargetsChosen" version="1">выбрано целей: [1] из [2]</content>
+  <content contentuid="BG3AccessCombatPoolLeft" version="1">осталось очков здоровья: [1]</content>
+  <content contentuid="BG3AccessCombatCastNow" version="1">Применяется [1], целей: [2]</content>
+  <content contentuid="BG3AccessCombatNoTargetsChosen" version="1">Цели ещё не выбраны</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">на уровне [1]</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Бой</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">бонусное действие</content>

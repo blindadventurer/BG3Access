@@ -1457,6 +1457,37 @@ function M.new()
         return fireOn({ point[1], point[2], point[3] }, true, "Action1", "A", "move")
     end
     function h.cancel() return run(dc("HotBar"), "ActionCancelCommand", nil) end
+    -- A readied action that takes several targets (Magic Missile's three darts) or spends a pool
+    -- of hit points on them (Sleep's 24): { max, pool, chosen, names, left, canForce }, or nil
+    -- when the game shows no readied slot. Seen live 2026-12-15 (probes/probe-multi.lua): the
+    -- slot's MaxTargets and MaxTargetingHP (0 without a pool); the targets taken so far are the
+    -- cast's own ClientSpellCastTargeting.Targets, one more after each click; the task's
+    -- CanForceCast turns true with the first. The task's TargetValues and HPTargetValues count
+    -- the hovered target in and keep a stale value off a target, so the pool left is the limit
+    -- less the hit points of the targets taken.
+    function h.targeting()
+        local player, _, me = selected()
+        local ui = prop(player, "UIData")
+        local content = prop(prop(ui, "ActiveSlot"), "Content")
+        local max = tonumber(prop(content, "MaxTargets"))
+        if not max then return nil end
+        local pool = tonumber(prop(content, "MaxTargetingHP")) or 0
+        local t = { max = max, pool = pool > 0 and pool or nil, chosen = 0, names = {},
+            canForce = prop(prop(ui, "ActiveTask"), "CanForceCast") == true }
+        local targets = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastTargeting.Targets end)
+        local spent = 0
+        for i = 1, soft(function() return #targets end) or 0 do
+            local e = soft(function() return targets[i].Target end)
+            t.chosen = i
+            t.names[i] = e and soft(function() return _G.Nav.nameOf(e) end) or ""
+            spent = spent + (e and tonumber(soft(function() return e.Health.Hp end)) or 0)
+        end
+        if t.pool then t.left = math.max(0, t.pool - spent) end
+        return t
+    end
+    -- Casts with the targets taken so far, fewer than the action allows: the game's own
+    -- "cast anyway" (the bar's ForceCastCommand).
+    function h.forceCast() return run(dc("HotBar"), "ForceCastCommand", nil) end
     -- Readies an action from the keyboard bars as a click on its slot does (the bar's own
     -- UseSlotCommand, as the action bar on Tab runs it): the walk's own jump (a11y-world,
     -- autoJump). Live 2026-12-14: Projectile_Jump is the first slot of CommonHotBar. Nothing is

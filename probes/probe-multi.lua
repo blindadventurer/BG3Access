@@ -78,10 +78,50 @@ local function nameOf(e)
     return soft(function() return Ext.Loca.GetTranslatedString(e.DisplayName.NameKey.Handle.Handle) end)
         or soft(function() return _G.Nav.nameOf(e) end) or str(e)
 end
+-- The selected character, as the combat host finds it (the first ClientControl entity was
+-- another party member, and no cast was ever seen, 2026-12-15).
 local function me()
-    return soft(function()
-        for _, e in ipairs(Ext.Entity.GetAllEntitiesWithComponent("ClientControl")) do return e end
-    end)
+    local uuid = prop(prop(prop(hotbarDc(), "CurrentPlayer"), "SelectedCharacter"), "EntityUUID")
+    return uuid and soft(Ext.Entity.Get, tostring(uuid))
+end
+-- A view model's properties, and one level into those that are view models themselves.
+local function deep(o)
+    local all = soft(function() return o:GetAllProperties() end)
+    if type(all) ~= "table" then
+        -- A collection of view models.
+        local n = soft(function() return #o end)
+        if not n or n == 0 or type(o) == "string" then return str(o) end
+        local items = {}
+        for i = 1, math.min(n, 8) do items[#items + 1] = "{" .. props(soft(function() return o[i] end), 600) .. "}" end
+        return "[" .. n .. ": " .. table.concat(items, ", ") .. "]"
+    end
+    local parts = {}
+    for k in pairs(all) do
+        local v = prop(o, k)
+        local inner = soft(function() return v:GetAllProperties() end)
+        if type(inner) == "table" then
+            local sub = {}
+            for k2 in pairs(inner) do sub[#sub + 1] = str(k2) .. "=" .. text(prop(v, k2)):sub(1, 60) end
+            table.sort(sub)
+            parts[#parts + 1] = str(k) .. "={" .. table.concat(sub, "; ") .. "}"
+        else
+            local n = soft(function() return #v end)
+            local items = {}
+            if type(v) ~= "string" and n and n > 0 then
+                for i = 1, math.min(n, 8) do
+                    local item = soft(function() return v[i] end)
+                    local ip = soft(function() return item:GetAllProperties() end)
+                    local sub = {}
+                    if type(ip) == "table" then for k2 in pairs(ip) do sub[#sub + 1] = str(k2) .. "=" .. text(prop(item, k2)):sub(1, 60) end end
+                    table.sort(sub)
+                    items[#items + 1] = "{" .. table.concat(sub, "; ") .. "}"
+                end
+                parts[#parts + 1] = str(k) .. "=[" .. n .. ": " .. table.concat(items, ", ") .. "]"
+            else parts[#parts + 1] = str(k) .. "=" .. text(v):sub(1, 60) end
+        end
+    end
+    table.sort(parts)
+    return table.concat(parts, "; ")
 end
 
 -- Every text on the interface, to find where the game shows "2/3" or the hit points left.
@@ -163,15 +203,22 @@ local function uiState()
             " activeState=" .. str(prop(ui, "ActiveState")) ..
             "\n  task: preview=" .. str(prop(task, "PreviewType")) .. " canExecute=" .. str(prop(task, "CanExecute")) ..
             " canForceCast=" .. str(prop(task, "CanForceCast")) .. " desc=" .. text(prop(task, "PreviewDescription")) ..
-            "\n  info: " .. table.concat(info, " ; "),
+            "\n  info: " .. table.concat(info, " ; ") ..
+            "\n  target values: " .. deep(prop(task, "TargetValues")) ..
+            "\n  hp target values: " .. deep(prop(task, "HPTargetValues")) ..
+            "\n  cast info: " .. #list(ui, "CastInfo") .. " " .. deep(prop(ui, "CastInfo")) ..
+            "\n  force cast: can=" .. str(soft(function() return prop(dc, "ForceCastCommand"):CanExecute(nil) end)),
     }
 end
 
-local last, lastId, seen, acc, n = nil, nil, {}, 0, 0
+local last, lastId, seen, acc, n, beat = nil, nil, {}, 0, 0, 0
 function P.tick(e)
     acc = acc + (soft(function() return e.Time.DeltaTime end) or 0.016)
     if acc < EVERY then return end
     acc = 0
+    -- The heartbeat tools/watch-arm.ps1 looks at, to start the probe again after a save loads.
+    beat = beat + 1
+    if beat % 5 == 0 then soft(Ext.IO.SaveFile, "A11y/multi_beat.txt", tostring(beat)) end
     local u = uiState()
     local c, cast = castState()
     local sig = u.line .. "\n  " .. c

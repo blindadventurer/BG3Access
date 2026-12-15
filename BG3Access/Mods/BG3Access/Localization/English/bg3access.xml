@@ -625,6 +625,7 @@
   <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">Inspect target under cursor</content>
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Inspect review target</content>
   <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Interact at cursor</content>
+  <content contentuid="BG3AccessWorldBindingcastNow" version="1">Cast with the targets chosen</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Interact with review target</content>
   <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Game menu for review target</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Move cursor left</content>
@@ -809,6 +810,14 @@
   <content contentuid="BG3AccessCombatActions" version="1">[1] actions</content>
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">advantage: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Aiming [1]</content>
+  <content contentuid="BG3AccessCombatAimingTargets" version="1">Aiming [1], targets: [2]</content>
+  <content contentuid="BG3AccessCombatAimingPool" version="1">Aiming [1], targets: up to [2], hit points: [3]</content>
+  <content contentuid="BG3AccessCombatTargetChosen" version="1">[1], target [2] of [3]</content>
+  <content contentuid="BG3AccessCombatTargetChosenPool" version="1">[1], target [2] of [3], hit points left: [4]</content>
+  <content contentuid="BG3AccessCombatTargetsChosen" version="1">targets chosen: [1] of [2]</content>
+  <content contentuid="BG3AccessCombatPoolLeft" version="1">hit points left: [1]</content>
+  <content contentuid="BG3AccessCombatCastNow" version="1">Casting [1], targets: [2]</content>
+  <content contentuid="BG3AccessCombatNoTargetsChosen" version="1">No targets chosen yet</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">at level [1]</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Combat</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">bonus action</content>

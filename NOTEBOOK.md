@@ -9,9 +9,15 @@ state of the work now, decisions, pitfalls and the test log. Replace stale lines
   readied action: scanner items carry `targetable` (Health and CanBeTargeted), `c.review` aims
   at them, and Enter uses the action on the creature or object under the cursor (`ctx.under`)
   instead of the ground. Tests, check-lua, check-lang pass; not heard in the game yet.
-  Next on the branch: several targets, Sleep's hit points, Revivify's second step. What the
-  game exposes for those is not known live; `probes/probe-multi.lua` is the watcher for it
-  (PM.start(), then play; log in Script Extender/A11y/probe-multi.txt).
+  The contributor heard Fire Bolt blow up an oil barrel the same day.
+  Several targets and Sleep's pool, from `probes/probe-multi.lua` (PM.start(), then play; log
+  in Script Extender/A11y/probe-multi.txt): the count and the pool on readying, each target
+  taken said from the cast's own Targets, Shift+Enter (`castNow`) is the game's
+  ForceCastCommand. See docs/combat.md, "Several targets". Tests, check-lua, check-lang pass;
+  pushed live, not heard yet. Open: Revivify's second step (never seen live), taking one
+  target back. Pitfall: an installer copy has no extender console (CreateConsole), so
+  `just push` sends nowhere and says only "reload was never confirmed".
+  Reported, not looked into: Space would not end the turn with a downed Gale selected.
 - 2026-12-02: harm out of a fight, trap and hazard warnings, the way back through a door
   (see the test log). Installed; waits for the player's live test.
 - 2026-12-03: the testers' installer is built and passes its sandbox test

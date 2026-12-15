@@ -56,6 +56,9 @@ M.defaults={
     -- game has it only as the second camera rotate key, and the mod holds the camera north.
     bind("howFar","How far to the target",{"END"}),
     bind("interactCursor","Interact at cursor",{"RETURN"}),
+    -- With some targets of several taken (Magic Missile, Sleep): cast with those, the game's
+    -- "cast anyway". Shift+I is the game menu.
+    bind("castNow","Cast with the targets chosen",{"RETURN"},1),
     bind("move","Move to cursor",{"BACKSPACE"}), bind("recenter","Recenter on character",{"C"}),
     bind("where","Where am I",{"Z"}), bind("describe","Describe review target",{"X"}),
     bind("describePlace","Describe current place",{"X"},1),

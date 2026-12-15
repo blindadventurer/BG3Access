@@ -210,7 +210,27 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   the spot the game's own preview would attack from.
 - Out of a fight, the outcome of a party member's own action is read from the log as in a fight
   (hit, damage, miss, resisted); another's action out of a fight stays unsaid.
-- Several targets: "Target 2 of 3 chosen", and a way to cast with fewer.
+- Several targets (Magic Missile's three darts) and a pool of hit points (Sleep's 24), read live
+  on 2026-12-15 with `probes/probe-multi.lua`:
+  - The readied slot's `MaxTargets` and `MaxTargetingHP` (0 without a pool). Readying says
+    "Aiming Magic Missile, targets: 3" or "Aiming Sleep, targets: up to 6, hit points: 24".
+  - The targets taken so far are the cast's own `ClientSpellCastTargeting.Targets`, one more
+    after each click (`SpellTargetingState` stayed 1 throughout). Each one taken is said from
+    that list, not from the key press: "Barton, target 1 of 3", with "hit points left: 22" for
+    a pool. A click that only takes one target says no "Magic Missile on Barton"; the click
+    that takes the last one is the cast and says it. A click the list does not grow after
+    within two seconds says "The game refused the action".
+  - The pool left is the limit less the current hit points of the targets taken. The task's
+    own `HPTargetValues` and `TargetValues` (`CurrentSelection`, `CurrentValue`, `MaxValue`,
+    `Remaining`) count the hovered target in and keep a stale value off a valid target (Sleep's
+    numbers were still there with Magic Missile readied), so they are not used.
+  - A target over the pool is the game's own refusal, "Too many Hit Points", said as any other.
+  - Shift+Enter casts with the targets taken so far: the bar's `ForceCastCommand`, which the
+    task's `CanForceCast` allows from the first target on. O adds "targets chosen: 1 of 3" and
+    the pool left.
+  - Not done: taking one chosen target back (Backspace still cancels the whole action; the
+    game's own input for it is not known), and a second step after the target (Revivify's
+    place): no such cast has been seen live yet.
 - Who an area spell catches, from the game's own outline: the fork's
   `ClientSpellPreviewHighlights` on the cast entity (`ecl::spell_preview::HighlightsComponent`),
   a set of entities that the spell preview keeps each frame from the spell's own targeting

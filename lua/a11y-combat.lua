@@ -299,6 +299,54 @@ function M.new(host)
         w.look = w.look + 1
         if not WALK_FIRST_LOOKS[w.look] then c.walkFirst = nil end
     end
+    -- An action that takes several targets or spends a pool of hit points on them
+    -- (host.targeting), nil for any other.
+    local function severalTargets()
+        if not c.armed or c.armed.chosen or not host.targeting then return nil end
+        local t = host.targeting()
+        if t and (t.max > 1 or t.pool) then return t end
+    end
+    local function aimingText(armed)
+        local t = severalTargets()
+        if t and t.pool then return F("CombatAimingPool", "Aiming %s, targets: up to %s, hit points: %s", armed.name, t.max, t.pool) end
+        if t then return F("CombatAimingTargets", "Aiming %s, targets: %s", armed.name, t.max) end
+        return F("CombatAiming", "Aiming %s", armed.name)
+    end
+    -- A click that only takes one target of several casts nothing yet, so "Magic Missile on
+    -- Barton" would be false there: what the game took is said from its own list instead
+    -- (followTargets). The click that takes the last one is the cast.
+    local function takesOneOfSeveral()
+        local t = severalTargets()
+        return t ~= nil and t.chosen < t.max - 1
+    end
+    local TARGET_TAKEN = 2
+    local function followTargets(now)
+        local t = severalTargets()
+        if not t then c.multi = nil; return end
+        local m = c.multi
+        if not m or m.key ~= c.armed.key then c.multi = { key = c.armed.key, chosen = t.chosen }; return end
+        if t.chosen > m.chosen then
+            local name = t.names[t.chosen] or ""
+            if t.left then say(F("CombatTargetChosenPool", "%s, target %s of %s, hit points left: %s", name, t.chosen, t.max, t.left))
+            else say(F("CombatTargetChosen", "%s, target %s of %s", name, t.chosen, t.max)) end
+            m.click = nil
+        elseif m.click and now - m.click > TARGET_TAKEN then
+            -- The click went and the game's list did not grow.
+            m.click = nil
+            say(T("CombatActionRefused", "The game refused the action"))
+        end
+        m.chosen = t.chosen
+    end
+    -- Shift+Enter: cast with the targets taken so far (the game's "cast anyway").
+    local function castNow()
+        if not c.armed then say(T("CombatNotAiming", "No action readied")); return end
+        local t = severalTargets()
+        if not t or t.chosen < 1 then say(T("CombatNoTargetsChosen", "No targets chosen yet")); return end
+        if notMyTurn() then return end
+        local name = c.armed.name
+        if host.forceCast and host.forceCast() then say(F("CombatCastNow", "Casting %s, targets: %s", name, t.chosen))
+        else say(T("CombatActionRefused", "The game refused the action")) end
+    end
     -- The readied action stays readied afterwards, as for a second attack.
     local function useOnAim(ctx)
         local item = ctx and ctx.item
@@ -343,7 +391,12 @@ function M.new(host)
         -- interface) says why instead (clicked).
         local name = c.armed.name
         local away = not walking and firingWalk()
+        local one = takesOneOfSeveral()
         local function clicked(ok, reason)
+            if ok and one then
+                if c.multi then c.multi.click = host.time() end
+                return
+            end
             if ok and walking then watchWalkFirst(p, item.name)
             elseif ok and away then watchWalkFirst(p, item.name, T("InteractionNothingHappened", "Nothing happened")) end
             say(ok and F("CombatUsingOn", "%s on %s", name, item.name) or reason or T("CombatActionRefused", "The game refused the action"))
@@ -913,9 +966,15 @@ function M.new(host)
         if id == "aimDetails" then
             if not c.armed then say(T("CombatNotAiming", "No action readied")); return true end
             local prefix = c.aim and c.aim.name and (c.aim.name .. ", ") or ""
-            say(c.armed.name .. ", " .. prefix .. previewText(host.preview(), true))
+            local t, chosen = severalTargets(), ""
+            if t then
+                chosen = ", " .. F("CombatTargetsChosen", "targets chosen: %s of %s", t.chosen, t.max)
+                if t.left then chosen = chosen .. ", " .. F("CombatPoolLeft", "hit points left: %s", t.left) end
+            end
+            say(c.armed.name .. ", " .. prefix .. previewText(host.preview(), true) .. chosen)
             return true
         end
+        if id == "castNow" then castNow(); return true end
         if c.armed then
             if id == "interactReview" then useOnAim(ctx); return true end
             if id == "interactCursor" then
@@ -932,7 +991,12 @@ function M.new(host)
                 local under = ctx.under
                 if aimable(under) and not c.aimsAtGround() and not (host.areaKind and host.areaKind(c.armed.spell)) then
                     c.walkFirst = nil
+                    local one = takesOneOfSeveral()
                     local function clickedOn(ok, reason)
+                        if ok and one then
+                            if c.multi then c.multi.click = host.time() end
+                            return
+                        end
                         say(ok and F("CombatUsingOn", "%s on %s", name, under.name) or reason or T("CombatActionRefused", "The game refused the action"))
                     end
                     local ok, reason = host.useOn(under.entity, clickedOn)
@@ -1346,7 +1410,7 @@ function M.new(host)
                 -- A readied action previews itself; the walk's hover is given back.
                 dropWalk()
                 -- The walk's own jump is said by the walk.
-                if not (c.auto and c.auto.spell == armed.spell) then say(F("CombatAiming", "Aiming %s", armed.name)) end
+                if not (c.auto and c.auto.spell == armed.spell) then say(aimingText(armed)) end
                 -- A creature already aimed at keeps the aim for the new action.
                 if c.aim then host.aim(c.aim.entity); c.pending = { id = c.aim.id, at = now } end
             elseif not armed and before then
@@ -1356,6 +1420,7 @@ function M.new(host)
         end
         followWalkFirst(now)
         followAuto(now)
+        followTargets(now)
         local attackReady = c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now)
         if attackReady ~= nil then
             local pending = c.attackPending; c.attackPending = nil

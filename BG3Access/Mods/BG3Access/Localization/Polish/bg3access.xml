@@ -625,6 +625,7 @@
   <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">Zbadaj obiekt pod kursorem</content>
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Zbadaj wybrany obiekt</content>
   <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Interakcja w miejscu kursora</content>
+  <content contentuid="BG3AccessWorldBindingcastNow" version="1">Rzuć z wybranymi celami</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Interakcja z wybranym obiektem</content>
   <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Menu gry dla wybranego obiektu</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Kursor w lewo</content>
@@ -809,6 +810,14 @@
   <content contentuid="BG3AccessCombatActions" version="1">akcje: [1]</content>
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">ułatwienie: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Celowanie: [1]</content>
+  <content contentuid="BG3AccessCombatAimingTargets" version="1">Celowanie: [1], cele: [2]</content>
+  <content contentuid="BG3AccessCombatAimingPool" version="1">Celowanie: [1], cele: do [2], punkty wytrzymałości: [3]</content>
+  <content contentuid="BG3AccessCombatTargetChosen" version="1">[1], cel [2] z [3]</content>
+  <content contentuid="BG3AccessCombatTargetChosenPool" version="1">[1], cel [2] z [3], pozostałe punkty wytrzymałości: [4]</content>
+  <content contentuid="BG3AccessCombatTargetsChosen" version="1">wybrane cele: [1] z [2]</content>
+  <content contentuid="BG3AccessCombatPoolLeft" version="1">pozostałe punkty wytrzymałości: [1]</content>
+  <content contentuid="BG3AccessCombatCastNow" version="1">Rzucanie: [1], cele: [2]</content>
+  <content contentuid="BG3AccessCombatNoTargetsChosen" version="1">Nie wybrano jeszcze celów</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">na poziomie [1]</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Walka</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">akcja dodatkowa</content>

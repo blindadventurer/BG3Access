@@ -1497,4 +1497,75 @@ do
     check(g.last() == "Gale can level up" and #g.spoken == before + 1, "the next level is said again: " .. g.last())
 end
 
+-- Several targets (Magic Missile's three darts) and a pool of hit points (Sleep's 24), from the
+-- game's own list of the targets taken (host.targeting; seen live 2026-12-15). Each one taken is
+-- said with its place in the count, the click that takes the last is the cast, and Shift+Enter
+-- casts with fewer.
+do
+    local tg, forced = nil, 0
+    local m = fixture({ targeting = function() return tg end, forceCast = function() forced = forced + 1; return true end })
+    m.tick()
+    tg = { max = 3, chosen = 0, names = {} }
+    m.armed = { key = "Projectile_MagicMissile/1", name = "Magic Missile", spell = "Projectile_MagicMissile" }
+    m.tick()
+    check(m.last() == "Aiming Magic Missile, targets: 3", "readying says how many targets: " .. m.last())
+    local barton = { id = "barton", entity = "BARTON", name = "Barton", kind = "enemies", position = { 1, 0, 1 } }
+    local haseid = { id = "haseid", entity = "HASEID", name = "Haseid", kind = "enemies", position = { 2, 0, 1 } }
+    m.combat.review(barton); m.tick(); m.tick()
+    check(m.combat.action("castNow") and m.last() == "No targets chosen yet" and forced == 0,
+        "Shift+Enter with no target taken casts nothing: " .. m.last())
+    local said = #m.spoken
+    check(m.combat.action("interactReview", { item = barton }) and m.used[#m.used] == "BARTON" and #m.spoken == said,
+        "a click that takes one target of several is not called a cast")
+    tg = { max = 3, chosen = 1, names = { "Barton" }, canForce = true }
+    m.tick()
+    check(m.last() == "Barton, target 1 of 3", "the target the game took is said with the count: " .. m.last())
+    check(m.combat.action("aimDetails") and m.last():find("targets chosen: 1 of 3", 1, true), "O says the count: " .. m.last())
+    -- A click the game's list does not grow after was refused.
+    m.combat.review(haseid); m.tick(); m.tick()
+    m.combat.action("interactReview", { item = haseid })
+    said = #m.spoken
+    for _ = 1, 10 do m.tick() end
+    check(m.last() == "The game refused the action" and #m.spoken == said + 1, "a target not taken is said once: " .. m.last())
+    m.combat.action("interactReview", { item = haseid })
+    tg = { max = 3, chosen = 2, names = { "Barton", "Haseid" }, canForce = true }
+    m.tick()
+    check(m.last() == "Haseid, target 2 of 3", "the second: " .. m.last())
+    for _ = 1, 10 do m.tick() end
+    check(m.last() == "Haseid, target 2 of 3", "a target taken is not called refused later: " .. m.last())
+    -- The last one is the cast.
+    m.combat.action("interactReview", { item = haseid })
+    check(m.last() == "Magic Missile on Haseid", "the click that takes the last target is the cast: " .. m.last())
+    -- Enter on the creature under the cursor takes a target the same way.
+    tg = { max = 3, chosen = 0, names = {} }
+    m.tick()
+    said = #m.spoken
+    m.combat.action("interactCursor", { cursor = { 1, 0, 1 }, under = barton })
+    check(#m.spoken == said, "Enter that takes one target of several is not called a cast")
+    tg = { max = 3, chosen = 1, names = { "Barton" }, canForce = true }
+    m.tick()
+    check(m.last() == "Barton, target 1 of 3", "and the game's list says it: " .. m.last())
+    check(m.combat.action("castNow") and forced == 1 and m.last() == "Casting Magic Missile, targets: 1",
+        "Shift+Enter casts with the targets taken: " .. m.last())
+    -- Sleep: the pool, and what is left of it after each target.
+    m.armed = nil; tg = nil; m.clock = m.clock + 2; m.tick()
+    tg = { max = 6, pool = 24, left = 24, chosen = 0, names = {} }
+    m.armed = { key = "Target_Sleep/1", name = "Sleep", spell = "Target_Sleep" }
+    m.tick()
+    check(m.last() == "Aiming Sleep, targets: up to 6, hit points: 24", "readying a pool spell says the pool: " .. m.last())
+    m.combat.review(barton); m.tick(); m.tick()
+    m.combat.action("interactReview", { item = barton })
+    tg = { max = 6, pool = 24, left = 22, chosen = 1, names = { "Barton" }, canForce = true }
+    m.tick()
+    check(m.last() == "Barton, target 1 of 6, hit points left: 22", "a pool target says what is left: " .. m.last())
+    check(m.combat.action("aimDetails") and m.last():find("targets chosen: 1 of 6, hit points left: 22", 1, true),
+        "O says the pool left: " .. m.last())
+    -- An action with one target says nothing new.
+    m.armed = nil; tg = nil; m.clock = m.clock + 2; m.tick()
+    tg = { max = 1, chosen = 0, names = {} }
+    m.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }
+    m.tick()
+    check(m.last() == "Aiming Fire Bolt", "one target is aimed as before: " .. m.last())
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")
