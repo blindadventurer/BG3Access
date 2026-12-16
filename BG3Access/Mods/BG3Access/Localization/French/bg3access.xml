@@ -65,7 +65,7 @@
   <content contentuid="BG3AccessChosen473e51a9" version="1">choisis </content>
   <content contentuid="BG3AccessClassSkills" version="1">Compétences de classe</content>
   <content contentuid="BG3AccessCloseButtonA" version="1">. Fermer - bouton A</content>
-  <content contentuid="BG3AccessCloserBy0f" version="1">[1] de moins</content>
+  <content contentuid="BG3AccessCloserBy0f" version="1">[1] m plus près</content>
   <content contentuid="BG3AccessCollapsed" version="1">réduit</content>
   <content contentuid="BG3AccessCombat" version="1">Combat. </content>
   <content contentuid="BG3AccessCombatOver" version="1">Fin du combat</content>
@@ -84,9 +84,9 @@
   <content contentuid="BG3AccessCountCampaignFew" version="1">[1] campagnes</content>
   <content contentuid="BG3AccessCountCampaignMany" version="1">[1] campagnes</content>
   <content contentuid="BG3AccessCountCampaignOne" version="1">[1] campagne</content>
-  <content contentuid="BG3AccessCountCharacterFew" version="1">[1] personnages</content>
-  <content contentuid="BG3AccessCountCharacterMany" version="1">[1] personnages</content>
-  <content contentuid="BG3AccessCountCharacterOne" version="1">[1] personnage</content>
+  <content contentuid="BG3AccessCountCharacterFew" version="1">[1] caractères</content>
+  <content contentuid="BG3AccessCountCharacterMany" version="1">[1] caractères</content>
+  <content contentuid="BG3AccessCountCharacterOne" version="1">[1] caractère</content>
   <content contentuid="BG3AccessCountEntryFew" version="1">[1] entrées</content>
   <content contentuid="BG3AccessCountEntryMany" version="1">[1] entrées</content>
   <content contentuid="BG3AccessCountEntryOne" version="1">[1] entrée</content>
@@ -204,8 +204,8 @@
   <content contentuid="BG3AccessFollowSurfaceUp" version="1">Suivre la surface vers le haut</content>
   <content contentuid="BG3AccessFourOClock" version="1">à quatre heures</content>
   <content contentuid="BG3AccessFromMemoryOpenTheJournalToRefreshIt" version="1">De mémoire, ouvrez le journal pour l'actualiser</content>
-  <content contentuid="BG3AccessFullRespec" version="1">Réinitialisation complète</content>
-  <content contentuid="BG3AccessFurtherBy0f" version="1">[1] de plus</content>
+  <content contentuid="BG3AccessFullRespec" version="1">Changement de classe complet</content>
+  <content contentuid="BG3AccessFurtherBy0f" version="1">[1] m plus loin</content>
   <content contentuid="BG3AccessGameMenu" version="1">Menu du jeu</content>
   <content contentuid="BG3AccessGoingNoFurther" version="1">, pas plus loin</content>
   <content contentuid="BG3AccessGold" version="1">or </content>
@@ -455,7 +455,7 @@
   <content contentuid="BG3AccessRecenterOnCharacter" version="1">Recentrer sur le personnage</content>
   <content contentuid="BG3AccessReferences" version="1">Références</content>
   <content contentuid="BG3AccessRemainingMovement" version="1">Mouvement restant</content>
-  <content contentuid="BG3AccessRespec" version="1">Réattribution</content>
+  <content contentuid="BG3AccessRespec" version="1">Changement de classe</content>
   <content contentuid="BG3AccessRestoreNavigationDefaults" version="1">Rétablir les réglages de navigation par défaut</content>
   <content contentuid="BG3AccessReviewAllies" version="1">Parcourir les alliés</content>
   <content contentuid="BG3AccessReviewEnemies" version="1">Parcourir les ennemis</content>
