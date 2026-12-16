@@ -127,3 +127,23 @@ Moved word for word from NOTEBOOK.md on 2026-12-16 (the notebook split); the dat
 - 2026-12-14, on the player's word: answered and closed #34 (film fixed in 0.9.0), #35 and #37
   (fixed by #40 in 0.10.0; #37's question answered: appearance choices not described yet, the
   game names them only "Head 1..", on the list after gameplay). Open: #13, #38, #45.
+- 2026-12-16, what came in since 12-14 (read only, nothing merged or answered). No new commits
+  on origin or upstream; our main is 3 commits ahead of both, not pushed.
+  - Issue #50 (AvidLitRPGer, 0.12.1, logs zip attached): the BG3Access tab is the last tab on the
+    pad but sits under Accessibility on the keyboard (the mod counts 6 tabs on the pad's Options,
+    7 on the keyboard's); the Controller tab read 8 bindings the first time and none after; "Controller,
+    Selected, 2 of 6" repeated as if focus stayed; some Gameplay, Video and Interface settings not
+    read. Wishes: a page listing the mod's pad bindings, later rebindable, apart from the keyboard's.
+  - PR #47 (PyramAccess): French, all 1250 messages, a11y-lang rules for French, keys.fr.md,
+    checks and install lists. 15 files, +1772. Says check-lang, 130 localization checks, the
+    install test and check-lua pass.
+  - PR #48 (mojsior): background and race descriptions said a skill's ability instead of the skill
+    (`ls.VMSkill` has an `Ability`); now "Athletics, Strength". 2 files, +26, a test; heard in Polish.
+  - PR #49 (shane12300, new contributor): spell targeting on objects (Health + CanBeTargeted),
+    target counts and hit-point pools ("Barton, target 1 of 3"), Shift+Enter casts with the targets
+    taken (ForceCastCommand), Revivify's second step (SpellTargetingState 2), scroll spells read from
+    the cast, a changed preview said after 0.6 s. 13 files, +896, 7 commits; new strings in en/ru/de/pl
+    by Claude (Russian unchecked); it edits NOTEBOOK.md (written before the split: will conflict).
+    Heard on the keyboard in English; not heard: Enter on an object, the pad, Revivify as a spell.
+  - Order that avoids rework: #48, then #47, then #49 (it then needs French for its new strings).
+  - gomods1/bg3#1 answered 2026-12-12 by Oriol Gómez: permission granted (see the summary).

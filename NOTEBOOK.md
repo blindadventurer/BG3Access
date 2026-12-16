@@ -93,7 +93,9 @@ Read the notes file of a feature before working on it; search all of notes/ (and
   the only way, scene descriptions with their permission, signposts, credits, arrivals).
   Player's decision: study their code and rebuild the ideas in our own code, credit them in
   THIRD-PARTY-NOTICES.md for each idea taken; their description data only with permission
-  (asked in https://github.com/gomods1/bg3/issues/1, posted 2026-12-12; no answer yet).
+  (asked in https://github.com/gomods1/bg3/issues/1, posted 2026-12-12). Answered the same day
+  by Oriol Gómez (ogomez92, author of their commits): use the descriptions, ideas and code with
+  credit; they added an MIT licence 2026-12-13 and asked us to share progress with them.
 
 - No spoilers (player's rule 2026-11-29): the quest helper names only what the party has
   seen; see `docs/world-navigation.md`, "Quest helper without spoilers".
@@ -136,7 +138,7 @@ Read the notes file of a feature before working on it; search all of notes/ (and
 ## Open questions
 
 - Why some testers' first start is silent with no mod policy at 0 (notes/first-start.md).
-- GitHub issues still open: #13 (stable numbers wait for a room map), #38 (the pad cannot open the mod settings from its Options), #45 (notes/github.md).
+- GitHub issues still open: #13 (stable numbers wait for a room map), #38 (the pad cannot open the mod settings from its Options), #45, #50 (Options tab place on pad vs keyboard, pad bindings page). Open PRs #47 (French), #48 (background skills), #49 (spell targeting): notes/github.md.
 - Installer 1.7's WinRAR route is untried (notes/installer-releases.md).
 - The startup reader's tick of ~146 ms on the loading screen (notes/navigation.md, 2026-12-13 F1-F4).
 
