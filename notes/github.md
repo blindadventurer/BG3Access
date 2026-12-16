@@ -147,7 +147,7 @@ Moved word for word from NOTEBOOK.md on 2026-12-16 (the notebook split); the dat
     Heard on the keyboard in English; not heard: Enter on an object, the pad, Revivify as a spell.
   - Order that avoids rework: #48, then #47, then #49 (it then needs French for its new strings).
   - gomods1/bg3#1 answered 2026-12-12 by Oriol Gómez: permission granted (see the summary).
-- 2026-12-16, review of #47, #48, #49 (nothing posted, nothing on main). Branch
+- 2026-12-16, review of #47, #48, #49 (comments posted the same day on the player's word: #48 no problems, #47 the points below + French for #49's 9 handles + the AZERTY question, #49 the points below + drop its NOTEBOOK.md change; nothing on main). Branch
   `test/incoming-prs-3` = main + #48 + #47 + #49 (merges clean except #49's NOTEBOOK.md lines,
   written before the split: moved word for word to notes/combat.md in the merge). 48 tests,
   check-lua (83), check-lang pass; French lacks #49's 9 new handles (English until translated).
