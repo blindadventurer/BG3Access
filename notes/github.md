@@ -127,7 +127,7 @@ Moved word for word from NOTEBOOK.md on 2026-12-16 (the notebook split); the dat
 - 2026-12-14, on the player's word: answered and closed #34 (film fixed in 0.9.0), #35 and #37
   (fixed by #40 in 0.10.0; #37's question answered: appearance choices not described yet, the
   game names them only "Head 1..", on the list after gameplay). Open: #13, #38, #45.
-- 2026-12-16, what came in since 12-14 (read only, nothing merged or answered). No new commits
+- 2026-12-16, what came in since 12-14 (reviewed the same day, next entry). No new commits
   on origin or upstream; our main is 3 commits ahead of both, not pushed.
   - Issue #50 (AvidLitRPGer, 0.12.1, logs zip attached): the BG3Access tab is the last tab on the
     pad but sits under Accessibility on the keyboard (the mod counts 6 tabs on the pad's Options,
@@ -147,3 +147,31 @@ Moved word for word from NOTEBOOK.md on 2026-12-16 (the notebook split); the dat
     Heard on the keyboard in English; not heard: Enter on an object, the pad, Revivify as a spell.
   - Order that avoids rework: #48, then #47, then #49 (it then needs French for its new strings).
   - gomods1/bg3#1 answered 2026-12-12 by Oriol Gómez: permission granted (see the summary).
+- 2026-12-16, review of #47, #48, #49 (nothing posted, nothing on main). Branch
+  `test/incoming-prs-3` = main + #48 + #47 + #49 (merges clean except #49's NOTEBOOK.md lines,
+  written before the split: moved word for word to notes/combat.md in the merge). 48 tests,
+  check-lua (83), check-lang pass; French lacks #49's 9 new handles (English until translated).
+  Not installed, not played. #47 and #49 read by subagents, key points checked here.
+  - #48: clean. An ls.VMSkill row says the skill, then its ability; ability rows unchanged.
+  - #47: parity clean (1254 handles, same [n] args, no U+202F), other languages unchanged,
+    tools only append French. Small bug, checked: a11y-lang.lua landmark stem "Porte" also
+    matches every "Porte de Baldur" (the comment admits it), so Act 3 names may fill the
+    landmarks. Nits: CountCharacter* is "personnage(s)" (characters as people; other languages
+    say text characters, "caractère(s)"); CloserBy0f/FurtherBy0f "[1] de moins/de plus" lose
+    closer/further; Respec named two ways; Text1fMillion lacks the plural. Open: AZERTY, keys
+    are named by QWERTY letters (does the mod read keys by position or by letter?).
+  - #49: bug, checked: Enter on a creature or object at the cursor (a11y-combat.lua, the
+    interactCursor branch, host.useOn(under.entity)) skips what I (useOnAim) checks: the game
+    not having readied a choice picked from the bar (c.armed.chosen, previewMatches), the
+    refusal (p.canExecute == false) and the walk-first watch. Out of a fight a bar attack picked
+    and Enter on a chest opens it and says "Main Hand Attack on Chest". Before #49 Enter only
+    clicked the ground. The reviewer's fear that "Teleportation = no area" drops blast warnings
+    does not hold: in Shared/Gustav Spell_Teleportation.txt only Teleportation_Resurrection (and
+    the Revivify entries using it) has a radius; no teleport has ExplodeRadius. Not proven live:
+    Sleep when the pool runs out before the target count (the 2 s wait may say "refused" over a
+    cast that worked). Smaller: targets and preview read every frame while aiming; a nameless
+    target says ", target 1 of 3"; Shift+Enter with a one-target spell says "No targets chosen
+    yet"; previewSpellFor nil for every item without PrototypeID; Shift+Enter missing from
+    HELP_FIGHT and docs/keys.md, no pad key. Russian, suggested: CombatCastNow "Применение: [1],
+    целей: [2]"; CombatAimingPool "..., запас здоровья: [3]"; CombatTargetChosenPool/PoolLeft
+    "осталось здоровья: [N]".
