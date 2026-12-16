@@ -98,10 +98,11 @@ check(language.months() == nil and language.decimal() == "," and language.dice()
 A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
 nav = assert(loadfile(root .. "/lua/a11y-nav.lua"))()
 for _, name in ipairs({ "Porte en bois", "Coffre orné", "Escalier en colimaçon", "Échelle de corde", "Levier",
-    "Vieux tombeau", "Feu de camp", "Trappes du cellier" }) do
+    "Vieux tombeau", "Feu de camp", "Trappes du cellier", "Porte de la Porte de Baldur" }) do
     check(nav.isLandmark(name), "French landmark " .. name)
 end
-for _, name in ipairs({ "Portefeuille", "Tournesol", "Campagnol", "Caissette", "Emporte-pièce", "Autour du feu" }) do
+for _, name in ipairs({ "Portefeuille", "Tournesol", "Campagnol", "Caissette", "Emporte-pièce", "Autour du feu",
+    "Porte de Baldur", "Carte de la Porte de Baldur", "Garde de la Porte de Baldur" }) do
     check(not nav.isLandmark(name), "French look-alike " .. name)
 end
 -- All executable source files are parsed using the same Lua dialect as SE.

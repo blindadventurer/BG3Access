@@ -721,9 +721,24 @@ local function stemHit(name, stem)
 end
 M.stemHit = stemHit
 
+-- The name with the language's look-alike phrases cut out (a11y-lang LANDMARK_EXCLUDED).
+local function withoutExclusions(name)
+    local phrases = Lang ~= nil and Lang.landmarkExclusions ~= nil and Lang.landmarkExclusions() or nil
+    if phrases == nil then return name end
+    for i = 1, #phrases do
+        local s, e = name:find(phrases[i], 1, true)
+        while s ~= nil do
+            name = name:sub(1, s - 1) .. name:sub(e + 1)
+            s, e = name:find(phrases[i], s, true)
+        end
+    end
+    return name
+end
+
 local function isLandmark(name)
     local stems = landmarkStems()
     if stems == nil then return false end
+    name = withoutExclusions(name)
     for i = 1, #stems do
         if stemHit(name, stems[i]) then return true end
     end

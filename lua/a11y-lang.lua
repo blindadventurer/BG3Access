@@ -367,8 +367,8 @@ M.LANDMARKS = {
     -- French puts the thing first ("Porte en bois", "Coffre orné"), and a plural adds one
     -- letter. Short words hide inside others, so each is a whole word: the capital form begins
     -- a name, and the lower-case one starts with a space for a word further in (" tour" leaves
-    -- out autour, " porte" emporte). "Porte" is also every "Porte de Baldur", the city; a name
-    -- that carries it is listed among the landmarks, as a door would be.
+    -- out autour, " porte" emporte). "Porte" is also every "Porte de Baldur", the city: see
+    -- LANDMARK_EXCLUDED below.
     fr = {
         "Porte", " porte",
         "Portail", " portail",
@@ -400,6 +400,15 @@ M.LANDMARKS = {
 }
 
 function M.landmarks() return M.LANDMARKS[M.lang] end
+
+-- Phrases that carry a landmark stem without being one: the French name of the city, "Porte
+-- de Baldur", would otherwise make every item, person and place named after it a door. They
+-- are cut out of a name before the stems are tried, so a real door elsewhere in it still counts.
+M.LANDMARK_EXCLUDED = {
+    fr = { "Porte de Baldur" },
+}
+
+function M.landmarkExclusions() return M.LANDMARK_EXCLUDED[M.lang] end
 
 -- The tail a stem may carry before it stops being the same word. In Russian that is a case
 -- ending - two Cyrillic letters, four bytes, enough for "двери" and not for "рюкзак". English
