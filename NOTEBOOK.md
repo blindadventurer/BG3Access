@@ -144,3 +144,5 @@ Read the notes file of a feature before working on it; search all of notes/ (and
 
 - Goal list for the big live test: ЦЕЛИ.txt; the player's memo docs/playtest-plan.md.
 - Each notes file marks what is built but "not yet heard" and what to hear; group those into one live pass.
+- Route beacon for walking with the pad's stick: a looping sound on the next turn of the game's
+  route, not on the target (Discord wish, 2026-12-16; not started). notes/navigation.md, "Route beacon".

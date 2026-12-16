@@ -180,3 +180,33 @@ Moved word for word from NOTEBOOK.md on 2026-12-16 (the notebook split); the dat
   move order to an edge once wandered 90 s where the route was 24 m: a walk gone over twice its
   route now goes on in 15 m legs of the mod's own route (not yet heard). h.path starts at the
   entity's position, not at `from`.
+
+## Route beacon (wish, 2026-12-16; not started)
+
+Asked on Discord (toto0545, 2026-12-15): a continuous sound that leads to quest targets and
+objects until the player reaches them. The player's decision: worth trying, but on the next
+turn of the game's route, not on the target itself. A beacon at the target leads into walls and
+off cliffs, and Delete already walks the whole route. The beacon is for walking yourself.
+
+- Who it is for: mainly the pad's left stick walk. The keyboard has no direct walk: WASD moves
+  the exploration cursor and the character walks to it, so a beacon there would only lead the
+  cursor along a route that Delete already walks.
+- What already exists: the game's route as points (h.path, starting at the entity's position),
+  the route ping (Semicolon / R3), the navigation listener facing the compass when "Keep the
+  camera facing north" is on (the default). Pushing the stick toward the sound then moves the
+  character that way. Slides along walls are heard as wall tone bursts (docs/world-navigation.md).
+- How it would work: one looping sound on the next route point the character has not reached;
+  past the point (within about 1 m, or closer to the one after), the beacon moves on; off the
+  route by more than a few metres, route again. Arrival is said once. Pitch or rhythm can
+  speed up as the point gets closer.
+- Risks to prove first: whether route points are sparse corners or dense grid steps (thin them
+  to corners); jumps, ladders, climbs and shut doors on the route, where the stick cannot go on
+  (stop the beacon and say what to do, or offer Delete for that leg); whether a looping sound
+  holds on one world point (the footstep and fire banks play the game's sounds on objects; a
+  loop on a point is untried); the stick walk is full pace or stuck, so overshooting a corner
+  is likely, and the next corner should already be heard as one gets close.
+- Cheapest proof: a dev command that routes to the selected target and prints the route points
+  (count, spacing, jumps) at a few places in Act 1; then the beacon with a test sound, heard by
+  the player on the pad in one short pass. Claude cannot walk the stick itself yet: the mod has
+  no virtual pad (session check item 6).
+- No spoilers: it leads only to what the quest guide or the scanner may name already.
