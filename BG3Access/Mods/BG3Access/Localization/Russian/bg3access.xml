@@ -875,6 +875,11 @@
   <content contentuid="BG3AccessCombatAreaBurst" version="1">разрывается, [1] м</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">пусто</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Варианты</content>
+  <content contentuid="BG3AccessCombatEndTurn" version="1">Завершить ход</content>
+  <content contentuid="BG3AccessCombatCancelEndTurn" version="1">Отменить завершение хода</content>
+  <content contentuid="BG3AccessCombatFlee" version="1">Бежать</content>
+  <content contentuid="BG3AccessCombatEnterTurnBased" version="1">Пошаговый режим</content>
+  <content contentuid="BG3AccessCombatLeaveTurnBased" version="1">Выйти из пошагового режима</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Конец хода отменён</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Опыт: по [1] каждому из [2]</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] может повысить уровень</content>

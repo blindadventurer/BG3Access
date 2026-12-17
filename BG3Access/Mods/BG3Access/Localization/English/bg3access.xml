@@ -875,6 +875,11 @@
   <content contentuid="BG3AccessCombatAreaBurst" version="1">bursts, [1] m</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">empty</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Variants</content>
+  <content contentuid="BG3AccessCombatEndTurn" version="1">End turn</content>
+  <content contentuid="BG3AccessCombatCancelEndTurn" version="1">Cancel end turn</content>
+  <content contentuid="BG3AccessCombatFlee" version="1">Flee</content>
+  <content contentuid="BG3AccessCombatEnterTurnBased" version="1">Turn-based mode</content>
+  <content contentuid="BG3AccessCombatLeaveTurnBased" version="1">Leave turn-based mode</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">End turn cancelled</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Experience: [1] each for [2] party members</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] can level up</content>

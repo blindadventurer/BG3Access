@@ -875,6 +875,11 @@
   <content contentuid="BG3AccessCombatAreaBurst" version="1">explosion, [1] m</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">vide</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Variantes</content>
+  <content contentuid="BG3AccessCombatEndTurn" version="1">Fin du tour</content>
+  <content contentuid="BG3AccessCombatCancelEndTurn" version="1">Annuler la fin du tour</content>
+  <content contentuid="BG3AccessCombatFlee" version="1">Fuir</content>
+  <content contentuid="BG3AccessCombatEnterTurnBased" version="1">Mode tour par tour</content>
+  <content contentuid="BG3AccessCombatLeaveTurnBased" version="1">Quitter le mode tour par tour</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Fin du tour annulée</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Expérience : [1] chacun pour [2] membres du groupe</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] peut monter de niveau</content>

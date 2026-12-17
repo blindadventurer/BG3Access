@@ -852,12 +852,15 @@ function M.new(ui)
         end
 
         -- Turn and rest.
+        -- The input event's caption when the game has it, else our own word: in turn-based mode
+        -- out of a fight neither End turn nor Leave turn-based mode was listed (live
+        -- 2026-12-17), so a keyboard player could not get out of it.
         local turn = {
-            { "EndTurnButton", caption("UIEndTurn"), "EndTurn" },
-            { "CancelEndTurnButton", caption("UICancelEndTurn"), "CancelEndTurn" },
-            { "FleeButton", caption("UIFleeFromCombat"), "Flee" },
-            { "EnterFTBButton", caption("UIEnterTurnBased"), "ToggleTurnBasedMode" },
-            { "ExitFTBButton", caption("UILeaveTurnBased"), "ToggleTurnBasedMode" },
+            { "EndTurnButton", caption("UIEndTurn") or T("CombatEndTurn", "End turn"), "EndTurn" },
+            { "CancelEndTurnButton", caption("UICancelEndTurn") or T("CombatCancelEndTurn", "Cancel end turn"), "CancelEndTurn" },
+            { "FleeButton", caption("UIFleeFromCombat") or T("CombatFlee", "Flee"), "Flee" },
+            { "EnterFTBButton", caption("UIEnterTurnBased") or T("CombatEnterTurnBased", "Turn-based mode"), "ToggleTurnBasedMode" },
+            { "ExitFTBButton", caption("UILeaveTurnBased") or T("CombatLeaveTurnBased", "Leave turn-based mode"), "ToggleTurnBasedMode" },
             { "ShortRestItem", plain(TIP.ShortRestItem), "ShortRest" },
             { "LongRestItem", plain(TIP.LongRestItem), "CampTravel" },
             { "GoToCampItem", plain(TIP.GoToCampItem), "GoToCamp" } }

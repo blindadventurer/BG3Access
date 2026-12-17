@@ -875,6 +875,11 @@
   <content contentuid="BG3AccessCombatAreaBurst" version="1">wybucha, [1] m</content>
   <content contentuid="BG3AccessCombatEmptySlot" version="1">puste</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Warianty</content>
+  <content contentuid="BG3AccessCombatEndTurn" version="1">Zakończ turę</content>
+  <content contentuid="BG3AccessCombatCancelEndTurn" version="1">Anuluj zakończenie tury</content>
+  <content contentuid="BG3AccessCombatFlee" version="1">Ucieczka</content>
+  <content contentuid="BG3AccessCombatEnterTurnBased" version="1">Tryb turowy</content>
+  <content contentuid="BG3AccessCombatLeaveTurnBased" version="1">Wyjdź z trybu turowego</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Anulowano koniec tury</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Doświadczenie: po [1] dla [2] członków drużyny</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] może awansować</content>
