@@ -1339,6 +1339,16 @@ mark is handed the live widget (`snapshot.mark(widget)`) and reads the view mode
 the one of the read it came with. A mark that fails is a `mark failed` line, once per error: the
 screen then never keeps a read, and that would otherwise go unnoticed.
 
+A read the interface was busy for is no read at all. The extender waits at most 150 ms for the
+game's interface lock (a mod's UI handler can hold it while it waits on Lua), and past that every
+Graph call raises until the update ends. The reads that put up with a failure (`children`, the
+walks) then handed back a screen with parts missing, and it was attached and said: on the pad's
+Options a tester heard "Interface" with no settings under it and the controller page without its
+buttons, each time the page had just come up (issue #50, 2026-12-15, the log full of "the
+interface is busy in this update"). So `inspect` ends with one read of the widget's name; when
+that raises, the whole scan raises, the update is skipped as a busy one (`a11y-graph-nav`), and
+nothing of it is said or kept. The next update reads the screen whole.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from

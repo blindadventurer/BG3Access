@@ -1263,7 +1263,19 @@ local function inspectUncached(widget)
     return snapshot, bindings
 end
 
+-- Whether the extender gave up on the interface in this update. Past its wait (a mod's UI
+-- handler can hold the interface, bg3se 258caf7) every later read raises until the update ends,
+-- and reads that put up with a failure (children, walk) hand back a screen with parts missing:
+-- the pad's Options pages were attached with no settings and the controller page with no
+-- buttons, and that is what was said (issue #50, 2026-12-15). One read at the end of a scan
+-- tells: it raises if any read in the update was refused.
+local function interfaceBusy(widget)
+    local ok, err = pcall(api().Read, widget.object, "Name")
+    return not ok and tostring(err):find("interface is busy", 1, true) ~= nil, err
+end
 -- finish(snapshot, bindings), when given, runs on a found screen with the same read cache.
+-- A scan the interface was busy for is no reading of the screen: it raises, so the update skips
+-- it (a11y-graph-nav) and nothing of it is said or kept.
 local function inspect(widget, finish)
     inspectionCache = { properties = {}, children = {} }
     local ok, snapshot, bindings = pcall(function()
@@ -1273,6 +1285,8 @@ local function inspect(widget, finish)
     end)
     inspectionCache = nil
     if not ok then error(snapshot) end
+    local busy, err = interfaceBusy(widget)
+    if busy then error(err) end
     return snapshot, bindings
 end
 

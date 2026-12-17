@@ -296,6 +296,42 @@ check(last():find("Controller. Open the map, View button. Radial menu, Left trig
     and last():find("Camera, Right Stick", 1, true), "the whole diagram is read when it opens")
 check(published == nil and #driven == 0, "the bindings page takes no keys and drives nothing")
 Nav.stop()
+-- The extender gave up waiting for the interface (issue #50, 2026-12-15): every read after that
+-- raises until the update ends, and the list read with a failure put up with came back empty.
+-- That update reads nothing; the next one reads the page whole and says it.
+do
+    local read, kids = Ext.Graph.Read, Ext.Graph.Children
+    local busy = false
+    local function refuse() error("Ext.Graph: the interface is busy in this update") end
+    -- In the game the scan had read the focus before the list, so its own read cache answered
+    -- it; here it is read after, so the fake answers it.
+    Ext.Graph.Read = function(o, name)
+        if busy and name ~= "FocusedElement" then refuse() end
+        return read(o, name)
+    end
+    -- The game's page is walked list last: past a busy list nothing is left to raise.
+    local c = controllerPage.children
+    controllerPage.children = { c[1], c[3], c[2] }
+    -- The game's focus stays on the page's tab (the tester's log: focus=tab/OpenControllerOptions).
+    controllerPage.props.FocusedElement = c[1].children[1]
+    Ext.Graph.Children = function(o)
+        if o.props.Name == "ControllerBindingList" then busy = true end
+        if busy then refuse() end
+        return kids(o)
+    end
+    local ok = pcall(Host.snapshot)
+    check(not ok, "a scan the interface was busy for is no reading of the page")
+    start()
+    local function tickBusy() busy = false; now = now + 100; tickFn() end
+    tickBusy()
+    check(#spoken == 0 and not Nav.status().active, "an update the interface was busy for says nothing")
+    Ext.Graph.Children = kids
+    tickBusy()
+    check(last():find("Controller. Open the map, View button.", 1, true), "the next update reads the page whole: " .. last())
+    Nav.stop()
+    Ext.Graph.Read, Ext.Graph.Children = read, kids
+    controllerPage.children, controllerPage.props.FocusedElement = c, nil
+end
 -- JournalQuests_c.xaml: each tree row is one ExpanderButton; the side panel's objectives are
 -- ExpanderButtons too; tabs are the carousel ListBox Root; the buttons are prompts.
 local function objective(description, done, steps)
