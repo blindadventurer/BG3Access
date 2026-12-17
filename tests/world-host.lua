@@ -1714,6 +1714,29 @@ do
     check(not by.BIG and not by.POND and by.CAVE,"a place explored on the map is not listed, unless it lies on an island never stood on")
     _G.PlaceData,_G.Nav=places,nav
 end
+-- Nameless places behind the same door are one row with their count (live 2026-12-17: thirty
+-- identical rows); named, each keeps its own row.
+do
+    local places,nav=_G.PlaceData,_G.Nav
+    _G.PlaceData={sub={TST_C={
+        {"HALL","hhall",500,0,500,-5,20,{480,480,520,480,520,520,480,520}},
+        {"VAULT","hvault",600,0,600,-5,20,{580,580,620,580,620,620,580,620}},
+        {"YARD","hyard",50,0,50,-5,20,{0,0,100,0,100,100,0,100}}}}}
+    _G.Nav=setmetatable({regionOf=function(p) return p[1]>400 and 2 or 1 end,
+        portalTables=function() return {{30,0,30,490,0,490,1,2}} end,
+        routeTo=function() return {first={30,0,30,490,0,490,1,2},firstIndex=1} end,
+        levelIndex=function() return {} end},{__index=nav})
+    local ph=module("a11y-world-host").new()
+    ph.scene="TST_C/hero"; ph.markers={}; ph.fogAt=function() return nil end
+    local out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
+    local door,yard
+    for _,item in ipairs(out) do if item.entrance then door=item elseif item.id:find("YARD") then yard=item end end
+    check(#out==2 and door and yard and door.name=="2 unexplored places" and door.leads=="entrance",
+        "two nameless places behind one door are one row: "..tostring(door and door.name).." of "..#out)
+    out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{placeNames=true})
+    check(#out==3,"named, each place behind the door keeps its row: "..#out)
+    _G.PlaceData,_G.Nav=places,nav
+end
 -- A place's point is the floor nearest the place's own height, inside it; a place in a cave
 -- (another island, live 2026-12-12: the owlbear's nest) is then led to through its entrance,
 -- not "arrived at" on the ground outside.

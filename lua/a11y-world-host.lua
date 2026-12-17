@@ -3191,6 +3191,9 @@ function M.new()
         local open={}
         for _,g in ipairs(groups) do open[g]=not placeExplored(level,g,s) end
         h.placeVia=h.placeVia or {}
+        -- Nameless places behind the same door are one row (live 2026-12-17: thirty times
+        -- "Unexplored place, entrance: door, south, 3.2 m"). Named, each keeps its own.
+        local behind={}
         local nav=_G.Nav
         local rows=nav and nav.portalTables and nav.portalTables()
         local routes
@@ -3257,7 +3260,7 @@ function M.new()
                         h.placeVia[key]=via
                     end
                     if via then
-                        item.position=copy(via.position); item.entrance=true
+                        item.position=copy(via.position); item.entrance=true; item.door=via.index
                         local thing=h.portalThingAt(level,via.index,rows[via.index])
                         item.passage=thing or nil
                         local index=thing and nav.levelIndex and nav.levelIndex()
@@ -3268,8 +3271,16 @@ function M.new()
                         item.leads=h.translate("PlaceNoWayIn","no known way in")
                     end
                 end
-                out[#out+1]=item; h.markers[item.id]=item
+                local first=item.door and not name and behind[item.door]
+                if first then first.behind=first.behind+1
+                else
+                    if item.door and not name then item.behind=1; behind[item.door]=item end
+                    out[#out+1]=item; h.markers[item.id]=item
+                end
             end
+        end
+        for _,item in pairs(behind) do
+            if item.behind>1 then item.name=h.format("UnexploredPlacesBehind","%s unexplored places",item.behind) end
         end
     end
     function h.scan(center,range,actor,options)

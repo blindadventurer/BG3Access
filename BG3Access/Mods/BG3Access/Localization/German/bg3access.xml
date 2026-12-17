@@ -1054,6 +1054,7 @@
   <content contentuid="BG3AccessQuestNoMapTarget" version="1">Kein Ziel auf der Karte</content>
   <content contentuid="BG3AccessQuestExploreHere" version="1">unerforschter Ort</content>
   <content contentuid="BG3AccessUnexploredPlace" version="1">Unerforschter Ort</content>
+  <content contentuid="BG3AccessUnexploredPlacesBehind" version="1">[1] unerforschte Orte</content>
   <content contentuid="BG3AccessUnexploredPlaceNamed" version="1">[1], unerforschter Ort</content>
   <content contentuid="BG3AccessWorldplaces" version="1">unerforschte Orte</content>
   <content contentuid="BG3AccessPlaceEntrance" version="1">Eingang</content>
