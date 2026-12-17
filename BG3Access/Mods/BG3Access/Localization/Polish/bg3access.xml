@@ -1204,6 +1204,10 @@
   <content contentuid="BG3AccessModSettingsClosed" version="1">Zamknięto ustawienia moda</content>
   <content contentuid="BG3AccessModSettingsPagenavigation" version="1">Nawigacja</content>
   <content contentuid="BG3AccessModSettingsPagekeys" version="1">Przypisanie klawiszy</content>
+  <content contentuid="BG3AccessModSettingsPagepadKeys" version="1">Przypisanie kontrolera</content>
+  <content contentuid="BG3AccessPadBindingHelp" version="1">Przyciski kontrolera dla tej czynności. Escape wraca.</content>
+  <content contentuid="BG3AccessPadBindingpadHelp" version="1">Wymień klawisze ważne w tym miejscu</content>
+  <content contentuid="BG3AccessPadBindingpadHoldHelp" version="1">Wymień wszystkie kombinacje z B i przyciskiem widoku</content>
   <content contentuid="BG3AccessModSettingsPageglossary" version="1">Słownik dźwięków</content>
   <content contentuid="BG3AccessWorldSettingresetKeys" version="1">Przywróć domyślne klawisze</content>
   <content contentuid="BG3AccessPressEnterToOpen" version="1">Enter otwiera. Escape wraca.</content>

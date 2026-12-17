@@ -145,7 +145,7 @@ cofa przygotowanie.
 ## Świat: włączanie i wyłączanie nawigacji
 
 - Ctrl+Shift+A: włącza albo wyłącza klawisze świata moda. Wyłączone wracają do gry.
-- Ctrl+Shift+M: ustawienia moda: ustawienia nawigacji, każdy klawisz świata i słownik dźwięków.
+- Ctrl+Shift+M: ustawienia moda: ustawienia nawigacji, każdy klawisz świata, każda kombinacja kontrolera i słownik dźwięków.
 
 ## Świat: kursor eksploracji
 
@@ -321,10 +321,18 @@ Enter. Oba sposoby otwierają trzy strony: Nawigacja, Przypisanie klawiszy i Sł
 Strzałki w górę i w dół wybierają, Enter otwiera stronę, Escape wraca do stron, a z nich
 zamyka.
 
+Na kontrolerze opcje gry też mają tę kartę, po kartach samej gry: RB na ostatniej karcie gry ją
+otwiera, tak jak RB przechodzi przez karty gry. Na niej krzyżak wybiera (w górę i w dół) i
+zmienia ustawienie (w lewo i w prawo), A otwiera stronę albo przełącza, B wraca do stron, a z
+nich do ostatniej karty gry; LB też wraca. W świecie te same strony otwiera B + Start.
+
 Na stronie strzałki w lewo i w prawo zmieniają ustawienie, Spacja czyta jego pomoc. Na klawiszu
 Enter czeka na nowy klawisz; naciśnij go albo Escape, żeby anulować. Klawisz już zajęty zostanie
 odrzucony. W słowniku dźwięków każda pozycja nazywa jeden z dźwięków moda i jego znaczenie;
-Enter odtwarza go po pół sekundy.
+Enter odtwarza go po pół sekundy. Strona klawiszy podąża za używanym urządzeniem, tak jak listy
+klawiszy (Ctrl+F1 na klawiaturze, oba spusty na kontrolerze): na kontrolerze nazywa się
+„Przypisanie kontrolera” i wymienia każdą kombinację moda na kontrolerze i to, co robi, w tym
+przyciski gry, które mod przenosi pod B; tam tylko czyta i niczego nie zmienia.
 
 Nawigacja:
 
@@ -372,7 +380,7 @@ Przytrzymaj B dla nawigacji (samo stuknięcie B to B z gry):
 - B + R3: wyjścia (V).
 - B + Back: rzeczy do użycia (M).
 - B + L3: przeniesienie kursora na obiekt skanera (Home).
-- B + Start: ustawienia moda.
+- B + Start: ustawienia moda (w opcjach gry: RB na ich ostatniej karcie).
 - B i szybkie wychylenie lewej gałki: ruch kursora o jeden krok w tym kierunku.
 
 Przytrzymaj Back dla informacji (samo stuknięcie Back to Back z gry):

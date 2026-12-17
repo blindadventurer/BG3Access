@@ -1511,6 +1511,17 @@ there, each line with its place, the last one repeated at the end. Once the d-pa
 the game's unchanging focus no longer pulls it back to the newest line, until the screen
 changes.
 
+A page of the layer's own can stand on a screen the game drives: the BG3Access tab of the pad's
+Options (issue #50, 2026-12-15: the keyboard had the mod settings in the Options, the pad no way
+in). The host lists the tab after the game's tabs on the pad too, and names the bumper that
+reaches it (`padShoulders = { RIGHT = "tab/BG3Access" }`) only while the game's last tab is
+chosen; the navigator then takes that bumper and activates the entry. On the tab the snapshot
+says `padOwn`: the navigator takes the d-pad, A and B and runs them as the arrows, Enter and
+Escape on the graph's own cursor (`noGameFocus`, opening on `initialKey`), holds X and Y back
+from the game's page underneath, and takes LB to go back to the game's tab. The host runs an
+entry of the layer's own (`binding.layer`) on a followed screen as on a keyboard one; every
+other press there stays the game's.
+
 The world's describe (B + Y, and bare R3 in the d-pad layout) was looked at too. It speaks one
 line, the template's description or name, rather than a page, and so does X on the keyboard;
 the pad gets no more than the keyboard, so it was left as it is.

@@ -749,21 +749,28 @@ local function leaveMod()
     if model and model.listening() then model.cancel() end
 end
 local MOD_ROLE = { boolean = "TickBox", values = "ComboBox", delta = "Slider" }
--- Rewrites a keyboard Options snapshot when the mod settings exist: the tab is added after the
--- game's tabs and, while it is chosen, its page replaces the game's. "capture" while a binding
--- waits for its new key: the graph then stands aside, as for the game's own key capture, and
--- the key reaches the world's input (settings.listen).
-local function modTab(widgetId, snapshot, bindings)
+-- Rewrites an Options snapshot when the mod settings exist: the tab is added after the game's
+-- tabs and, while it is chosen, its page replaces the game's. "capture" while a binding waits
+-- for its new key: the graph then stands aside, as for the game's own key capture, and the key
+-- reaches the world's input (settings.listen).
+-- On the pad (pad true) the game drives its Options and the graph follows them; the tab is
+-- listed there too, seventh of seven as on the keyboard, and RB on the game's last tab opens
+-- it, as RB moves on through the game's tabs (issue #50, 2026-12-15: the pad had no way in). While it is
+-- open the layer takes the pad (padOwn): the d-pad, A and B work as the arrows, Enter and Escape
+-- do on the keyboard, and LB, or B from the pages, goes back to the game's last tab.
+local function modTab(widgetId, snapshot, bindings, pad)
     local model = modSettings()
     if not model then return end
     if modView and modView.widget ~= widgetId then leaveMod() end
     local view = modView
     if view and model.listening() then return "capture" end
-    local entries, tabsEnd = {}, 0
+    local entries, tabsEnd, chosenTab, lastTab = {}, 0, nil, nil
     for _, entry in ipairs(snapshot.entries) do
         if entry.stop == "tabs" then
             entries[#entries + 1] = entry
             tabsEnd = #entries
+            lastTab = entry.key
+            if entry.selected == true then chosenTab = entry.key end
             local game = bindings[entry.key]
             if view and game then
                 -- Under the mod's page the game's chosen tab (shown disabled) is a way back to it.
@@ -789,7 +796,14 @@ local function modTab(widgetId, snapshot, bindings)
     snapshot.entries = entries
     if not view then
         if model.listening() then model.cancel() end
+        if pad and chosenTab and chosenTab == lastTab then snapshot.padShoulders = { RIGHT = tabKey } end
         return
+    end
+    if pad then
+        -- The game's focus stays on its own page under the mod's; the graph's cursor is the layer's.
+        snapshot.padOwn, snapshot.noGameFocus = true, true
+        -- RB stays on the tab, the last one: the game's would turn its page over under the mod's.
+        snapshot.padShoulders = { LEFT = chosenTab, RIGHT = tabKey }
     end
     local list = view.page and model.rows(view.page) or model.pages()
     snapshot.title = H.translate("ModSettingsTab", "BG3Access")
@@ -804,9 +818,11 @@ local function modTab(widgetId, snapshot, bindings)
         local role = row.binding and "KeyBinding" or nil
         for field, name in pairs(MOD_ROLE) do if row.key and row[field] ~= nil then role = name end end
         entries[#entries + 1] = { key = key, label = model.label(row), value = value ~= "" and value or nil,
-            role = role, stop = "mod", activate = not row.key or row.boolean == true, adjust = row.key ~= nil }
-        -- A page opens on its first row; the pages, chosen from the tab, stay on the tab.
-        if view.page and not snapshot.initialKey then snapshot.initialKey = key end
+            role = role or (row.padKey and "Text" or nil), stop = "mod",
+            activate = (not row.key and not row.padKey) or row.boolean == true, adjust = row.key ~= nil }
+        -- A page opens on its first row; the pages, chosen from the tab, stay on the tab. The pad has
+        -- no cursor on the tabs (RB opened them), so there the pages open on their first row too.
+        if (view.page or pad) and not snapshot.initialKey then snapshot.initialKey = key end
         bindings[key] = { layer = function(action, direction)
             if action == "focus" then return true end
             if action == "adjust" then return model.change(row, direction < 0 and -1 or 1) end
@@ -839,7 +855,8 @@ local function modTab(widgetId, snapshot, bindings)
         if action ~= "activate" then return false end
         if modView and modView.page then modView.page = nil; return true end
         modView = nil
-        if not hasBack then return true end
+        -- On the pad B leaves the tab for the game's last one; a second B is the game's own.
+        if pad or not hasBack then return true end
     end
     bindings["mod/back"] = back
     snapshot.back = "mod/back"
@@ -1256,7 +1273,7 @@ local function inspectUncached(widget)
         if gameMenu then snapshot.title = H.translate("GameMenu", "Game menu") end
     end
     if not settings then leaveMod()
-    elseif not follow and not controllerTemplate and not page and modTab(tostring(root), snapshot, bindings) == "capture" then
+    elseif (follow or not controllerTemplate) and not page and modTab(tostring(root), snapshot, bindings, follow) == "capture" then
         return nil, "keybinding capture"
     end
     if #snapshot.entries == 0 then return nil, "empty screen: " .. name end
@@ -1941,10 +1958,15 @@ function H.perform(context, key, action, direction, large)
     -- The game performs every press on a screen it drives; a step its own d-pad does not take
     -- (the quick menu's wheel, stepped as the stick turns it) is the reader's.
     if followedTwin(widget) then
-        -- "use" points a wheel at a slot the d-pad reached, for the game's own A that follows.
-        if action ~= "step" and action ~= "use" then return false end
         local snapshot, bindings = inspect(widget)
         local binding = snapshot and snapshot.context == context and bindings[key]
+        -- An entry of the layer's own (the BG3Access tab on the pad's Options) is the layer's to run.
+        if binding and binding.layer then
+            H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = type(direction) ~= "table" and direction or nil })
+            return binding.layer(action, direction) == true
+        end
+        -- "use" points a wheel at a slot the d-pad reached, for the game's own A that follows.
+        if action ~= "step" and action ~= "use" then return false end
         local run = binding and binding[action]
         if not run then return false end
         H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = direction })
