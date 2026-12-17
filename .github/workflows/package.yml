@@ -1,0 +1,118 @@
+name: Package BG3Access
+
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.deleted != true
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Fetch LSLib and the Script Extender loader
+        shell: pwsh
+        run: |
+          function Expand-ReleaseAsset($url, $sha256, $dir) {
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            curl.exe -fsSL --retry 3 -o "$dir.zip" $url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed for $url" }
+            if ((Get-FileHash "$dir.zip").Hash -ne $sha256) { throw "SHA-256 mismatch for $url" }
+            tar.exe -xf "$dir.zip" -C $dir
+            if ($LASTEXITCODE -ne 0) { throw "Extraction failed for $url" }
+          }
+          Expand-ReleaseAsset 'https://github.com/Norbyte/lslib/releases/download/v1.20.4/ExportTool-v1.20.4.zip' `
+            '5e02368fb8acafda9b45acba37a3f3bf507fc3d65a083a159abbeab06337190e' 'build/lslib'
+          Expand-ReleaseAsset 'https://github.com/Norbyte/bg3se/releases/download/v33/BG3SE-Updater-20261012.zip' `
+            'edc6cf20d5ee4e2529390251fa5783cfd0f1f378650ecced3d5d7f39e6b47c8f' 'build/loader'
+
+      - name: Build Script Extender and Prism
+        run: ./tools/build-native.ps1
+
+      - name: Validate localization and build the mod
+        run: ./tools/build-mod.ps1 -Pak -NoGraft -Divine "$PWD/build/lslib/Packed/Tools/Divine.exe"
+
+      - name: Package the ZIP and installer
+        run: |
+          $env:CL = '/DBG3ACCESS_REPO=L\"' + $env:GITHUB_REPOSITORY + '\"'
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF -cin 'refs/heads/main', 'refs/tags/dev') {
+            $version = 'dev'
+            $env:CL += ' /DBG3ACCESS_DEV'
+          } elseif ($env:GITHUB_REF -match '^refs/tags/v?(\d+\.\d+\.\d+)$') {
+            $version = $Matches[1]
+          }
+          ./tools/package-release.ps1 -Version $version -LoaderPath build/loader/DWrite.dll
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/BG3Access-*.zip
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/BG3Access-Setup.exe
+          archive: false
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(BG3Access-*.zip BG3Access-Setup.exe)
+          [[ ${#files[@]} == 2 && -s "${files[0]}" && -s "${files[1]}" ]]
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            # A slower build or rerun must never roll dev back to an older commit.
+            head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+            if [[ "$head" != "$GITHUB_SHA" ]]; then
+              echo "main has advanced. Keeping this build in Actions only."
+              exit 0
+            fi
+            tag=dev
+            ref=$(gh api "repos/$GH_REPO/git/matching-refs/tags/dev" --jq '.[] | select(.ref == "refs/tags/dev") | .ref')
+            if [[ -z "$ref" ]]; then
+              gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/dev -f sha="$GITHUB_SHA"
+            else
+              gh api "repos/$GH_REPO/git/refs/tags/dev" -X PATCH -f sha="$GITHUB_SHA" -F force=true
+            fi
+          fi
+
+          if [[ "$tag" == dev ]]; then
+            options=(--prerelease --latest=false --title 'Development build' --notes "Automated build of $GITHUB_SHA. Setup follows the dev prerelease.")
+          else
+            options=(--generate-notes)
+          fi
+          if gh release view -- "$tag" >/dev/null 2>&1; then
+            gh release upload --clobber -- "$tag" "${files[@]}"
+            if [[ "$tag" == dev ]]; then
+              gh release edit "${options[@]}" -- "$tag"
+            fi
+          else
+            gh release create --verify-tag "${options[@]}" -- "$tag" "${files[@]}"
+          fi

@@ -75,7 +75,11 @@
 #pragma comment(lib, "uuid.lib")
 
 static const wchar_t kSetupVersion[] = L"1.7";
+#ifdef BG3ACCESS_REPO
+static const wchar_t kDefaultRepo[] = BG3ACCESS_REPO;
+#else
 static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
+#endif
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";
 static const char kSkipLauncher[] = "--skip-launcher";
@@ -614,6 +618,12 @@ static bool HttpGetRetry(const std::wstring& url, std::string& body, std::wstrin
 //     cannot be read, the name is made from the tag (tag v0.8.0 -> BG3Access-0.8.0.zip).
 // Only when the redirect fails, the REST releases list (newest first, prereleases included).
 static bool FindLatest(std::wstring& url, std::wstring& version, std::wstring& tag, std::wstring& err) {
+#ifdef BG3ACCESS_DEV
+    // The rolling prerelease is deliberately excluded from GitHub's /releases/latest.
+    tag = version = L"dev";
+    url = L"https://github.com/" + g_repo + L"/releases/download/dev/BG3Access-dev.zip";
+    return true;
+#else
     std::string page;
     std::wstring loc;
     for (int attempt = 1; attempt <= 3 && !g_cancel; ++attempt) {
@@ -670,6 +680,7 @@ static bool FindLatest(std::wstring& url, std::wstring& version, std::wstring& t
     }
     err = T(L"в разделе Releases нет архива BG3Access-<версия>.zip", L"Releases have no archive BG3Access-<version>.zip");
     return false;
+#endif
 }
 
 struct FetchJob { Package pkg; std::wstring err, tag; };

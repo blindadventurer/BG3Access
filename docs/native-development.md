@@ -106,6 +106,30 @@ Outputs:
 - `build/native/prism/prism.dll`
 - `dist/BG3Access.pak`
 
+## GitHub Actions packages
+
+Open **Actions → Package BG3Access**, select a run, and download the ZIP and
+`BG3Access-Setup.exe` under **Artifacts**. Each file downloads directly.
+
+- A push to `main` updates the rolling `dev` tag and prerelease once the build
+  succeeds and the commit is still the tip of `main`. Its installer downloads
+  `BG3Access-dev.zip` from that prerelease. Choose **Reinstall** to refresh an
+  existing dev installation.
+- Pushing another tag publishes a public release with both files. Tags like
+  `v1.2.3` or `1.2.3` set the ZIP version. Other tag names use `VERSION`.
+  The tagged installer follows the repository's latest stable release.
+- Pull requests produce artifacts only. To install the exact build from any
+  run, download both files into one directory and run the following command
+  there in PowerShell, substituting the downloaded ZIP's name.
+
+```powershell
+.\BG3Access-Setup.exe "/source:$PWD\BG3Access-1.2.3.zip"
+```
+
+The runner verifies the downloaded loader and builds without a game installation.
+Its packages leave `proven.txt` empty, so Setup warns that the game build is
+untested. Local `just release` still records the installed game's executable stamps.
+
 ## Native speech
 
 Client Lua API:
