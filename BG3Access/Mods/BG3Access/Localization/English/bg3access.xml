@@ -670,6 +670,11 @@
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Keep the camera facing north</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Pad chords</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Pad layout</content>
+  <content contentuid="BG3AccessWorldSettingkeyboardLayout" version="1">Keyboard layout</content>
+  <content contentuid="BG3AccessWorldlayoutAuto" version="1">automatic</content>
+  <content contentuid="BG3AccessWorldqwerty" version="1">QWERTY</content>
+  <content contentuid="BG3AccessWorldazerty" version="1">AZERTY</content>
+  <content contentuid="BG3AccessWorldqwertz" version="1">QWERTZ</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Hide searched empty containers and bodies</content>
   <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Furniture and tableware only in their own subcategory</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Primary cursor mode</content>

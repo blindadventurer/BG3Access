@@ -670,6 +670,11 @@
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Держать камеру направленной на север</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Сочетания кнопок геймпада</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Раскладка геймпада</content>
+  <content contentuid="BG3AccessWorldSettingkeyboardLayout" version="1">Раскладка клавиатуры</content>
+  <content contentuid="BG3AccessWorldlayoutAuto" version="1">автоматически</content>
+  <content contentuid="BG3AccessWorldqwerty" version="1">QWERTY</content>
+  <content contentuid="BG3AccessWorldazerty" version="1">AZERTY</content>
+  <content contentuid="BG3AccessWorldqwertz" version="1">QWERTZ</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Скрывать обысканные пустые контейнеры и тела</content>
   <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Обстановка и посуда только в своей подкатегории</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Основной режим курсора</content>

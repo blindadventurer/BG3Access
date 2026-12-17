@@ -11,6 +11,11 @@ Ce sont les touches par défaut. Les touches du monde se changent dans les régl
 Le mod n'utilise jamais Inser, Verr. Maj ni le pavé numérique : les touches de votre lecteur
 d'écran restent les vôtres.
 
+Ce document nomme les touches selon leur place sur un clavier QWERTY, comme le jeu. Sur un
+clavier AZERTY, ce sont les touches à la même place : Z et W sont inversés, Q et A aussi, M est la
+touche virgule et Point-virgule la touche M. En jeu, le mod annonce les touches telles qu'elles sont
+imprimées sur votre clavier (réglage Disposition du clavier).
+
 ## Sommaire
 
 - [Les touches du jeu qui passent sur Ctrl](#les-touches-du-jeu-qui-passent-sur-ctrl)
@@ -364,6 +369,9 @@ Navigation :
 - Sons des murs, Portée des sons des murs, Son de hauteur, Glisser le long des murs, Sonar,
   Portée du sonar, Volume audio de la navigation.
 - Garder la caméra orientée au nord (activé par défaut).
+- Disposition du clavier : automatique (AZERTY en français), QWERTY, AZERTY ou QWERTZ. Le mod
+  annonce les touches telles qu'elles sont imprimées sur votre clavier : le jeu les désigne par leur
+  place sur un clavier QWERTY, donc en AZERTY son Ctrl+Z (sauter) est annoncé, et se fait, Ctrl+W.
 - Combinaisons de la manette et Disposition de la manette (voir [Manette](#manette)).
 - Rétablir les réglages de navigation par défaut (les touches restent telles quelles).
 

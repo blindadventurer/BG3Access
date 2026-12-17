@@ -13,6 +13,8 @@ function M.label(chord)
     local key,mods=chord%512,math.floor(chord/512)
     local name="Key "..key
     for k,v in pairs(M.scan) do if v==key then name=k; break end end
+    -- Said as printed on the player's keyboard (a11y-lang keyboard layouts).
+    if _G.Lang and _G.Lang.keyName then name=_G.Lang.keyName(name) end
     return (mods&2~=0 and "Ctrl+" or "")..(mods&1~=0 and "Shift+" or "")
         ..(mods&4~=0 and "Alt+" or "")..name
 end

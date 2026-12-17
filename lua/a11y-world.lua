@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium"}
+    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -93,6 +93,11 @@ function M.new(host,keys,audio,combat,field)
     if n.config.units~="metres" and n.config.units~="feet" then n.config.units="metres" end
     if n.config.padLayout~="dpad" and n.config.padLayout~="chords" then n.config.padLayout="dpad" end
     if not FOOTSTEP_LEVELS[n.config.footstepVolume] then n.config.footstepVolume=defaults.footstepVolume end
+    local layouts={layoutAuto="auto",qwerty="qwerty",azerty="azerty",qwertz="qwertz"}
+    if not layouts[n.config.keyboardLayout] then n.config.keyboardLayout=defaults.keyboardLayout end
+    -- The layout key names are said in (a11y-lang), here and in the graph's screens alike.
+    function n.applyLayout() if _G.Lang then _G.Lang.layout=layouts[n.config.keyboardLayout] end end
+    n.applyLayout()
     n.overlay=n.config.primary
     -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
     -- when the layer starts, not only once the world first has a character.
@@ -548,7 +553,7 @@ function M.new(host,keys,audio,combat,field)
         end
         return best
     end
-    local function save() host.saveConfig(n.config) end
+    local function save() n.applyLayout(); host.saveConfig(n.config) end
     local function release()
         host.release(); if host.padRelease then host.padRelease() end
         n.held={}; n.wasMoving=false; n.stepAt=0; n.serial=n.serial+1
@@ -1221,6 +1226,9 @@ function M.new(host,keys,audio,combat,field)
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
+        -- Keys are said as printed on this keyboard (a11y-lang keyboard layouts); "automatic"
+        -- takes the language's usual one (AZERTY in French, QWERTZ in German).
+        {key="keyboardLayout",label="Keyboard layout",values={"layoutAuto","qwerty","azerty","qwertz"}},
     }
     -- The mod settings: one model for both ways in, Ctrl+Shift+M here and the BG3Access tab the
     -- graph adds to the game's Options (a11y-graph-host, through n.settings). Three pages: the

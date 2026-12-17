@@ -418,6 +418,47 @@ M.STEM_TAIL = { ru = 4, en = 2, de = 2, pl = 2, fr = 2 }
 
 function M.stemTail() return M.STEM_TAIL[M.lang] or 2 end
 
+-- keyboard layouts ------------------------------------------------------------------
+
+-- The game and the mod take keys by their place on the keyboard (SDL scancodes) and name them
+-- by the QWERTY letter at that place, so on an AZERTY keyboard the game's "CTRL + Z" is the key
+-- printed W (heard 2026-12-16: jump is Ctrl+W there). Key names are said as printed on the
+-- player's keyboard: `names` maps the mod's own key names, `printed` a key as the game writes it.
+M.LAYOUTS = {
+    azerty = {
+        names = { A = "Q", Q = "A", W = "Z", Z = "W", M = ",", SEMICOLON = "M", COMMA = ";",
+            PERIOD = ":", SLASH = "!", APOSTROPHE = "ù", LEFTBRACKET = "^", RIGHTBRACKET = "$", MINUS = ")" },
+        printed = { A = "Q", Q = "A", W = "Z", Z = "W", M = ",", [";"] = "M", [","] = ";",
+            ["."] = ":", ["/"] = "!", ["'"] = "ù", ["["] = "^", ["]"] = "$" },
+    },
+    qwertz = {
+        names = { Y = "Z", Z = "Y", SEMICOLON = "Ö", APOSTROPHE = "Ä", LEFTBRACKET = "Ü", MINUS = "ß" },
+        printed = { Y = "Z", Z = "Y", [";"] = "Ö", ["'"] = "Ä", ["["] = "Ü" },
+    },
+}
+-- The layout setting (Ctrl+Shift+M, navigation); "auto" takes the usual one for the language.
+M.layout = "auto"
+function M.keyboardLayout()
+    if M.LAYOUTS[M.layout] or M.layout == "qwerty" then return M.layout end
+    if M.lang == "fr" then return "azerty" elseif M.lang == "de" then return "qwertz" end
+    return "qwerty"
+end
+
+-- One of the mod's key names (a11y-world-keys: "Z", "SEMICOLON") as printed on the keyboard.
+function M.keyName(name)
+    local layout = M.LAYOUTS[M.keyboardLayout()]
+    return layout and layout.names[name] or name
+end
+
+-- A whole key label as the game writes it ("CTRL + Z", "Shift+;"): every single-key part of it.
+function M.keyLabel(label)
+    local layout = M.LAYOUTS[M.keyboardLayout()]
+    if type(label) ~= "string" or not layout then return label end
+    return (label:gsub("[^%s%+]+", function(part)
+        return #part == 1 and layout.printed[part:upper()] or part
+    end))
+end
+
 M.detect()
 
 return M

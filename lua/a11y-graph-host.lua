@@ -1006,6 +1006,8 @@ local function inspectUncached(widget)
                         if type(s) == "string" then rendered = s; return true end
                     end
                 end, 160, 20)
+                -- The game names the key by its QWERTY place: said as printed on the keyboard.
+                if rendered and rendered ~= "" and _G.Lang and _G.Lang.keyLabel then rendered = _G.Lang.keyLabel(rendered) end
                 if rendered ~= nil then rows[slotKey].value = rendered ~= "" and rendered or H.translate("Unbound", "unbound") end
                 return true
             end

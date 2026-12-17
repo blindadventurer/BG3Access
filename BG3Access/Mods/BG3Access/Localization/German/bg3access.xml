@@ -670,6 +670,11 @@
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Kamera nach Norden ausgerichtet halten</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Controller-Kombinationen</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Controller-Belegung</content>
+  <content contentuid="BG3AccessWorldSettingkeyboardLayout" version="1">Tastaturlayout</content>
+  <content contentuid="BG3AccessWorldlayoutAuto" version="1">automatisch</content>
+  <content contentuid="BG3AccessWorldqwerty" version="1">QWERTY</content>
+  <content contentuid="BG3AccessWorldazerty" version="1">AZERTY</content>
+  <content contentuid="BG3AccessWorldqwertz" version="1">QWERTZ</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Durchsuchte leere Behälter und Leichen ausblenden</content>
   <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Einrichtung und Geschirr nur in eigener Unterkategorie</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Haupt-Cursormodus</content>

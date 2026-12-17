@@ -159,6 +159,7 @@ function M.new(ui)
         end
         local key = read(slot, "HotKey")
         local keyText = key ~= nil and tostring(key) or ""
+        if _G.Lang and _G.Lang.keyLabel then keyText = _G.Lang.keyLabel(keyText) end
         if keyText ~= "" and keyText ~= "nil" and not keyText:find("^ResStr_") then parts[#parts + 1] = F("CombatKey", "key %s", keyText) end
         local out = {}
         for _, p in ipairs(parts) do if p and p ~= "" then out[#out + 1] = p end end
@@ -633,6 +634,7 @@ function M.new(ui)
             local e = events[id]
             if not e then return nil end
             local c, key = plain(read(e, "Caption")), plain(read(e, "Shortcut"))
+            if key and _G.Lang and _G.Lang.keyLabel then key = _G.Lang.keyLabel(key) end
             if c and key then return c .. ", " .. key end
             return c
         end

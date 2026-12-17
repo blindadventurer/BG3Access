@@ -52,6 +52,7 @@ check(language.t("NoTooltip", "No tooltip") == "No tooltip", "repository error f
 Ext.Loca.GetTranslatedString = function(handle) return handle end
 check(language.t("NoTooltip", "No tooltip") == "No tooltip", "unresolved handle is not spoken")
 language = Fixture.install(root, "English")
+check(language.keyboardLayout() == "qwerty" and language.keyLabel("CTRL + Z") == "CTRL + Z", "English keys keep the QWERTY names")
 check(language.plural(1, "Entry", "entry") == "1 entry" and language.plural(2, "Entry", "entry") == "2 entries", "English irregular noun from native resource")
 language = Fixture.install(root, "Russian", assert(loadfile(root .. "/tests/localization-game-fixture.lua"))())
 _P = function() end
@@ -105,6 +106,17 @@ for _, name in ipairs({ "Portefeuille", "Tournesol", "Campagnol", "Caissette", "
     "Porte de Baldur", "Carte de la Porte de Baldur", "Garde de la Porte de Baldur" }) do
     check(not nav.isLandmark(name), "French look-alike " .. name)
 end
+-- Keys are said as printed on the keyboard: French takes AZERTY by default, and the setting wins.
+check(language.keyboardLayout() == "azerty", "French keys default to AZERTY")
+check(language.keyLabel("CTRL + Z") == "CTRL + W" and language.keyLabel("Shift+;") == "Shift+M"
+    and language.keyLabel("CTRL + C") == "CTRL + C", "a game key label as printed on AZERTY: " .. language.keyLabel("CTRL + Z"))
+check(language.keyName("SEMICOLON") == "M" and language.keyName("M") == "," and language.keyName("B") == "B",
+    "the mod's own key names as printed on AZERTY")
+language.layout = "qwerty"
+check(language.keyLabel("CTRL + Z") == "CTRL + Z" and language.keyName("SEMICOLON") == "SEMICOLON", "the QWERTY setting keeps the game's names")
+language.layout = "qwertz"
+check(language.keyLabel("CTRL + Z") == "CTRL + Y", "QWERTZ swaps Y and Z")
+language.layout = "auto"
 -- All executable source files are parsed using the same Lua dialect as SE.
 local pipe = assert(io.popen('cmd /c dir /b "' .. root:gsub("/", "\\") .. '\\lua\\*.lua"'))
 local parsed = 0

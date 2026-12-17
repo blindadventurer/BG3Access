@@ -670,6 +670,11 @@
   <content contentuid="BG3AccessWorldSettingnorthUp" version="1">Garder la caméra orientée au nord</content>
   <content contentuid="BG3AccessWorldSettingpadChords" version="1">Combinaisons de la manette</content>
   <content contentuid="BG3AccessWorldSettingpadLayout" version="1">Disposition de la manette</content>
+  <content contentuid="BG3AccessWorldSettingkeyboardLayout" version="1">Disposition du clavier</content>
+  <content contentuid="BG3AccessWorldlayoutAuto" version="1">automatique</content>
+  <content contentuid="BG3AccessWorldqwerty" version="1">QWERTY</content>
+  <content contentuid="BG3AccessWorldazerty" version="1">AZERTY</content>
+  <content contentuid="BG3AccessWorldqwertz" version="1">QWERTZ</content>
   <content contentuid="BG3AccessWorldSettinghideLooted" version="1">Masquer les conteneurs et cadavres vides déjà fouillés</content>
   <content contentuid="BG3AccessWorldSettinghideFurnishings" version="1">Meubles et vaisselle uniquement dans leur propre sous-catégorie</content>
   <content contentuid="BG3AccessWorldSettingprimary" version="1">Mode principal du curseur</content>
