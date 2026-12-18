@@ -183,9 +183,18 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   `Health` and `CanBeTargeted`, a barrel that opens too) is aimed at like a creature while an
   action is readied, and the game's preview answers for it. Enter with the cursor on a creature
   or such an object uses the action on it, not on the ground under it; an area or a ground-only
-  action keeps the cursor's point. Until 2026-12-15 I on an oil barrel said "No target" and
-  Enter cast Fire Bolt at the ground. With nothing readied nothing changes: I on a barrel is
-  still the world's interaction (`breakable` is as it was). Offline tests only so far.
+  action keeps the cursor's point. Enter goes the way I does (`useTarget`): a target not aimed
+  at yet is aimed at first, and once the game's preview on it has come the action is used, or
+  the game's refusal or "The game has not readied ..." is said and nothing is clicked (review
+  of #49, 2026-12-16). A second Enter, or an I, while that preview is waited for uses the
+  target once, not again when the preview comes; a preview that never comes for the target
+  says "No preview for this target" and clicks nothing. Until 2026-12-15 I on an oil barrel
+  said "No target" and Enter cast Fire Bolt at the ground. With nothing readied nothing
+  changes: I on a barrel is still the world's interaction (`breakable` is as it was). Played
+  on 2026-12-17 with Main Hand Attack: Enter on a Wooden Chest the scanner was on, and Enter
+  on a Wicker Basket while the scanner was on a Vase (the aim moved, the click followed 38 ms
+  later, the Vase was not touched). The refusal, "The game has not readied ...", the second
+  press and the preview that never comes are tested offline only.
 - An action used at the ground only, whose SpellFlags say it cannot target a character or an
   item (Jump), takes no creature as its target, and where the cursor rests is where it goes:
   no walking route and no planned spot there, but the game's own answer for that point once

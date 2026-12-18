@@ -417,14 +417,14 @@ function M.new(host)
         if host.forceCast and host.forceCast() then say(F("CombatCastNow", "Casting %s, targets: %s", name, t.chosen))
         else say(T("CombatActionRefused", "The game refused the action")) end
     end
-    -- The readied action stays readied afterwards, as for a second attack.
-    local function useOnAim(ctx)
-        local item = ctx and ctx.item
-        -- The second step takes a place, not a creature: the game's own prompt says so.
-        if c.destination then say(T(PROMPT_DESTINATION[1], PROMPT_DESTINATION[2])); return end
-        if not item or not item.entity or not c.aim or c.aim.id ~= item.id then
-            say(T("CombatNoTarget", "No target")); return
-        end
+    -- The readied action used on the target aimed at (c.aim is item's): I on the scanner's
+    -- target and Enter on what the cursor stands on both come here, so both are held to the
+    -- game's refusal, to a choice it has not readied, and to the watch on a click that walks
+    -- first. The readied action stays readied afterwards, as for a second attack.
+    local function useTarget(item)
+        -- A click waiting for this target's preview (Enter, c.pending.use) is this one: a
+        -- second Enter or an I before the preview came clicked now and again when it came.
+        if c.pending then c.pending.use = nil end
         if notMyTurn() then return end
         -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click,
         -- unless it is one the game's click walks past.
@@ -477,6 +477,15 @@ function M.new(host)
         local ok, reason
         if c.aim.point then ok, reason = host.useAt(c.aim.point, clicked) else ok, reason = host.useOn(item.entity, clicked) end
         if not ok then clicked(false, reason) end
+    end
+    local function useOnAim(ctx)
+        local item = ctx and ctx.item
+        -- The second step takes a place, not a creature: the game's own prompt says so.
+        if c.destination then say(T(PROMPT_DESTINATION[1], PROMPT_DESTINATION[2])); return end
+        if not item or not item.entity or not c.aim or c.aim.id ~= item.id then
+            say(T("CombatNoTarget", "No target")); return
+        end
+        useTarget(item)
     end
     -- I on an enemy with nothing readied attacks it, as a click on an enemy does: hover first,
     -- and once the game has built its preview, click, or say the game's reason it cannot.
@@ -1090,20 +1099,17 @@ function M.new(host)
                 -- sighted player's pointer: a click on its place alone was a click on the ground
                 -- (Fire Bolt at an oil barrel, 2026-12-15). An action aimed at a place (an area,
                 -- a jump) keeps the cursor's point.
+                -- It is used as I uses the scanner's target (useTarget): a bare click skipped
+                -- the game's refusal, the walk-first watch and the check on a choice the game
+                -- has not readied, and Main Hand Attack picked from the bar opened a chest as
+                -- "Main Hand Attack on Chest" (blindadventurer, review of #49, 2026-12-16).
+                -- Those read the game's preview on the target, so one not aimed at yet is
+                -- aimed at first and used once that preview has come (tick, c.pending.use).
                 local under = ctx.under
                 if aimable(under) and not c.aimsAtGround() and not (host.areaKind and host.areaKind(c.armed.spell)) then
-                    c.walkFirst = nil
-                    c.said = nil
-                    local one = takesOneOfSeveral()
-                    local function clickedOn(ok, reason)
-                        if ok and one then
-                            if c.multi then c.multi.click = host.time() end
-                            return
-                        end
-                        say(ok and F("CombatUsingOn", "%s on %s", name, under.name) or reason or T("CombatActionRefused", "The game refused the action"))
-                    end
-                    local ok, reason = host.useOn(under.entity, clickedOn)
-                    if not ok then clickedOn(false, reason) end
+                    if c.aim and c.aim.id == under.id and not c.aim.point then useTarget(under); return true end
+                    c.review(under)
+                    if c.pending then c.pending.use = under end
                     return true
                 end
                 -- A place the game refuses for the second step is not clicked and called used:
@@ -1626,12 +1632,17 @@ function M.new(host)
         if c.pending and c.armed then
             local ready = aimReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
             if ready ~= nil then
-                local readings = c.pending.readings
+                local readings, use = c.pending.readings, c.pending.use
                 c.pending = nil
                 -- With an area spell, the others it catches are the game's answer for this
                 -- creature: the preview waits for it (watchArea), else it is said at once.
                 local area = ready and host.areaKind and host.areaKind(c.armed.spell) and c.aim
-                if area and watchArea({ entity = c.aim.entity }) then c.area.preview = true; c.area.readings = readings
+                -- Enter on what the cursor stands on waited for this preview: the action is
+                -- used now, and what is said is the use or the game's refusal. A preview that
+                -- never came is no ground for a click: whatever the game shows then is another
+                -- target's. A choice the game has not readied says so itself (useTarget).
+                if use and c.aim and c.aim.id == use.id and (ready or c.armed.chosen) then useTarget(use)
+                elseif area and watchArea({ entity = c.aim.entity }) then c.area.preview = true; c.area.readings = readings
                 else
                     say(ready and aimText(readings) or T("CombatNoPreview", "No preview for this target"), false)
                     if ready then rememberAnswer(readings) end

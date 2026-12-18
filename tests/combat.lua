@@ -1602,6 +1602,56 @@ do
         "Shift+Enter on a choice the game has not readied says so: " .. m.last())
 end
 
+-- Enter on what the cursor stands on is held to what I is (review of #49, 2026-12-16): the
+-- target is aimed at first, and the click waits for the game's preview on it.
+do
+    -- A choice from the bar the game has not readied is not clicked: the click would be the
+    -- ordinary interaction (Main Hand Attack opened a chest as "Main Hand Attack on Chest").
+    local k = fixture()
+    k.tick(1)
+    k.combat.chose("Target_MainHandAttack", "Main Hand Attack"); k.tick(0.25)
+    local chest = { id = "chest", entity = "CHEST", name = "Chest", kind = "containers", targetable = true, position = { 2, 0, 2 } }
+    k.taskMatch = false
+    check(k.combat.action("interactCursor", { cursor = { 2, 0, 2 }, under = chest }) and #k.used == 0
+        and k.aimed[#k.aimed] == "CHEST", "Enter on an object aims at it first")
+    for _ = 1, 6 do k.tick(0.25) end
+    check(#k.used == 0 and k.last() == "The game has not readied Main Hand Attack",
+        "Enter with a choice the game has not readied clicks nothing: " .. k.last())
+    -- The game's refusal is said, and nothing is clicked.
+    local e = fixture()
+    e.tick()
+    e.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; e.tick()
+    local barrel = { id = "barrel", entity = "BARREL", name = "Oil Barrel", kind = "items", targetable = true, position = { 4, 0, 4 } }
+    e.preview = { canExecute = false, info = { "Target is blocked!" } }
+    e.combat.action("interactCursor", { cursor = { 4, 0, 4 }, under = barrel })
+    for _ = 1, 3 do e.tick() end
+    check(#e.used == 0 and e.last() == "Target is blocked!", "Enter on a target the game refuses says why: " .. e.last())
+    -- One the game takes is clicked once its preview has come, and said as used.
+    e.preview = { canExecute = true, hit = 90, info = {} }
+    local crate = { id = "crate", entity = "CRATE", name = "Crate", kind = "items", targetable = true, position = { 5, 0, 4 } }
+    local said = #e.spoken
+    e.combat.action("interactCursor", { cursor = { 5, 0, 4 }, under = crate })
+    check(#e.used == 0, "the click waits for the game's preview on the target")
+    for _ = 1, 3 do e.tick() end
+    check(#e.used == 1 and e.used[1] == "CRATE" and e.last() == "Fire Bolt on Crate" and #e.spoken == said + 1,
+        "then the action is used on it, said once: " .. e.last())
+    -- A second Enter, or an I, before the preview has come uses it once, not again when it comes.
+    local vase = { id = "vase", entity = "VASE", name = "Vase", kind = "items", targetable = true, position = { 6, 0, 4 } }
+    e.combat.action("interactCursor", { cursor = { 6, 0, 4 }, under = vase })
+    e.combat.action("interactCursor", { cursor = { 6, 0, 4 }, under = vase })
+    for _ = 1, 4 do e.tick() end
+    check(#e.used == 2 and e.used[2] == "VASE", "Enter pressed twice on a target clicks it once: " .. #e.used)
+    e.combat.action("interactCursor", { cursor = { 5, 0, 4 }, under = crate })
+    e.combat.action("interactReview", { item = crate })
+    for _ = 1, 4 do e.tick() end
+    check(#e.used == 3 and e.used[3] == "CRATE", "Enter and then I on it clicks it once: " .. #e.used)
+    -- A preview that never comes for the target is said, and nothing is clicked.
+    e.taskMatch = false
+    e.combat.action("interactCursor", { cursor = { 6, 0, 4 }, under = vase })
+    for _ = 1, 8 do e.tick() end
+    check(#e.used == 3 and e.last() == "No preview for this target", "Enter with no preview for the target clicks nothing: " .. e.last())
+end
+
 -- The game's answer can change after it was said (Magic Missile 19.3 m off: "100% to hit", then
 -- "Cannot Find Path" once the game had looked for a way into range, 2026-12-15). The new answer
 -- is said once it has held; one that flickers is not.
