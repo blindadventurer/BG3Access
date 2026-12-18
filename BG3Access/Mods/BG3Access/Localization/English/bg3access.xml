@@ -1205,7 +1205,7 @@
   <content contentuid="BG3AccessModSettingsPagenavigation" version="1">Navigation</content>
   <content contentuid="BG3AccessModSettingsPagekeys" version="1">Key bindings</content>
   <content contentuid="BG3AccessModSettingsPagepadKeys" version="1">Controller bindings</content>
-  <content contentuid="BG3AccessPadBindingHelp" version="1">The pad's buttons for this. Escape goes back.</content>
+  <content contentuid="BG3AccessPadBindingHelp" version="1">The pad's buttons for this; they cannot be changed yet.</content>
   <content contentuid="BG3AccessPadBindingpadHelp" version="1">Name the keys that matter here</content>
   <content contentuid="BG3AccessPadBindingpadHoldHelp" version="1">Name every chord under B and the View button</content>
   <content contentuid="BG3AccessModSettingsPageglossary" version="1">Audio glossary</content>

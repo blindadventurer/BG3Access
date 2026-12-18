@@ -1228,19 +1228,32 @@ function M.new(host,keys,audio,combat,field)
     -- it means (a11y-world-audio GLOSSARY). The keys page names the device in use, as the key list
     -- does (Ctrl+F1 the keyboard's, both triggers the pad's): the world keys, each to rebind, on
     -- the keyboard; every pad chord, read only, while the game is in its pad mode, so a pad player
-    -- hears the pad's without the keyboard's list (issue #50, 2026-12-15).
+    -- hears the pad's without the keyboard's list (issue #50, 2026-12-15). The device is asked
+    -- once, as the page opens (settings.open): the pad's page ("padKeys") and the keyboard's have
+    -- rows of their own, and a page that changed its rows under the cursor when the game switched
+    -- device left the menu's index on a row that was gone (review of #51, 2026-12-18).
     local PAGES={{page="navigation",label="Navigation"},{page="keys",label="Key bindings"},{page="glossary",label="Audio glossary"}}
     local padRows -- the pad's chords as rows, set once the key list's helpers below exist
     local function padMode() return host.padMode ~= nil and host.padMode() end
     local settings={}
     n.settings=settings
     function settings.pages() return PAGES end
+    -- The page a page row opens: the keys page is the pad's while the game is in its pad mode.
+    function settings.open(row)
+        if row.page=="keys" and padMode() then return "padKeys" end
+        return row.page
+    end
+    -- An open page's name, as its row says it.
+    function settings.title(page)
+        if page=="padKeys" then return T("ModSettingsPagepadKeys","Controller bindings") end
+        for _,row in ipairs(PAGES) do if row.page==page then return T("ModSettingsPage"..page,row.label) end end
+    end
     function settings.rows(page)
         local out={}
         if page=="navigation" then
             for _,row in ipairs(rows) do out[#out+1]=row end
             out[#out+1]={reset=true,label="Restore navigation defaults"}
-        elseif page=="keys" and padMode() then
+        elseif page=="padKeys" then
             for _,row in ipairs(padRows()) do out[#out+1]=row end
         elseif page=="keys" then
             for _,binding in ipairs(n.bindings) do out[#out+1]={binding=binding,label=binding.label} end
@@ -1256,8 +1269,7 @@ function M.new(host,keys,audio,combat,field)
             or row.padKey or row.resetKeys and "resetKeys" or "reset"
     end
     function settings.label(row)
-        if row.page=="keys" and padMode() then return T("ModSettingsPagepadKeys","Controller bindings") end
-        if row.page then return T("ModSettingsPage"..row.page,row.label) end
+        if row.page then return settings.title(settings.open(row)) end
         if row.binding then return T("WorldBinding"..row.binding.id,row.label) end
         if row.sample then return T("Glossary"..row.sample.id,row.label) end
         if row.padKey then return row.label end
@@ -1373,10 +1385,10 @@ function M.new(host,keys,audio,combat,field)
             speak(row.page and T("PressEnterToOpen", "Press Enter to open. Escape goes back.")
                 or row.sample and T("PressEnterToHearTheSound", "Press Enter to hear the sound. Escape goes back.")
                 or row.binding and T("PressEnterThenTheNewKeyOrChordEscapeCancels", "Press Enter, then the new key or chord. Escape cancels.")
-                or row.padKey and T("PadBindingHelp", "The pad's buttons for this. Escape goes back.")
+                or row.padKey and T("PadBindingHelp", "The pad's buttons for this; they cannot be changed yet.")
                 or T("UseLeftAndRightToChangeThisSettingEscapeClosesSettings", "Use Left and Right to change this setting. Escape closes settings."))
         elseif enter and row.page then
-            n.menu.back,n.menu.page,n.menu.index=n.menu.index,row.page,1; menuSpeak()
+            n.menu.back,n.menu.page,n.menu.index=n.menu.index,settings.open(row),1; menuSpeak()
         elseif enter and row.sample then settings.play(row.sample)
         elseif enter and row.binding then
             n.menu.capture=row.binding.id; release(); speak(T("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."))

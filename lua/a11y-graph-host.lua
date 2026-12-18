@@ -749,6 +749,7 @@ local function leaveMod()
     if model and model.listening() then model.cancel() end
 end
 local MOD_ROLE = { boolean = "TickBox", values = "ComboBox", delta = "Slider" }
+local MOD_TAB = "tab/BG3Access"
 -- Rewrites an Options snapshot when the mod settings exist: the tab is added after the game's
 -- tabs and, while it is chosen, its page replaces the game's. "capture" while a binding waits
 -- for its new key: the graph then stands aside, as for the game's own key capture, and the key
@@ -784,10 +785,9 @@ local function modTab(widgetId, snapshot, bindings, pad)
             end
         elseif not view then entries[#entries + 1] = entry end
     end
-    local tabKey = "tab/BG3Access"
-    table.insert(entries, tabsEnd + 1, { key = tabKey, label = H.translate("ModSettingsTab", "BG3Access"),
+    table.insert(entries, tabsEnd + 1, { key = MOD_TAB, label = H.translate("ModSettingsTab", "BG3Access"),
         role = "Button", stop = "tabs", selected = view and true or nil, activate = true })
-    bindings[tabKey] = { layer = function(action)
+    bindings[MOD_TAB] = { layer = function(action)
         if action == "focus" then return true end
         if action ~= "activate" then return false end
         if not modView then modView = { widget = widgetId } end
@@ -796,20 +796,17 @@ local function modTab(widgetId, snapshot, bindings, pad)
     snapshot.entries = entries
     if not view then
         if model.listening() then model.cancel() end
-        if pad and chosenTab and chosenTab == lastTab then snapshot.padShoulders = { RIGHT = tabKey } end
+        if pad and chosenTab and chosenTab == lastTab then snapshot.padShoulders = { RIGHT = MOD_TAB } end
         return
     end
     if pad then
         -- The game's focus stays on its own page under the mod's; the graph's cursor is the layer's.
         snapshot.padOwn, snapshot.noGameFocus = true, true
         -- RB stays on the tab, the last one: the game's would turn its page over under the mod's.
-        snapshot.padShoulders = { LEFT = chosenTab, RIGHT = tabKey }
+        snapshot.padShoulders = { LEFT = chosenTab, RIGHT = MOD_TAB }
     end
     local list = view.page and model.rows(view.page) or model.pages()
-    snapshot.title = H.translate("ModSettingsTab", "BG3Access")
-    for _, row in ipairs(model.pages()) do
-        if row.page == view.page then snapshot.title = model.label(row) end
-    end
+    snapshot.title = view.page and model.title(view.page) or H.translate("ModSettingsTab", "BG3Access")
     local place = "BG3Access/" .. (view.page or "pages")
     snapshot.key, snapshot.context = snapshot.key .. "/" .. place, snapshot.context .. "/" .. place
     for _, row in ipairs(list) do
@@ -827,7 +824,7 @@ local function modTab(widgetId, snapshot, bindings, pad)
             if action == "focus" then return true end
             if action == "adjust" then return model.change(row, direction < 0 and -1 or 1) end
             if action ~= "activate" then return false end
-            if row.page then modView.page = row.page; return true end
+            if row.page then modView.page = model.open(row); return true end
             if row.sample then model.play(row.sample); return true end
             if row.binding then
                 H.speak(H.translate("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."), true)
@@ -1958,6 +1955,9 @@ function H.perform(context, key, action, direction, large)
     -- The game performs every press on a screen it drives; a step its own d-pad does not take
     -- (the quick menu's wheel, stepped as the stick turns it) is the reader's.
     if followedTwin(widget) then
+        -- Only the BG3Access tab gives the layer entries of its own there, and only "step" and
+        -- "use" are the reader's otherwise: anything else is the game's, without a read.
+        if action ~= "step" and action ~= "use" and not modView and key ~= MOD_TAB then return false end
         local snapshot, bindings = inspect(widget)
         local binding = snapshot and snapshot.context == context and bindings[key]
         -- An entry of the layer's own (the BG3Access tab on the pad's Options) is the layer's to run.
