@@ -488,10 +488,14 @@ function M.new(host, K, T, P)
             -- The press that brought it back is answered: not weighed again as one that left the
             -- focus in place (2026-12-07: back on the cloak slot from the experience bar, said twice).
             if host.padNavPress then n.padPressSeen, n.padPressFrom = host.padNavPress(), nil end
-        elseif n.focusUnheard and snapshot.follow and snapshot.titleStop then
+        elseif n.focusUnheard and snapshot.follow and not snapshot.noGameFocus then
             -- Still on nothing listed: the graph's own fallback entry is not the game's cursor,
             -- so neither its moves nor its state (a toggle turning "selected") are said. A screen
-            -- that holds nothing (an empty container) says so after its title, once.
+            -- that holds nothing (an empty container) says so after its title, once. Every such
+            -- screen, not the loot window alone: on the pad's Options the fallback is the chosen
+            -- tab, and RB said "not selected" as the game let go of it, cut off a moment later
+            -- by the next tab's name (heard 2026-12-18). A screen with no game focus at all
+            -- (noGameFocus: the naming page, the BG3Access tab) has the graph's cursor as its own.
             local unheard = n.focusUnheard
             if snapshot.emptyText and not unheard.emptySaid then
                 unheard.emptySaid = true

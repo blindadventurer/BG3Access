@@ -259,6 +259,24 @@ check(published == nil and #driven == 0, "following the options takes no keys an
 check(not Host.perform(snapshot.context, "tab/AudioOptions", "activate") and #driven == 0,
     "the host refuses to press a tab on a followed page")
 Nav.stop()
+-- A page whose rows the game's cursor is not on yet (it comes up with the focus on nothing): the
+-- graph's own fallback is not the game's cursor, so the chosen tab turning "not selected" as RB
+-- leaves it is not said (heard 2026-12-18, cut off by the next tab's name each time).
+do
+    local focused = optionsPage.props.FocusedElement
+    local tabs = optionsPage.children[1].children[1].children[3].children
+    optionsPage.props.FocusedElement = nil
+    start()
+    tick()
+    check(last():find("Gameplay", 1, true), "the page says its tab: " .. last())
+    local said = #spoken
+    tabs[1].props.IsSelected = false
+    tick()
+    check(#spoken == said, "the tab the game lets go of is not said: " .. last())
+    tabs[1].props.IsSelected = true
+    Nav.stop()
+    optionsPage.props.FocusedElement = focused
+end
 -- The BG3Access tab on the pad (issue #50): listed after the game's tabs as on the keyboard; RB
 -- opens it from the game's last tab; on it the layer takes the pad and runs the mod's pages; LB,
 -- or B from the pages, goes back to the game's tab. The game's page is never driven.
