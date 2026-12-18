@@ -100,3 +100,20 @@ Moved word for word from NOTEBOOK.md on 2026-12-16 (the notebook split); the dat
   BG3Access-diagnostic.bat. Same DLLs as 0.12.0; 48 tests, check-lang OK, test-setup all pass,
   the zip's 51 Lua files match the repo. GitHub shows #44 and #46 merged. Issue #45 left open:
   the player is unsure what the tester wants.
+- 2026-12-18, the move to glos-access/BG3Access (player's decision after Alex offered it):
+  Alex's commits 1c4223c (Actions build: push to main -> rolling `dev` prerelease, any tag ->
+  release; installer built with BG3ACCESS_REPO = the repository it runs in, BG3ACCESS_DEV for
+  dev, so the dev installer downloads BG3Access-dev.zip) and f42f699 (SE submodule to Norbyte
+  main through 880527c2, bg3se 6a798ae) merged into main (8fa3a06). Our commit 926459c:
+  README.md / README.ru.md download and issue links to glos-access; setup.cpp kDefaultRepo
+  glos-access and kSetupVersion 1.8; proven.txt kept in the repo (bg3.exe 6aff07e4 107024360,
+  bg3_dx11.exe 6afdb17e 104360424 = build 27290467), written by `just prove`
+  (tools/record-proven.ps1) and taken by package-release.ps1 when it has no game (CI);
+  the workflow runs only when github.repository is glos-access/BG3Access. Checked offline:
+  installer 1.8 builds, check-lua 82/0, check-lang 1254 handles. Not checked: test-setup, the
+  CI run with these changes, and the new SE revision in the game (the installed SE is still the
+  older bg3access-test2 build). Plan for installers 1.7 (pointing to blindadventurer): the
+  first release from glos-access is also published on blindadventurer with the same zip and
+  Setup.exe 1.8; a 1.7 installer reads setup.txt there and updates itself to 1.8. Issues on
+  glos-access were off (we have push, not admin); the player asked Alex to turn them on.
+  Pushing a workflow file needs the gh token's `workflow` scope (refreshed 2026-12-18).

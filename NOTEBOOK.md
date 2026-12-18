@@ -7,7 +7,7 @@ below); design docs for players and developers in `docs/`. Replace stale lines.
 ## Game and install
 
 - Game: Baldur's Gate 3 (Larian). Build played and proven: 27290467 (bg3.exe 6aff07e4), 2026-12-14 (notes/installer-releases.md, v0.12.0); a tester's v4.76.31.656 was older than the proven 4.78.54.485 (same file, 2026-12-14).
-- The mod: Lua on our build of the BG3 Script Extender (submodule external/bg3se, branch bg3access-test2 on glos-access/bg3se), speech through Prism. Repos: origin blindadventurer/BG3Access, upstream glos-access/BG3Access; push or post only on the player's word.
+- The mod: Lua on our build of the BG3 Script Extender (submodule external/bg3se, branch bg3access-test2 on glos-access/bg3se), speech through Prism. Repos: upstream glos-access/BG3Access is the main one since 2026-12-18 (player's decision with Alex: releases are built there by Actions, README links and the installer point there); origin blindadventurer/BG3Access is a copy kept in step, where the open outside PRs #47-#51 still live. Push to both; push or post only on the player's word.
 
 - The mod is installed and loads from the player's usual shortcut (pak route: Mods\BG3Access.pak
   on in modsettings.lsx, no GustavX graft; loose Lua in `Script Extender\A11y`). Hot reload: `just push`; full rebuild and install with the game
@@ -21,7 +21,7 @@ One short line per area; the details and history are in the notes file named.
   (notes/hazards.md). Installed; waits for the player's live test.
 - Goal list for the big live test: `ЦЕЛИ.txt` (goals 1-6 run in order; 7 needs the player
   in game; 8 is for Acts 2-3 later).
-- Releases: latest v0.12.1 (2026-12-14, installer 1.7). After it on main, not released: handles of any shape (ecce4d2) and the pad's Reactions tab read (offline only). notes/installer-releases.md, notes/github.md, notes/combat.md.
+- Releases: latest v0.12.1 (2026-12-14, installer 1.7, on blindadventurer). From now on a tag pushed to glos-access builds the release there (Actions, `.github/workflows/package.yml`); every push to its main updates the `dev` prerelease. Before a release: `just prove` after the test run, commit proven.txt. The first release there must also go to blindadventurer with installer 1.8, so installers 1.7 update themselves to the one pointing to glos-access (notes/installer-releases.md, 2026-12-18). After it on main, not released: handles of any shape (ecce4d2) and the pad's Reactions tab read (offline only). notes/installer-releases.md, notes/github.md, notes/combat.md.
 - First start: a Larian mod policy at 0 is proven to keep every mod from loading (installer 1.2 accepts it on the player's yes); why some testers' first start was silent is still open. notes/first-start.md.
 - World navigation (quest guide on Delete, walks on the game's routes, places, shut doors, passages, jumps): built, partly heard (the walk's own jump heard 2026-12-14). notes/navigation.md; design in docs/world-navigation.md.
 - Quest helper and guide coverage: goals 1-6 of the big live test done 2026-11-30. notes/quest-guide.md.
