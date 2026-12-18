@@ -818,6 +818,7 @@
   <content contentuid="BG3AccessCombatPoolLeft" version="1">hit points left: [1]</content>
   <content contentuid="BG3AccessCombatCastNow" version="1">Casting [1], targets: [2]</content>
   <content contentuid="BG3AccessCombatNoTargetsChosen" version="1">No targets chosen yet</content>
+  <content contentuid="BG3AccessCombatOneTarget" version="1">[1] takes only one target</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">at level [1]</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Combat</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">bonus action</content>

@@ -289,7 +289,9 @@ Z przygotowaną akcją (celowanie):
 - Kropka i przecinek: następny wróg albo sojusznik, z szansą trafienia i obrażeniami według gry.
 - O: pełne rozbicie szansy trafienia i obrażeń.
 - I: użycie akcji na wybranej istocie.
-- Enter: użycie akcji w miejscu kursora eksploracji.
+- Enter: użycie akcji w miejscu kursora eksploracji; jeśli pod kursorem jest istota lub obiekt,
+  który można obrać za cel, to na nim.
+- Shift+Enter: przy czarze z kilkoma celami rzucenie go z dotychczas wybranymi celami.
 - Backspace: anulowanie akcji.
 
 Ruch i atak:

@@ -811,13 +811,14 @@
   <content contentuid="BG3AccessCombatAdvantageFrom" version="1">преимущество: [1]</content>
   <content contentuid="BG3AccessCombatAiming" version="1">Прицел: [1]</content>
   <content contentuid="BG3AccessCombatAimingTargets" version="1">Прицел: [1], целей: [2]</content>
-  <content contentuid="BG3AccessCombatAimingPool" version="1">Прицел: [1], целей: до [2], очки здоровья: [3]</content>
+  <content contentuid="BG3AccessCombatAimingPool" version="1">Прицел: [1], целей: до [2], запас здоровья: [3]</content>
   <content contentuid="BG3AccessCombatTargetChosen" version="1">[1], цель [2] из [3]</content>
-  <content contentuid="BG3AccessCombatTargetChosenPool" version="1">[1], цель [2] из [3], осталось очков здоровья: [4]</content>
+  <content contentuid="BG3AccessCombatTargetChosenPool" version="1">[1], цель [2] из [3], осталось здоровья: [4]</content>
   <content contentuid="BG3AccessCombatTargetsChosen" version="1">выбрано целей: [1] из [2]</content>
-  <content contentuid="BG3AccessCombatPoolLeft" version="1">осталось очков здоровья: [1]</content>
-  <content contentuid="BG3AccessCombatCastNow" version="1">Применяется [1], целей: [2]</content>
+  <content contentuid="BG3AccessCombatPoolLeft" version="1">осталось здоровья: [1]</content>
+  <content contentuid="BG3AccessCombatCastNow" version="1">Применение: [1], целей: [2]</content>
   <content contentuid="BG3AccessCombatNoTargetsChosen" version="1">Цели ещё не выбраны</content>
+  <content contentuid="BG3AccessCombatOneTarget" version="1">[1]: только одна цель</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">на уровне [1]</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Бой</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">бонусное действие</content>

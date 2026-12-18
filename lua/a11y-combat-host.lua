@@ -1503,14 +1503,16 @@ function M.new()
         local t = { max = max, pool = pool > 0 and pool or nil, chosen = 0, names = {},
             canForce = prop(prop(ui, "ActiveTask"), "CanForceCast") == true }
         local targeting = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastTargeting end)
-        t.step = targeting and tonumber(soft(function() return targeting.SpellTargetingState end)) or nil
+        t.step = targeting and tonumber((soft(function() return targeting.SpellTargetingState end))) or nil
         local targets = targeting and soft(function() return targeting.Targets end)
         local spent = 0
         for i = 1, soft(function() return #targets end) or 0 do
             local e = soft(function() return targets[i].Target end) or soft(function() return targets[i].Target2.Target end)
             t.chosen = i
             t.names[i] = e and soft(function() return _G.Nav.nameOf(e) end) or ""
-            spent = spent + (e and tonumber(soft(function() return e.Health.Hp end)) or 0)
+            -- The brackets keep one value: soft gives none for a target without hit points,
+            -- and tonumber() with no argument is an error, which stopped the whole reading.
+            spent = spent + (e and tonumber((soft(function() return e.Health.Hp end))) or 0)
         end
         if t.pool then t.left = math.max(0, t.pool - spent) end
         return t
@@ -1520,8 +1522,12 @@ function M.new()
     -- target was taken, live 2026-12-15).
     function h.casting()
         local _, _, me = selected()
-        local phase = me and soft(function() return tostring(me.SpellCastIsCasting.Cast.ClientSpellCastState.CastPhase) end)
-        return phase ~= nil and phase ~= "" and not phase:find("^Prepare")
+        -- A cast with no phase to read is not one under way: tostring(nil) is "nil", no
+        -- preparing phase.
+        local phase = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastState.CastPhase end)
+        if phase == nil then return false end
+        phase = tostring(phase)
+        return phase ~= "" and not phase:find("^Prepare")
     end
     -- Casts with the targets taken so far, fewer than the action allows: the game's own
     -- "cast anyway" (the bar's ForceCastCommand).

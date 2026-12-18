@@ -344,16 +344,26 @@ function M.new(host)
         return t ~= nil and t.chosen < t.max - 1
     end
     local TARGET_TAKEN = 2
-    local function followTargets(now)
-        local t = severalTargets()
-        if not t then c.multi = nil; return end
+    -- t: the tick's one reading of host.targeting, shared with followStep.
+    local function followTargets(now, t)
+        if not (t and (t.max > 1 or t.pool)) then c.multi = nil; return end
         local m = c.multi
         if not m or m.key ~= c.armed.key then c.multi = { key = c.armed.key, chosen = t.chosen }; return end
         -- The one that fills the count is the cast, said as such by the click.
         if t.chosen > m.chosen and t.chosen < t.max then
-            local name = t.names[t.chosen] or ""
-            if t.left then say(F("CombatTargetChosenPool", "%s, target %s of %s, hit points left: %s", name, t.chosen, t.max, t.left))
+            local name = t.names[t.chosen]
+            -- A target the game gives no name for is said by its count alone, not as
+            -- ", target 1 of 3".
+            if not name or name == "" then
+                say(join({ F("CombatTargetsChosen", "targets chosen: %s of %s", t.chosen, t.max),
+                    t.left and F("CombatPoolLeft", "hit points left: %s", t.left) or nil }))
+            elseif t.left then say(F("CombatTargetChosenPool", "%s, target %s of %s, hit points left: %s", name, t.chosen, t.max, t.left))
             else say(F("CombatTargetChosen", "%s, target %s of %s", name, t.chosen, t.max)) end
+            m.click = nil
+        elseif m.click and (t.chosen < m.chosen or host.casting and host.casting()) then
+            -- The game cast by itself before the count was reached (a pool of hit points run
+            -- out, not seen live yet): its list emptied or its cast left the preparing phases,
+            -- and that is no refusal.
             m.click = nil
         elseif m.click and now - m.click > TARGET_TAKEN then
             -- The click went and the game's list did not grow.
@@ -368,9 +378,8 @@ function M.new(host)
     -- game's answer for the place, and Enter uses it there. The game's own prompts are said, the
     -- first once its preview shows it, the second when the step begins.
     local PROMPT_WAIT = 1.5
-    local function followStep(now)
+    local function followStep(now, t)
         if not c.armed then c.destination = nil; c.prompt = nil; return end
-        local t = not c.armed.chosen and host.targeting and host.targeting() or nil
         local second = t ~= nil and t.step ~= nil and t.step >= 2
         if second and not c.destination then
             clearAim()
@@ -392,7 +401,16 @@ function M.new(host)
     -- Shift+Enter: cast with the targets taken so far (the game's "cast anyway").
     local function castNow()
         if not c.armed then say(T("CombatNotAiming", "No action readied")); return end
+        -- A choice from the bar the game has not readied has no count to read yet: that is
+        -- said, not "No targets chosen yet".
+        if c.armed.chosen then say(F("CombatChoiceNotReadied", "The game has not readied %s", c.armed.name)); return end
         local t = severalTargets()
+        -- An action with one target has nothing to cast early: "No targets chosen yet" said
+        -- there was a count to fill (blindadventurer, review of #49, 2026-12-16).
+        if not t then
+            local one = host.targeting and host.targeting()
+            if one and one.max == 1 and not one.pool then say(F("CombatOneTarget", "%s takes only one target", c.armed.name)); return end
+        end
         if not t or t.chosen < 1 then say(T("CombatNoTargetsChosen", "No targets chosen yet")); return end
         if notMyTurn() then return end
         local name = c.armed.name
@@ -1441,7 +1459,8 @@ function M.new(host)
     function tickBody()
         local now = host.time()
         playCues(now)
-        if now - c.lastPoll >= POLL then
+        local polled = now - c.lastPoll >= POLL
+        if polled then
             c.lastPoll = now
             local s = host.state()
             if s then
@@ -1527,8 +1546,10 @@ function M.new(host)
         end
         followWalkFirst(now)
         followAuto(now)
-        followTargets(now)
-        followStep(now)
+        -- The game's list of targets is read once a tick for both.
+        local targets = c.armed and not c.armed.chosen and host.targeting and host.targeting() or nil
+        followTargets(now, targets)
+        followStep(now, targets)
         local attackReady = c.attackPending and previewReady(c.attackPending, c.attackPending.entity, nil, now)
         if attackReady ~= nil then
             local pending = c.attackPending; c.attackPending = nil
@@ -1617,7 +1638,9 @@ function M.new(host)
                 end
             end
         end
-        followAnswer(now)
+        -- An answer that changes has to hold for VERDICT_HOLD before it is said, so the slower
+        -- poll is often enough to read the game's preview for it.
+        if polled then followAnswer(now) end
         a = c.area
         if a and a.preview and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
             c.area = nil

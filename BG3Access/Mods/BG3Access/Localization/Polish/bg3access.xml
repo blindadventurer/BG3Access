@@ -818,6 +818,7 @@
   <content contentuid="BG3AccessCombatPoolLeft" version="1">pozostałe punkty wytrzymałości: [1]</content>
   <content contentuid="BG3AccessCombatCastNow" version="1">Rzucanie: [1], cele: [2]</content>
   <content contentuid="BG3AccessCombatNoTargetsChosen" version="1">Nie wybrano jeszcze celów</content>
+  <content contentuid="BG3AccessCombatOneTarget" version="1">[1]: tylko jeden cel</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">na poziomie [1]</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Walka</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">akcja dodatkowa</content>

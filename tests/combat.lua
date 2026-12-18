@@ -1047,6 +1047,13 @@ do
     preview.TaskType, preview.Spell = "Spell", { Prototype = "Projectile_FireBolt" }
     check(h.previewMatches(imp, "Projectile_FireBolt") == true, "the readied spell's own task is")
     check(h.previewMatches(mari, "Projectile_FireBolt") == false, "but not for another creature")
+    -- A cast with no phase to read is not one under way; a preparing phase is a readied action.
+    check(h.casting() == false, "a cast without a phase is not under way")
+    cast.ClientSpellCastState = { CastPhase = "PrepareUpdate" }
+    check(h.casting() == false, "a preparing phase is an action still readied")
+    cast.ClientSpellCastState.CastPhase = "MovementUpdate"
+    check(h.casting() == true, "a later phase is a cast under way")
+    cast.ClientSpellCastState = nil
     -- A spell readied at a higher level is previewed under that level's own id (2026-12-09: Cure
     -- Wounds at level 2 had no preview); the stats name the spell it is cast from.
     _G.Ext.Stats.Get = function(id) if id == "Target_CureWounds_2" then return { RootSpellID = "Target_CureWounds" } end end
@@ -1569,12 +1576,30 @@ do
     check(m.last() == "Barton, target 1 of 6, hit points left: 22", "a pool target says what is left: " .. m.last())
     check(m.combat.action("aimDetails") and m.last():find("targets chosen: 1 of 6, hit points left: 22", 1, true),
         "O says the pool left: " .. m.last())
+    -- A target the game names nothing for is said by the count alone.
+    m.combat.action("interactReview", { item = barton })
+    tg = { max = 6, pool = 24, left = 20, chosen = 2, names = { "Barton", "" }, canForce = true }
+    m.tick()
+    check(m.last() == "targets chosen: 2 of 6, hit points left: 20", "a target without a name is said by its count: " .. m.last())
+    -- The game casting by itself before the count is reached empties its list: no refusal.
+    m.combat.action("interactReview", { item = barton })
+    tg = { max = 6, pool = 24, left = 24, chosen = 0, names = {} }
+    said = #m.spoken
+    for _ = 1, 10 do m.tick() end
+    check(#m.spoken == said, "a list emptied after a click is not called a refusal: " .. m.last())
     -- An action with one target says nothing new.
     m.armed = nil; tg = nil; m.clock = m.clock + 2; m.tick()
     tg = { max = 1, chosen = 0, names = {} }
     m.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }
     m.tick()
     check(m.last() == "Aiming Fire Bolt", "one target is aimed as before: " .. m.last())
+    check(m.combat.action("castNow") and forced == 1 and m.last() == "Fire Bolt takes only one target",
+        "Shift+Enter with a one-target action casts nothing and says why: " .. m.last())
+    -- A choice from the bar the game has not readied has no count to read: that is said.
+    m.armed = nil; tg = nil; m.clock = m.clock + 2; m.tick()
+    m.combat.chose("Projectile_MagicMissile", "Magic Missile"); m.tick()
+    check(m.combat.action("castNow") and forced == 1 and m.last() == "The game has not readied Magic Missile",
+        "Shift+Enter on a choice the game has not readied says so: " .. m.last())
 end
 
 -- The game's answer can change after it was said (Magic Missile 19.3 m off: "100% to hit", then

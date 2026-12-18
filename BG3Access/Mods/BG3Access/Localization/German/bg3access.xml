@@ -818,6 +818,7 @@
   <content contentuid="BG3AccessCombatPoolLeft" version="1">verbleibende Trefferpunkte: [1]</content>
   <content contentuid="BG3AccessCombatCastNow" version="1">Wirke [1], Ziele: [2]</content>
   <content contentuid="BG3AccessCombatNoTargetsChosen" version="1">Noch keine Ziele gewählt</content>
+  <content contentuid="BG3AccessCombatOneTarget" version="1">[1]: nur ein Ziel</content>
   <content contentuid="BG3AccessCombatAtLevel" version="1">auf Grad [1]</content>
   <content contentuid="BG3AccessCombatBegins" version="1">Kampf</content>
   <content contentuid="BG3AccessCombatBonusAction" version="1">Bonusaktion</content>

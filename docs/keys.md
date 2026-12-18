@@ -278,7 +278,9 @@ With an action readied (aiming):
 - Period and Comma: next enemy or ally, with the game's hit chance and damage.
 - O: full breakdown of the hit chance and damage.
 - I: use the action on the selected creature.
-- Enter: use the action at the exploration cursor.
+- Enter: use the action at the exploration cursor; on a creature or an object that can be
+  targeted under the cursor, on that.
+- Shift+Enter: with a spell that takes several targets, cast it with the targets chosen so far.
 - Backspace: cancel the action.
 
 Moving and attacking:

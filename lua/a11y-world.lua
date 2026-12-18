@@ -1480,7 +1480,7 @@ function M.new(host,keys,audio,combat,field)
     -- named from the tables they are bound in, so a rebinding is said as it is. A fight adds its
     -- own keys; a modifier's list leaves out what only works in a fight while there is none.
     local HELP={"interactCursor","move","howFar","interactReview","menuReview","next","previous","categoryNext","categoryPrevious","describe","combatSummary","fieldList"}
-    local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatLog","aimDetails","combatThreat"}
+    local HELP_FIGHT={"combatHud","combatStatus","combatOrder","combatLog","aimDetails","castNow","combatThreat"}
     local FIGHT_ONLY={combatHud=true,combatOrder=true,aimDetails=true,combatThreat=true}
     local function bindingNamed(id) for _,b in ipairs(n.bindings) do if b.id==id then return b end end end
     local function actionName(id) local b=bindingNamed(id); return b and T("WorldBinding" .. id, b.label) or id end

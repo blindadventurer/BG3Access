@@ -219,7 +219,11 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     that list, not from the key press: "Barton, target 1 of 3", with "hit points left: 22" for
     a pool. A click that only takes one target says no "Magic Missile on Barton"; the click
     that takes the last one is the cast and says it. A click the list does not grow after
-    within two seconds says "The game refused the action".
+    within two seconds says "The game refused the action", unless the list has shrunk or a
+    cast is under way (`h.casting`): the game casting by itself once Sleep's pool is used up
+    empties the list (review of #49; not seen live, where one target of 6 hit points left the
+    pool at 18 and Shift+Enter cast). A target the game gives no name is said by its count,
+    "targets chosen: 2 of 6".
   - The pool left is the limit less the current hit points of the targets taken. The task's
     own `HPTargetValues` and `TargetValues` (`CurrentSelection`, `CurrentValue`, `MaxValue`,
     `Remaining`) count the hovered target in and keep a stale value off a valid target (Sleep's
@@ -227,7 +231,11 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   - A target over the pool is the game's own refusal, "Too many Hit Points", said as any other.
   - Shift+Enter casts with the targets taken so far: the bar's `ForceCastCommand`, which the
     task's `CanForceCast` allows from the first target on. O adds "targets chosen: 1 of 3" and
-    the pool left.
+    the pool left. With an action of one target it casts nothing and says "Fire Bolt takes
+    only one target" (heard 2026-12-18); with a choice from the bar the game has not readied, "The game has not
+    readied ...".
+  - The targeting is read once a frame for all of this (`h.targeting`), and the answer said is
+    checked against the game's on the 0.2 s poll.
   - The game can change its answer after it was said: Magic Missile on a creature 19.3 m off
     (range 18 m) was "100% to hit" 27 ms after the aim, and "Cannot Find Path" seconds later,
     once the game had looked for a way into range from a ledge. Every I then said only
@@ -254,6 +262,11 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     for this target"): with an item's slot that check is skipped. And a teleport's
     `AreaRadius` made it an area spell, its outline of the bodies it could raise said as
     "hits allies: Shaladoor, Gale": `h.areaKind` gives a Teleportation none.
+  - An item's slot names no spell for the tooltip either: with a Scroll of Ray of
+    Enfeeblement and with the bulb the task's `RootCastSpell` was empty (2026-12-17), so
+    whether the tooltip is still the last action's cannot be told there. What holds the answer
+    back is the game's preview task naming the readied spell on the target
+    (`h.previewMatches`): from Fire Bolt to the scroll the first answer waited 0.77 s for it.
   - Not done: taking one chosen target back (Backspace still cancels the whole action; the
     game's own input for it is not known). The second step is known from that one scroll;
     Revivify as a spell, and other spells with a second step, have not been seen.
