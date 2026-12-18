@@ -74,11 +74,11 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uuid.lib")
 
-static const wchar_t kSetupVersion[] = L"1.7";
+static const wchar_t kSetupVersion[] = L"1.8";
 #ifdef BG3ACCESS_REPO
 static const wchar_t kDefaultRepo[] = BG3ACCESS_REPO;
 #else
-static const wchar_t kDefaultRepo[] = L"blindadventurer/BG3Access";
+static const wchar_t kDefaultRepo[] = L"glos-access/BG3Access";
 #endif
 static const wchar_t kMod[] = L"BG3Access";
 static const char kSteamApp[] = "1086940";

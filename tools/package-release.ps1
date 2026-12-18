@@ -12,8 +12,9 @@
 #
 # The build outputs must exist (`just build`). DWrite.dll is the Script Extender loader the
 # mod is proven with (BG3SE-Updater-20261012 from bg3se v33; older loaders ignore
-# DebugLoadSE). CI supplies the same pinned loader with -LoaderPath and leaves proven.txt
-# empty. Only local packaging records the game builds tested on this machine.
+# DebugLoadSE). CI supplies the same pinned loader with -LoaderPath and has no game: its
+# proven.txt is the repository's proven.txt, which `just prove` (tools\record-proven.ps1)
+# writes after a test run. Local packaging reads the game on this machine.
 #
 # Usage: powershell -File tools\package-release.ps1 [-Version 0.7.0] [-GameDir <folder>]
 param(
@@ -74,15 +75,15 @@ Get-ChildItem -LiteralPath (Join-Path $root 'external\prism\LICENSES') -Director
     if ($lic) { Copy-Item -LiteralPath $lic.FullName -Destination (Join-Path $stage "licenses\prism-$($_.Name).txt") }
 }
 
-# The game build on this machine: PE TimeDateStamp and size of both exes.
+# The game builds the release was tested on: the game on this machine when packaging
+# locally, else (CI) the repository's proven.txt.
 [string[]]$lines = @()
 if ($GameDir) {
-    foreach ($exe in 'bg3.exe', 'bg3_dx11.exe') {
-        $path = Join-Path $GameDir "bin\$exe"
-        $bytes = [IO.File]::ReadAllBytes($path)
-        $pe = [BitConverter]::ToInt32($bytes, 0x3C)
-        $ts = [BitConverter]::ToUInt32($bytes, $pe + 8)
-        $lines += '{0} {1:x8} {2}' -f $exe, $ts, $bytes.Length
+    $lines = & (Join-Path $PSScriptRoot 'record-proven.ps1') -GameDir $GameDir -NoWrite
+} else {
+    $repoProven = Join-Path $root 'proven.txt'
+    if (Test-Path -LiteralPath $repoProven -PathType Leaf) {
+        $lines = @(Get-Content -LiteralPath $repoProven | Where-Object { $_.Trim() })
     }
 }
 [IO.File]::WriteAllLines((Join-Path $stage 'proven.txt'), $lines, [Text.Encoding]::ASCII)

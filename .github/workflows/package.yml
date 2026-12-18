@@ -11,7 +11,10 @@ permissions:
 
 jobs:
   build:
-    if: github.event.deleted != true
+    # Releases are published from glos-access/BG3Access only; a copy of this repository
+    # (blindadventurer/BG3Access) would publish its own dev release with an installer
+    # that points to itself.
+    if: github.event.deleted != true && github.repository == 'glos-access/BG3Access'
     runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@v7

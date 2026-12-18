@@ -6,7 +6,7 @@ BG3 Access делает Baldur's Gate 3 доступной для незрячи
 вашу программу чтения экрана: меню, создание персонажа, диалоги, мир вокруг, бои, инвентарь,
 торговлю, журнал и остальное. Играть можно с клавиатуры или с геймпада.
 
-**[Скачать последнюю версию](https://github.com/blindadventurer/BG3Access/releases/latest)**:
+**[Скачать последнюю версию](https://github.com/glos-access/BG3Access/releases/latest)**:
 `BG3Access-Setup.exe` всё установит сам.
 
 [Все клавиши](docs/keys.ru.md) · [Сообщить о проблеме](#сообщить-о-проблеме) · [Благодарности](#благодарности)
@@ -61,7 +61,7 @@ BG3 Access делает Baldur's Gate 3 доступной для незрячи
 
 1. Закройте Baldur's Gate 3.
 2. Скачайте `BG3Access-Setup.exe` из
-   [последнего выпуска](https://github.com/blindadventurer/BG3Access/releases/latest) и
+   [последнего выпуска](https://github.com/glos-access/BG3Access/releases/latest) и
    запустите. Он попросит права администратора. Говорит по-русски или по-английски, по языку
    Windows.
 3. Ответьте на его вопросы. Игру он находит сам и скачивает последнюю версию мода.
@@ -127,7 +127,7 @@ BG3 Access делает Baldur's Gate 3 доступной для незрячи
 
 ## Сообщить о проблеме
 
-Откройте issue на [GitHub](https://github.com/blindadventurer/BG3Access/issues) и напишите:
+Откройте issue на [GitHub](https://github.com/glos-access/BG3Access/issues) и напишите:
 
 - что вы делали и что услышали (или не услышали);
 - клавиатура или геймпад, язык игры, Steam или GOG.

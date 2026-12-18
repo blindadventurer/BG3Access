@@ -1,0 +1,2 @@
+bg3.exe 6aff07e4 107024360
+bg3_dx11.exe 6afdb17e 104360424

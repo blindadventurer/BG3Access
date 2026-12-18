@@ -7,7 +7,7 @@ screen reader: menus, character creation, dialogue, the world around you, fights
 inventory, trade, the journal and the rest. You can play with the keyboard or with a
 controller.
 
-**[Download the newest version](https://github.com/blindadventurer/BG3Access/releases/latest)**:
+**[Download the newest version](https://github.com/glos-access/BG3Access/releases/latest)**:
 `BG3Access-Setup.exe` sets everything up.
 
 [All keys](docs/keys.md) ([po polsku](docs/keys.pl.md)) · [Report a problem](#reporting-a-problem) · [Thanks](#thanks)
@@ -61,7 +61,7 @@ Act 1 has been played the most. Please tell us what does not work.
 
 1. Close Baldur's Gate 3.
 2. Download `BG3Access-Setup.exe` from the
-   [newest release](https://github.com/blindadventurer/BG3Access/releases/latest) and run it.
+   [newest release](https://github.com/glos-access/BG3Access/releases/latest) and run it.
    It asks for administrator rights. It speaks Russian or English, by your Windows language.
 3. Answer its questions. It finds the game by itself and downloads the newest version of the
    mod.
@@ -126,7 +126,7 @@ The full list, with the controller: [All keys](docs/keys.md).
 
 ## Reporting a problem
 
-Open an issue on [GitHub](https://github.com/blindadventurer/BG3Access/issues) and tell us:
+Open an issue on [GitHub](https://github.com/glos-access/BG3Access/issues) and tell us:
 
 - what you did and what you heard (or did not hear);
 - keyboard or controller, the game's language, Steam or GOG.

@@ -47,6 +47,10 @@ smoke: test
       Copy-Item -LiteralPath build/native/prism/prism.dll -Destination build/native/backend-check/prism.dll -Force; \
       & ./build/native/backend-check/speech-tests.exe backend; exit $LASTEXITCODE
 
+# Record the game build on this machine as tested in proven.txt (commit it with the release).
+prove:
+    @& ./tools/record-proven.ps1
+
 # Pack dist/release/BG3Access-<VERSION>.zip and BG3Access-Setup.exe (after `just build`).
 release:
     @& ./tools/package-release.ps1
