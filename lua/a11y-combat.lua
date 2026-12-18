@@ -379,8 +379,14 @@ function M.new(host)
     -- first once its preview shows it, the second when the step begins.
     local PROMPT_WAIT = 1.5
     local function followStep(now, t)
-        if not c.armed then c.destination = nil; c.prompt = nil; return end
-        local second = t ~= nil and t.step ~= nil and t.step >= 2
+        if not c.armed then c.destination = nil; c.thrown = nil; c.prompt = nil; return end
+        -- A thrown item is at its second step from the start and takes a creature as well as
+        -- a place (host.targeting, throw): treated as ground only, the scanner said nothing on
+        -- any creature and a click on a creature's own place was "Path is interrupted!"
+        -- (Caustic Bulb, 2026-12-17). It stays aimed like any action.
+        local second = t ~= nil and t.step ~= nil and t.step >= 2 and not t.throw
+        -- It keeps the second step's hold on a place the game refuses (Enter, interactCursor).
+        c.thrown = t ~= nil and t.throw == true or nil
         if second and not c.destination then
             clearAim()
             c.destination = true
@@ -1115,9 +1121,11 @@ function M.new(host)
                 -- A place the game refuses for the second step is not clicked and called used:
                 -- "Scroll of Revivify at the cursor" was said twice over "Target is blocked!"
                 -- and "Target can't be a creature." (2026-12-15).
-                if c.destination then
+                -- A thrown item is held to the same, but for a refusal the game's click walks
+                -- past: out of a fight the character walks into range and throws.
+                if c.destination or c.thrown then
                     local p = host.preview()
-                    if p and p.canExecute == false then say(refusalText(p)); return true end
+                    if p and p.canExecute == false and not (c.thrown and walksFirst(p)) then say(refusalText(p)); return true end
                 end
                 local ok, reason = host.useAt(ctx.cursor, clicked)
                 if not ok then clicked(false, reason) end

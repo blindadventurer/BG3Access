@@ -1054,6 +1054,17 @@ do
     cast.ClientSpellCastState.CastPhase = "MovementUpdate"
     check(h.casting() == true, "a later phase is a cast under way")
     cast.ClientSpellCastState = nil
+    -- An item thrown from its own slot: the game's Throw at its second step, the item already
+    -- taken as what is thrown (Caustic Bulb, 2026-12-17).
+    uiProps.ActiveSlot = vm({ Content = vm({ Name = "Caustic Bulb" }) })
+    targeting.SpellTargetingState = 2
+    targeting.Targets = { { TargetingType = "Throw", Target2 = { Target = mari } } }
+    local thrown = h.targeting()
+    check(thrown and thrown.throw == true and thrown.step == 2 and thrown.max == 1 and thrown.chosen == 1,
+        "a thrown item's targeting is marked a throw")
+    targeting.Targets = { { TargetingType = "Target", Target = imp } }
+    check(h.targeting().throw == nil, "another action's target is not")
+    uiProps.ActiveSlot = nil; targeting.SpellTargetingState = nil; targeting.Targets = nil
     -- A spell readied at a higher level is previewed under that level's own id (2026-12-09: Cure
     -- Wounds at level 2 had no preview); the stats name the spell it is cast from.
     _G.Ext.Stats.Get = function(id) if id == "Target_CureWounds_2" then return { RootSpellID = "Target_CureWounds" } end end
@@ -1600,6 +1611,36 @@ do
     m.combat.chose("Projectile_MagicMissile", "Magic Missile"); m.tick()
     check(m.combat.action("castNow") and forced == 1 and m.last() == "The game has not readied Magic Missile",
         "Shift+Enter on a choice the game has not readied says so: " .. m.last())
+end
+
+-- An item thrown from its own slot is at the cast's second step from the start, but takes a
+-- creature as well as a place: it is aimed at creatures like any action, with no prompt for a
+-- destination (Caustic Bulb, 2026-12-17).
+do
+    local tg = { max = 1, chosen = 1, names = { "Caustic Bulb" }, step = 2, throw = true }
+    local b = fixture({ targeting = function() return tg end })
+    b.tick()
+    b.armed = { key = "Caustic Bulb/", name = "Caustic Bulb", spell = "Throw_Throw" }
+    b.tick(); b.tick()
+    check(b.last() == "Aiming Caustic Bulb", "a thrown item is not asked for a destination: " .. b.last())
+    local bird = { id = "bird", entity = "BIRD", name = "Exhausted Bird", kind = "neutrals", position = { 2, 0, 2 } }
+    b.preview = { canExecute = true, hit = 65, info = {} }
+    b.combat.review(bird); b.tick(); b.tick()
+    check(b.aimed[#b.aimed] == "BIRD" and b.last():find("65%% to hit"), "a creature is aimed at with a thrown item readied: " .. b.last())
+    check(b.combat.action("interactReview", { item = bird }) and b.used[#b.used] == "BIRD" and b.last() == "Caustic Bulb on Exhausted Bird",
+        "and I throws it at the creature: " .. b.last())
+    -- At a place the game refuses, Enter says why and throws nothing; at one it takes, it throws.
+    local used = #b.used
+    b.preview = { canExecute = false, info = { "Too heavy to Throw." } }
+    b.combat.action("interactCursor", { cursor = { 9, 0, 9 } })
+    check(#b.used == used and b.last() == "Too heavy to Throw.", "a thrown item is not thrown at a place the game refuses: " .. b.last())
+    -- A refusal the game's click walks past (too far, out of a fight) is no ground to hold it.
+    b.preview = { canExecute = false, info = { "Target is too far!" } }
+    b.combat.action("interactCursor", { cursor = { 9, 0, 9 } })
+    check(#b.used == used + 1 and b.last() == "Caustic Bulb at the cursor", "one the click walks past is thrown: " .. b.last())
+    b.preview = { canExecute = true, info = {} }
+    b.combat.action("interactCursor", { cursor = { 3, 0, 3 } })
+    check(#b.used == used + 2 and b.last() == "Caustic Bulb at the cursor", "and it is thrown at a place the game takes: " .. b.last())
 end
 
 -- Enter on what the cursor stands on is held to what I is (review of #49, 2026-12-16): the

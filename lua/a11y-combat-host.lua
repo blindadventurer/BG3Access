@@ -1493,6 +1493,10 @@ function M.new()
     -- second step has its first (Revivify's scroll, live 2026-12-15: the body became the one
     -- target's Target2, and the task's Info asked "Choose destination."). An item's slot gives
     -- no MaxTargets; it counts as one.
+    -- throw: an item thrown from its own slot (Caustic Bulb, live 2026-12-17) is the game's
+    -- Throw with the item already taken as what is thrown: step 2 from the start, its one
+    -- target's TargetingType "Throw" and the item its Target2. What it then asks for may be a
+    -- creature as well as a place.
     function h.targeting()
         local player, _, me = selected()
         local ui = prop(player, "UIData")
@@ -1508,6 +1512,7 @@ function M.new()
         local spent = 0
         for i = 1, soft(function() return #targets end) or 0 do
             local e = soft(function() return targets[i].Target end) or soft(function() return targets[i].Target2.Target end)
+            if soft(function() return tostring(targets[i].TargetingType) end) == "Throw" then t.throw = true end
             t.chosen = i
             t.names[i] = e and soft(function() return _G.Nav.nameOf(e) end) or ""
             -- The brackets keep one value: soft gives none for a target without hit points,

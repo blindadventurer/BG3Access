@@ -271,6 +271,18 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     for this target"): with an item's slot that check is skipped. And a teleport's
     `AreaRadius` made it an area spell, its outline of the bodies it could raise said as
     "hits allies: Shaladoor, Gale": `h.areaKind` gives a Teleportation none.
+  - An item thrown from its own slot (Caustic Bulb, 2026-12-17) is the game's `Throw_Throw`
+    at `SpellTargetingState` 2 from the start, the item already its one target's `Target2`,
+    that target's `TargetingType` "Throw". Taken for a second step it was aimed at the ground
+    only: the scanner said nothing on any creature, and the cursor on a creature's own place
+    was "Path is interrupted!". `h.targeting` marks it (`throw`) and it is aimed like any
+    action: "49% to hit, Disadvantage, hits allies: Wyll" on a creature, and I threw it. The
+    cursor's rest on open ground still says what the throw would catch there ("catches Wicker
+    Basket", 2026-12-18). Enter at a place the game refuses says the reason and throws
+    nothing, as in a second step (`c.thrown`), but for a refusal the click walks past
+    (`walksFirst`): out of a fight the character walks into range and throws, so no refused
+    place was found to hear it, and it is tested offline only. Seen with that one item; Throw
+    from the bar, whose first step is what to throw, has not been heard since.
   - An item's slot names no spell for the tooltip either: with a Scroll of Ray of
     Enfeeblement and with the bulb the task's `RootCastSpell` was empty (2026-12-17), so
     whether the tooltip is still the last action's cannot be told there. What holds the answer
