@@ -1339,6 +1339,20 @@ mark is handed the live widget (`snapshot.mark(widget)`) and reads the view mode
 the one of the read it came with. A mark that fails is a `mark failed` line, once per error: the
 screen then never keeps a read, and that would otherwise go unnoticed.
 
+An update the interface was busy for cannot hand the graph half a screen, though for a day this
+file said it could. The extender takes the game's interface lock at the first Graph call of an
+update and keeps it until the update ends; when its 150 ms wait gives up, that call and every
+later one in the update raise, as the refusal is cleared only when the update ends. The
+navigator's first call is `PollInput`, so a busy update raises there, before any read and before
+a key leaves the extender's queue, and the tick skips it whole. Only `Ext.Input.FireInputEvent`
+lets the lock go in the middle of an update, and nothing on the graph's way fires one. The pad
+Options pages a tester's log showed without their settings (issue #50, 2026-12-15, `options=0`)
+were attach lines, and an attach line is written once, at a screen's first read: by all the log
+shows, they caught pages the game had not filled yet, and the busy updates around them were the
+game holding its lock as it filled them. Later reads of the same screen leave no line. A
+check at the end of `inspect` that threw away a scan the interface was busy for (#51) was taken
+out again on review (2026-12-18): it could never fire.
+
 ## Tutorials and notifications
 
 `lua/a11y-graph-tutorial.lua` adapts the keyboard tutorial windows from
@@ -1500,6 +1514,20 @@ pad may walk (`padBrowse = "history"`): the bare d-pad up and down move the grap
 there, each line with its place, the last one repeated at the end. Once the d-pad has moved it,
 the game's unchanging focus no longer pulls it back to the newest line, until the screen
 changes.
+
+A page of the layer's own can stand on a screen the game drives: the BG3Access tab of the pad's
+Options (issue #50, 2026-12-15: the keyboard had the mod settings in the Options, the pad no way
+in). The host lists the tab after the game's tabs on the pad too, and names the bumper that
+reaches it (`padShoulders = { RIGHT = "tab/BG3Access" }`) only while the game's last tab is
+chosen; the navigator then takes that bumper and activates the entry. On the tab the snapshot
+says `padOwn`: the navigator takes the d-pad, A and B and runs them as the arrows, Enter and
+Escape on the graph's own cursor (`noGameFocus`, opening on `initialKey`), holds every other
+button back from the game's page underneath (X, Y, Menu, both stick presses, each trigger; View
+stays the reader's, both triggers the key list), and takes LB to go back to the game's tab. The
+left stick still reaches that page: the extender hides it from the game only under a held
+modifier, for the flicks. The host runs an
+entry of the layer's own (`binding.layer`) on a followed screen as on a keyboard one; every
+other press there stays the game's.
 
 The world's describe (B + Y, and bare R3 in the d-pad layout) was looked at too. It speaks one
 line, the template's description or name, rather than a page, and so does X on the keyboard;

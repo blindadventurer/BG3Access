@@ -1204,6 +1204,10 @@
   <content contentuid="BG3AccessModSettingsClosed" version="1">Mod-Einstellungen geschlossen</content>
   <content contentuid="BG3AccessModSettingsPagenavigation" version="1">Navigation</content>
   <content contentuid="BG3AccessModSettingsPagekeys" version="1">Tastenbelegung</content>
+  <content contentuid="BG3AccessModSettingsPagepadKeys" version="1">Controller-Belegung</content>
+  <content contentuid="BG3AccessPadBindingHelp" version="1">Die Controller-Tasten dafür; sie lassen sich noch nicht ändern.</content>
+  <content contentuid="BG3AccessPadBindingpadHelp" version="1">Die Tasten nennen, die hier zählen</content>
+  <content contentuid="BG3AccessPadBindingpadHoldHelp" version="1">Jede Kombination mit B und der Ansichtstaste nennen</content>
   <content contentuid="BG3AccessModSettingsPageglossary" version="1">Audio-Glossar</content>
   <content contentuid="BG3AccessWorldSettingresetKeys" version="1">Standardtasten wiederherstellen</content>
   <content contentuid="BG3AccessPressEnterToOpen" version="1">Enter öffnet. Escape geht zurück.</content>

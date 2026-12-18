@@ -259,6 +259,79 @@ check(published == nil and #driven == 0, "following the options takes no keys an
 check(not Host.perform(snapshot.context, "tab/AudioOptions", "activate") and #driven == 0,
     "the host refuses to press a tab on a followed page")
 Nav.stop()
+-- A page whose rows the game's cursor is not on yet (it comes up with the focus on nothing): the
+-- graph's own fallback is not the game's cursor, so the chosen tab turning "not selected" as RB
+-- leaves it is not said (heard 2026-12-18, cut off by the next tab's name each time).
+do
+    local focused = optionsPage.props.FocusedElement
+    local tabs = optionsPage.children[1].children[1].children[3].children
+    optionsPage.props.FocusedElement = nil
+    start()
+    tick()
+    check(last():find("Gameplay", 1, true), "the page says its tab: " .. last())
+    local said = #spoken
+    tabs[1].props.IsSelected = false
+    tick()
+    check(#spoken == said, "the tab the game lets go of is not said: " .. last())
+    tabs[1].props.IsSelected = true
+    Nav.stop()
+    optionsPage.props.FocusedElement = focused
+end
+-- The BG3Access tab on the pad (issue #50): listed after the game's tabs as on the keyboard; RB
+-- opens it from the game's last tab; on it the layer takes the pad and runs the mod's pages; LB,
+-- or B from the pages, goes back to the game's tab. The game's page is never driven.
+do
+    local Keys = assert(loadfile(root .. "/lua/a11y-world-keys.lua"))()
+    local Audio = assert(loadfile(root .. "/lua/a11y-world-audio.lua"))()
+    local Core = assert(loadfile(root .. "/lua/a11y-world.lua"))()
+    local worldHost = { time = function() return now end, context = function() return nil end,
+        translate = function(_, fallback) return fallback end, format = function(_, fallback, ...) return string.format(fallback, ...) end,
+        speak = function() end, loadConfig = function() return {} end, saveConfig = function() end,
+        cue = function() return true end, audioActive = function() end, stopAudio = function() end,
+        publish = function() end, release = function() end, poll = function() end, held = function() return {} end,
+        padMode = function() return true end }
+    WorldUI = { nav = Core.new(worldHost, Keys, Audio) }
+    driven = {}
+    local s = assert(Host.snapshot())
+    check(entry(s, "tab/BG3Access") and s.entries[3].key == "tab/BG3Access" and not s.padShoulders,
+        "the tab follows the game's tabs; RB stays the game's while another tab than the last is chosen")
+    local tabs = optionsPage.children[1].children[1].children[3].children
+    tabs[1].props.IsSelected, tabs[3].props.IsSelected = false, true
+    s = assert(Host.snapshot())
+    check(s.padShoulders and s.padShoulders.RIGHT == "tab/BG3Access", "on the game's last tab RB opens the mod's")
+    check(Host.perform(s.context, "tab/BG3Access", "activate"), "the tab opens")
+    s = assert(Host.snapshot())
+    check(s.padOwn and s.noGameFocus and s.title == "BG3Access" and entry(s, "mod/BG3Access/pages/keys").label == "Controller bindings"
+        and not entry(s, "option/INVERT_Y") and s.back == "mod/back", "its pages stand in for the game's rows, and the layer takes the pad")
+    check(s.initialKey == "mod/BG3Access/pages/navigation" and s.padShoulders.LEFT == "tab/AudioOptions",
+        "it opens on its first page; LB goes back to the game's tab")
+    check(s.padShoulders.RIGHT == "tab/BG3Access" and Host.perform(s.context, "tab/BG3Access", "activate")
+        and assert(Host.snapshot()).padOwn, "RB stays on the tab, the game's page underneath untouched")
+    check(Host.perform(s.context, "mod/BG3Access/pages/keys", "activate"), "A opens a page")
+    -- The other device's widget of the same screen (heard 2026-12-18: a change of device put the
+    -- player back on the game's page): the tab and its page stay.
+    local twin = node("ls.UIWidget", optionsPage.props, optionsPage.children)
+    canvas.children = { twin }
+    check(assert(Host.snapshot()).key:find("BG3Access/padKeys$"), "the other widget of the screen keeps the tab and its page")
+    canvas.children = { optionsPage }
+    s = assert(Host.snapshot())
+    local first
+    for _, e in ipairs(s.entries) do if e.stop == "mod" then first = e; break end end
+    check(first.label == "Left stick, walk" and not first.activate and not first.adjust, "in pad mode the keys page is the pad's chords, read only")
+    check(Host.perform(s.context, "mod/back", "activate"), "B goes up to the pages")
+    s = assert(Host.snapshot())
+    check(s.padOwn and entry(s, "mod/BG3Access/pages/navigation"), "the pages again")
+    check(Host.perform(s.context, "mod/back", "activate"), "B from the pages leaves the tab")
+    s = assert(Host.snapshot())
+    check(not s.padOwn and entry(s, "option/INVERT_Y") and entry(s, "tab/BG3Access"), "the game's page is back, the tab still listed")
+    Host.perform(s.context, "tab/BG3Access", "activate"); s = assert(Host.snapshot())
+    check(Host.perform(s.context, "tab/AudioOptions", "activate"), "LB's entry, the game's tab")
+    s = assert(Host.snapshot())
+    check(not s.padOwn and entry(s, "option/INVERT_Y"), "LB leaves the tab too")
+    check(#driven == 0, "the game's page is never driven")
+    tabs[1].props.IsSelected, tabs[3].props.IsSelected = true, false
+    WorldUI = nil
+end
 
 -- ControllerOptions_c.xaml: a diagram of what each button does; nothing on it takes focus.
 local function binding(text_) return node("ls.VMControllerBinding", { Functionality = text_ }) end

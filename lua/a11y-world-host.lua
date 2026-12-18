@@ -218,6 +218,8 @@ function M.new()
         function h.padPoll() return pad.PollPad() end
         function h.padEnabled(enabled) pad.SetPadEnabled(enabled) end
         function h.padTap(button) return pad.TapPad and pad.TapPad(button) or false end
+        -- Whether the game is in its pad mode, the extender's own word for the device in use.
+        function h.padMode() return pad.IsKeyboardMode ~= nil and not pad.IsKeyboardMode() end
     end
     -- One of the game's rule numbers from its Data.txt (HighGroundThreshold, ...), or the
     -- fallback when the extender cannot read it. Read once: the stats do not change in play.

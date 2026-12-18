@@ -139,7 +139,7 @@ spellbook lists spells by level with a "prepared" mark; Enter prepares or unprep
 ## The world: turning navigation on and off
 
 - Ctrl+Shift+A: turn the mod's world keys on or off. Off, the world keys go back to the game.
-- Ctrl+Shift+M: mod settings: navigation settings, every world key, and the audio glossary.
+- Ctrl+Shift+M: mod settings: navigation settings, every world key, every pad chord, and the audio glossary.
 
 ## The world: exploration cursor
 
@@ -308,10 +308,18 @@ BG3Access, in the main menu and in the Escape menu: Tab to the tabs, then Right 
 Enter. Both open on three pages: Navigation, Key bindings and Audio glossary. Up and Down
 choose, Enter opens a page, Escape goes back to the pages and, from them, closes.
 
+On the pad the game's Options list the tab too, after the game's own: RB on the game's last tab
+opens it, as RB moves through the game's tabs. On it the d-pad chooses (Up and Down) and changes
+a setting (Left and Right), A opens a page or flips a switch, B goes back to the pages and, from
+them, to the game's last tab; LB goes back as well. In the world B + Start opens the same pages.
+
 On a page, Left and Right change a setting, Space reads its help. On a key, Enter waits for the
 new key; press it, or Escape to cancel. A key already in use is refused. In the audio
 glossary, each entry names one of the mod's sounds and what it means; Enter plays it half a
-second later.
+second later. The keys page follows the device in use, as the key lists do (Ctrl+F1 on the
+keyboard, both triggers on the pad): on the pad it is called Controller bindings and names every
+pad chord of the mod and what it does, the game's buttons the mod moves under B among them; it
+only reads there and changes nothing.
 
 Navigation:
 
@@ -357,7 +365,7 @@ Hold B for navigation (tap B alone for the game's B):
 - B + R3: exits (V).
 - B + Back: things to use (M).
 - B + L3: move the cursor to the scanner's object (Home).
-- B + Start: mod settings.
+- B + Start: mod settings (in the game's Options: RB on its last tab).
 - B and a flick of the left stick: move the cursor one step in that direction.
 
 Hold Back for information (tap Back alone for the game's Back):
