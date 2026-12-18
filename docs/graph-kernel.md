@@ -1339,15 +1339,19 @@ mark is handed the live widget (`snapshot.mark(widget)`) and reads the view mode
 the one of the read it came with. A mark that fails is a `mark failed` line, once per error: the
 screen then never keeps a read, and that would otherwise go unnoticed.
 
-A read the interface was busy for is no read at all. The extender waits at most 150 ms for the
-game's interface lock (a mod's UI handler can hold it while it waits on Lua), and past that every
-Graph call raises until the update ends. The reads that put up with a failure (`children`, the
-walks) then handed back a screen with parts missing, and it was attached and said: on the pad's
-Options a tester heard "Interface" with no settings under it and the controller page without its
-buttons, each time the page had just come up (issue #50, 2026-12-15, the log full of "the
-interface is busy in this update"). So `inspect` ends with one read of the widget's name; when
-that raises, the whole scan raises, the update is skipped as a busy one (`a11y-graph-nav`), and
-nothing of it is said or kept. The next update reads the screen whole.
+An update the interface was busy for cannot hand the graph half a screen, though for a day this
+file said it could. The extender takes the game's interface lock at the first Graph call of an
+update and keeps it until the update ends; when its 150 ms wait gives up, that call and every
+later one in the update raise, as the refusal is cleared only when the update ends. The
+navigator's first call is `PollInput`, so a busy update raises there, before any read and before
+a key leaves the extender's queue, and the tick skips it whole. Only `Ext.Input.FireInputEvent`
+lets the lock go in the middle of an update, and nothing on the graph's way fires one. The pad
+Options pages a tester's log showed without their settings (issue #50, 2026-12-15, `options=0`)
+were attach lines, and an attach line is written once, at a screen's first read: by all the log
+shows, they caught pages the game had not filled yet, and the busy updates around them were the
+game holding its lock as it filled them. Later reads of the same screen leave no line. A
+check at the end of `inspect` that threw away a scan the interface was busy for (#51) was taken
+out again on review (2026-12-18): it could never fire.
 
 ## Tutorials and notifications
 
