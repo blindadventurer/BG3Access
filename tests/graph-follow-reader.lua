@@ -339,9 +339,11 @@ do
 end
 -- A page of the layer's own on a screen the game drives (the BG3Access tab on the pad's Options,
 -- issue #50): a bumper the screen names an entry for is taken and activates it; on the page the
--- d-pad, A and B are the keyboard's arrows, Enter and Escape, and X and Y are held back.
+-- d-pad, A and B are the keyboard's arrows, Enter and Escape, and the other buttons are held back.
 do
     local RB, LB, X, Y = P.padChord("RIGHTSHOULDER"), P.padChord("LEFTSHOULDER"), P.padChord("X"), P.padChord("Y")
+    local others = { P.padChord("START"), P.padChord("LEFTSTICK"), P.padChord("RIGHTSTICK"),
+        P.padChord("LEFTTRIGGER"), P.padChord("RIGHTTRIGGER") }
     local performed, before = {}, host.perform
     host.perform = function(_, key, action) performed[#performed + 1] = key .. ":" .. action; return true end
     local own = Nav.new(host, K, T, P)
@@ -362,14 +364,15 @@ do
     local c = pad.published.chords
     check(c[UP] and c[DOWN] and c[A] and c[B] and c[X] and c[Y] and c[LB] and not c[RB],
         "on it the layer takes the d-pad, A, B, X, Y and the bumper it names")
+    for _, chord in ipairs(others) do check(c[chord], "and Menu, both stick presses and each trigger: " .. chord) end
     press(DOWN); step()
     check(has(last(), "Two"), "the d-pad moves the layer's cursor")
     press(A); step()
     check(performed[#performed] == "m2:activate", "A is Enter")
     step() -- an action renews the context the chords are published under
     local count = #performed
-    press(X); press(Y); step()
-    check(#performed == count and #pad.queue == 0, "X and Y are held back from the game's page and do nothing")
+    press(X); press(Y); for _, chord in ipairs(others) do press(chord) end; step()
+    check(#performed == count and #pad.queue == 0, "the other buttons are held back from the game's page and do nothing")
     press(B); step()
     check(performed[#performed] == "back:activate", "B is Escape")
     step()

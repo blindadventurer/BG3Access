@@ -26,11 +26,15 @@ function M.new(host, K, T, P)
             back = P.padButtons and P.padButtons.BACK, keys = {} } or nil
     if pad then for button, key in pairs(P.padMenu) do pad.keys[P.padChord(button)] = key end end
     -- A page of the layer's own on a screen the game drives (snapshot.padOwn, the BG3Access tab on
-    -- the pad's Options): besides the d-pad, A and B, the face buttons the game's page underneath
-    -- would answer are held back, and do nothing. The bumpers are taken only where the snapshot
-    -- names an entry for them (padShoulders).
+    -- the pad's Options): besides the d-pad, A and B, every other button the game's page underneath
+    -- would answer is held back, and does nothing, so no press changes a setting of the game's
+    -- that is not said (review of #51, 2026-12-18). The bumpers are taken only where the snapshot
+    -- names an entry for them (padShoulders); View stays the reader's, both triggers the key list.
     if pad then
-        pad.held = { P.padChord("X"), P.padChord("Y") }
+        pad.held = {}
+        for _, button in ipairs({ "X", "Y", "START", "LEFTSTICK", "RIGHTSTICK", "LEFTTRIGGER", "RIGHTTRIGGER" }) do
+            pad.held[#pad.held + 1] = P.padChord(button)
+        end
         pad.shoulders = { [P.padChord("LEFTSHOULDER")] = "LEFT", [P.padChord("RIGHTSHOULDER")] = "RIGHT" }
     end
     local openTooltip

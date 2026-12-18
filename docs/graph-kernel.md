@@ -1521,8 +1521,11 @@ in). The host lists the tab after the game's tabs on the pad too, and names the 
 reaches it (`padShoulders = { RIGHT = "tab/BG3Access" }`) only while the game's last tab is
 chosen; the navigator then takes that bumper and activates the entry. On the tab the snapshot
 says `padOwn`: the navigator takes the d-pad, A and B and runs them as the arrows, Enter and
-Escape on the graph's own cursor (`noGameFocus`, opening on `initialKey`), holds X and Y back
-from the game's page underneath, and takes LB to go back to the game's tab. The host runs an
+Escape on the graph's own cursor (`noGameFocus`, opening on `initialKey`), holds every other
+button back from the game's page underneath (X, Y, Menu, both stick presses, each trigger; View
+stays the reader's, both triggers the key list), and takes LB to go back to the game's tab. The
+left stick still reaches that page: the extender hides it from the game only under a held
+modifier, for the flicks. The host runs an
 entry of the layer's own (`binding.layer`) on a followed screen as on a keyboard one; every
 other press there stays the game's.
 
