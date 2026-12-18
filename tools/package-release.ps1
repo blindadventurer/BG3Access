@@ -12,25 +12,31 @@
 #
 # The build outputs must exist (`just build`). DWrite.dll is the Script Extender loader the
 # mod is proven with (BG3SE-Updater-20261012 from bg3se v33; older loaders ignore
-# DebugLoadSE): it is taken from the game's bin folder and must match the pinned hash.
-# proven.txt is read from this machine's game, so package only on the game build the mod
-# was just tested on.
+# DebugLoadSE). CI supplies the same pinned loader with -LoaderPath and leaves proven.txt
+# empty. Only local packaging records the game builds tested on this machine.
 #
 # Usage: powershell -File tools\package-release.ps1 [-Version 0.7.0] [-GameDir <folder>]
 param(
     [string]$Version,
-    [string]$GameDir = (& (Join-Path $PSScriptRoot 'find-game.ps1'))
+    [string]$GameDir,
+    [string]$LoaderPath
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 if (-not $Version) { $Version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim() }
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 0.7.0, not '$Version'" }
+if ($Version -cne 'dev' -and $Version -notmatch '^\d+\.\d+\.\d+$') { throw "Expected dev or a version like 0.7.0, got '$Version'" }
 $loaderSha = '69352751162BF7E2ADCD6F8BA2EED38AB4A150A605926D2CC44EB650E188EC31'
+if ($LoaderPath -and $GameDir) { throw 'Specify either -LoaderPath or -GameDir.' }
+if (-not $LoaderPath) {
+    if (-not $GameDir) { $GameDir = & (Join-Path $PSScriptRoot 'find-game.ps1') }
+    if (-not $GameDir) { throw 'Game not found. Specify -GameDir or supply -LoaderPath for an untested build.' }
+    $LoaderPath = Join-Path $GameDir 'bin\DWrite.dll'
+}
 
 $sources = [ordered]@{
     'bin\BG3ScriptExtender.dll' = Join-Path $root 'external\bg3se\x64\Game Release\BG3ScriptExtender.dll'
     'bin\prism.dll'             = Join-Path $root 'build\native\prism\prism.dll'
-    'bin\DWrite.dll'            = Join-Path $GameDir 'bin\DWrite.dll'
+    'bin\DWrite.dll'            = $LoaderPath
     'appdata\Mods\BG3Access.pak' = Join-Path $root 'dist\BG3Access.pak'
     'meta.lsx'                  = Join-Path $root 'BG3Access\Mods\BG3Access\meta.lsx'
     'licenses\BG3Access.txt'    = Join-Path $root 'LICENSE'
@@ -42,7 +48,7 @@ foreach ($k in $sources.Keys) {
     if (-not (Test-Path -LiteralPath $sources[$k] -PathType Leaf)) { throw "Missing $k at $($sources[$k]) - run 'just build' first" }
 }
 if ((Get-FileHash -LiteralPath $sources['bin\DWrite.dll']).Hash -ne $loaderSha) {
-    throw "bin\DWrite.dll in the game is not the proven loader (BG3SE-Updater-20261012)"
+    throw "DWrite.dll does not match the pinned loader (BG3SE-Updater-20261012)"
 }
 # The pak must hold the Lua that is in the repository now.
 $pakTime = (Get-Item -LiteralPath $sources['appdata\Mods\BG3Access.pak']).LastWriteTime
@@ -69,14 +75,17 @@ Get-ChildItem -LiteralPath (Join-Path $root 'external\prism\LICENSES') -Director
 }
 
 # The game build on this machine: PE TimeDateStamp and size of both exes.
-$lines = foreach ($exe in 'bg3.exe', 'bg3_dx11.exe') {
-    $path = Join-Path $GameDir "bin\$exe"
-    $bytes = [IO.File]::ReadAllBytes($path)
-    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
-    $ts = [BitConverter]::ToUInt32($bytes, $pe + 8)
-    '{0} {1:x8} {2}' -f $exe, $ts, $bytes.Length
+[string[]]$lines = @()
+if ($GameDir) {
+    foreach ($exe in 'bg3.exe', 'bg3_dx11.exe') {
+        $path = Join-Path $GameDir "bin\$exe"
+        $bytes = [IO.File]::ReadAllBytes($path)
+        $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+        $ts = [BitConverter]::ToUInt32($bytes, $pe + 8)
+        $lines += '{0} {1:x8} {2}' -f $exe, $ts, $bytes.Length
+    }
 }
-[IO.File]::WriteAllText((Join-Path $stage 'proven.txt'), (($lines -join "`r`n") + "`r`n"), (New-Object Text.ASCIIEncoding))
+[IO.File]::WriteAllLines((Join-Path $stage 'proven.txt'), $lines, [Text.Encoding]::ASCII)
 
 # The installer of this release, and setup.txt naming it: an older installer that reads it
 # updates itself to this one (setup.cpp, self-update) before it installs.
@@ -99,4 +108,8 @@ try {
 
 $files = (Get-ChildItem -LiteralPath $stage -Recurse -File).Count
 Write-Host ("Packed {0} ({1} files, {2:N1} MB) and {3}" -f $zip, $files, ((Get-Item $zip).Length / 1MB), $setup)
-Write-Host "Proven on:"; $lines | ForEach-Object { Write-Host "  $_" }
+if ($lines) {
+    Write-Host "Proven on:"; $lines | ForEach-Object { Write-Host "  $_" }
+} else {
+    Write-Host 'No game builds marked as tested.'
+}
