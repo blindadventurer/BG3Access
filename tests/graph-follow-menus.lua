@@ -308,6 +308,12 @@ do
     check(s.padShoulders.RIGHT == "tab/BG3Access" and Host.perform(s.context, "tab/BG3Access", "activate")
         and assert(Host.snapshot()).padOwn, "RB stays on the tab, the game's page underneath untouched")
     check(Host.perform(s.context, "mod/BG3Access/pages/keys", "activate"), "A opens a page")
+    -- The other device's widget of the same screen (heard 2026-12-18: a change of device put the
+    -- player back on the game's page): the tab and its page stay.
+    local twin = node("ls.UIWidget", optionsPage.props, optionsPage.children)
+    canvas.children = { twin }
+    check(assert(Host.snapshot()).key:find("BG3Access/padKeys$"), "the other widget of the screen keeps the tab and its page")
+    canvas.children = { optionsPage }
     s = assert(Host.snapshot())
     local first
     for _, e in ipairs(s.entries) do if e.stop == "mod" then first = e; break end end

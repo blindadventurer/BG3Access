@@ -736,7 +736,7 @@ end
 -- sheet is after Inventory. The game's page stays up under it; its rows and buttons give way to
 -- the mod's while the tab is chosen. The tab's top lists the pages (navigation, key bindings,
 -- audio glossary); Enter opens one, Escape goes back up and, from the top, is the game's Back.
-local modView -- { widget, page } while the tab is chosen
+local modView -- { screen, page } while the tab is chosen
 local function modSettings()
     local world = _G.WorldUI and _G.WorldUI.nav
     return world and world.settings or nil
@@ -759,10 +759,13 @@ local MOD_TAB = "tab/BG3Access"
 -- it, as RB moves on through the game's tabs (issue #50, 2026-12-15: the pad had no way in). While it is
 -- open the layer takes the pad (padOwn): the d-pad, A and B work as the arrows, Enter and Escape
 -- do on the keyboard, and LB, or B from the pages, goes back to the game's last tab.
-local function modTab(widgetId, snapshot, bindings, pad)
+-- The tab is kept by the screen's name, not by its widget: the keyboard's Options and the pad's
+-- are two widgets of one screen, and a change of device put the player back on the game's page,
+-- out of the tab and the page they were on (heard 2026-12-18).
+local function modTab(screen, snapshot, bindings, pad)
     local model = modSettings()
     if not model then return end
-    if modView and modView.widget ~= widgetId then leaveMod() end
+    if modView and modView.screen ~= screen then leaveMod() end
     local view = modView
     if view and model.listening() then return "capture" end
     local entries, tabsEnd, chosenTab, lastTab = {}, 0, nil, nil
@@ -790,7 +793,7 @@ local function modTab(widgetId, snapshot, bindings, pad)
     bindings[MOD_TAB] = { layer = function(action)
         if action == "focus" then return true end
         if action ~= "activate" then return false end
-        if not modView then modView = { widget = widgetId } end
+        if not modView then modView = { screen = screen } end
         return true
     end }
     snapshot.entries = entries
@@ -1270,7 +1273,7 @@ local function inspectUncached(widget)
         if gameMenu then snapshot.title = H.translate("GameMenu", "Game menu") end
     end
     if not settings then leaveMod()
-    elseif (follow or not controllerTemplate) and not page and modTab(tostring(root), snapshot, bindings, follow) == "capture" then
+    elseif (follow or not controllerTemplate) and not page and modTab(snapshot.key, snapshot, bindings, follow) == "capture" then
         return nil, "keybinding capture"
     end
     if #snapshot.entries == 0 then return nil, "empty screen: " .. name end
